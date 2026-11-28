@@ -51,8 +51,10 @@ Terms:
   cannot linger.
 - **A crate-wide allow** is a line in the `[lints]` table such as `lint_name = "allow"`, which turns a
   lint off everywhere in the crate.
-- **The squash merge:** this repository merges a pull request by squashing it into one commit on
-  main.
+- **How pull requests merge:** with a merge commit or a rebase, never a squash (`CONTRIBUTING.md`,
+  "Commits and pull requests"; the repository's settings turn squashing off). Every commit of a pull
+  request reaches main. A merge commit keeps each commit's hash; GitHub's rebase merge writes each
+  commit again, with a new hash.
 
 ## Goals, non-goals and anti-goals
 
@@ -87,21 +89,24 @@ Terms:
 
 - **SHIP-1** The work lands as two pull requests from this one item, merged in order: first the
   reformat (FMT-1, FMT-2), then the lints table, its fixes and the notes for contributors (FMT-3,
-  LINT, DOC), opened on main after the first has merged. The reason: the squash merge folds a pull
-  request into one commit, so one pull request would put the reformat and the lint fixes in the same
-  commit, and that commit could not be listed in `.git-blame-ignore-revs` without also hiding the
-  fixes from blame (session's call, which the owner left to the session).
+  LINT, DOC), opened on main after the first has merged. The reason: `.git-blame-ignore-revs` must
+  name the formatting commit's hash as it is on main, and that hash is only certain once the commit is
+  there, since a rebase of the branch or a rebase merge gives it a new one. Two pull requests let the
+  second take the hash from main, whichever way the first was merged (session's call, which the owner
+  left to the session).
 
 ### The reformat
 
 - **FMT-1** `rustfmt.toml` at the repository root holds exactly `edition = "2024"` and
   `max_width = 120`.
-- **FMT-2** The same pull request runs `cargo fmt` over the whole crate. Its diff holds `rustfmt.toml`
-  and formatting changes only, and `cargo test --release --locked` runs the same tests, all passing,
-  before and after it.
-- **FMT-3** `.git-blame-ignore-revs` at the repository root lists the hash of FMT-2's squash commit on
-  main, with a comment naming what the commit was. It goes into the lints pull request, the first
-  change made after that hash exists (session's call).
+- **FMT-2** The same pull request holds exactly one commit that changes code: `rustfmt.toml` and the
+  result of `cargo fmt` over the whole crate, and nothing else, typed `style:` so it neither releases
+  nor shows as a feature or fix to release-please. `cargo test --release --locked` runs the same
+  tests, all passing, before and after it. (The branch's other commit is this spec.)
+- **FMT-3** `.git-blame-ignore-revs` at the repository root lists the hash FMT-2's commit has on main
+  after its pull request merged, with a comment naming what the commit was, and any other
+  formatting-only commit that reaches main from this item. It goes into the lints pull request, the
+  first change made after that hash exists (session's call).
 
 ### The lints table
 
@@ -126,11 +131,18 @@ Terms:
   TypeScript and the bundlers do (owner). The sites on main at `9705d43`: `src/files.rs` (`.vue`,
   `.mdx`, `.html`, `tsconfig*.json`), `src/imports.rs` (`.tsx`), `src/resolve.rs` (`.html`) and
   `src/tsconfig.rs` (`.json`).
-- **LINT-4** A warning in code compiled only on some targets (`#[cfg(unix)]`,
-  `#[cfg(target_os = "linux")]`, `#[cfg(not(unix))]`) is fixed, never silenced with `#[expect]`: an
-  expectation the other targets don't meet is an error there (session's call). Such code sits today
-  in `src/launcher.rs`, `tests/file-list.test.rs` and `tests/life.test.rs`; the Windows count of 81
-  does not include its warnings, and CI's run on all five targets is what shows them.
+- **LINT-4** Every target's warnings are settled, not only Windows'. Two cases differ:
+  - Code compiled only on some targets (`#[cfg(unix)]`, `#[cfg(target_os = "linux")]`,
+    `#[cfg(not(unix))]`) sits today in `src/launcher.rs`, `tests/file-list.test.rs` and
+    `tests/life.test.rs`. The Windows count of 81 does not include its warnings. LINT-2 applies to it
+    as to any code: the compiler removes code under a false `cfg` before lints run, so an `#[expect]`
+    there is checked only on the targets that build it.
+  - A lint that fires on only some targets in code built on all five (one that depends on the size of
+    a type or a platform API, for example) is fixed where a fix reads as well; otherwise it is
+    silenced with `#[cfg_attr(<those targets>, expect(lint, reason = "..."))]`, since a plain
+    `#[expect]` would go unfulfilled, and so fail, on the other targets (session's call).
+
+  CI's run on all five targets is what shows both.
 - **LINT-5** CI keeps `-D warnings`. A Rust toolchain update that brings new pedantic lints, such as
   Dependabot's weekly `rust-toolchain` pull request, fails CI until that pull request fixes them; that
   is accepted as the cost of the group (owner).
@@ -142,13 +154,17 @@ Terms:
   crate-wide allow.
 - **DOC-2** `CONTRIBUTING.md` says that `.git-blame-ignore-revs` lists formatting-only commits, that
   GitHub's blame view reads it by itself, and that a local `git blame` needs
-  `git config blame.ignoreRevsFile .git-blame-ignore-revs` run once in the checkout.
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` run once in the checkout. It also says
+  that a branch begun before the reformat is rebased, with its conflicts settled by taking its own side
+  and running `cargo fmt` again.
 
 ## Alternatives considered
 
-- **One pull request for everything.** Simpler to track, but the squash merge would fold the reformat
-  and the lint fixes into one commit, which `.git-blame-ignore-revs` could not list without hiding the
-  fixes (SHIP-1).
+- **One pull request for everything,** with the formatting commit first and `.git-blame-ignore-revs`
+  naming it in a later commit. Every commit reaches main, so blame could still skip the reformat
+  alone. It is rejected because the hash it names is the branch's: any rebase of the branch while
+  the lint fixes are reviewed, or a rebase merge, gives the commit a new hash, and the file goes
+  stale without any check failing (SHIP-1).
 - **Lints first, the reformat after the duplication work merged.** The first plan. It was meant to keep
   the reformat away from three open duplication branches, but the lints table would have hit them
   too, so both parts were held instead (owner). The duplication branches have since merged and none
@@ -162,15 +178,17 @@ Terms:
 - **Softening CI for pedantic lints** (warnings shown but not failing). It would let new pedantic
   lints from a toolchain update pile up unfixed; the owner accepted that toolchain updates must fix
   them (LINT-5).
-- **Closing the item after one part and opening a second item for the other** (the zoom-out reader's
-  suggestion). Two items add a second brainstorm, spec and approval for a settings file and a
-  formatting run; one item with two pull requests keeps the same separation (session's call).
+- **Two work items, one per pull request.** Each would need its own brainstorm, spec and approval,
+  for a settings file and a formatting run that come from the same rule; one item with two pull
+  requests keeps the same separation on main (session's call).
 
 ## Risks
 
 - **The reformat conflicts with work in flight.** It touches every `.rs` file. Handled by timing: no
   unmerged branch remains on the remote, and the reformat goes first, so the lints pull request starts
-  from formatted code.
+  from formatted code. A branch begun before the reformat, local or new, is rebased onto main and its
+  conflicts settled by taking its own side and running `cargo fmt` again, not by merging layout by
+  hand; `CONTRIBUTING.md` says so with DOC-2 (session's call).
 - **A lint fix changes behaviour.** Some pedantic fixes alter types or ownership (passing by
   reference, `map_or`, casts). Handled by the test suite on all five targets, and by LINT-2's rule
   that a fix reading worse is not made; a lint whose fix would change behaviour, like the extension
@@ -180,8 +198,8 @@ Terms:
   build profile or target. Handled the same way: the release-build CI run on all five targets is the
   measure that counts, and the builder runs CI's lint command locally before opening the pull request.
 - **A wrong hash in `.git-blame-ignore-revs`.** A listed commit that does not exist makes a local
-  `git blame` that uses the file fail. Handled by FMT-3: the hash is taken from main after the squash
-  merge, not from the branch.
+  `git blame` that uses the file fail. Handled by FMT-3: the hash is taken from main after the first
+  pull request merged, not from the branch.
 
 ## Left to the builder
 
@@ -189,5 +207,7 @@ Terms:
   reason.
 - How each of the nine functions `too_many_lines` flags is handled: split, or `#[expect]` with a reason
   where splitting would scatter one step's logic.
-- The commits inside each pull request; the squash merge leaves one on main.
+- The commits of the lints pull request, each a Conventional Commit whose type does not release
+  (`style`, `refactor`, `test`, `docs`, `chore`), since nothing the analyzer does changes. Each
+  reaches main.
 - The wording of the `CONTRIBUTING.md` notes and of the `.git-blame-ignore-revs` comment.
