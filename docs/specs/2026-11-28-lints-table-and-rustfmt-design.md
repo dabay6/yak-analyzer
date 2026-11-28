@@ -66,7 +66,9 @@ Terms:
 - `Cargo.toml` and `rustfmt.toml` say exactly what `rust-tool-settings` asks for, and yak recognises
   the project as a rustfmt project. yak's rustfmt stack is the part of yak that runs `rustfmt` on the
   files a session edits; it is switched on for a project that has a `rustfmt.toml`, which is why
-  today `yak stack format` answers "No file to format". After FMT-1, `yak stack list` shows the
+  today `yak stack format` answers "No file to format". (Checked on 2026-11-28: `yak stack list` in
+  this checkout shows rustfmt not detected, and in a throwaway crate with a root `rustfmt.toml` shows
+  it detected.) After FMT-1, `yak stack list` shows the
   rustfmt stack and `yak stack format` no longer gives that answer.
 - Every `.rs` file is formatted to the new settings, in a commit that changes nothing else.
 - CI passes on all five targets with the pedantic group on and `-D warnings` unchanged.
@@ -113,7 +115,7 @@ Terms:
   cuts this repository's releases from commit types, releases only for `feat`, `fix` and breaking
   changes by default, and `release-please-config.json` does not change that, so the commit releases
   nothing. `cargo test --release --locked` runs the same
-  tests, all passing, before and after it. (The branch's other commit is this spec.)
+  tests, all passing, before and after it. (The branch's other commits are this spec and its review fixes, which change no code.)
 - **FMT-3** `.git-blame-ignore-revs` at the repository root lists the hash FMT-2's commit has on main
   after its pull request merged, with a comment naming what the commit was. The lints pull request's
   first commit adds it. The lints pull request holds no
@@ -203,14 +205,25 @@ Terms:
   from formatted code. A branch begun before the reformat, local or new, is rebased in three steps,
   not merged by hand. With `F` the formatting commit's hash, as `.git-blame-ignore-revs` lists it:
   1. `git rebase F^`, onto the commit just before the reformat, settling conflicts as usual;
-  2. `git rebase F`, settling each conflict by keeping the branch's own version of the file (in a
-     rebase, git calls that side "theirs": `git checkout --theirs <file>`), then running `cargo fmt`
-     and `git add` before continuing;
+  2. `git rebase -X theirs F --exec "cargo fmt && git commit -a --amend --no-edit --allow-empty"`:
+     each conflicting hunk keeps the branch's own side (in a rebase, git calls that side "theirs"),
+     and every replayed commit, conflicting or not, is formatted as it lands;
   3. `git rebase main`, settling conflicts as usual.
 
   Step 1 leaves the reformat as the only change step 2 meets, so keeping the branch's side there
   loses nothing but layout, which `cargo fmt` puts back; what main gained after the reformat is met
   only in step 3. `CONTRIBUTING.md` says so with DOC-2 (session's call).
+- **A pull request that passed CI before a merge merges after it unchecked.** The ruleset for main
+  (`.github/rulesets/main.json`) requires CI to pass but not on a branch up to date with main
+  (`strict_required_status_checks_policy` is `false`). So a pull request opened before the reformat,
+  most likely Dependabot's, could merge after it and break `cargo fmt --check` on main; one opened
+  before the lints pull request could break clippy. Handled by procedure: after each of this item's
+  pull requests merges, every open pull request is brought up to date with main (Dependabot's with an
+  `@dependabot rebase` comment) and passes CI again before it merges (session's call). Whether to
+  make the ruleset strict instead is the owner's question.
+- **Blame shows the reformat between the two merges.** Until the lints pull request merges,
+  `.git-blame-ignore-revs` does not exist and GitHub's blame attributes reformatted lines to the
+  formatting commit. Accepted: the gap lasts only until the second pull request merges.
 - **A lint fix changes behaviour.** Some pedantic fixes alter types or ownership (passing by
   reference, `map_or`, casts). Handled by the test suite on all five targets, and by LINT-2: a fix
   that would change behaviour is not made, and the warning is silenced and named in the pull request.
