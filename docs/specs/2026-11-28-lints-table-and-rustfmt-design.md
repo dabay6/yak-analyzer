@@ -100,7 +100,7 @@ Terms:
 ### Delivery
 
 - **SHIP-1** The work lands as two pull requests from this one item, merged in order: first the
-  reformat (FMT-1, FMT-2), then the lints table, its fixes and the notes for contributors (FMT-3,
+  reformat and the strict ruleset (GUARD-1, FMT-1, FMT-2), then the lints table, its fixes and the notes for contributors (FMT-3,
   LINT, DOC), opened on main after the first has merged. The reason: `.git-blame-ignore-revs` must
   name the formatting commit's hash as it is on main, and that hash is only certain once the commit is
   there, since a rebase of the branch or a rebase merge gives it a new one. Two pull requests let the
@@ -109,16 +109,29 @@ Terms:
   `feat/lints-table-and-rustfmt`; the second from a new branch made from main after the first has
   merged, added to the item with `yak work branch-add` (its name is the builder's).
 
+### Main's ruleset
+
+- **GUARD-1** `.github/rulesets/main.json` sets `strict_required_status_checks_policy` to `true`, so a
+  pull request merges only once it is up to date with main and CI has passed on that state (owner).
+  The change goes in the reformat pull request. The live ruleset on GitHub ("required checks on
+  main") is updated to match the file before that pull request merges, with the owner's rights, and
+  the setting read back from GitHub, as the release-machinery plan
+  (`docs/plans/2026-11-11-skeleton-2-release-machinery.md`) did when it made the ruleset. From then
+  on every pull request, Dependabot's included, is brought up to date with main (GitHub's "Update
+  branch", or an `@dependabot rebase` comment) and passes CI again before it can merge; that cost is
+  accepted (owner).
+
 ### The reformat
 
 - **FMT-1** `rustfmt.toml` at the repository root holds exactly `edition = "2024"` and
   `max_width = 120`.
-- **FMT-2** The same pull request holds exactly one commit that changes code: `rustfmt.toml` and the
+- **FMT-2** The same pull request holds exactly one commit that changes Rust code: `rustfmt.toml` and the
   result of `cargo fmt` over the whole crate, and nothing else, typed `style:`. release-please, which
   cuts this repository's releases from commit types, releases only for `feat`, `fix` and breaking
   changes by default, and `release-please-config.json` does not change that, so the commit releases
   nothing. `cargo test --release --locked` runs the same
-  tests, all passing, before and after it. (The branch's other commits are this spec and its review fixes, which change no code.)
+  tests, all passing, before and after it. (The branch's other commits are this spec, its review fixes and GUARD-1's ruleset file, none of
+  which touches Rust code.)
 - **FMT-3** `.git-blame-ignore-revs` at the repository root lists the hash FMT-2's commit has on main
   after its pull request merged, with a comment naming what the commit was. The lints pull request's
   first commit adds it. The lints pull request holds no
@@ -229,10 +242,9 @@ Terms:
   (`.github/rulesets/main.json`) requires CI to pass but not on a branch up to date with main
   (`strict_required_status_checks_policy` is `false`). So a pull request opened before the reformat,
   most likely Dependabot's, could merge after it and break `cargo fmt --check` on main; one opened
-  before the lints pull request could break clippy. Handled by procedure: after each of this item's
-  pull requests merges, every open pull request is brought up to date with main (Dependabot's with an
-  `@dependabot rebase` comment) and passes CI again before it merges (session's call). Whether to
-  make the ruleset strict instead is the owner's question.
+  before the lints pull request could break clippy. Handled by GUARD-1: the ruleset becomes strict
+  before the reformat merges, so GitHub refuses to merge a pull request until it is up to date with
+  main and has passed CI there (owner).
 - **Blame shows the reformat between the two merges.** Until the lints pull request merges,
   `.git-blame-ignore-revs` does not exist and GitHub's blame attributes reformatted lines to the
   formatting commit. Accepted: the gap lasts only until the second pull request merges.
