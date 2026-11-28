@@ -13,7 +13,8 @@ How to read the marks: **owner** marks what the owner decided in this item's bra
 the work item's record: the log yakshaver keeps of each question, answer and decision of the
 brainstorm (`yak work brainstorm-show --item 2026-11-24-lints-table-and-rustfmt`). Everything else is
 the **session's call**: the session that wrote this spec decided it, and the owner has not ruled on
-it.
+it. **The owner** is the person who maintains this repository and approves its specs and pull
+requests; **the builder** is whoever plans and carries out this spec.
 
 ## Intent
 
@@ -30,12 +31,14 @@ yak-analyzer has the first two and lacks the last two. The cost of the gap:
 
 - **clippy's pedantic group is off.** Clippy is Rust's linter; its pedantic group is a set of stricter
   checks that are off by default. With the group off, the code drifts from the style every other
-  managed Rust project is held to, and nothing catches it. Measured on main at `9705d43`, turning it
-  on gives 81 warnings on Windows (39 in `src/`, 42 in `tests/`).
+  managed Rust project is held to, and nothing catches it. Measured on main at `9705d43` on Windows,
+  with a debug build, `cargo clippy --all-targets --locked -- -W clippy::pedantic -W missing_docs`
+  gives 81 warnings (39 in `src/`, 42 in `tests/`), nine of them `too_many_lines`.
 - **There is no `rustfmt.toml`.** rustfmt, Rust's formatter, falls back to its defaults (lines of at
   most 100 characters), and yak does not recognise the project as a rustfmt project:
   `yak stack format` answers "No file to format". With `max_width = 120`, `cargo fmt` changes 563
-  places across the 53 tracked `.rs` files.
+  places across the 53 tracked `.rs` files (counted as the `Diff in` lines of
+  `cargo fmt --check -- --config max_width=120`).
 
 So this item adds the table and the file, and brings the code in line with both.
 
@@ -46,9 +49,9 @@ Terms:
   The lint gate is `cargo clippy --release --all-targets --locked -- -D warnings`, where
   `-D warnings` turns every warning into an error.
 - **`#[expect(lint, reason = "...")]`** is a Rust attribute put on one item (a function, a statement,
-  an expression) that silences the named lint there and states why. Unlike `#[allow]`, it is itself
-  an error (`unfulfilled_lint_expectations`) once the lint stops firing at that place, so a stale one
-  cannot linger.
+  an expression) that silences the named lint there and states why. Unlike `#[allow]`, it raises a
+  warning of its own (`unfulfilled_lint_expectations`) once the lint stops firing at that place; CI's
+  `-D warnings` makes that warning fail the build, so a stale one cannot linger.
 - **A crate-wide allow** is a line in the `[lints]` table such as `lint_name = "allow"`, which turns a
   lint off everywhere in the crate.
 - **How pull requests merge:** with a merge commit or a rebase, never a squash (`CONTRIBUTING.md`,
@@ -60,7 +63,9 @@ Terms:
 
 **Goals:**
 
-- `Cargo.toml` and `rustfmt.toml` say exactly what `rust-tool-settings` asks for.
+- `Cargo.toml` and `rustfmt.toml` say exactly what `rust-tool-settings` asks for, and yak recognises
+  the project as a rustfmt project: after FMT-1, `yak stack format` formats the Rust files instead of
+  answering "No file to format".
 - Every `.rs` file is formatted to the new settings, in a commit that changes nothing else.
 - CI passes on all five targets with the pedantic group on and `-D warnings` unchanged.
 - `git blame` on GitHub skips the formatting commit.
@@ -100,13 +105,16 @@ Terms:
 - **FMT-1** `rustfmt.toml` at the repository root holds exactly `edition = "2024"` and
   `max_width = 120`.
 - **FMT-2** The same pull request holds exactly one commit that changes code: `rustfmt.toml` and the
-  result of `cargo fmt` over the whole crate, and nothing else, typed `style:` so it neither releases
-  nor shows as a feature or fix to release-please. `cargo test --release --locked` runs the same
+  result of `cargo fmt` over the whole crate, and nothing else, typed `style:`. release-please, which
+  cuts this repository's releases from commit types, releases only for `feat`, `fix` and breaking
+  changes by default, and `release-please-config.json` does not change that, so the commit releases
+  nothing. `cargo test --release --locked` runs the same
   tests, all passing, before and after it. (The branch's other commit is this spec.)
 - **FMT-3** `.git-blame-ignore-revs` at the repository root lists the hash FMT-2's commit has on main
-  after its pull request merged, with a comment naming what the commit was, and any other
-  formatting-only commit that reaches main from this item. It goes into the lints pull request, the
-  first change made after that hash exists (session's call).
+  after its pull request merged, with a comment naming what the commit was. It goes into the lints
+  pull request, the first change made after that hash exists. The lints pull request holds no
+  formatting-only commit of its own: any layout change it needs goes in the commit whose fix needs it
+  (session's call).
 
 ### The lints table
 
@@ -125,7 +133,10 @@ Terms:
 - **LINT-2** Every warning the table brings is settled in the same pull request, so CI passes on all
   five targets. A warning is fixed by default. It is silenced only where the fix would read worse
   than the code it replaces, and then with `#[expect(lint, reason = "...")]` on the smallest item that
-  covers it, never with a crate-wide allow or a module-wide attribute (session's call).
+  covers it, never with a crate-wide allow or a module-wide attribute (session's call). A warning
+  whose fix would change what the analyzer reads, parses or reports is never fixed in this item: the
+  builder silences it with `#[expect]`, keeping today's behaviour, and names it in the pull request's
+  description, where the owner decides whether it becomes an item of its own (session's call).
 - **LINT-3** The seven `case_sensitive_file_extension_comparisons` warnings are silenced, each at its
   site with `#[expect]`, with a reason saying the analyzer matches extensions by case on purpose, as
   TypeScript and the bundlers do (owner). The sites on main at `9705d43`: `src/files.rs` (`.vue`,
@@ -155,8 +166,7 @@ Terms:
 - **DOC-2** `CONTRIBUTING.md` says that `.git-blame-ignore-revs` lists formatting-only commits, that
   GitHub's blame view reads it by itself, and that a local `git blame` needs
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` run once in the checkout. It also says
-  that a branch begun before the reformat is rebased, with its conflicts settled by taking its own side
-  and running `cargo fmt` again.
+  how a branch begun before the reformat is rebased, in the two steps the Risks section gives.
 
 ## Alternatives considered
 
@@ -186,13 +196,16 @@ Terms:
 
 - **The reformat conflicts with work in flight.** It touches every `.rs` file. Handled by timing: no
   unmerged branch remains on the remote, and the reformat goes first, so the lints pull request starts
-  from formatted code. A branch begun before the reformat, local or new, is rebased onto main and its
-  conflicts settled by taking its own side and running `cargo fmt` again, not by merging layout by
-  hand; `CONTRIBUTING.md` says so with DOC-2 (session's call).
+  from formatted code. A branch begun before the reformat, local or new, is rebased in two steps,
+  not merged by hand: first onto the commit just before the reformat, settling conflicts as usual;
+  then onto main, settling each conflict by keeping the branch's own version of the file (in a
+  rebase, git calls that side "theirs": `git checkout --theirs <file>`) and running `cargo fmt`
+  before continuing. The first step leaves the reformat as the only change the second step meets, so
+  keeping the branch's side loses nothing but layout, which `cargo fmt` puts back. `CONTRIBUTING.md`
+  says so with DOC-2 (session's call).
 - **A lint fix changes behaviour.** Some pedantic fixes alter types or ownership (passing by
-  reference, `map_or`, casts). Handled by the test suite on all five targets, and by LINT-2's rule
-  that a fix reading worse is not made; a lint whose fix would change behaviour, like the extension
-  one, goes to the owner.
+  reference, `map_or`, casts). Handled by the test suite on all five targets, and by LINT-2: a fix
+  that would change behaviour is not made, and the warning is silenced and named in the pull request.
 - **Warnings only some targets see.** Handled by LINT-4 and CI's five-target run.
 - **The count is from a debug build on Windows; CI lints a release build.** Some lints depend on the
   build profile or target. Handled the same way: the release-build CI run on all five targets is the
