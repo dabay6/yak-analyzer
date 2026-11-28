@@ -64,8 +64,10 @@ Terms:
 **Goals:**
 
 - `Cargo.toml` and `rustfmt.toml` say exactly what `rust-tool-settings` asks for, and yak recognises
-  the project as a rustfmt project: after FMT-1, `yak stack format` formats the Rust files instead of
-  answering "No file to format".
+  the project as a rustfmt project. yak's rustfmt stack is the part of yak that runs `rustfmt` on the
+  files a session edits; it is switched on for a project that has a `rustfmt.toml`, which is why
+  today `yak stack format` answers "No file to format". After FMT-1, `yak stack list` shows the
+  rustfmt stack and `yak stack format` no longer gives that answer.
 - Every `.rs` file is formatted to the new settings, in a commit that changes nothing else.
 - CI passes on all five targets with the pedantic group on and `-D warnings` unchanged.
 - `git blame` on GitHub skips the formatting commit.
@@ -98,7 +100,9 @@ Terms:
   name the formatting commit's hash as it is on main, and that hash is only certain once the commit is
   there, since a rebase of the branch or a rebase merge gives it a new one. Two pull requests let the
   second take the hash from main, whichever way the first was merged (session's call, which the owner
-  left to the session).
+  left to the session). The first pull request comes from the item's branch,
+  `feat/lints-table-and-rustfmt`; the second from a new branch made from main after the first has
+  merged, added to the item with `yak work branch-add` (its name is the builder's).
 
 ### The reformat
 
@@ -111,8 +115,8 @@ Terms:
   nothing. `cargo test --release --locked` runs the same
   tests, all passing, before and after it. (The branch's other commit is this spec.)
 - **FMT-3** `.git-blame-ignore-revs` at the repository root lists the hash FMT-2's commit has on main
-  after its pull request merged, with a comment naming what the commit was. It goes into the lints
-  pull request, the first change made after that hash exists. The lints pull request holds no
+  after its pull request merged, with a comment naming what the commit was. The lints pull request's
+  first commit adds it. The lints pull request holds no
   formatting-only commit of its own: any layout change it needs goes in the commit whose fix needs it
   (session's call).
 
@@ -166,7 +170,7 @@ Terms:
 - **DOC-2** `CONTRIBUTING.md` says that `.git-blame-ignore-revs` lists formatting-only commits, that
   GitHub's blame view reads it by itself, and that a local `git blame` needs
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` run once in the checkout. It also says
-  how a branch begun before the reformat is rebased, in the two steps the Risks section gives.
+  how a branch begun before the reformat is rebased, in the three steps the Risks section gives.
 
 ## Alternatives considered
 
@@ -196,13 +200,17 @@ Terms:
 
 - **The reformat conflicts with work in flight.** It touches every `.rs` file. Handled by timing: no
   unmerged branch remains on the remote, and the reformat goes first, so the lints pull request starts
-  from formatted code. A branch begun before the reformat, local or new, is rebased in two steps,
-  not merged by hand: first onto the commit just before the reformat, settling conflicts as usual;
-  then onto main, settling each conflict by keeping the branch's own version of the file (in a
-  rebase, git calls that side "theirs": `git checkout --theirs <file>`) and running `cargo fmt`
-  before continuing. The first step leaves the reformat as the only change the second step meets, so
-  keeping the branch's side loses nothing but layout, which `cargo fmt` puts back. `CONTRIBUTING.md`
-  says so with DOC-2 (session's call).
+  from formatted code. A branch begun before the reformat, local or new, is rebased in three steps,
+  not merged by hand. With `F` the formatting commit's hash, as `.git-blame-ignore-revs` lists it:
+  1. `git rebase F^`, onto the commit just before the reformat, settling conflicts as usual;
+  2. `git rebase F`, settling each conflict by keeping the branch's own version of the file (in a
+     rebase, git calls that side "theirs": `git checkout --theirs <file>`), then running `cargo fmt`
+     and `git add` before continuing;
+  3. `git rebase main`, settling conflicts as usual.
+
+  Step 1 leaves the reformat as the only change step 2 meets, so keeping the branch's side there
+  loses nothing but layout, which `cargo fmt` puts back; what main gained after the reformat is met
+  only in step 3. `CONTRIBUTING.md` says so with DOC-2 (session's call).
 - **A lint fix changes behaviour.** Some pedantic fixes alter types or ownership (passing by
   reference, `map_or`, casts). Handled by the test suite on all five targets, and by LINT-2: a fix
   that would change behaviour is not made, and the warning is silenced and named in the pull request.
