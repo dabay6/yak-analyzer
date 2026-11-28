@@ -26,8 +26,7 @@ use crate::{INTERFACE_VERSION, STACK};
 const FINGERPRINT_KEY: &str = "yakAnalyzer/v1";
 
 /// Where the schema of SARIF 2.1.0 is published.
-const SCHEMA: &str =
-    "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
+const SCHEMA: &str = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
 
 /// The version of SARIF the report is written in.
 const SARIF_VERSION: &str = "2.1.0";
@@ -96,16 +95,10 @@ pub fn run(hand_off: Option<&Path>, base: Option<&str>) -> Result<String, Stop> 
                     commit: commit.clone(),
                     reading,
                     renames: inherit::renames(&renamed.output),
-                    renames_cut_short: renamed
-                        .warning
-                        .is_some_and(|warning| warning.contains("rename")),
+                    renames_cut_short: renamed.warning.is_some_and(|warning| warning.contains("rename")),
                 })
             })
-            .map_err(|error| {
-                Stop::new(format!(
-                    "the base cannot be read on a thread of its own ({error})"
-                ))
-            })?;
+            .map_err(|error| Stop::new(format!("the base cannot be read on a thread of its own ({error})")))?;
         let working = reading::read(
             handed.as_ref(),
             &working_tree,
@@ -113,9 +106,7 @@ pub fn run(hand_off: Option<&Path>, base: Option<&str>) -> Result<String, Stop> 
             notices,
             &mut Stages::new(false),
         );
-        let base = base
-            .join()
-            .unwrap_or_else(|fault| std::panic::resume_unwind(fault));
+        let base = base.join().unwrap_or_else(|fault| std::panic::resume_unwind(fault));
 
         Ok::<_, Stop>((working?, base?))
     })?;
@@ -276,8 +267,7 @@ fn notification(notice: &Notice) -> Value {
     });
 
     if let Some(file) = notice.file() {
-        notification["locations"] =
-            json!([{ "physicalLocation": { "artifactLocation": artifact(file) } }]);
+        notification["locations"] = json!([{ "physicalLocation": { "artifactLocation": artifact(file) } }]);
     }
 
     // A notice of the base's reading says so in its property bag (dead-code spec REPORT-4).

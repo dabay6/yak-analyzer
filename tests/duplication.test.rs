@@ -114,19 +114,14 @@ fn with_no_minimum_declared_it_looks_for_nothing_and_says_so() {
         })
     );
     assert_eq!(document["groups"], json!([]));
-    assert_eq!(
-        notices(&document),
-        ["duplication-not-checked", "no-hand-off-file"]
-    );
+    assert_eq!(notices(&document), ["duplication-not-checked", "no-hand-off-file"]);
 }
 
 #[test]
 fn reads_each_setting_as_its_key_says_which_value_wins() {
     let project = Project::new("duplication-settings");
 
-    project
-        .write("src/index.ts", "export const run = () => 1;\n")
-        .commit();
+    project.write("src/index.ts", "export const run = () => 1;\n").commit();
 
     let first = format!("{}/2", "a".repeat(32));
     let second = format!("{}/3", "b".repeat(32));
@@ -222,9 +217,7 @@ fn reads_each_setting_as_its_key_says_which_value_wins() {
 fn refuses_a_command_line_it_does_not_take() {
     let project = Project::new("duplication-refused");
 
-    project
-        .write("src/index.ts", "export const run = () => 1;\n")
-        .commit();
+    project.write("src/index.ts", "export const run = () => 1;\n").commit();
 
     for options in [
         &["--all", "--all"][..],
@@ -239,10 +232,7 @@ fn refuses_a_command_line_it_does_not_take() {
 
         assert_eq!(output.status.code(), Some(2), "{options:?}");
         assert!(output.stdout.is_empty());
-        assert!(
-            line.contains("duplication [--hand-off <file>] [--all]"),
-            "{line}"
-        );
+        assert!(line.contains("duplication [--hand-off <file>] [--all]"), "{line}");
     }
 }
 
@@ -256,10 +246,7 @@ fn finds_the_bodies_two_functions_share_and_counts_their_size() {
     let group = &document["groups"][0];
     let fingerprint = group["fingerprint"].as_str().expect("a fingerprint");
 
-    assert_eq!(
-        groups(&document),
-        [vec![("src/a.ts", 2, 6), ("src/a.ts", 9, 15)]]
-    );
+    assert_eq!(groups(&document), [vec![("src/a.ts", 2, 6), ("src/a.ts", 9, 15)]]);
     // `const total = items.length` is 6 tokens, the `if` 12, `return total` 2; the blank line and the
     // comment hold none (spec SIZE-1).
     assert_eq!(group["tokens"], json!(20));
@@ -289,22 +276,10 @@ fn reports_a_group_only_at_or_over_each_minimum() {
     for (pack, found) in [
         (json!({ "duplicationMinimum": 20 }), 1),
         (json!({ "duplicationMinimum": 21 }), 0),
-        (
-            json!({ "duplicationMinimum": 5, "duplicationMinimumLines": 5 }),
-            1,
-        ),
-        (
-            json!({ "duplicationMinimum": 5, "duplicationMinimumLines": 6 }),
-            0,
-        ),
-        (
-            json!({ "duplicationMinimum": 5, "duplicationCopies": 2 }),
-            1,
-        ),
-        (
-            json!({ "duplicationMinimum": 5, "duplicationCopies": 3 }),
-            0,
-        ),
+        (json!({ "duplicationMinimum": 5, "duplicationMinimumLines": 5 }), 1),
+        (json!({ "duplicationMinimum": 5, "duplicationMinimumLines": 6 }), 0),
+        (json!({ "duplicationMinimum": 5, "duplicationCopies": 2 }), 1),
+        (json!({ "duplicationMinimum": 5, "duplicationCopies": 3 }), 0),
     ] {
         assert_eq!(groups(&looking(&project, &pack)).len(), found, "{pack}");
     }
@@ -376,18 +351,13 @@ fn gives_the_same_groups_whatever_a_checkout_s_line_endings() {
     let windows = Project::new("duplication-crlf");
 
     unix.write("src/a.tsx", text).commit();
-    windows
-        .write("src/a.tsx", &text.replace('\n', "\r\n"))
-        .commit();
+    windows.write("src/a.tsx", &text.replace('\n', "\r\n")).commit();
 
     let pack = json!({ "duplicationMinimum": 5 });
     let lf = looking(&unix, &pack);
     let crlf = looking(&windows, &pack);
 
-    assert_eq!(
-        groups(&lf),
-        [vec![("src/a.tsx", 2, 6), ("src/a.tsx", 9, 13)]]
-    );
+    assert_eq!(groups(&lf), [vec![("src/a.tsx", 2, 6), ("src/a.tsx", 9, 13)]]);
     // The fingerprint, the size and the lines are the same (spec DUP-5).
     assert_eq!(lf["groups"], crlf["groups"]);
 }
@@ -399,18 +369,13 @@ fn gives_the_same_groups_for_an_attribute_written_over_lines_whatever_the_line_e
     let windows = Project::new("duplication-attribute-crlf");
 
     unix.write("src/a.tsx", text).commit();
-    windows
-        .write("src/a.tsx", &text.replace('\n', "\r\n"))
-        .commit();
+    windows.write("src/a.tsx", &text.replace('\n', "\r\n")).commit();
 
     let pack = json!({ "duplicationMinimum": 5 });
     let lf = looking(&unix, &pack);
     let crlf = looking(&windows, &pack);
 
-    assert_eq!(
-        groups(&lf),
-        [vec![("src/a.tsx", 2, 4), ("src/a.tsx", 7, 9)]]
-    );
+    assert_eq!(groups(&lf), [vec![("src/a.tsx", 2, 4), ("src/a.tsx", 7, 9)]]);
     // The attribute's line ending is a line feed in both, so the fingerprint is the same (spec DUP-5).
     assert_eq!(lf["groups"], crlf["groups"]);
 }
@@ -456,10 +421,7 @@ export function beta() {
 
     assert_eq!(found(json!([])), Vec::<Vec<(String, u64, u64)>>::new());
     // The numbers still differ, so only the returns join; the declarations are under the minimum.
-    assert_eq!(
-        found(json!(["names", "strings"])),
-        [vec![at(4, 4), at(9, 9)]]
-    );
+    assert_eq!(found(json!(["names", "strings"])), [vec![at(4, 4), at(9, 9)]]);
     assert_eq!(
         found(json!(["names", "strings", "numbers"])),
         [vec![at(1, 5), at(6, 10)]]
@@ -590,12 +552,7 @@ describe("drawer", () => {
 
         groups(&document)
             .into_iter()
-            .map(|group| {
-                group
-                    .into_iter()
-                    .map(|(_, first, last)| (first, last))
-                    .collect()
-            })
+            .map(|group| group.into_iter().map(|(_, first, last)| (first, last)).collect())
             .collect::<Vec<Vec<(u64, u64)>>>()
     };
 
@@ -609,10 +566,7 @@ describe("drawer", () => {
     // With no test callee, every body counts.
     assert_eq!(
         found(json!([])),
-        [
-            vec![(2, 5), (12, 15)],
-            vec![(3, 4), (7, 8), (13, 14), (17, 18)]
-        ]
+        [vec![(2, 5), (12, 15)], vec![(3, 4), (7, 8), (13, 14), (17, 18)]]
     );
 }
 
@@ -629,10 +583,7 @@ fn names_a_tagged_template_test_by_its_backticks() {
 
     assert_eq!(
         groups(&looking(&project, &json!({ "duplicationMinimum": 5 }))),
-        [vec![
-            ("src/table.test.ts", 5, 6),
-            ("src/table.test.ts", 9, 10)
-        ]]
+        [vec![("src/table.test.ts", 5, 6), ("src/table.test.ts", 9, 10)]]
     );
     assert_eq!(
         looking(
@@ -682,10 +633,7 @@ fn an_accepted_group_is_left_out_until_its_run_or_its_copies_change() {
     // With `--all` it is listed, marked accepted (spec SHOW-3).
     let all = duplication(&project, &["--hand-off", &hand_off, "--all"]);
 
-    assert_eq!(
-        groups(&all),
-        [vec![("src/a.ts", 2, 6), ("src/a.ts", 9, 15)]]
-    );
+    assert_eq!(groups(&all), [vec![("src/a.ts", 2, 6), ("src/a.ts", 9, 15)]]);
     assert_eq!(all["groups"][0]["accepted"], json!(true));
     assert_eq!(all["settings"]["accepted"], json!([stale, accepted]));
 
@@ -701,11 +649,7 @@ fn an_accepted_group_is_left_out_until_its_run_or_its_copies_change() {
 
     assert_eq!(
         groups(&document),
-        [vec![
-            ("src/a.ts", 2, 6),
-            ("src/a.ts", 9, 15),
-            ("src/b.ts", 2, 6)
-        ]]
+        [vec![("src/a.ts", 2, 6), ("src/a.ts", 9, 15), ("src/b.ts", 2, 6)]]
     );
     assert_eq!(document["groups"][0]["fingerprint"], json!(fingerprint));
     assert_eq!(
@@ -736,10 +680,7 @@ fn an_accepted_group_still_hides_the_groups_inside_it() {
 
     // The bodies' group lies inside the accepted functions' group, so it is not reported either (spec
     // QUIET-1).
-    assert_eq!(
-        duplication(&project, &["--hand-off", &hand_off])["groups"],
-        json!([])
-    );
+    assert_eq!(duplication(&project, &["--hand-off", &hand_off])["groups"], json!([]));
     assert_eq!(
         groups(&duplication(&project, &["--hand-off", &hand_off, "--all"])),
         [vec![("src/a.ts", 1, 7), ("src/a.ts", 8, 16)]]
@@ -749,8 +690,7 @@ fn an_accepted_group_still_hides_the_groups_inside_it() {
 #[test]
 fn finds_copies_in_scripts_and_vue_blocks_only() {
     let project = Project::new("duplication-files");
-    let body =
-        "  let sum = 0;\n  for (const item of items) {\n    sum += item;\n  }\n  return sum;\n";
+    let body = "  let sum = 0;\n  for (const item of items) {\n    sum += item;\n  }\n  return sum;\n";
 
     project
         .write(
@@ -992,10 +932,7 @@ fn jsx_reindented_and_rewrapped_is_the_same_copy() {
     let first = looking(&alike, &pack);
     let second = looking(&wrapped, &pack);
 
-    assert_eq!(
-        groups(&second),
-        [vec![("src/a.tsx", 2, 3), ("src/b.tsx", 2, 13)]]
-    );
+    assert_eq!(groups(&second), [vec![("src/a.tsx", 2, 3), ("src/b.tsx", 2, 13)]]);
     // Indentation and wrapping change neither the fingerprint nor the counts (spec SAME-1, SIZE-1).
     for key in ["fingerprint", "tokens", "lines"] {
         assert_eq!(first["groups"][0][key], second["groups"][0][key], "{key}");
@@ -1042,16 +979,14 @@ export function epsilon(u) {
 
     // A pattern with a hole binds other elements than one without, so only the functions whose holes
     // sit alike are copies (spec SAME-1).
-    assert_eq!(
-        groups(&document),
-        [vec![("src/h.ts", 1, 4), ("src/h.ts", 19, 22)]]
-    );
+    assert_eq!(groups(&document), [vec![("src/h.ts", 1, 4), ("src/h.ts", 19, 22)]]);
 }
 
 #[test]
 fn counts_every_line_a_token_written_over_lines_covers() {
     let project = Project::new("duplication-tokens-over-lines");
-    let query = "export function one(db) {\n  const query = `\n    SELECT a\n    FROM b\n  `;\n  return db.run(query);\n}\n";
+    let query =
+        "export function one(db) {\n  const query = `\n    SELECT a\n    FROM b\n  `;\n  return db.run(query);\n}\n";
     let text = "export function One() {\n  return (\n    <p>\n      Some text\n      here\n    </p>\n  );\n}\n";
 
     project
@@ -1105,10 +1040,7 @@ fn a_jsx_text_s_blank_lines_add_no_line_to_a_run() {
 
     let document = looking(&project, &json!({ "duplicationMinimum": 5 }));
 
-    assert_eq!(
-        groups(&document),
-        [vec![("src/c.tsx", 2, 9), ("src/d.tsx", 2, 9)]]
-    );
+    assert_eq!(groups(&document), [vec![("src/c.tsx", 2, 9), ("src/d.tsx", 2, 9)]]);
     // Lines 2, 3, 4, 6 and 8 hold a token; the blank lines 5 and 7 inside the JSX text add none, as
     // they add nothing to what JSX renders (spec SIZE-1, SAME-1).
     assert_eq!(document["groups"][0]["lines"], json!(5));
@@ -1148,12 +1080,7 @@ export function two() {
             &json!({ "duplicationMinimum": 5, "duplicationIgnore": ignore }),
         ))
         .into_iter()
-        .map(|group| {
-            group
-                .into_iter()
-                .map(|(_, first, last)| (first, last))
-                .collect()
-        })
+        .map(|group| group.into_iter().map(|(_, first, last)| (first, last)).collect())
         .collect::<Vec<Vec<(u64, u64)>>>()
     };
 

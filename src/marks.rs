@@ -88,11 +88,7 @@ impl Marks {
                     .iter()
                     .filter(|files| files.iter().any(|file| glob.files.contains(file)))
                     .count();
-                let stacks = if glob.stacks.len() == 1 {
-                    "stack"
-                } else {
-                    "stacks"
-                };
+                let stacks = if glob.stacks.len() == 1 { "stack" } else { "stacks" };
 
                 Notice::new(
                     LEFT_OUT,
@@ -128,11 +124,7 @@ impl Marks {
 
 /// Marks the files the declarations of the hand-off file name. Without a hand-off file there are no
 /// declarations, and nothing is marked.
-pub fn apply(
-    files: &[File],
-    handed: Option<&HandOff>,
-    notices: &mut Vec<Notice>,
-) -> Result<Marks, Stop> {
+pub fn apply(files: &[File], handed: Option<&HandOff>, notices: &mut Vec<Notice>) -> Result<Marks, Stop> {
     let mut marks = Marks::default();
     let Some(handed) = handed else {
         return Ok(marks);
@@ -152,11 +144,7 @@ pub fn apply(
                     let glob = Glob::new(written).map_err(Stop::new)?;
                     let matched: BTreeSet<String> = files
                         .iter()
-                        .filter(|file| {
-                            folders
-                                .iter()
-                                .any(|folder| under(folder, &file.path, &glob))
-                        })
+                        .filter(|file| folders.iter().any(|folder| under(folder, &file.path, &glob)))
                         .map(|file| file.path.clone())
                         .collect();
 

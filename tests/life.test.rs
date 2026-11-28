@@ -45,12 +45,7 @@ fn git(root: &Path, args: &[&str]) {
     }
 
     let ran = Command::new("git")
-        .args([
-            "-c",
-            "user.name=test",
-            "-c",
-            "user.email=test@example.invalid",
-        ])
+        .args(["-c", "user.name=test", "-c", "user.email=test@example.invalid"])
         .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .current_dir(root)
@@ -100,8 +95,7 @@ fn long_project() -> &'static Path {
                 "import './f0';\nexport const value = 1;\n".to_owned()
             };
 
-            fs::write(chain.join(format!("f{place}.ts")), content)
-                .expect("the file can be written");
+            fs::write(chain.join(format!("f{place}.ts")), content).expect("the file can be written");
         }
 
         let mut deep = String::from("export const deep = ");
@@ -115,10 +109,7 @@ fn long_project() -> &'static Path {
         fs::write(root.join("src").join("deep.ts"), deep).expect("the file can be written");
 
         git(&root, &["add", "--all"]);
-        git(
-            &root,
-            &["commit", "--quiet", "--message", "the long project"],
-        );
+        git(&root, &["commit", "--quiet", "--message", "the long project"]);
 
         root
     })
@@ -137,11 +128,7 @@ fn run(root: &Path, args: &[&str]) -> Output {
 
 /// The document a run printed, which must have succeeded and written no line.
 fn printed(output: &Output) -> Value {
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert!(output.stderr.is_empty());
 
     serde_json::from_slice(&output.stdout).expect("the binary prints JSON")
@@ -156,13 +143,9 @@ fn long_chains_a_long_cycle_and_deep_nesting_do_not_run_the_analyzer_out_of_stac
     printed(&run(root, &["graph"]));
 
     for options in [&[][..], &["--base", "main"][..]] {
-        let args: Vec<&str> = std::iter::once("audit")
-            .chain(options.iter().copied())
-            .collect();
+        let args: Vec<&str> = std::iter::once("audit").chain(options.iter().copied()).collect();
         let report = printed(&run(root, &args));
-        let results = report["runs"][0]["results"]
-            .as_array()
-            .expect("a list of results");
+        let results = report["runs"][0]["results"].as_array().expect("a list of results");
 
         // The one finding is the cycle, all its files in one set; the chain and the re-exports bring
         // `value` to the entry point, so nothing else is unused.
@@ -203,16 +186,13 @@ fn target() -> String {
 /// platform package beside it. Returns the launcher's script.
 fn installed(home: &Path) -> PathBuf {
     let scope = home.join("node_modules").join("@dabay6");
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("npm")
-        .join("yak-analyzer");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("npm").join("yak-analyzer");
     let main = scope.join("yak-analyzer");
 
     for part in ["bin/yak-analyzer.js", "lib/launch.js", "package.json"] {
         let to = main.join(part);
 
-        fs::create_dir_all(to.parent().expect("a file has a folder"))
-            .expect("the folder can be made");
+        fs::create_dir_all(to.parent().expect("a file has a folder")).expect("the folder can be made");
         fs::copy(source.join(part), &to).expect("the launcher's file can be copied");
     }
 
@@ -262,10 +242,7 @@ fn never_written(home: &Path) -> (String, Option<Child>) {
         (name, Some(server))
     } else {
         let fifo = home.join("hand-off.json");
-        let made = Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .expect("mkfifo starts");
+        let made = Command::new("mkfifo").arg(&fifo).status().expect("mkfifo starts");
 
         assert!(made.success());
 
@@ -291,9 +268,7 @@ fn the_binary_ends_soon_after_the_launcher_that_started_it_and_writes_nothing() 
     // The launcher starts the binary, whose audit waits on the hand-off file.
     thread::sleep(Duration::from_secs(2));
     assert!(
-        node.try_wait()
-            .expect("the launcher can be asked")
-            .is_none(),
+        node.try_wait().expect("the launcher can be asked").is_none(),
         "the audit is still running"
     );
 
@@ -319,11 +294,7 @@ fn the_binary_ends_soon_after_the_launcher_that_started_it_and_writes_nothing() 
         .expect("the binary ends after the launcher");
 
     // It ends within five seconds, and writes nothing (dead-code spec LIFE-1).
-    assert!(
-        stopped.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        stopped.elapsed()
-    );
+    assert!(stopped.elapsed() < Duration::from_secs(5), "{:?}", stopped.elapsed());
     assert_eq!(String::from_utf8_lossy(&written), "");
 
     if let Some(mut server) = server {
@@ -402,9 +373,7 @@ fn watching(binary: u32) -> Command {
 
         watcher.args([
             "-c",
-            &format!(
-                "while ! ps -A -o pgid=,args= | grep -q '^ *{binary} .*cat-file'; do :; done; echo reading"
-            ),
+            &format!("while ! ps -A -o pgid=,args= | grep -q '^ *{binary} .*cat-file'; do :; done; echo reading"),
         ]);
 
         watcher
@@ -434,18 +403,13 @@ fn gits_running(binary: u32) -> usize {
         Command::new("sh")
             .args([
                 "-c",
-                &format!(
-                    "ps -A -o pgid=,stat=,comm= | awk '$1 == {binary} && $2 !~ /^Z/ && $3 ~ /git/' | wc -l"
-                ),
+                &format!("ps -A -o pgid=,stat=,comm= | awk '$1 == {binary} && $2 !~ /^Z/ && $3 ~ /git/' | wc -l"),
             ])
             .output()
     }
     .expect("the process list can be read");
 
-    String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .parse()
-        .expect("a count")
+    String::from_utf8_lossy(&output.stdout).trim().parse().expect("a count")
 }
 
 /// Starts an audit of the long project with its own commit as the base, leading a process group of its
@@ -473,10 +437,7 @@ fn an_audit_killed_while_it_reads_a_base_leaves_nothing_changed_and_no_git_runni
     let before = snapshot(root);
     let mut binary = audit_with_base(root);
     let id = binary.id();
-    let mut watcher = watching(id)
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("the watcher starts");
+    let mut watcher = watching(id).stdout(Stdio::piped()).spawn().expect("the watcher starts");
     let said = watcher.stdout.take().expect("the watcher's output");
     let (sender, reading) = mpsc::channel();
 
@@ -492,11 +453,7 @@ fn an_audit_killed_while_it_reads_a_base_leaves_nothing_changed_and_no_git_runni
             break;
         }
 
-        if binary
-            .try_wait()
-            .expect("the binary can be asked")
-            .is_some()
-        {
+        if binary.try_wait().expect("the binary can be asked").is_some() {
             let _ = watcher.kill();
 
             panic!("the audit ended before the test saw it read the base");

@@ -66,9 +66,7 @@ fn main() -> ExitCode {
     panic::set_hook(Box::new(|fault| {
         eprintln!(
             "{}",
-            stop::line(&format!(
-                "a fault in the analyzer itself, not in the project: {fault}"
-            ))
+            stop::line(&format!("a fault in the analyzer itself, not in the project: {fault}"))
         );
     }));
 
@@ -124,15 +122,9 @@ fn run() -> ExitCode {
 
             code
         }
-        Ok(Command::Audit { hand_off, base }) => {
-            ended(audit::run(hand_off.as_deref(), base.as_deref()))
-        }
-        Ok(Command::Complexity { hand_off, all }) => {
-            ended(complexity::run(hand_off.as_deref(), all))
-        }
-        Ok(Command::Duplication { hand_off, all }) => {
-            ended(duplication::run(hand_off.as_deref(), all))
-        }
+        Ok(Command::Audit { hand_off, base }) => ended(audit::run(hand_off.as_deref(), base.as_deref())),
+        Ok(Command::Complexity { hand_off, all }) => ended(complexity::run(hand_off.as_deref(), all)),
+        Ok(Command::Duplication { hand_off, all }) => ended(duplication::run(hand_off.as_deref(), all)),
         Err(refusal) => {
             eprintln!("{}", stop::line(&refusal));
 

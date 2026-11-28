@@ -15,8 +15,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use oxc_resolver::{
-    FileMetadata, FileSystem, ResolveError, ResolveOptions, ResolverGeneric, TsConfig,
-    TsconfigDiscovery,
+    FileMetadata, FileSystem, ResolveError, ResolveOptions, ResolverGeneric, TsConfig, TsconfigDiscovery,
 };
 use serde_json::{Map, Value, json};
 
@@ -246,10 +245,7 @@ pub fn load(
                 continue;
             }
         };
-        let Targets {
-            extends,
-            references,
-        } = targets.remove(&path).unwrap_or_default();
+        let Targets { extends, references } = targets.remove(&path).unwrap_or_default();
 
         for (text, target) in &extends {
             let why = match target {
@@ -337,10 +333,7 @@ impl Loaded {
 
         for path in &self.named {
             if let Some(config) = self.configs.get(path) {
-                served.insert(
-                    absolute(&self.root, path),
-                    self.served(path, config).to_string(),
-                );
+                served.insert(absolute(&self.root, path), self.served(path, config).to_string());
             }
         }
 
@@ -454,10 +447,10 @@ impl Loaded {
                 None => vec![within(folder, "src"), folder.to_owned()],
             };
 
-            builds.entry(folder.to_owned()).or_default().push((
-                file_name(path) != "tsconfig.json",
-                Build { out_dir, sources },
-            ));
+            builds
+                .entry(folder.to_owned())
+                .or_default()
+                .push((file_name(path) != "tsconfig.json", Build { out_dir, sources }));
         }
 
         builds
@@ -481,8 +474,7 @@ impl Loaded {
             .get("compilerOptions")
             .and_then(|options| options.get(field))
         {
-            return (!folder.starts_with('/') && !folder.contains(':'))
-                .then(|| normalized(parent(path), folder));
+            return (!folder.starts_with('/') && !folder.contains(':')).then(|| normalized(parent(path), folder));
         }
 
         config.extends.iter().rev().find_map(|target| {
@@ -514,10 +506,7 @@ impl Configs {
     /// of two as long (spec RES-2, step 2).
     pub fn paths(&self, config: &TsConfig, specifier: &str) -> Option<Mapped> {
         let paths = config.compiler_options.paths.as_ref()?;
-        let (key, star) = match paths
-            .get_key_value(specifier)
-            .filter(|(key, _)| !key.contains('*'))
-        {
+        let (key, star) = match paths.get_key_value(specifier).filter(|(key, _)| !key.contains('*')) {
             Some((key, _)) => (key.as_str(), None),
             None => {
                 let mut best: Option<(&str, &str)> = None;
@@ -539,10 +528,7 @@ impl Configs {
                 let (key, before) = best?;
                 let after = &key[before.len() + 1..];
 
-                (
-                    key,
-                    Some(&specifier[before.len()..specifier.len() - after.len()]),
-                )
+                (key, Some(&specifier[before.len()..specifier.len() - after.len()]))
             }
         };
 
@@ -621,10 +607,7 @@ impl Finder<'_> {
             return Ok(Target::Missing(tried[0].clone()));
         }
 
-        if let Some(found) = tried
-            .iter()
-            .find(|candidate| self.listed.contains(candidate.as_str()))
-        {
+        if let Some(found) = tried.iter().find(|candidate| self.listed.contains(candidate.as_str())) {
             return Ok(Target::Read(found.clone()));
         }
 
@@ -751,8 +734,7 @@ fn read_targets(targets: Vec<(String, Target)>, skipped: &BTreeSet<String>) -> V
 fn parse(tree: &Tree, path: &str) -> Result<Map<String, Value>, String> {
     let bytes = tree.read(path).map_err(|error| error.to_string())?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    let mut text =
-        String::from_utf8(bytes.to_vec()).map_err(|_| "it is not valid UTF-8".to_owned())?;
+    let mut text = String::from_utf8(bytes.to_vec()).map_err(|_| "it is not valid UTF-8".to_owned())?;
 
     json_strip_comments::strip(&mut text).map_err(|error| error.to_string())?;
 
@@ -772,11 +754,7 @@ fn unreadable(path: &str, why: &str) -> Stop {
 
 /// Checks the form of each field of a config that the analyzer reads (spec CFG-1, PACK-6).
 fn forms(fields: &Map<String, Value>, file: &str) -> Result<(), Stop> {
-    let paths = |value: &Value| {
-        value
-            .as_array()
-            .is_some_and(|list| list.iter().all(Value::is_string))
-    };
+    let paths = |value: &Value| value.as_array().is_some_and(|list| list.iter().all(Value::is_string));
 
     if let Some(value) = fields.get("extends")
         && !(value.is_string() || paths(value))
@@ -796,11 +774,7 @@ fn forms(fields: &Map<String, Value>, file: &str) -> Result<(), Stop> {
                 .all(|reference| reference.get("path").is_some_and(Value::is_string))
         })
     }) {
-        return Err(misshapen(
-            "references",
-            file,
-            "a list of objects, each with a `path`",
-        ));
+        return Err(misshapen("references", file, "a list of objects, each with a `path`"));
     }
 
     let options = match fields.get("compilerOptions") {
@@ -809,11 +783,10 @@ fn forms(fields: &Map<String, Value>, file: &str) -> Result<(), Stop> {
         Some(_) => return Err(misshapen("compilerOptions", file, "an object")),
     };
 
-    if options.get("paths").is_some_and(|value| {
-        !value
-            .as_object()
-            .is_some_and(|patterns| patterns.values().all(paths))
-    }) {
+    if options
+        .get("paths")
+        .is_some_and(|value| !value.as_object().is_some_and(|patterns| patterns.values().all(paths)))
+    {
         return Err(misshapen(
             "compilerOptions.paths",
             file,
@@ -823,11 +796,7 @@ fn forms(fields: &Map<String, Value>, file: &str) -> Result<(), Stop> {
 
     for field in ["baseUrl", "outDir", "rootDir"] {
         if options.get(field).is_some_and(|value| !value.is_string()) {
-            return Err(misshapen(
-                &format!("compilerOptions.{field}"),
-                file,
-                "a path",
-            ));
+            return Err(misshapen(&format!("compilerOptions.{field}"), file, "a path"));
         }
     }
 

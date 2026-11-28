@@ -138,11 +138,8 @@ impl Entries {
                 .points
                 .iter()
                 .filter_map(|(path, sources)| {
-                    let kept: BTreeSet<Source> = sources
-                        .iter()
-                        .filter(|source| !source.unreported())
-                        .cloned()
-                        .collect();
+                    let kept: BTreeSet<Source> =
+                        sources.iter().filter(|source| !source.unreported()).cloned().collect();
 
                     (!kept.is_empty()).then(|| (path.clone(), kept))
                 })
@@ -194,20 +191,12 @@ pub fn find(project: &Project<'_>, notices: &mut Vec<Notice>) -> Result<Entries,
             }
         }
 
-        if let Some(exports) = package
-            .exports
-            .as_ref()
-            .filter(|_| !internal.contains(&package.folder))
-        {
+        if let Some(exports) = package.exports.as_ref().filter(|_| !internal.contains(&package.folder)) {
             exported(project, package, exports, &mut entries, &mut unmapped);
         }
     }
 
-    let listed: BTreeSet<&str> = project
-        .files
-        .iter()
-        .map(|file| file.path.as_str())
-        .collect();
+    let listed: BTreeSet<&str> = project.files.iter().map(|file| file.path.as_str()).collect();
 
     for (config, named) in &project.configs.named_files {
         if listed.contains(named.as_str()) {
@@ -234,9 +223,11 @@ pub fn find(project: &Project<'_>, notices: &mut Vec<Notice>) -> Result<Entries,
     for package in &project.packages.list {
         let fault = if unmapped.contains(&package.folder) {
             Some(Fault::UnmappedTarget)
-        } else if entries.points.keys().all(|path| {
-            project.packages.of_file.get(path).map(String::as_str) != Some(package.folder.as_str())
-        }) {
+        } else if entries
+            .points
+            .keys()
+            .all(|path| project.packages.of_file.get(path).map(String::as_str) != Some(package.folder.as_str()))
+        {
             Some(Fault::NoEntryPoint)
         } else {
             None
@@ -269,8 +260,7 @@ fn exported(
         Some(map) => map.clone(),
         None => Map::from_iter([(".".to_owned(), exports.clone())]),
     };
-    let hidden =
-        |subpath: &str| resolve::matched(&map, subpath).is_some_and(|(value, _)| value.is_null());
+    let hidden = |subpath: &str| resolve::matched(&map, subpath).is_some_and(|(value, _)| value.is_null());
     let in_package = |path: &str| inside(folder_path(&package.folder), path).is_some();
 
     for (key, value) in &map {
@@ -285,8 +275,7 @@ fn exported(
                 let mut found = false;
 
                 for file in project.files.iter().filter(|file| in_package(&file.path)) {
-                    let Some(star) = places.iter().find_map(|place| filled(place, &file.path))
-                    else {
+                    let Some(star) = places.iter().find_map(|place| filled(place, &file.path)) else {
                         continue;
                     };
 
@@ -413,15 +402,11 @@ fn commands<'p>(project: &Project<'p>, notices: &mut Vec<Notice>) -> Vec<Command
     for stack in &handed.stacks {
         let declarations = stack.pack.get("commandFiles").and_then(Value::as_array);
 
-        for declaration in declarations
-            .into_iter()
-            .flatten()
-            .filter_map(CommandFiles::of)
-        {
+        for declaration in declarations.into_iter().flatten().filter_map(CommandFiles::of) {
             for file in project.files {
-                let Some(base) = deepest(&handed.folders, &file.path).filter(|base| {
-                    inside(base, &file.path).is_some_and(|rest| declaration.file.matches(rest))
-                }) else {
+                let Some(base) = deepest(&handed.folders, &file.path)
+                    .filter(|base| inside(base, &file.path).is_some_and(|rest| declaration.file.matches(rest)))
+                else {
                     continue;
                 };
 
@@ -576,15 +561,9 @@ fn scripted(project: &Project<'_>, commands: &[Command<'_>], entries: &mut Entri
     }
 
     for command in commands {
-        let mut words = command
-            .words
-            .iter()
-            .skip_while(|word| tools::is_assignment(word));
+        let mut words = command.words.iter().skip_while(|word| tools::is_assignment(word));
 
-        if !words
-            .next()
-            .is_some_and(|program| programs.contains(program.as_str()))
-        {
+        if !words.next().is_some_and(|program| programs.contains(program.as_str())) {
             continue;
         }
 
@@ -618,20 +597,11 @@ fn scripted(project: &Project<'_>, commands: &[Command<'_>], entries: &mut Entri
 /// not. A file both matched and named is read from each folder its value is relative to. A glob of the
 /// file's that the analyzer does not read is passed over with a notice, and so is a word of a command
 /// that names no listed file (spec ENTRY-6; comparison spec CONF-1 to CONF-3, CI-2).
-fn configured(
-    project: &Project<'_>,
-    commands: &[Command<'_>],
-    entries: &mut Entries,
-    notices: &mut Vec<Notice>,
-) {
+fn configured(project: &Project<'_>, commands: &[Command<'_>], entries: &mut Entries, notices: &mut Vec<Notice>) {
     let Some(handed) = project.handed else {
         return;
     };
-    let listed: BTreeSet<&str> = project
-        .files
-        .iter()
-        .map(|file| file.path.as_str())
-        .collect();
+    let listed: BTreeSet<&str> = project.files.iter().map(|file| file.path.as_str()).collect();
     let mut missing = BTreeSet::new();
 
     for stack in &handed.stacks {
@@ -650,17 +620,14 @@ fn configured(
             let mut readings: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
             for config in project.files {
-                let Some(base) = deepest(&handed.folders, &config.path).filter(|base| {
-                    inside(base, &config.path).is_some_and(|rest| declaration.file.matches(rest))
-                }) else {
+                let Some(base) = deepest(&handed.folders, &config.path)
+                    .filter(|base| inside(base, &config.path).is_some_and(|rest| declaration.file.matches(rest)))
+                else {
                     continue;
                 };
                 let folder = relative(declaration.relative_to, &config.path, base, base).to_owned();
 
-                readings
-                    .entry(config.path.clone())
-                    .or_default()
-                    .insert(folder);
+                readings.entry(config.path.clone()).or_default().insert(folder);
             }
 
             if let Some(options) = &declaration.options {
@@ -705,9 +672,11 @@ fn configured(
         }
     }
 
-    notices.extend(missing.into_iter().map(|(manifest, sentence)| {
-        Notice::new("script-config-not-listed", Some(manifest), sentence)
-    }));
+    notices.extend(
+        missing
+            .into_iter()
+            .map(|(manifest, sentence)| Notice::new("script-config-not-listed", Some(manifest), sentence)),
+    );
 }
 
 /// The listed files a glob of a configuration file's value matches, from the root: as written, or,
@@ -744,12 +713,7 @@ fn matching<'p>(project: &Project<'p>, written: &str) -> Vec<&'p str> {
 /// The folder, from the root, a configuration file's value is relative to: the file's own for
 /// `config`, that of the `package.json` whose script named the file for `script`, and the detection
 /// folder given for `detection` (spec ENTRY-6, CONF-1).
-fn relative<'f>(
-    relative_to: &str,
-    config: &'f str,
-    detection: &'f str,
-    script: &'f str,
-) -> &'f str {
+fn relative<'f>(relative_to: &str, config: &'f str, detection: &'f str, script: &'f str) -> &'f str {
     match relative_to {
         "config" => config.rsplit_once('/').map_or("", |(folder, _)| folder),
         "script" => script,
@@ -863,10 +827,7 @@ impl<'d> Options<'d> {
     /// the command's first word that is the program, the word after one of the option names, and the
     /// value of a word `<name>=value`, each time an option is given (spec CONF-2).
     fn values<'c>(&self, command: &'c [String]) -> Vec<(&'c str, &'c str)> {
-        let Some(start) = command
-            .iter()
-            .position(|word| program_name(word) == self.program)
-        else {
+        let Some(start) = command.iter().position(|word| program_name(word) == self.program) else {
             return Vec::new();
         };
         let mut found = Vec::new();
@@ -916,13 +877,7 @@ impl<'d> Declared<'d> {
     /// The globs a configuration file's value gives, each joined to the folder the value is relative
     /// to and so from the root: the value where it is a literal and leaves a glob the analyzer reads,
     /// and the declaration's `default` where it does not.
-    fn globs(
-        &self,
-        tree: &Tree,
-        path: &str,
-        folder: &str,
-        notices: &mut Vec<Notice>,
-    ) -> Vec<String> {
+    fn globs(&self, tree: &Tree, path: &str, folder: &str, notices: &mut Vec<Notice>) -> Vec<String> {
         let stated = tree
             .read(path)
             .ok()
@@ -980,9 +935,7 @@ impl CommandFiles {
         Some(Self {
             file: Glob::new(declaration.get("file")?.as_str()?).ok()?,
             commands: property_paths(declaration.get("commands")),
-            folder: declaration
-                .get("folder")
-                .map(|value| property_paths(Some(value))),
+            folder: declaration.get("folder").map(|value| property_paths(Some(value))),
         })
     }
 }
@@ -1022,10 +975,7 @@ fn resolved(folder: &str, glob: &str) -> Option<String> {
         return None;
     }
 
-    let mut segments: Vec<&str> = folder
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect();
+    let mut segments: Vec<&str> = folder.split('/').filter(|segment| !segment.is_empty()).collect();
     let mut wild = false;
 
     for segment in glob.split('/') {
@@ -1082,11 +1032,7 @@ fn internal(handed: Option<&HandOff>) -> BTreeSet<String> {
 /// looked in, a project's from the root. A glob that matches no file in a folder is mapped back from
 /// build output there; one that matches nothing either way gives a notice (spec ENTRY-1, ENTRY-3,
 /// ENTRY-4).
-fn declared(
-    project: &Project<'_>,
-    entries: &mut Entries,
-    notices: &mut Vec<Notice>,
-) -> Result<(), Stop> {
+fn declared(project: &Project<'_>, entries: &mut Entries, notices: &mut Vec<Notice>) -> Result<(), Stop> {
     let Some(handed) = project.handed else {
         return Ok(());
     };
@@ -1178,12 +1124,7 @@ fn mapped_globs(written: &str, base: &str, project: &Project<'_>) -> Vec<String>
 
     for build in project.configs.builds(package) {
         if let Some(within) = inside(&build.out_dir, &folder) {
-            globs.extend(
-                build
-                    .sources
-                    .iter()
-                    .map(|source| join(&[source, within, &rest])),
-            );
+            globs.extend(build.sources.iter().map(|source| join(&[source, within, &rest])));
         }
     }
 
@@ -1201,10 +1142,7 @@ fn mapped_globs(written: &str, base: &str, project: &Project<'_>) -> Vec<String>
 /// The end of a glob with its output ending made the source endings, where its last segment ends in
 /// one, alone or among braces; nothing where it does not.
 fn source_endings(rest: &str) -> Option<String> {
-    if let Some(stem) = OUTPUT_ENDINGS
-        .iter()
-        .find_map(|ending| rest.strip_suffix(ending))
-    {
+    if let Some(stem) = OUTPUT_ENDINGS.iter().find_map(|ending| rest.strip_suffix(ending)) {
         return Some(format!("{stem}{SOURCE_ENDINGS}"));
     }
 

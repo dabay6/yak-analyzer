@@ -54,16 +54,12 @@ fn reads_a_chain_of_more_scripts_than_threads_in_the_list_order() {
     // 64 scripts: more than the threads of any machine the tests run on, so the pre-read hands some
     // thread several files (parallel reading spec PTEST-3).
     let project = Project::new("imports-many");
-    let names: Vec<String> = (0..64)
-        .map(|number| format!("src/f{number:02}.ts"))
-        .collect();
+    let names: Vec<String> = (0..64).map(|number| format!("src/f{number:02}.ts")).collect();
 
     for (number, name) in names.iter().enumerate() {
         let next = number + 1;
         let content = if next < names.len() {
-            format!(
-                "import {{ n{next} }} from './f{next:02}';\nexport const n{number} = n{next};\n"
-            )
+            format!("import {{ n{next} }} from './f{next:02}';\nexport const n{number} = n{next};\n")
         } else {
             format!("export const n{number} = {number};\n")
         };
@@ -75,10 +71,7 @@ fn reads_a_chain_of_more_scripts_than_threads_in_the_list_order() {
 
     let document = project.graph();
 
-    assert_eq!(
-        paths(&document),
-        names.iter().map(String::as_str).collect::<Vec<_>>()
-    );
+    assert_eq!(paths(&document), names.iter().map(String::as_str).collect::<Vec<_>>());
 
     for (number, name) in names.iter().enumerate() {
         let next = number + 1;
@@ -216,22 +209,13 @@ fn reads_each_kind_of_script_in_its_own_language() {
             "src/view.jsx",
             "import a from './a';\nexport const V = () => <div />;\n",
         )
-        .write(
-            "src/old.js",
-            "import b from './b';\nexport const W = () => <span />;\n",
-        )
+        .write("src/old.js", "import b from './b';\nexport const W = () => <span />;\n")
         .write(
             "src/page.tsx",
             "import c from './c';\nexport const P = (): JSX.Element => <p />;\n",
         )
-        .write(
-            "src/server.cjs",
-            "const d = require('./d');\nmodule.exports = d;\n",
-        )
-        .write(
-            "src/tool.mts",
-            "import e from './e';\nexport const t: number = e;\n",
-        )
+        .write("src/server.cjs", "const d = require('./d');\nmodule.exports = d;\n")
+        .write("src/tool.mts", "import e from './e';\nexport const t: number = e;\n")
         .write(
             "types/env.d.ts",
             "declare module 'virtual' {\n  export * from './f';\n}\n",
@@ -257,10 +241,7 @@ fn reads_a_script_that_parses_only_as_a_script() {
 
     // `with` is not allowed in a module, which is strict, and is in a script.
     project
-        .write(
-            "legacy/old.js",
-            "with (Math) {\n  require('./helper');\n}\n",
-        )
+        .write("legacy/old.js", "with (Math) {\n  require('./helper');\n}\n")
         .commit();
 
     let document = project.graph();
@@ -314,14 +295,8 @@ fn stops_on_a_tracked_script_that_does_not_parse_the_first_by_path() {
 fn stops_on_a_tracked_script_that_is_not_valid_utf8() {
     let project = Project::new("imports-not-utf8");
 
-    project
-        .write("src/main.ts", "export const a = 1;\n")
-        .commit();
-    std::fs::write(
-        project.root.join("src/main.ts"),
-        b"export const a = '\xFF';\n",
-    )
-    .expect("the file can be written");
+    project.write("src/main.ts", "export const a = 1;\n").commit();
+    std::fs::write(project.root.join("src/main.ts"), b"export const a = '\xFF';\n").expect("the file can be written");
 
     assert_eq!(
         stopped(&project.run(|_| {})),
@@ -342,17 +317,11 @@ fn skips_an_untracked_script_that_does_not_parse_with_a_notice() {
     let document = project.graph();
 
     assert_eq!(file(&document, "scratch.ts").get("imports"), None);
-    assert_eq!(
-        notices(&document),
-        ["no-hand-off-file", "untracked-file-skipped"]
-    );
-    assert!(
-        document["notices"][1]["sentence"]
-            .as_str()
-            .is_some_and(|sentence| sentence
-                .starts_with("The untracked file does not parse (line 1: ")
-                && sentence.ends_with("), so its imports are not read."))
-    );
+    assert_eq!(notices(&document), ["no-hand-off-file", "untracked-file-skipped"]);
+    assert!(document["notices"][1]["sentence"].as_str().is_some_and(|sentence| {
+        sentence.starts_with("The untracked file does not parse (line 1: ")
+            && sentence.ends_with("), so its imports are not read.")
+    }));
 }
 
 #[test]
@@ -482,10 +451,7 @@ fn reads_what_a_script_exports_each_once_as_a_value_or_a_type() {
              /* \u{1F600} */ export const [\u{3C0}, after] = [1, 2];\n\
              export default class {}\n",
         )
-        .write(
-            "src/common.cjs",
-            "module.exports = { a: 1 };\nexports.b = 2;\n",
-        )
+        .write("src/common.cjs", "module.exports = { a: 1 };\nexports.b = 2;\n")
         .commit();
 
     let document = project.graph();
@@ -620,16 +586,10 @@ fn counts_a_use_where_a_binding_is_referred_to_and_not_where_it_is_only_imported
             "const nowhere = 1;\nconst lib = { three: 3 };\nconsole.log(nowhere, lib.three);\n",
         )
         .write("src/bag.ts", "export const x = 1;\nexport const y = 2;\n")
-        .write(
-            "src/whole.ts",
-            "import * as bag from './bag';\nconsole.log(bag);\n",
-        )
+        .write("src/whole.ts", "import * as bag from './bag';\nconsole.log(bag);\n")
         .write("src/thing.js", "export const twin = 1;\n")
         .write("src/thing.d.ts", "export declare const twin: number;\n")
-        .write(
-            "src/twins.ts",
-            "import { twin } from './thing';\nconsole.log(twin);\n",
-        )
+        .write("src/twins.ts", "import { twin } from './thing';\nconsole.log(twin);\n")
         .commit();
 
     let document = project.graph();
@@ -650,22 +610,13 @@ fn counts_a_use_where_a_binding_is_referred_to_and_not_where_it_is_only_imported
     // An export its own file refers to is marked, and is not used by another file.
     assert_eq!(
         exports(&document, "src/lib.ts")[2..4],
-        [
-            ("inFileOnly", "value", 3, 14, true),
-            ("nowhere", "value", 4, 14, false),
-        ]
+        [("inFileOnly", "value", 3, 14, true), ("nowhere", "value", 4, 14, false),]
     );
     // A namespace referred to in any other way uses every export.
     assert_eq!(uses(&document, "src/bag.ts"), [("*", "src/whole.ts", 2)]);
     // An import that leads to several files uses the export in each.
-    assert_eq!(
-        uses(&document, "src/thing.d.ts"),
-        [("twin", "src/twins.ts", 2)]
-    );
-    assert_eq!(
-        uses(&document, "src/thing.js"),
-        [("twin", "src/twins.ts", 2)]
-    );
+    assert_eq!(uses(&document, "src/thing.d.ts"), [("twin", "src/twins.ts", 2)]);
+    assert_eq!(uses(&document, "src/thing.js"), [("twin", "src/twins.ts", 2)]);
 }
 
 #[test]
@@ -680,23 +631,14 @@ fn passes_a_use_on_through_re_exports_to_the_file_that_declares_the_name() {
              import { kept } from './middle';\n\
              export { kept };\n",
         )
-        .write(
-            "src/middle.ts",
-            "export * from './leaf';\nexport * from './loop';\n",
-        )
+        .write("src/middle.ts", "export * from './leaf';\nexport * from './loop';\n")
         // Two files that pass each other's names on end the walk all the same.
-        .write(
-            "src/loop.ts",
-            "export * from './middle';\nexport const looped = 1;\n",
-        )
+        .write("src/loop.ts", "export * from './middle';\nexport const looped = 1;\n")
         .write(
             "src/leaf.ts",
             "export const leaf = 1;\nexport const kept = 2;\nexport const spare = 3;\nexport default 4;\n",
         )
-        .write(
-            "src/group.ts",
-            "export const g1 = 1;\nexport const g2 = 2;\n",
-        )
+        .write("src/group.ts", "export const g1 = 1;\nexport const g2 = 2;\n")
         .write(
             "src/main.ts",
             "import { renamed, group, kept, missing } from './index';\n\
@@ -733,10 +675,7 @@ fn passes_a_use_on_through_re_exports_to_the_file_that_declares_the_name() {
             ("spare", "src/all.ts", 2),
         ]
     );
-    assert_eq!(
-        uses(&document, "src/loop.ts"),
-        [("looped", "src/all.ts", 2)]
-    );
+    assert_eq!(uses(&document, "src/loop.ts"), [("looped", "src/all.ts", 2)]);
     assert_eq!(uses(&document, "src/group.ts"), [("*", "src/main.ts", 3)]);
     // Neither file that only passes names on has an export of its own (spec USE-2a).
     assert_eq!(exports(&document, "src/index.ts"), []);
@@ -763,10 +702,7 @@ fn uses_the_name_a_type_import_reads_and_every_export_where_it_reads_none() {
     let document = project.graph();
 
     // A type import uses the name it reads, and every export where it reads none (spec USE-2).
-    assert_eq!(
-        uses(&document, "src/types.ts"),
-        [("Picked", "src/main.ts", 1)]
-    );
+    assert_eq!(uses(&document, "src/types.ts"), [("Picked", "src/main.ts", 1)]);
     assert_eq!(uses(&document, "src/shapes.ts"), [("*", "src/main.ts", 2)]);
 }
 
@@ -830,20 +766,11 @@ fn follows_the_names_read_off_what_an_import_call_or_a_require_loads() {
         uses(&document, "src/destructured.ts"),
         [("nested", main, 4), ("other", main, 4), ("used", main, 4)]
     );
-    assert_eq!(
-        uses(&document, "src/destructured-required.ts"),
-        [("used", main, 5)]
-    );
-    assert_eq!(
-        uses(&document, "src/held.ts"),
-        [("also", main, 7), ("used", main, 7)]
-    );
+    assert_eq!(uses(&document, "src/destructured-required.ts"), [("used", main, 5)]);
+    assert_eq!(uses(&document, "src/held.ts"), [("also", main, 7), ("used", main, 7)]);
     assert_eq!(uses(&document, "src/held-required.ts"), [("used", main, 9)]);
     assert_eq!(uses(&document, "src/then.ts"), [("used", main, 10)]);
-    assert_eq!(
-        uses(&document, "src/then-destructured.ts"),
-        [("used", main, 11)]
-    );
+    assert_eq!(uses(&document, "src/then-destructured.ts"), [("used", main, 11)]);
     assert_eq!(
         uses(&document, "src/promise.ts"),
         [("also", main, 14), ("used", main, 13)]
@@ -906,11 +833,7 @@ fn uses_every_export_where_what_a_call_loads_is_passed_on_or_read_another_way() 
     // another way, and a `then` given a callback it can't see: each uses every export, from the line of
     // the call (comparison spec DYN-2, DYN-4).
     for (path, line) in escaped {
-        assert_eq!(
-            uses(&document, path),
-            [("*", "src/main.ts", line)],
-            "{path}"
-        );
+        assert_eq!(uses(&document, path), [("*", "src/main.ts", line)], "{path}");
     }
 }
 

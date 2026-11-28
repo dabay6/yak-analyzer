@@ -55,8 +55,7 @@ impl Project {
     pub fn write(&self, path: &str, content: &str) -> &Self {
         let file = self.root.join(path);
 
-        fs::create_dir_all(file.parent().expect("a file has a folder"))
-            .expect("the folder can be made");
+        fs::create_dir_all(file.parent().expect("a file has a folder")).expect("the folder can be made");
         fs::write(file, content).expect("the file can be written");
 
         self
@@ -66,18 +65,13 @@ impl Project {
     pub fn git(&self, args: &[&str]) -> String {
         let mut git = Command::new("git");
 
-        git.args([
-            "-c",
-            "user.name=test",
-            "-c",
-            "user.email=test@example.invalid",
-        ])
-        .args(["-c", "protocol.file.allow=always"])
-        // A commit may start git's maintenance in the background, which takes and drops a lock file
-        // under `.git` while a test reads the folder.
-        .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
-        .args(args)
-        .current_dir(&self.root);
+        git.args(["-c", "user.name=test", "-c", "user.email=test@example.invalid"])
+            .args(["-c", "protocol.file.allow=always"])
+            // A commit may start git's maintenance in the background, which takes and drops a lock file
+            // under `.git` while a test reads the folder.
+            .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
+            .args(args)
+            .current_dir(&self.root);
 
         let ran = alone(&mut git).output().expect("git starts");
 
@@ -125,11 +119,7 @@ impl Project {
     pub fn hand_off(&self, root: &Path, folders: &[&str], stacks: Value) -> String {
         let folder = self.home.join("hand-off");
         let file = folder.join("hand-off.json");
-        let text = |path: &Path| {
-            path.to_str()
-                .expect("the test's folder is valid UTF-8")
-                .to_owned()
-        };
+        let text = |path: &Path| path.to_str().expect("the test's folder is valid UTF-8").to_owned();
         let document = json!({
             "formatVersion": 1,
             "root": text(root),
@@ -147,11 +137,7 @@ impl Project {
 
 /// The document a successful run printed.
 pub fn printed(output: &Output) -> Value {
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert!(output.stderr.is_empty());
 
     serde_json::from_slice(&output.stdout).expect("the binary prints JSON")

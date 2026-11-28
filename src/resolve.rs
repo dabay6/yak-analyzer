@@ -78,9 +78,7 @@ const BUILTINS: [&str; 54] = [
 
 /// The endings a script's path may be given, in the order they are tried: TypeScript before JavaScript,
 /// then a type declaration file (spec RES-3).
-const ENDINGS: [&str; 9] = [
-    ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts",
-];
+const ENDINGS: [&str; 9] = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts"];
 
 /// A script's output ending, and the source forms it is looked for under first (spec RES-3).
 const SOURCE_FORMS: [(&str, &[&str]); 4] = [
@@ -226,11 +224,7 @@ impl<'p> Resolver<'p> {
     /// A resolver over the file list, the packages and the tsconfig files.
     pub fn new(listing: &'p Listing, packages: &'p Packages, configs: &'p Configs) -> Self {
         Self {
-            files: listing
-                .files
-                .iter()
-                .map(|file| file.path.as_str())
-                .collect(),
+            files: listing.files.iter().map(|file| file.path.as_str()).collect(),
             listing,
             packages,
             by_folder: packages
@@ -243,11 +237,7 @@ impl<'p> Resolver<'p> {
     }
 
     /// Where every import of every script read leads, by the script's path, in the order of its imports.
-    pub fn resolve(
-        &self,
-        root: &Path,
-        scripts: &Scripts,
-    ) -> Result<BTreeMap<String, Vec<Resolution>>, Stop> {
+    pub fn resolve(&self, root: &Path, scripts: &Scripts) -> Result<BTreeMap<String, Vec<Resolution>>, Stop> {
         let mut found: Vec<(&str, Vec<(Found, Rule)>)> = Vec::with_capacity(scripts.read.len());
 
         for (path, read) in &scripts.read {
@@ -313,10 +303,7 @@ impl<'p> Resolver<'p> {
 
             return Ok(match joined(folder, specifier) {
                 Some(path) => (self.relative(&path), Rule::Relative),
-                None => (
-                    Found::Done(Outcome::Outside(Place::AboveRoot)),
-                    Rule::Relative,
-                ),
+                None => (Found::Done(Outcome::Outside(Place::AboveRoot)), Rule::Relative),
             });
         }
 
@@ -333,8 +320,8 @@ impl<'p> Resolver<'p> {
         {
             let found = self.mapped(&mapped.targets);
             // A pattern that leads to no file sends on what it cannot settle (spec RES-4).
-            let goes_on = matches!(found, Found::Missing(_))
-                && (mapped.everything || self.names_package(importing, specifier));
+            let goes_on =
+                matches!(found, Found::Missing(_)) && (mapped.everything || self.names_package(importing, specifier));
 
             if !goes_on {
                 return Ok((found, Rule::Paths));
@@ -493,8 +480,7 @@ impl<'p> Resolver<'p> {
         let inside = if folder.is_empty() {
             Some(path)
         } else {
-            path.strip_prefix(folder)
-                .and_then(|rest| rest.strip_prefix('/'))
+            path.strip_prefix(folder).and_then(|rest| rest.strip_prefix('/'))
         };
 
         if moved && let Some((_, below)) = inside.and_then(|inside| inside.split_once('/')) {
@@ -503,18 +489,12 @@ impl<'p> Resolver<'p> {
 
         places
             .into_iter()
-            .flat_map(|place| {
-                match OUTPUT_ENDINGS
-                    .iter()
-                    .find_map(|ending| place.strip_suffix(ending))
-                {
-                    Some(stem) => SOURCE_ENDINGS
-                        .iter()
-                        .map(|ending| format!("{stem}{ending}"))
-                        .collect(),
+            .flat_map(
+                |place| match OUTPUT_ENDINGS.iter().find_map(|ending| place.strip_suffix(ending)) {
+                    Some(stem) => SOURCE_ENDINGS.iter().map(|ending| format!("{stem}{ending}")).collect(),
                     None => vec![place],
-                }
-            })
+                },
+            )
             .collect()
     }
 
@@ -581,8 +561,7 @@ impl<'p> Resolver<'p> {
             .iter()
             .find_map(|protocol| version.strip_prefix(protocol))?;
 
-        joined(folder_path(&listing.folder), path)
-            .and_then(|folder| self.by_folder.get(folder.as_str()).copied())
+        joined(folder_path(&listing.folder), path).and_then(|folder| self.by_folder.get(folder.as_str()).copied())
     }
 
     /// The nearest package at or above the importing file whose `package.json` lists a package as a
@@ -641,9 +620,7 @@ impl<'p> Resolver<'p> {
                     Some((value, star)) => self.targets(importing, package, value, star, false),
                     None => Found::Done(Outcome::Unresolved),
                 },
-                None if subpath.is_empty() => {
-                    self.targets(importing, package, exports, None, false)
-                }
+                None if subpath.is_empty() => self.targets(importing, package, exports, None, false),
                 None => Found::Done(Outcome::Unresolved),
             };
         }
@@ -895,9 +872,7 @@ impl<'p> Resolver<'p> {
             if let Some(stem) = found.strip_suffix(declaration) {
                 Some(format!("{stem}{script}"))
             } else {
-                found
-                    .strip_suffix(script)
-                    .map(|stem| format!("{stem}{declaration}"))
+                found.strip_suffix(script).map(|stem| format!("{stem}{declaration}"))
             }
         });
         let mut files = vec![found.to_owned()];
@@ -944,10 +919,7 @@ fn combined(each: Vec<Found>) -> Found {
 /// The key of an `exports` or `imports` map that a subpath matches, as Node matches one: the key
 /// itself when it has no `*`, or else the pattern with the longest part before its one `*`, the
 /// longer key where two are as long; with the text the `*` stands for (spec RES-5, RES-6).
-pub fn matched<'v, 'w>(
-    map: &'v Map<String, Value>,
-    wanted: &'w str,
-) -> Option<(&'v Value, Option<&'w str>)> {
+pub fn matched<'v, 'w>(map: &'v Map<String, Value>, wanted: &'w str) -> Option<(&'v Value, Option<&'w str>)> {
     if let Some(value) = map.get(wanted).filter(|_| !wanted.contains('*')) {
         return Some((value, None));
     }
@@ -959,27 +931,18 @@ pub fn matched<'v, 'w>(
             continue;
         };
 
-        if after.contains('*')
-            || wanted.len() < key.len()
-            || !wanted.starts_with(before)
-            || !wanted.ends_with(after)
-        {
+        if after.contains('*') || wanted.len() < key.len() || !wanted.starts_with(before) || !wanted.ends_with(after) {
             continue;
         }
 
         let better = best.is_none_or(|(chosen, _, _)| {
             let chosen_before = chosen.find('*').map_or(chosen.len(), |at| at + 1);
 
-            before.len() + 1 > chosen_before
-                || (before.len() + 1 == chosen_before && key.len() > chosen.len())
+            before.len() + 1 > chosen_before || (before.len() + 1 == chosen_before && key.len() > chosen.len())
         });
 
         if better {
-            best = Some((
-                key,
-                value,
-                &wanted[before.len()..wanted.len() - after.len()],
-            ));
+            best = Some((key, value, &wanted[before.len()..wanted.len() - after.len()]));
         }
     }
 
@@ -1040,19 +1003,14 @@ fn written_path(specifier: &str) -> &str {
 
 /// Whether a specifier is relative: `.`, `..`, or one that begins with `./` or `../` (spec RES-2).
 fn is_relative(specifier: &str) -> bool {
-    specifier == "."
-        || specifier == ".."
-        || specifier.starts_with("./")
-        || specifier.starts_with("../")
+    specifier == "." || specifier == ".." || specifier.starts_with("./") || specifier.starts_with("../")
 }
 
 /// Whether a specifier is an absolute path: from the top of a drive or a file system.
 fn is_absolute(specifier: &str) -> bool {
     let bytes = specifier.as_bytes();
-    let drive = bytes.len() > 2
-        && bytes[0].is_ascii_alphabetic()
-        && bytes[1] == b':'
-        && matches!(bytes[2], b'/' | b'\\');
+    let drive =
+        bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && matches!(bytes[2], b'/' | b'\\');
 
     specifier.starts_with('/') || specifier.starts_with('\\') || drive
 }
@@ -1073,20 +1031,13 @@ fn is_url(specifier: &str) -> bool {
 fn package_name(specifier: &str) -> String {
     let segments = if specifier.starts_with('@') { 2 } else { 1 };
 
-    specifier
-        .split('/')
-        .take(segments)
-        .collect::<Vec<_>>()
-        .join("/")
+    specifier.split('/').take(segments).collect::<Vec<_>>().join("/")
 }
 
 /// A folder and a relative path joined, with `.` and `..` worked out; nothing when it leads above the
 /// root (spec LIST-8). The root itself is the empty path.
 fn joined(folder: &str, relative: &str) -> Option<String> {
-    let mut segments: Vec<&str> = folder
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect();
+    let mut segments: Vec<&str> = folder.split('/').filter(|segment| !segment.is_empty()).collect();
 
     for segment in relative.split('/') {
         match segment {

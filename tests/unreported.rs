@@ -68,18 +68,12 @@ fn graph_flags_each_file_an_unreported_glob_matches() {
     let project = Project::new("unreported-flags");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "export {};\n")
         .write("scripts/tool.ts", "export {};\n")
         .commit();
 
-    let hand_off = declaring(
-        &project,
-        json!({ "unreported": ["scripts/**", "nothing/**"] }),
-    );
+    let hand_off = declaring(&project, json!({ "unreported": ["scripts/**", "nothing/**"] }));
     let document = printed(&project.run(|binary| {
         binary.args(["--hand-off", &hand_off]);
     }));
@@ -177,9 +171,7 @@ fn at<'r>(run: &'r Value, rule: &str, uri: &str) -> &'r Value {
 
 /// The message of the finding of the rule given at the file given.
 fn message<'r>(run: &'r Value, rule: &str, uri: &str) -> &'r str {
-    at(run, rule, uri)["message"]["text"]
-        .as_str()
-        .expect("a message")
+    at(run, rule, uri)["message"]["text"].as_str().expect("a message")
 }
 
 /// The fingerprint of the finding of the rule given at the file given.
@@ -196,11 +188,7 @@ fn sentences<'r>(run: &'r Value, kind: &str) -> Vec<&'r str> {
         .expect("a list of notifications")
         .iter()
         .filter(|notification| notification["descriptor"]["id"] == json!(kind))
-        .map(|notification| {
-            notification["message"]["text"]
-                .as_str()
-                .expect("a sentence")
-        })
+        .map(|notification| notification["message"]["text"].as_str().expect("a sentence"))
         .collect()
 }
 
@@ -224,10 +212,7 @@ fn an_unreported_file_is_read_and_reaches_what_it_imports_but_nothing_is_reporte
     let project = Project::new("unreported-dead-code");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "import { used } from './lib';\n\nused();\n")
         .write(
             "src/lib.ts",
@@ -275,20 +260,14 @@ fn an_unreported_files_re_exports_pass_no_use_on_unless_something_else_starts_it
     let project = Project::new("unreported-re-exports");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "export { kept } from './kept';\n")
         .write("src/kept.ts", "export const kept = 1;\n")
         .write("scripts/barrel.ts", "export { lone } from '../src/lone';\n")
         .write("src/lone.ts", "export const lone = 1;\n")
         .commit();
 
-    let hand_off = declaring(
-        &project,
-        json!({ "unreported": ["src/index.ts", "scripts/**"] }),
-    );
+    let hand_off = declaring(&project, json!({ "unreported": ["src/index.ts", "scripts/**"] }));
 
     // The package's `main` still uses every export of `src/index.ts`, so `kept` is used through it; the
     // unreported script alone starts nothing, so `lone`, which only it re-exports, is unused (ignoring
@@ -304,10 +283,7 @@ fn a_cycle_is_left_out_only_when_every_file_in_it_is_unreported() {
     let project = Project::new("unreported-cycles");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "import './c';\nimport '../scripts/x';\n")
         .write("src/c.ts", "import '../scripts/z';\nexport const c = 1;\n")
         .write("scripts/z.ts", "import '../src/c';\nexport const z = 1;\n")
@@ -317,10 +293,7 @@ fn a_cycle_is_left_out_only_when_every_file_in_it_is_unreported() {
         .write("gen/q.ts", "import './p';\n")
         .commit();
 
-    let plain = audit(
-        &project,
-        &declaring(&project, json!({ "generated": ["gen/**"] })),
-    );
+    let plain = audit(&project, &declaring(&project, json!({ "generated": ["gen/**"] })));
     let hand_off = declaring(
         &project,
         json!({ "generated": ["gen/**"], "unreported": ["scripts/**", "gen/**"] }),
@@ -357,10 +330,7 @@ fn a_cycle_is_left_out_only_when_every_file_in_it_is_unreported() {
         ]
     );
     // A file both generated and unreported is an entry point (ignoring spec KEY-8).
-    assert_eq!(
-        reasons(&graphed(&project, &hand_off), "gen/p.ts"),
-        unreported_reason()
-    );
+    assert_eq!(reasons(&graphed(&project, &hand_off), "gen/p.ts"), unreported_reason());
 }
 
 #[test]
@@ -368,10 +338,7 @@ fn each_glob_counts_the_findings_it_left_out_once_however_many_stacks_state_it()
     let project = Project::new("unreported-counts");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "import { a } from './a';\n\na();\n")
         .write(
             "src/a.ts",
@@ -450,10 +417,7 @@ fn an_unreported_entry_point_leaves_a_packages_fault_and_its_files_out_of_the_no
     let project = Project::new("unreported-packages");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "export {};\n")
         .write("tools/package.json", r#"{ "name": "tools" }"#)
         .write("tools/run.ts", "export {};\n")
@@ -487,10 +451,7 @@ fn with_a_base_a_new_cycle_moves_only_to_an_added_import_in_a_file_that_is_not_u
     let project = Project::new("unreported-base");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "import './c';\nimport './d';\n")
         .write("src/c.ts", "import '../scripts/z';\nexport const c = 1;\n")
         .write("scripts/z.ts", "import '../src/e';\nexport const z = 1;\n")
@@ -516,14 +477,12 @@ fn with_a_base_a_new_cycle_moves_only_to_an_added_import_in_a_file_that_is_not_u
     // at `src/d.ts` (ignoring spec CYCLE-1).
     assert_eq!(
         states(&run, "circular-dependency"),
-        [
-            ("src/d.ts", Some(1), Some("new")),
-            ("src/e.ts", Some(1), Some("new")),
-        ]
+        [("src/d.ts", Some(1), Some("new")), ("src/e.ts", Some(1), Some("new")),]
     );
-    assert!(message(&run, "circular-dependency", "src/e.ts").ends_with(
-        " The branch added the import of `./c` on line 1 of `src/e.ts`, which leads to `src/c.ts`."
-    ));
+    assert!(
+        message(&run, "circular-dependency", "src/e.ts")
+            .ends_with(" The branch added the import of `./c` on line 1 of `src/e.ts`, which leads to `src/c.ts`.")
+    );
     assert!(message(&run, "circular-dependency", "src/d.ts").ends_with(
         " The branch added the import of `../src/d` on line 1 of `scripts/w.ts`, which leads to \
              `src/d.ts`."
@@ -546,27 +505,15 @@ fn no_complexity_is_reported_in_an_unreported_file_by_audit_or_by_complexity() {
     let project = Project::new("unreported-complexity");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
-        .write(
-            "src/index.ts",
-            "import { run } from './run';\n\nrun(true);\n",
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
+        .write("src/index.ts", "import { run } from './run';\n\nrun(true);\n")
         .write(
             "src/run.ts",
-            &format!(
-                "export function run(a: boolean): void {{\n  {}\n}}\n",
-                ifs(4)
-            ),
+            &format!("export function run(a: boolean): void {{\n  {}\n}}\n", ifs(4)),
         )
         .write(
             "scripts/tool.ts",
-            &format!(
-                "export function tool(a: boolean): void {{\n  {}\n}}\n",
-                ifs(4)
-            ),
+            &format!("export function tool(a: boolean): void {{\n  {}\n}}\n", ifs(4)),
         )
         .commit();
 
@@ -662,10 +609,7 @@ fn a_group_loses_its_copies_in_unreported_files_and_one_left_too_small_is_left_o
     let project = Project::new("unreported-duplication");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write(
             "src/index.ts",
             "import { a } from './a';\nimport { b } from './b';\nimport { d } from './d';\n\na([]);\nb([]);\n\
@@ -678,10 +622,7 @@ fn a_group_loses_its_copies_in_unreported_files_and_one_left_too_small_is_left_o
         .write("scripts/y.ts", &counting("y", 7))
         .commit();
 
-    let plain = audit(
-        &project,
-        &declaring(&project, json!({ "duplicationMinimum": 10 })),
-    );
+    let plain = audit(&project, &declaring(&project, json!({ "duplicationMinimum": 10 })));
     let wide = fingerprint(&plain, "duplication", "scripts/x.ts").to_owned();
     let narrow = fingerprint(&plain, "duplication", "scripts/y.ts").to_owned();
     let with = |accepted: Vec<String>| {
@@ -699,10 +640,7 @@ fn a_group_loses_its_copies_in_unreported_files_and_one_left_too_small_is_left_o
     // The group of three loses its copy in the script and keeps its fingerprint, its size worked out
     // from the two copies left; the group of two is left with one copy, and left out (ignoring spec
     // DUPE-1).
-    assert_eq!(
-        duplicates(&run),
-        [vec![("src/a.ts", 2, 6), ("src/b.ts", 2, 6)]]
-    );
+    assert_eq!(duplicates(&run), [vec![("src/a.ts", 2, 6), ("src/b.ts", 2, 6)]]);
     assert_eq!(fingerprint(&run, "duplication", "src/a.ts"), wide);
     assert_eq!(
         message(&run, "duplication", "src/a.ts"),
@@ -751,10 +689,7 @@ fn a_group_loses_its_copies_in_unreported_files_and_one_left_too_small_is_left_o
     // DUPE-1).
     project.git(&["switch", "--quiet", "-c", "branch"]);
 
-    let based = audited(
-        &project,
-        &["--hand-off", &with(Vec::new()), "--base", "main"],
-    );
+    let based = audited(&project, &["--hand-off", &with(Vec::new()), "--base", "main"]);
 
     assert_eq!(
         states(&based, "duplication"),
@@ -777,10 +712,7 @@ fn a_group_kept_only_by_its_unreported_copy_is_dropped_inside_a_wider_one() {
         )
         .commit();
 
-    let plain = audit(
-        &project,
-        &declaring(&project, json!({ "duplicationMinimum": 10 })),
-    );
+    let plain = audit(&project, &declaring(&project, json!({ "duplicationMinimum": 10 })));
     let run = audit(
         &project,
         &declaring(
@@ -794,16 +726,9 @@ fn a_group_kept_only_by_its_unreported_copy_is_dropped_inside_a_wider_one() {
     assert_eq!(
         duplicates(&plain),
         [
-            vec![
-                ("scripts/r.ts", 2, 2),
-                ("src/p.ts", 2, 2),
-                ("src/q.ts", 2, 2)
-            ],
+            vec![("scripts/r.ts", 2, 2), ("src/p.ts", 2, 2), ("src/q.ts", 2, 2)],
             vec![("src/p.ts", 1, 2), ("src/q.ts", 1, 2)],
         ]
     );
-    assert_eq!(
-        duplicates(&run),
-        [vec![("src/p.ts", 1, 2), ("src/q.ts", 1, 2)]]
-    );
+    assert_eq!(duplicates(&run), [vec![("src/p.ts", 1, 2), ("src/q.ts", 1, 2)]]);
 }

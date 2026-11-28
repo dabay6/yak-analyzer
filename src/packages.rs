@@ -79,12 +79,7 @@ pub struct Loaded {
 /// declared as data, whose `package.json` makes no package (spec KEY-4). At the base, a file that
 /// cannot be read is skipped with a notice: a `package.json` makes no package, and the workspace's list
 /// adds no folder (dead-code spec COMMIT-4).
-pub fn load(
-    tree: &Tree,
-    files: &[File],
-    data: &BTreeSet<String>,
-    notices: &mut Vec<Notice>,
-) -> Result<Loaded, Stop> {
+pub fn load(tree: &Tree, files: &[File], data: &BTreeSet<String>, notices: &mut Vec<Notice>) -> Result<Loaded, Stop> {
     let manifests: Vec<&File> = files
         .iter()
         .filter(|file| file.kind == Kind::Manifest && !data.contains(&file.path))
@@ -115,12 +110,7 @@ pub fn load(
 
 /// What reading a file gave: its content, or at the base, where a file that cannot be read is skipped
 /// with a notice, none (dead-code spec COMMIT-4).
-fn kept<T>(
-    tree: &Tree,
-    file: &str,
-    read: Result<T, Stop>,
-    notices: &mut Vec<Notice>,
-) -> Result<Option<T>, Stop> {
+fn kept<T>(tree: &Tree, file: &str, read: Result<T, Stop>, notices: &mut Vec<Notice>) -> Result<Option<T>, Stop> {
     match read {
         Ok(read) => Ok(Some(read)),
         Err(stop) if tree.is_base() => {
@@ -199,19 +189,15 @@ impl Loaded {
             return Err(fault);
         }
 
-        let detection: Option<BTreeSet<&str>> =
-            detection.map(|folders| folders.iter().map(String::as_str).collect());
+        let detection: Option<BTreeSet<&str>> = detection.map(|folders| folders.iter().map(String::as_str).collect());
         let mut list: Vec<Package> = names
             .into_iter()
             .map(|(folder, fields)| {
                 let listed = folder != "."
                     && included.iter().any(|glob| glob.matches(folder))
                     && !excluded.iter().any(|glob| glob.matches(folder));
-                let workspace = folder == "."
-                    || listed
-                    || detection
-                        .as_ref()
-                        .is_some_and(|found| found.contains(folder));
+                let workspace =
+                    folder == "." || listed || detection.as_ref().is_some_and(|found| found.contains(folder));
                 let detected = match &detection {
                     Some(found) => found.contains(folder),
                     None => folder == "." || listed,
@@ -232,11 +218,7 @@ impl Loaded {
                     dependencies: fields.dependencies,
                     exports: fields.exports,
                     imports: fields.imports,
-                    entries: fields
-                        .entries
-                        .into_iter()
-                        .map(|(_, target)| target)
-                        .collect(),
+                    entries: fields.entries.into_iter().map(|(_, target)| target).collect(),
                     starts,
                     scripts: fields.scripts,
                 }
@@ -249,9 +231,7 @@ impl Loaded {
         let folders: BTreeSet<&str> = list.iter().map(|package| package.folder.as_str()).collect();
         let of_file = files
             .iter()
-            .filter_map(|file| {
-                nearest(&file.path, &folders).map(|folder| (file.path.clone(), folder))
-            })
+            .filter_map(|file| nearest(&file.path, &folders).map(|folder| (file.path.clone(), folder)))
             .collect();
 
         Ok(Packages { list, of_file })
@@ -306,14 +286,8 @@ fn object(tree: &Tree, path: &str) -> Result<Map<String, Value>, Stop> {
 
     match serde_json::from_str::<Value>(&content) {
         Ok(Value::Object(fields)) => Ok(fields),
-        Ok(_) => Err(refused(
-            "it holds something other than an object".to_owned(),
-        )),
-        Err(error) => Err(refused(format!(
-            "line {}, column {}",
-            error.line(),
-            error.column()
-        ))),
+        Ok(_) => Err(refused("it holds something other than an object".to_owned())),
+        Err(error) => Err(refused(format!("line {}, column {}", error.line(), error.column()))),
     }
 }
 
@@ -329,11 +303,9 @@ fn yaml(tree: &Tree) -> Result<Rc<Node>, Stop> {
     let documents = yaml::read(&content).map_err(|unread| {
         refused(match unread {
             Unread::Invalid(why) => why,
-            Unread::TooLarge => {
-                "it is over 1 MiB, or holds more than 100,000 values, 4 MiB of text or \
+            Unread::TooLarge => "it is over 1 MiB, or holds more than 100,000 values, 4 MiB of text or \
                                  1,000 levels of nesting once its aliases are followed"
-                    .to_owned()
-            }
+                .to_owned(),
             Unread::SelfAlias => "it holds an alias inside the value it names".to_owned(),
         })
     })?;
@@ -394,16 +366,11 @@ fn targets(fields: &Map<String, Value>, field: &str, file: &str) -> Result<Optio
 
 /// A `package.json`'s `imports`: an object whose keys begin with `#` and whose values are targets.
 fn imports(fields: &Map<String, Value>, file: &str) -> Result<Option<Value>, Stop> {
-    let form =
-        "an object whose keys begin with `#` and whose values are paths, lists or conditions";
+    let form = "an object whose keys begin with `#` and whose values are paths, lists or conditions";
 
     match fields.get("imports") {
         None => Ok(None),
-        Some(Value::Object(map))
-            if map
-                .iter()
-                .all(|(key, value)| key.starts_with('#') && is_target(value)) =>
-        {
+        Some(Value::Object(map)) if map.iter().all(|(key, value)| key.starts_with('#') && is_target(value)) => {
             Ok(fields.get("imports").cloned())
         }
         Some(_) => Err(misshapen("imports", file, form)),
@@ -490,13 +457,9 @@ fn dependencies(fields: &Map<String, Value>, file: &str) -> Result<BTreeMap<Stri
         };
 
         for (package, version) in entries {
-            let version = version
-                .as_str()
-                .ok_or_else(|| misshapen(list, file, form))?;
+            let version = version.as_str().ok_or_else(|| misshapen(list, file, form))?;
 
-            named
-                .entry(package.clone())
-                .or_insert_with(|| version.to_owned());
+            named.entry(package.clone()).or_insert_with(|| version.to_owned());
         }
     }
 
@@ -539,11 +502,7 @@ fn pnpm_packages(document: &Node) -> Result<Vec<String>, Stop> {
             .map(|(_, value)| &**value),
         node if is_null(node) => return Ok(Vec::new()),
         _ => {
-            return Err(misshapen(
-                "packages",
-                PNPM_LIST,
-                "a mapping that holds `packages`",
-            ));
+            return Err(misshapen("packages", PNPM_LIST, "a mapping that holds `packages`"));
         }
     };
 
@@ -580,12 +539,10 @@ fn glob_text(node: &Node) -> Option<&str> {
 
 /// Whether the YAML loader read a plain scalar as a null, a boolean or a number rather than a text.
 fn typed(plain: &str) -> bool {
-    let radix = |digits: Option<&str>, radix: u32| {
-        digits.is_some_and(|digits| i64::from_str_radix(digits, radix).is_ok())
-    };
+    let radix =
+        |digits: Option<&str>, radix: u32| digits.is_some_and(|digits| i64::from_str_radix(digits, radix).is_ok());
     let special = [
-        ".inf", ".Inf", ".INF", "+.inf", "+.Inf", "+.INF", "-.inf", "-.Inf", "-.INF", ".nan",
-        ".NaN", ".NAN",
+        ".inf", ".Inf", ".INF", "+.inf", "+.Inf", "+.INF", "-.inf", "-.Inf", "-.INF", ".nan", ".NaN", ".NAN",
     ];
 
     radix(plain.strip_prefix("0x"), 16)
@@ -612,10 +569,7 @@ fn compile(patterns: &[String]) -> Result<(Vec<Glob>, Vec<Glob>), Stop> {
         let (negated, written) = pattern
             .strip_prefix('!')
             .map_or((false, pattern.as_str()), |rest| (true, rest));
-        let written = written
-            .strip_prefix("./")
-            .unwrap_or(written)
-            .trim_end_matches('/');
+        let written = written.strip_prefix("./").unwrap_or(written).trim_end_matches('/');
         let glob = Glob::new(written).map_err(|why| {
             Stop::new(format!(
                 "a glob of the workspace's list cannot be read: {why}; fix it in package.json or {PNPM_LIST}"

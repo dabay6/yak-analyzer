@@ -60,8 +60,7 @@ fn notifications(run: &Value) -> Vec<(&str, Option<&str>)> {
         .map(|notification| {
             (
                 notification["descriptor"]["id"].as_str().expect("a kind"),
-                notification["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
-                    .as_str(),
+                notification["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].as_str(),
             )
         })
         .collect()
@@ -72,14 +71,8 @@ fn prints_one_report_that_names_the_tool_the_interface_version_and_the_seven_rul
     let project = Project::new("audit-report");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
-        .write(
-            "src/index.ts",
-            "import { helper } from './helper';\n\nhelper();\n",
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
+        .write("src/index.ts", "import { helper } from './helper';\n\nhelper();\n")
         .write("src/helper.ts", "export const helper = (): void => {};\n")
         .commit();
 
@@ -117,10 +110,7 @@ fn the_notices_of_a_run_are_the_notifications_of_its_invocation() {
     let project = Project::new("audit-notices");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "export {};\n")
         .commit()
         // An untracked script that does not parse is skipped, with a notice about the file.
@@ -221,8 +211,7 @@ fn message<'r>(run: &'r Value, rule: &str, uri: &str) -> &'r str {
         .iter()
         .find(|result| {
             result["ruleId"] == json!(rule)
-                && result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
-                    == json!(uri)
+                && result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == json!(uri)
         })
         .and_then(|result| result["message"]["text"].as_str())
         .unwrap_or_else(|| panic!("a finding of {rule} at {uri}"))
@@ -318,10 +307,7 @@ fn reports_an_export_no_other_file_uses_as_a_value_or_a_type_once_where_it_is_de
     let project = Project::new("audit-unused-exports");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write(
             "src/index.ts",
             "import { used, type Shape } from './shapes';\n\
@@ -349,10 +335,7 @@ fn reports_an_export_no_other_file_uses_as_a_value_or_a_type_once_where_it_is_de
             "const nowhere = 2;\nexport const elsewhere = nowhere;\n",
         )
         .write("src/relay.ts", "export * from './deep';\n")
-        .write(
-            "src/deep.ts",
-            "export const relayed = 1;\nexport const stranded = 2;\n",
-        )
+        .write("src/deep.ts", "export const relayed = 1;\nexport const stranded = 2;\n")
         .commit();
 
     let run = audit(&project, None);
@@ -375,9 +358,7 @@ fn reports_an_export_no_other_file_uses_as_a_value_or_a_type_once_where_it_is_de
     );
     assert_eq!(
         run["results"][2]["message"]["text"],
-        json!(
-            "The export `inner` is used only inside its own file, so its `export` can be dropped."
-        )
+        json!("The export `inner` is used only inside its own file, so its `export` can be dropped.")
     );
     assert_eq!(
         run["results"][3]["message"]["text"],
@@ -399,10 +380,7 @@ fn reports_the_exports_nothing_reads_off_a_file_an_import_call_loads() {
     let project = Project::new("audit-dynamic-reads");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/cli.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/cli.ts" }"#)
         .write(
             "src/cli.ts",
             "export async function run(): Promise<number> {\n\
@@ -439,10 +417,7 @@ fn reports_no_file_of_a_kind_that_is_never_an_unused_file() {
     let project = Project::new("audit-never-unused");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "export {};\n")
         .write("src/env.d.ts", "declare const flag: boolean;\n")
         .write("src/fixtures/broken.ts", "const = ;\n")
@@ -471,14 +446,8 @@ fn a_vue_template_and_an_mdx_document_keep_what_they_name_used() {
     let project = Project::new("audit-vue-mdx");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/main.ts" }"#,
-        )
-        .write(
-            "src/main.ts",
-            "import App from './App.vue';\nconsole.log(App);\n",
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/main.ts" }"#)
+        .write("src/main.ts", "import App from './App.vue';\nconsole.log(App);\n")
         .write(
             "src/App.vue",
             "<template>\n  <Card />\n</template>\n\n\
@@ -493,10 +462,7 @@ fn a_vue_template_and_an_mdx_document_keep_what_they_name_used() {
             "docs/guide.mdx",
             "import { Chart, Table } from '../src/widgets'\n\n# Guide\n\n<Chart />\n",
         )
-        .write(
-            "src/widgets.ts",
-            "export const Chart = 1;\nexport const Table = 2;\n",
-        )
+        .write("src/widgets.ts", "export const Chart = 1;\nexport const Table = 2;\n")
         .commit();
 
     let hand_off = project.hand_off(
@@ -523,26 +489,16 @@ fn the_kinds_that_depend_on_entry_points_wait_for_a_detection_folder() {
     let project = Project::new("audit-not-detected");
 
     project
-        .write(
-            "packages/a/package.json",
-            r#"{ "name": "a", "main": "./index.ts" }"#,
-        )
+        .write("packages/a/package.json", r#"{ "name": "a", "main": "./index.ts" }"#)
         .write("packages/a/index.ts", "export {};\n")
         .write("packages/a/orphan.ts", "export const orphan = 1;\n")
-        .write(
-            "packages/b/package.json",
-            r#"{ "name": "b", "main": "./index.ts" }"#,
-        )
+        .write("packages/b/package.json", r#"{ "name": "b", "main": "./index.ts" }"#)
         .write("packages/b/index.ts", "import './missing';\n")
         .write("packages/b/orphan.ts", "export const orphan = 1;\n")
         .write("scripts/loose.ts", "export const loose = 1;\n")
         .commit();
 
-    let hand_off = project.hand_off(
-        &project.root,
-        &[".", "packages/a"],
-        stack(json!({}), json!({})),
-    );
+    let hand_off = project.hand_off(&project.root, &[".", "packages/a"], stack(json!({}), json!({})));
     let run = audit(&project, Some(&hand_off));
 
     // Only the package whose folder yak's detection looked in has its unused files reported. The others
@@ -568,11 +524,7 @@ fn the_kinds_that_depend_on_entry_points_wait_for_a_detection_folder() {
         .as_array()
         .expect("a list of notifications")
         .iter()
-        .map(|notification| {
-            notification["message"]["text"]
-                .as_str()
-                .expect("a sentence")
-        })
+        .map(|notification| notification["message"]["text"].as_str().expect("a sentence"))
         .collect();
 
     assert_eq!(
@@ -591,10 +543,7 @@ fn a_computed_import_gives_a_notice_to_declare_what_it_loads() {
     let project = Project::new("audit-computed");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write(
             "src/index.ts",
             "const name = 'a';\nawait import(`./plugins/${name}`);\nrequire(name);\n",
@@ -629,15 +578,9 @@ fn a_fingerprint_names_a_finding_by_its_parts_and_never_by_its_line() {
     let project = Project::new("audit-fingerprints");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "import './a';\n")
-        .write(
-            "src/a.ts",
-            "export const first = 1;\nexport const second = 2;\n",
-        )
+        .write("src/a.ts", "export const first = 1;\nexport const second = 2;\n")
         .write("src/b.ts", "export {};\n")
         .commit();
 
@@ -653,20 +596,11 @@ fn a_fingerprint_names_a_finding_by_its_parts_and_never_by_its_line() {
                 .chars()
                 .all(|digit| digit.is_ascii_digit() || ('a'..='f').contains(&digit))
     }));
-    assert_eq!(
-        printed
-            .iter()
-            .collect::<std::collections::BTreeSet<_>>()
-            .len(),
-        3
-    );
+    assert_eq!(printed.iter().collect::<std::collections::BTreeSet<_>>().len(), 3);
 
     // Moved down a line, the same findings keep their fingerprints.
     project
-        .write(
-            "src/a.ts",
-            "\nexport const first = 1;\nexport const second = 2;\n",
-        )
+        .write("src/a.ts", "\nexport const first = 1;\nexport const second = 2;\n")
         .commit();
 
     let after = audit(&project, None);
@@ -739,10 +673,7 @@ fn reports_each_set_of_files_that_load_each_other_once_over_static_imports_alone
     let project = Project::new("audit-cycles");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write(
             "src/index.ts",
             "import './a';\nimport './lazy';\nimport './typed';\nimport './self';\nimport './one';\n",
@@ -756,10 +687,7 @@ fn reports_each_set_of_files_that_load_each_other_once_over_static_imports_alone
             "src/b.ts",
             "import './c';\nexport { a } from './a';\nexport const b = 2;\n",
         )
-        .write(
-            "src/c.ts",
-            "const loaded = require('./b');\nconsole.log(loaded);\n",
-        )
+        .write("src/c.ts", "const loaded = require('./b');\nconsole.log(loaded);\n")
         // A loop closed only by `import()`, or only by imports of types, loads nothing in a loop.
         .write("src/lazy.ts", "import './lazy-back';\n")
         .write("src/lazy-back.ts", "await import('./lazy');\n")
@@ -793,10 +721,7 @@ fn reports_each_set_of_files_that_load_each_other_once_over_static_imports_alone
                         let place = &location["physicalLocation"];
 
                         (
-                            place["artifactLocation"]["uri"]
-                                .as_str()
-                                .expect("a file")
-                                .to_owned(),
+                            place["artifactLocation"]["uri"].as_str().expect("a file").to_owned(),
                             place["region"]["startLine"].as_u64().expect("a line"),
                         )
                     })
@@ -859,10 +784,7 @@ fn reports_each_set_of_files_that_load_each_other_once_over_static_imports_alone
 fn names_ten_files_of_a_long_loop_and_how_many_more() {
     let project = Project::new("audit-long-cycle");
 
-    project.write(
-        "package.json",
-        r#"{ "name": "app", "main": "./src/m00.ts" }"#,
-    );
+    project.write("package.json", r#"{ "name": "app", "main": "./src/m00.ts" }"#);
 
     for link in 0..12 {
         project.write(
@@ -885,12 +807,7 @@ fn names_ten_files_of_a_long_loop_and_how_many_more() {
              `src/m09.ts` → 2 more → `src/m00.ts`."
         )
     );
-    assert_eq!(
-        run["results"][0]["relatedLocations"]
-            .as_array()
-            .map(Vec::len),
-        Some(11)
-    );
+    assert_eq!(run["results"][0]["relatedLocations"].as_array().map(Vec::len), Some(11));
 }
 
 /// The findings of a run, in its order: each with its rule, its file as the report writes it, its line
@@ -923,8 +840,7 @@ fn marked(run: &Value) -> Vec<(&str, Option<&str>, bool)> {
         .map(|notification| {
             (
                 notification["descriptor"]["id"].as_str().expect("a kind"),
-                notification["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
-                    .as_str(),
+                notification["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].as_str(),
                 notification["properties"]["base"] == json!(true),
             )
         })
@@ -959,10 +875,7 @@ fn snapshot(folder: &Path) -> BTreeMap<String, Option<(u64, Option<SystemTime>)>
                 found.insert(path.display().to_string(), None);
                 waiting.push(path);
             } else {
-                found.insert(
-                    path.display().to_string(),
-                    Some((facts.len(), facts.modified().ok())),
-                );
+                found.insert(path.display().to_string(), Some((facts.len(), facts.modified().ok())));
             }
         }
     }
@@ -989,14 +902,8 @@ fn a_finding_the_base_has_too_is_unchanged_and_one_the_branch_made_is_new() {
     let project = branched(
         "base-new-and-inherited",
         &[
-            (
-                "package.json",
-                r#"{ "name": "app", "main": "./src/index.ts" }"#,
-            ),
-            (
-                "src/index.ts",
-                "import { a } from './a';\nimport './missing';\na();\n",
-            ),
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
+            ("src/index.ts", "import { a } from './a';\nimport './missing';\na();\n"),
             (
                 "src/a.ts",
                 "export const a = (): void => {};\nexport const old = 1;\nexport const dropped = 2;\n",
@@ -1029,12 +936,7 @@ fn a_finding_the_base_has_too_is_unchanged_and_one_the_branch_made_is_new() {
             ("unused-file", "src/scratch.ts", None, Some("new")),
             ("unused-export", "src/a.ts", Some(2), Some("unchanged")),
             ("unused-export", "src/a.ts", Some(3), Some("new")),
-            (
-                "unresolved-import",
-                "src/index.ts",
-                Some(2),
-                Some("unchanged")
-            ),
+            ("unresolved-import", "src/index.ts", Some(2), Some("unchanged")),
             ("unresolved-import", "src/index.ts", Some(3), Some("new")),
             ("unresolved-import", "src/index.ts", Some(4), Some("new")),
         ]
@@ -1054,10 +956,7 @@ fn the_base_is_read_from_the_commit_and_nothing_is_written() {
     let project = branched(
         "base-from-the-commit",
         &[
-            (
-                "package.json",
-                r#"{ "name": "app", "main": "./src/index.ts" }"#,
-            ),
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
             ("src/index.ts", "import { used } from './util';\nused();\n"),
             (
                 "src/util.ts",
@@ -1082,10 +981,7 @@ fn the_base_is_read_from_the_commit_and_nothing_is_written() {
 
     // The base's `spare` and its unused file are the commit's, so neither is printed, and `extra` is
     // the working tree's alone (spec COMMIT-1, COMMIT-2).
-    assert_eq!(
-        states(&run),
-        [("unused-export", "src/util.ts", Some(2), Some("new"))]
-    );
+    assert_eq!(states(&run), [("unused-export", "src/util.ts", Some(2), Some("new"))]);
     // Nothing is checked out and nothing is written, `.git` included (spec COMMIT-1, RUN-6).
     assert_eq!(snapshot(&project.root), before);
     assert_eq!(project.git(&["status", "--porcelain"]), status);
@@ -1096,10 +992,7 @@ fn names_the_base_commit_and_marks_the_notices_of_the_bases_reading() {
     let project = branched(
         "base-notifications",
         &[
-            (
-                "package.json",
-                r#"{ "name": "app", "main": "./src/index.ts" }"#,
-            ),
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
             ("src/index.ts", "export {};\n"),
             // A tsconfig no script depends on, which extends a file that is not there: left out, with a
             // notice.
@@ -1122,11 +1015,7 @@ fn names_the_base_commit_and_marks_the_notices_of_the_bases_reading() {
             ("complexity-not-checked", None, false),
             ("duplication-not-checked", None, false),
             ("no-hand-off-file", None, false),
-            (
-                "tsconfig-extends-left-out",
-                Some("other/tsconfig.json"),
-                true
-            ),
+            ("tsconfig-extends-left-out", Some("other/tsconfig.json"), true),
         ]
     );
     assert!(sentence(&run, "base").contains(&full), "{full}");
@@ -1172,18 +1061,12 @@ fn a_base_whose_files_cannot_be_read_skips_them_and_marks_every_finding_new() {
     let project = branched(
         "base-skipped-files",
         &[
-            (
-                "package.json",
-                r#"{ "name": "app", "main": "./src/index.ts" }"#,
-            ),
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
             // A tsconfig the scripts depend on, and a script, that do not parse at the base: on the
             // working tree each would stop the run.
             ("tsconfig.json", "{ broken"),
             ("src/index.ts", "import { a } from './a';\na();\n"),
-            (
-                "src/a.ts",
-                "export const a = (): void => {};\nexport const old = 1;\n",
-            ),
+            ("src/a.ts", "export const a = (): void => {};\nexport const old = 1;\n"),
             ("src/broken.ts", "const = ;\n"),
         ],
     );
@@ -1266,12 +1149,7 @@ fn the_base_is_read_with_the_hand_off_files_declarations_and_the_working_trees_i
         states(&run),
         [
             ("unused-export", "src/helper.ts", Some(2), Some("unchanged")),
-            (
-                "unresolved-import",
-                "src/tool.ts",
-                Some(2),
-                Some("unchanged")
-            ),
+            ("unresolved-import", "src/tool.ts", Some(2), Some("unchanged")),
         ]
     );
 }
@@ -1289,10 +1167,7 @@ fn a_partial_clone_reads_its_base_with_a_git_that_never_fetches_and_stops_with_a
     // A promisor remote is what makes a repository a partial clone.
     project.git(&["config", "remote.origin.promisor", "true"]);
 
-    let version = Command::new("git")
-        .arg("--version")
-        .output()
-        .expect("git starts");
+    let version = Command::new("git").arg("--version").output().expect("git starts");
     let version = String::from_utf8_lossy(&version.stdout);
     let numbers: Vec<u32> = version
         .trim()
@@ -1322,10 +1197,7 @@ fn a_renamed_files_findings_are_inherited_under_its_new_path() {
     let project = branched(
         "base-renames",
         &[
-            (
-                "package.json",
-                r#"{ "name": "app", "main": "./src/index.ts" }"#,
-            ),
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
             ("src/index.ts", "import { kept } from './kept';\nkept();\n"),
             (
                 "src/kept.ts",
@@ -1370,14 +1242,8 @@ fn a_cycle_the_base_has_is_unchanged_and_one_the_branch_joined_or_grew_is_new() 
     let project = branched(
         "base-cycles",
         &[
-            (
-                "package.json",
-                r#"{ "name": "app", "main": "./src/index.ts" }"#,
-            ),
-            (
-                "src/index.ts",
-                "import './a';\nimport './c';\nimport './p';\n",
-            ),
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
+            ("src/index.ts", "import './a';\nimport './c';\nimport './p';\n"),
             ("src/a.ts", "import './b';\nexport {};\n"),
             ("src/b.ts", "import './a';\nexport {};\n"),
             ("src/c.ts", "import './d';\nexport {};\n"),
@@ -1408,12 +1274,7 @@ fn a_cycle_the_base_has_is_unchanged_and_one_the_branch_joined_or_grew_is_new() 
     assert_eq!(
         cycles,
         [
-            (
-                "circular-dependency",
-                "src/a.ts",
-                Some(1),
-                Some("unchanged")
-            ),
+            ("circular-dependency", "src/a.ts", Some(1), Some("unchanged")),
             ("circular-dependency", "src/d.ts", Some(2), Some("new")),
             ("circular-dependency", "src/q.ts", Some(2), Some("new")),
         ]
@@ -1444,10 +1305,7 @@ fn limited(project: &Project) -> String {
     project.hand_off(
         &project.root,
         &["."],
-        stack(
-            json!({}),
-            json!({ "cyclomaticLimit": 10, "cognitiveLimit": 3 }),
-        ),
+        stack(json!({}), json!({ "cyclomaticLimit": 10, "cognitiveLimit": 3 })),
     )
 }
 
@@ -1511,10 +1369,7 @@ fn reports_a_function_over_a_limit_once_with_its_scores_and_limits() {
     // CPX-1, CPX-2).
     assert_eq!(
         complexities(&run),
-        [
-            ("src/index.ts", "over", None),
-            ("src/index.ts", "both", None),
-        ]
+        [("src/index.ts", "over", None), ("src/index.ts", "both", None),]
     );
     assert_eq!(
         over["locations"][0]["physicalLocation"]["region"],
@@ -1559,10 +1414,7 @@ fn a_complexity_finding_is_inherited_only_where_the_base_was_over_with_a_score_a
     let project = branched(
         "base-complexity",
         &[
-            (
-                "package.json",
-                r#"{ "name": "app", "main": "./src/index.ts" }"#,
-            ),
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
             (
                 "src/index.ts",
                 &format!(
@@ -1573,10 +1425,7 @@ fn a_complexity_finding_is_inherited_only_where_the_base_was_over_with_a_score_a
                     body(6)
                 ),
             ),
-            (
-                "src/moved.ts",
-                &format!("export function kept(a) {}\n", body(4)),
-            ),
+            ("src/moved.ts", &format!("export function kept(a) {}\n", body(4))),
         ],
     );
 
@@ -1654,25 +1503,16 @@ fn a_file_skipped_at_the_base_leaves_the_other_complexity_findings_compared() {
             ("package.json", "{ broken"),
             ("pnpm-workspace.yaml", "packages: ["),
             ("tsconfig.json", "{ broken"),
-            (
-                "src/index.ts",
-                &format!("export function steady(a) {over}\n"),
-            ),
+            ("src/index.ts", &format!("export function steady(a) {over}\n")),
             ("src/broken.ts", "const = ;\n"),
         ],
     );
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("pnpm-workspace.yaml", "packages: []\n")
         .write("tsconfig.json", "{}")
-        .write(
-            "src/broken.ts",
-            &format!("export function mended(a) {over}\n"),
-        )
+        .write("src/broken.ts", &format!("export function mended(a) {over}\n"))
         .commit();
 
     let hand_off = limited(&project);
@@ -1724,32 +1564,18 @@ fn a_function_added_or_removed_before_another_can_take_its_place() {
                 "src/repeated.js",
                 &format!("export const named = {{ go(a) {} }};\n", body(4)),
             ),
-            (
-                "src/renamed.ts",
-                &format!("export function before(a) {}\n", body(4)),
-            ),
+            ("src/renamed.ts", &format!("export function before(a) {}\n", body(4))),
             (
                 "src/gained.ts",
-                &format!(
-                    "export const rows = [{{ size: 1 }}, {{ run(a) {} }}];\n",
-                    body(4)
-                ),
+                &format!("export const rows = [{{ size: 1 }}, {{ run(a) {} }}];\n", body(4)),
             ),
             (
                 "src/removed.ts",
-                &format!(
-                    "export const removed = [(a) => {}, (a) => {}];\n",
-                    body(6),
-                    body(4)
-                ),
+                &format!("export const removed = [(a) => {}, (a) => {}];\n", body(6), body(4)),
             ),
             (
                 "src/dropped.js",
-                &format!(
-                    "export const dropped = {{ go(a) {}, go(a) {} }};\n",
-                    body(6),
-                    body(4)
-                ),
+                &format!("export const dropped = {{ go(a) {}, go(a) {} }};\n", body(6), body(4)),
             ),
         ],
     );
@@ -1757,24 +1583,13 @@ fn a_function_added_or_removed_before_another_can_take_its_place() {
     project
         .write(
             "src/unnamed.ts",
-            &format!(
-                "export const handlers = [(a) => {}, (a) => {}];\n",
-                body(4),
-                body(4)
-            ),
+            &format!("export const handlers = [(a) => {}, (a) => {}];\n", body(4), body(4)),
         )
         .write(
             "src/repeated.js",
-            &format!(
-                "export const named = {{ go(a) {}, go(a) {} }};\n",
-                body(4),
-                body(4)
-            ),
+            &format!("export const named = {{ go(a) {}, go(a) {} }};\n", body(4), body(4)),
         )
-        .write(
-            "src/renamed.ts",
-            &format!("export function after(a) {}\n", body(4)),
-        )
+        .write("src/renamed.ts", &format!("export function after(a) {}\n", body(4)))
         .write(
             "src/gained.ts",
             &format!(
@@ -1817,10 +1632,7 @@ fn a_function_added_or_removed_before_another_can_take_its_place() {
         .as_array()
         .expect("a list of results")
         .iter()
-        .find(|result| {
-            result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
-                == json!("src/removed.ts")
-        })
+        .find(|result| result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == json!("src/removed.ts"))
         .expect("the finding in src/removed.ts");
 
     // The one left is compared with the removed one's scores, which were higher.
@@ -1833,10 +1645,7 @@ fn a_function_added_or_removed_before_another_can_take_its_place() {
         .as_array()
         .expect("a list of results")
         .iter()
-        .find(|result| {
-            result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
-                == json!("src/dropped.js")
-        })
+        .find(|result| result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == json!("src/dropped.js"))
         .expect("the finding in src/dropped.js");
 
     // So is a later function of a repeated name, once the earlier one of that name is removed.
@@ -1898,10 +1707,7 @@ fn reports_each_group_once_at_its_copies_with_its_size_in_its_property_bag() {
     let project = Project::new("duplication-findings");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write(
             "src/index.ts",
             "import { a } from './a';\nimport { b } from './b';\nimport { c } from './c';\n\na([]);\nb([]);\nc([]);\n",
@@ -1924,10 +1730,7 @@ fn reports_each_group_once_at_its_copies_with_its_size_in_its_property_bag() {
     // location runs from the copy's first line to its last (duplication spec DUP-1, DUP-2).
     assert_eq!(
         duplicates(&run),
-        [(
-            vec![("src/a.ts", 2, 6), ("src/b.ts", 2, 6), ("src/c.ts", 2, 6)],
-            None
-        )]
+        [(vec![("src/a.ts", 2, 6), ("src/b.ts", 2, 6), ("src/c.ts", 2, 6)], None)]
     );
     assert_eq!(
         result["message"]["text"],
@@ -2062,9 +1865,7 @@ fn a_group_is_unchanged_only_where_the_base_has_each_of_its_copies_in_its_file_a
         .as_array()
         .expect("a list of results")
         .iter()
-        .filter(|result| {
-            result["ruleId"] == json!("duplication") && result["baselineState"] == json!("new")
-        })
+        .filter(|result| result["ruleId"] == json!("duplication") && result["baselineState"] == json!("new"))
         .filter_map(|result| result["message"]["text"].as_str())
         // What the comparison adds follows the sentence every group's message has.
         .filter_map(|message| message.split_once(". ").map(|(_, added)| added))
@@ -2085,18 +1886,9 @@ fn a_group_is_unchanged_only_where_the_base_has_each_of_its_copies_in_its_file_a
                 vec![("src/kept-2.ts", 2, 6), ("src/renamed-1.ts", 2, 6)],
                 Some("unchanged")
             ),
-            (
-                vec![("src/label-2.ts", 2, 4), ("src/label-1.ts", 2, 4)],
-                Some("new")
-            ),
-            (
-                vec![("src/moved-1.ts", 2, 6), ("src/moved-3.ts", 2, 6)],
-                Some("new")
-            ),
-            (
-                vec![("src/only-1.ts", 2, 6), ("src/only-2.ts", 2, 6)],
-                Some("new")
-            ),
+            (vec![("src/label-2.ts", 2, 4), ("src/label-1.ts", 2, 4)], Some("new")),
+            (vec![("src/moved-1.ts", 2, 6), ("src/moved-3.ts", 2, 6)], Some("new")),
+            (vec![("src/only-1.ts", 2, 6), ("src/only-2.ts", 2, 6)], Some("new")),
             (
                 vec![
                     ("src/pasted-1.ts", 2, 6),
@@ -2143,24 +1935,15 @@ fn a_rewrap_leaves_a_group_as_it_was_unless_it_takes_it_over_the_line_minimum() 
     // A formatter's pass re-indents one long copy and rewraps both short ones over more lines, and the
     // other long copy is checked out with CRLF line endings.
     project
-        .write(
-            "src/long-1.ts",
-            &counting("g1", 1).replace("\n  ", "\n      "),
-        )
+        .write("src/long-1.ts", &counting("g1", 1).replace("\n  ", "\n      "))
         .write("src/long-2.ts", &counting("g2", 1).replace('\n', "\r\n"))
         .write(
             "src/short-1.ts",
-            &labelled("h1", "same").replace(
-                "console.log(\"same\", ",
-                "console.log(\n    \"same\",\n    ",
-            ),
+            &labelled("h1", "same").replace("console.log(\"same\", ", "console.log(\n    \"same\",\n    "),
         )
         .write(
             "src/short-2.ts",
-            &labelled("h2", "same").replace(
-                "console.log(\"same\", ",
-                "console.log(\n    \"same\",\n    ",
-            ),
+            &labelled("h2", "same").replace("console.log(\"same\", ", "console.log(\n    \"same\",\n    "),
         )
         .commit();
 
@@ -2181,10 +1964,7 @@ fn a_rewrap_leaves_a_group_as_it_was_unless_it_takes_it_over_the_line_minimum() 
                 vec![("src/long-1.ts", 2, 6), ("src/long-2.ts", 2, 6)],
                 Some("unchanged")
             ),
-            (
-                vec![("src/short-1.ts", 2, 6), ("src/short-2.ts", 2, 6)],
-                Some("new")
-            ),
+            (vec![("src/short-1.ts", 2, 6), ("src/short-2.ts", 2, 6)], Some("new")),
         ]
     );
 }
@@ -2210,12 +1990,7 @@ fn skipping(name: &str, path: &str, broken: &str, mended: &str) -> Value {
 
 #[test]
 fn a_file_skipped_at_the_base_leaves_the_groups_compared_unless_it_is_a_script() {
-    let kept = skipping(
-        "base-duplication-tsconfig",
-        "tsconfig.json",
-        "{ broken",
-        "{}",
-    );
+    let kept = skipping("base-duplication-tsconfig", "tsconfig.json", "{ broken", "{}");
 
     // A skipped tsconfig changes no run, so the group is compared (duplication spec FRESH-4).
     assert_eq!(
@@ -2246,10 +2021,7 @@ fn a_file_skipped_at_the_base_leaves_the_groups_compared_unless_it_is_a_script()
     // every group is new, and a notice says why (duplication spec FRESH-4).
     assert_eq!(
         duplicates(&changed),
-        [(
-            vec![("src/copy-1.ts", 2, 6), ("src/copy-2.ts", 2, 6)],
-            Some("new")
-        )]
+        [(vec![("src/copy-1.ts", 2, 6), ("src/copy-2.ts", 2, 6)], Some("new"))]
     );
     assert_eq!(
         sentence(&changed, "duplication-not-compared"),

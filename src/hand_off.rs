@@ -189,9 +189,7 @@ fn folders(fields: &Map<String, Value>) -> Result<Vec<String>, String> {
         let folder = folder
             .as_str()
             .filter(|folder| !folder.is_empty())
-            .ok_or_else(|| {
-                format!("`detection.folders[{index}]` must be text that is not empty")
-            })?;
+            .ok_or_else(|| format!("`detection.folders[{index}]` must be text that is not empty"))?;
 
         if leaves_its_folder(folder) || folder.contains('\\') {
             return Err(format!(
@@ -244,11 +242,7 @@ fn stacks(fields: &Map<String, Value>) -> Result<Vec<Stack>, String> {
                 version
                     .as_u64()
                     .filter(|version| (1..=LARGEST_NUMBER).contains(version))
-                    .ok_or_else(|| {
-                        format!(
-                            "`stacks[{index}].interfaceVersion` must be a positive whole number"
-                        )
-                    })?,
+                    .ok_or_else(|| format!("`stacks[{index}].interfaceVersion` must be a positive whole number"))?,
             ),
             None => None,
         };
@@ -269,15 +263,11 @@ fn stacks(fields: &Map<String, Value>) -> Result<Vec<Stack>, String> {
             ));
         }
 
-        if let Some(other) = stack.keys().find(|key| {
-            !matches!(
-                key.as_str(),
-                "name" | "interfaceVersion" | "pack" | "project"
-            )
-        }) {
-            return Err(format!(
-                "`stacks[{index}].{other}` is not a field of the format"
-            ));
+        if let Some(other) = stack
+            .keys()
+            .find(|key| !matches!(key.as_str(), "name" | "interfaceVersion" | "pack" | "project"))
+        {
+            return Err(format!("`stacks[{index}].{other}` is not a field of the format"));
         }
 
         stacks.push(Stack {
@@ -316,9 +306,7 @@ fn base(fields: &Map<String, Value>) -> Result<(), String> {
                     .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit))
         })
         .map(|_| ())
-        .ok_or_else(|| {
-            "`base` must be a commit's full name, 40 or 64 hexadecimal digits".to_owned()
-        })
+        .ok_or_else(|| "`base` must be a commit's full name, 40 or 64 hexadecimal digits".to_owned())
 }
 
 /// Checks that a stack's declarations were written for the interface version this analyzer speaks, and

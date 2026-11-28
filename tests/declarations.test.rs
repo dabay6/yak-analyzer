@@ -84,11 +84,7 @@ fn uses_every_key_it_knows_in_every_form_a_glob_may_take() {
 
     let output = run(&["graph", "--hand-off", &written(&place, &handed)]);
 
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert!(output.stderr.is_empty());
 }
 
@@ -121,10 +117,7 @@ fn names_the_stack_the_key_and_who_states_it() {
 #[test]
 fn refuses_a_value_that_is_not_of_its_keys_kind() {
     let cases: [(Value, &str); 7] = [
-        (
-            json!({ "data": "fixtures/**" }),
-            "`data` that the pack states",
-        ),
+        (json!({ "data": "fixtures/**" }), "`data` that the pack states"),
         (
             json!({ "data": ["fixtures/**", 3] }),
             ": its value must be a list of globs; ",
@@ -157,15 +150,10 @@ fn refuses_a_value_that_is_not_of_its_keys_kind() {
         assert!(line.contains(expected), "{line}");
     }
 
-    let line = refused(
-        "declarations-kind-project",
-        json!({}),
-        json!({ "entries": 4 }),
-    );
+    let line = refused("declarations-kind-project", json!({}), json!({ "entries": 4 }));
 
     assert!(
-        line.contains("`entries` that the project states")
-            && line.contains(": its value must be a list of globs; "),
+        line.contains("`entries` that the project states") && line.contains(": its value must be a list of globs; "),
         "{line}"
     );
 }
@@ -217,11 +205,7 @@ fn refuses_a_duplication_declaration_of_another_shape() {
     ];
 
     for (index, (pack, expected)) in cases.into_iter().enumerate() {
-        let line = refused(
-            &format!("declarations-duplication-{index}"),
-            pack,
-            json!({}),
-        );
+        let line = refused(&format!("declarations-duplication-{index}"), pack, json!({}));
 
         assert!(line.contains(expected), "{line}");
     }
@@ -263,10 +247,7 @@ fn refuses_a_configuration_or_script_declaration_of_another_shape() {
             json!({ "configEntries": {} }),
             ": its value must be a list of objects; ",
         ),
-        (
-            json!({ "configEntries": [3] }),
-            ": its entry 1 must be an object; ",
-        ),
+        (json!({ "configEntries": [3] }), ": its entry 1 must be an object; "),
         (
             changed(&|entry| entry["extra"] = json!(1)),
             ": its entry 1's field `extra` is not one it may hold; ",
@@ -336,8 +317,7 @@ fn refuses_a_configuration_or_script_declaration_of_another_shape() {
         ),
         (
             changed(&|entry| {
-                entry["options"] =
-                    json!({ "program": "runner", "names": ["-c"], "relativeTo": "package" });
+                entry["options"] = json!({ "program": "runner", "names": ["-c"], "relativeTo": "package" });
             }),
             ": its entry 1's field `options` has a `relativeTo` that is not `config`, `detection` or \
              `script`; ",
@@ -405,8 +385,7 @@ fn refuses_a_command_file_declaration_a_project_states_or_of_another_shape() {
         ),
         (
             changed(&|entry| entry["file"] = json!("../ci/*.yml")),
-            ": its entry 1's field `file` cannot be used: the glob `../ci/*.yml` is absolute or steps out"
-                .to_owned(),
+            ": its entry 1's field `file` cannot be used: the glob `../ci/*.yml` is absolute or steps out".to_owned(),
         ),
         (
             changed(&|entry| entry["commands"] = json!([])),
@@ -427,11 +406,7 @@ fn refuses_a_command_file_declaration_a_project_states_or_of_another_shape() {
     ];
 
     for (index, (pack, expected)) in cases.into_iter().enumerate() {
-        let line = refused(
-            &format!("declarations-command-files-{index}"),
-            pack,
-            json!({}),
-        );
+        let line = refused(&format!("declarations-command-files-{index}"), pack, json!({}));
 
         assert!(line.contains(&expected), "{line}");
     }

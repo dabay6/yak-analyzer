@@ -33,22 +33,14 @@ pub fn folder(name: &str) -> PathBuf {
         .output()
         .expect("git starts");
 
-    assert!(
-        made.status.success(),
-        "{}",
-        String::from_utf8_lossy(&made.stderr)
-    );
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
 
     folder
 }
 
 /// A hand-off file of format 1 that the analyzer can use, for the checkout in the folder given.
 pub fn document(folder: &Path) -> Value {
-    let text = |path: &Path| {
-        path.to_str()
-            .expect("the test's folder is valid UTF-8")
-            .to_owned()
-    };
+    let text = |path: &Path| path.to_str().expect("the test's folder is valid UTF-8").to_owned();
 
     json!({
         "formatVersion": 1,
@@ -84,7 +76,5 @@ pub fn written(folder: &Path, document: &Value) -> String {
 
     fs::write(&file, document.to_string()).expect("the hand-off file can be written");
 
-    file.to_str()
-        .expect("the test's folder is valid UTF-8")
-        .to_owned()
+    file.to_str().expect("the test's folder is valid UTF-8").to_owned()
 }

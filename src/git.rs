@@ -82,19 +82,10 @@ pub fn ignored(root: &Path, paths: &[&str]) -> Result<Vec<String>, Stop> {
         return Ok(Vec::new());
     }
 
-    let input: Vec<u8> = paths
-        .iter()
-        .flat_map(|path| path.bytes().chain([0]))
-        .collect();
+    let input: Vec<u8> = paths.iter().flat_map(|path| path.bytes().chain([0])).collect();
     let answer = run(
         root,
-        &[
-            "check-ignore",
-            "-z",
-            "--stdin",
-            "--verbose",
-            "--non-matching",
-        ],
+        &["check-ignore", "-z", "--stdin", "--verbose", "--non-matching"],
         Some(&input),
     )?;
     let fields: Vec<&[u8]> = answer.output.split(|byte| *byte == 0).collect();
@@ -164,14 +155,8 @@ pub fn above(root: &Path, path: &str) -> Result<Above, Stop> {
 /// Whether a path from the root climbs above the top of the work tree, the root lying at the prefix
 /// given.
 pub fn leaves_work_tree(prefix: &str, path: &str) -> bool {
-    let depth = prefix
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .count();
-    let up = path
-        .split('/')
-        .take_while(|segment| *segment == "..")
-        .count();
+    let depth = prefix.split('/').filter(|segment| !segment.is_empty()).count();
+    let up = path.split('/').take_while(|segment| *segment == "..").count();
 
     up > depth
 }
@@ -369,9 +354,7 @@ impl Drop for Batch {
 fn command(root: &Path) -> Command {
     let mut git = Command::new("git");
 
-    git.args(SETTINGS)
-        .current_dir(root)
-        .env(NO_LAZY_FETCH_VARIABLE, "1");
+    git.args(SETTINGS).current_dir(root).env(NO_LAZY_FETCH_VARIABLE, "1");
 
     for variable in REPOSITORY_VARIABLES {
         git.env_remove(variable);
@@ -404,11 +387,7 @@ fn output(root: &Path, command_line: &[&str], input: Option<&[u8]>) -> Result<Ou
     let mut git = command(root);
 
     git.args(command_line)
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
@@ -475,11 +454,7 @@ fn version() -> Option<((u32, u32), String)> {
         .ok()?;
     let text = String::from_utf8_lossy(&answer.stdout);
     // git prints `git version 2.56.0`, and some builds add more after the numbers.
-    let written = text
-        .trim()
-        .strip_prefix("git version ")?
-        .split(' ')
-        .next()?;
+    let written = text.trim().strip_prefix("git version ")?.split(' ').next()?;
     let mut numbers = written.split('.').map(str::parse::<u32>);
     let major = numbers.next()?.ok()?;
     let minor = numbers.next()?.ok()?;

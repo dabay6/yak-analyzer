@@ -88,12 +88,7 @@ pub fn mark(working: &Reading, found: &mut [Finding], base: &Base) -> Vec<Notice
         ));
     }
 
-    let moved = |path: &str| {
-        base.renames
-            .get(path)
-            .cloned()
-            .unwrap_or_else(|| path.to_owned())
-    };
+    let moved = |path: &str| base.renames.get(path).cloned().unwrap_or_else(|| path.to_owned());
 
     // A copy depends on no other file, so a file skipped at the base leaves the duplication findings
     // compared, unless it is a script (duplication spec FRESH-4).
@@ -112,10 +107,7 @@ pub fn mark(working: &Reading, found: &mut [Finding], base: &Base) -> Vec<Notice
         let (uncompared, still) = if compared {
             ("", "complexity and duplication findings are")
         } else {
-            (
-                ", and no duplication finding is compared",
-                "complexity findings are",
-            )
+            (", and no duplication finding is compared", "complexity findings are")
         };
 
         notices.push(Notice::new(
@@ -181,11 +173,7 @@ pub fn mark(working: &Reading, found: &mut [Finding], base: &Base) -> Vec<Notice
             .map(|count| *count -= 1)
             .is_some();
 
-        finding.baseline = Some(if inherited {
-            Baseline::Unchanged
-        } else {
-            Baseline::New
-        });
+        finding.baseline = Some(if inherited { Baseline::Unchanged } else { Baseline::New });
     }
 
     findings::sort(found);
@@ -202,27 +190,18 @@ fn complex(working: &Reading, found: &mut [Finding], base: &Base, moved: impl Fn
     let mut held: BTreeMap<String, VecDeque<Scores>> = BTreeMap::new();
 
     for measured in complexity::measured(&base.reading, limits) {
-        held.entry(complexity::fingerprint(
-            &moved(&measured.path),
-            &measured.function,
-        ))
-        .or_default()
-        .push_back(Scores::from(measured.function.scored));
+        held.entry(complexity::fingerprint(&moved(&measured.path), &measured.function))
+            .or_default()
+            .push_back(Scores::from(measured.function.scored));
     }
 
-    for finding in found
-        .iter_mut()
-        .filter(|finding| finding.rule == Rule::Complexity)
-    {
+    for finding in found.iter_mut().filter(|finding| finding.rule == Rule::Complexity) {
         let Some(detail) = &mut finding.complexity else {
             continue;
         };
-        let at_base = held
-            .get_mut(&finding.fingerprint)
-            .and_then(VecDeque::pop_front);
-        let inherited = at_base.is_some_and(|scores| {
-            complexity::inherited(&detail.over, detail.scores, scores, limits)
-        });
+        let at_base = held.get_mut(&finding.fingerprint).and_then(VecDeque::pop_front);
+        let inherited =
+            at_base.is_some_and(|scores| complexity::inherited(&detail.over, detail.scores, scores, limits));
 
         if let Some(scores) = at_base
             && !inherited
@@ -233,11 +212,7 @@ fn complex(working: &Reading, found: &mut [Finding], base: &Base, moved: impl Fn
         }
 
         detail.base = Some(at_base);
-        finding.baseline = Some(if inherited {
-            Baseline::Unchanged
-        } else {
-            Baseline::New
-        });
+        finding.baseline = Some(if inherited { Baseline::Unchanged } else { Baseline::New });
     }
 }
 
@@ -272,9 +247,7 @@ fn duplicated(
         // A generated script holds no copy, at the base or on the branch (duplication spec COPY-4).
         .filter(|path| !base.reading.marks.generated.contains(*path))
         .collect();
-    let duplicates = found
-        .iter_mut()
-        .filter(|finding| finding.rule == Rule::Duplication);
+    let duplicates = found.iter_mut().filter(|finding| finding.rule == Rule::Duplication);
 
     if !changed.is_empty() {
         for finding in duplicates {
@@ -315,9 +288,7 @@ fn duplicated(
         let Some(group) = &finding.group else {
             continue;
         };
-        let at_base = held
-            .get(&finding.fingerprint)
-            .map_or(&[][..], Vec::as_slice);
+        let at_base = held.get(&finding.fingerprint).map_or(&[][..], Vec::as_slice);
         let mut copies: Vec<(String, String)> = group
             .copies
             .iter()
@@ -356,11 +327,7 @@ fn changes<'g>(copies: &'g [Place], at_base: &[Vec<(String, String)>]) -> (Vec<&
     let Some(had) = at_base.first() else {
         return (placed, " The base reports no group of this run.".to_owned());
     };
-    let exact: BTreeSet<&str> = at_base
-        .iter()
-        .flatten()
-        .map(|(_, exact)| exact.as_str())
-        .collect();
+    let exact: BTreeSet<&str> = at_base.iter().flatten().map(|(_, exact)| exact.as_str()).collect();
     let mut partners: Vec<&(String, String)> = at_base.iter().flatten().collect();
     let fresh: Vec<&Place> = copies
         .iter()
@@ -373,10 +340,7 @@ fn changes<'g>(copies: &'g [Place], at_base: &[Vec<(String, String)>]) -> (Vec<&
         })
         .collect();
 
-    if let Some(at) = placed
-        .iter()
-        .position(|copy| !exact.contains(copy.exact.as_str()))
-    {
+    if let Some(at) = placed.iter().position(|copy| !exact.contains(copy.exact.as_str())) {
         let first = placed.remove(at);
 
         placed.insert(0, first);
@@ -385,10 +349,7 @@ fn changes<'g>(copies: &'g [Place], at_base: &[Vec<(String, String)>]) -> (Vec<&
     let said = if fresh.is_empty() {
         format!(" At the base this run had {} copies.", had.len())
     } else {
-        format!(
-            " New or changed since the base: {}.",
-            duplication::spans(fresh)
-        )
+        format!(" New or changed since the base: {}.", duplication::spans(fresh))
     };
 
     (placed, said)
@@ -428,11 +389,7 @@ fn cycle(
     added.sort_unstable();
 
     let Some(&first) = added.first() else {
-        finding.baseline = Some(if one_set {
-            Baseline::Unchanged
-        } else {
-            Baseline::New
-        });
+        finding.baseline = Some(if one_set { Baseline::Unchanged } else { Baseline::New });
 
         return;
     };

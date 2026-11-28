@@ -25,12 +25,7 @@ pub fn folder<'n>(above: &[&'n Node], paths: &[Vec<String>]) -> Option<&'n str> 
 }
 
 /// Walks a property path down from a node, keeping the mappings passed through.
-fn walk<'n>(
-    node: &'n Node,
-    path: &[String],
-    above: &mut Vec<&'n Node>,
-    found: &mut Vec<(&'n str, Vec<&'n Node>)>,
-) {
+fn walk<'n>(node: &'n Node, path: &[String], above: &mut Vec<&'n Node>, found: &mut Vec<(&'n str, Vec<&'n Node>)>) {
     let Some((key, rest)) = path.split_first() else {
         if let Some(text) = node.text() {
             found.push((text, above.clone()));

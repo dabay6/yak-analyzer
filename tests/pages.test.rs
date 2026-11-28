@@ -37,9 +37,7 @@ fn imports(document: &Value, path: &str) -> Vec<Value> {
             });
 
             for key in ["files", "outside", "typeOnly", "query"] {
-                if import[key] == json!(true)
-                    || (key != "typeOnly" && key != "query" && !import[key].is_null())
-                {
+                if import[key] == json!(true) || (key != "typeOnly" && key != "query" && !import[key].is_null()) {
                     found[key] = import[key].clone();
                 }
             }
@@ -102,10 +100,7 @@ fn reads_the_script_blocks_of_a_vue_component_in_their_languages() {
             to_files("./Other.vue", "dynamic", 14, "relative", &["src/Other.vue"]),
         ]
     );
-    assert_eq!(
-        file(&document, "src/Other.vue")["computedImports"],
-        json!(1)
-    );
+    assert_eq!(file(&document, "src/Other.vue")["computedImports"], json!(1));
     // A block's `src` is an import (spec IMP-1).
     assert_eq!(
         imports(&document, "src/Plain.vue"),
@@ -119,10 +114,7 @@ fn reads_the_script_blocks_of_a_vue_component_in_their_languages() {
     );
     // A block in another language is not read, with a notice.
     assert_eq!(imports(&document, "src/Coffee.vue"), Vec::<Value>::new());
-    assert_eq!(
-        notices(&document),
-        ["no-hand-off-file", "vue-block-not-read"]
-    );
+    assert_eq!(notices(&document), ["no-hand-off-file", "vue-block-not-read"]);
     assert_eq!(
         document["notices"][1],
         json!({
@@ -146,10 +138,7 @@ fn stops_on_a_tracked_vue_block_that_does_not_parse_at_its_line_in_the_file() {
     // An untracked component that does not parse is skipped with a notice (spec PARSE-2).
     let document = project.graph();
 
-    assert_eq!(
-        notices(&document),
-        ["no-hand-off-file", "untracked-file-skipped"]
-    );
+    assert_eq!(notices(&document), ["no-hand-off-file", "untracked-file-skipped"]);
     assert_eq!(file(&document, "src/Scratch.vue").get("imports"), None);
 
     project
@@ -197,26 +186,14 @@ fn reads_only_the_import_and_export_statements_of_an_mdx_document() {
     assert_eq!(
         imports(&document, "docs/intro.mdx"),
         [
-            to_files(
-                "../src/Chart.tsx",
-                "import",
-                5,
-                "relative",
-                &["src/Chart.tsx"]
-            ),
+            to_files("../src/Chart.tsx", "import", 5, "relative", &["src/Chart.tsx"]),
             to_files("./meta.js", "export", 6, "relative", &["docs/meta.ts"]),
             to_files("./all", "export-all", 21, "relative", &["docs/all.ts"]),
         ]
     );
-    assert_eq!(
-        file(&document, "docs/intro.mdx")["computedImports"],
-        json!(0)
-    );
+    assert_eq!(file(&document, "docs/intro.mdx")["computedImports"], json!(0));
     // Prose that begins a line with "import" is text, with a notice (spec FIX-4, PARSE-4).
-    assert_eq!(
-        notices(&document),
-        ["no-hand-off-file", "mdx-line-not-read"]
-    );
+    assert_eq!(notices(&document), ["no-hand-off-file", "mdx-line-not-read"]);
     assert_eq!(
         document["notices"][1]["sentence"],
         json!(
@@ -307,11 +284,7 @@ fn never_reads_a_component_a_document_or_a_page_declared_as_data() {
         ]
     );
 
-    for path in [
-        "fixtures/Broken.vue",
-        "fixtures/notes.mdx",
-        "fixtures/page.html",
-    ] {
+    for path in ["fixtures/Broken.vue", "fixtures/notes.mdx", "fixtures/page.html"] {
         assert_eq!(file(&document, path).get("imports"), None, "{path}");
     }
 }
@@ -389,29 +362,17 @@ fn a_vue_template_uses_the_bindings_it_names() {
     // A binding a `<script setup>` block imports is used where the template names it: as a tag, in
     // PascalCase or in kebab-case, or as a word anywhere in its text. One it does not name is not used
     // (spec USE-4, FIX-1 pattern 16).
-    assert_eq!(
-        uses(&document, "src/Child.ts"),
-        [("default", "src/App.vue", 2)]
-    );
-    assert_eq!(
-        uses(&document, "src/OtherChild.ts"),
-        [("default", "src/App.vue", 3)]
-    );
+    assert_eq!(uses(&document, "src/Child.ts"), [("default", "src/App.vue", 2)]);
+    assert_eq!(uses(&document, "src/OtherChild.ts"), [("default", "src/App.vue", 3)]);
     assert_eq!(uses(&document, "src/Unused.ts"), []);
-    assert_eq!(
-        uses(&document, "src/format.ts"),
-        [("format", "src/App.vue", 2)]
-    );
+    assert_eq!(uses(&document, "src/format.ts"), [("format", "src/App.vue", 2)]);
     assert_eq!(uses(&document, "src/texts.ts"), [("*", "src/App.vue", 4)]);
     // A plain block's import is not the template's to use, though the template holds the word.
     assert_eq!(uses(&document, "src/plain.ts"), []);
     // An export of a block is used when the template names it, and the component's default export is
     // the component, never among its exports.
     assert_eq!(exported(&document, "src/App.vue"), ["label", "quiet"]);
-    assert_eq!(
-        uses(&document, "src/App.vue"),
-        [("label", "src/App.vue", 4)]
-    );
+    assert_eq!(uses(&document, "src/App.vue"), [("label", "src/App.vue", 4)]);
 }
 
 #[test]
@@ -430,14 +391,8 @@ fn a_vue_template_that_names_a_binding_of_an_import_call_uses_every_export() {
              console.log(quiet.used);\n\
              </script>\n",
         )
-        .write(
-            "src/texts.ts",
-            "export const title = 't';\nexport const spare = 1;\n",
-        )
-        .write(
-            "src/quiet.ts",
-            "export const used = 1;\nexport const spare = 2;\n",
-        )
+        .write("src/texts.ts", "export const title = 't';\nexport const spare = 1;\n")
+        .write("src/quiet.ts", "export const used = 1;\nexport const spare = 2;\n")
         .commit();
 
     let document = project.graph();
@@ -446,10 +401,7 @@ fn a_vue_template_that_names_a_binding_of_an_import_call_uses_every_export() {
     // so every export is used, from the template's line; one the template doesn't name uses only what
     // its references read (comparison spec DYN-1, dead-code spec USE-4).
     assert_eq!(uses(&document, "src/texts.ts"), [("*", "src/App.vue", 2)]);
-    assert_eq!(
-        uses(&document, "src/quiet.ts"),
-        [("used", "src/App.vue", 7)]
-    );
+    assert_eq!(uses(&document, "src/quiet.ts"), [("used", "src/App.vue", 7)]);
 }
 
 #[test]
@@ -485,18 +437,9 @@ fn an_mdx_document_uses_the_bindings_its_text_names() {
 
     // A binding the document's text names is used, from the line that names it; one named only in its
     // statements or in a fenced code block is not (spec USE-5, FIX-1 pattern 16).
-    assert_eq!(
-        uses(&document, "docs/widgets.ts"),
-        [("Chart", "docs/guide.mdx", 6)]
-    );
+    assert_eq!(uses(&document, "docs/widgets.ts"), [("Chart", "docs/guide.mdx", 6)]);
     // Its `export … from` passes a use on as a script's does, and it has no export of its own.
-    assert_eq!(
-        uses(&document, "docs/extra.ts"),
-        [("extra", "src/main.ts", 2)]
-    );
-    assert_eq!(
-        uses(&document, "docs/guide.mdx"),
-        [("extra", "src/main.ts", 2)]
-    );
+    assert_eq!(uses(&document, "docs/extra.ts"), [("extra", "src/main.ts", 2)]);
+    assert_eq!(uses(&document, "docs/guide.mdx"), [("extra", "src/main.ts", 2)]);
     assert_eq!(exported(&document, "docs/guide.mdx"), Vec::<&str>::new());
 }

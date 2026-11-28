@@ -61,10 +61,7 @@ impl Kind {
     fn of(path: &str) -> Self {
         let name = path.rsplit('/').next().unwrap_or(path);
 
-        if DECLARATION_ENDINGS
-            .iter()
-            .any(|ending| name.ends_with(ending))
-        {
+        if DECLARATION_ENDINGS.iter().any(|ending| name.ends_with(ending)) {
             Self::Declaration
         } else if SCRIPT_ENDINGS.iter().any(|ending| name.ends_with(ending)) {
             Self::Script
@@ -76,9 +73,7 @@ impl Kind {
             Self::Page
         } else if name == "package.json" {
             Self::Manifest
-        } else if name == "jsconfig.json"
-            || (name.starts_with("tsconfig") && name.ends_with(".json"))
-        {
+        } else if name == "jsconfig.json" || (name.starts_with("tsconfig") && name.ends_with(".json")) {
             Self::Tsconfig
         } else {
             Self::Other
@@ -126,10 +121,7 @@ fn root_spelling(root: &Path) -> Result<(), Stop> {
         return Ok(());
     };
     let pathspec = format!(":(top,icase){prefix}");
-    let held = git::read(
-        root,
-        &["ls-files", "-z", "--cached", "--full-name", "--", &pathspec],
-    )?;
+    let held = git::read(root, &["ls-files", "-z", "--cached", "--full-name", "--", &pathspec])?;
     let depth = prefix.trim_end_matches('/').split('/').count();
     let spellings: BTreeSet<String> = held
         .output
@@ -156,8 +148,7 @@ fn root_spelling(root: &Path) -> Result<(), Stop> {
 
 /// Whether two paths are one folder on disk, by their identities (spec LIST-11).
 fn one_folder(first: &Path, second: &Path) -> bool {
-    let folder =
-        |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_dir());
+    let folder = |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_dir());
 
     folder(first) && folder(second) && same_file::is_same_file(first, second).unwrap_or(false)
 }
@@ -172,8 +163,7 @@ fn lowered(path: &str) -> String {
 /// link, and are compared only when both are ordinary files, so no link is followed and no special file
 /// is opened. When either cannot be looked at or opened, they are not taken for one file.
 fn one_file(first: &Path, second: &Path) -> bool {
-    let ordinary =
-        |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_file());
+    let ordinary = |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_file());
 
     ordinary(first) && ordinary(second) && same_file::is_same_file(first, second).unwrap_or(false)
 }
@@ -274,20 +264,17 @@ pub fn list(root: &Path, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
                 elsewhere.insert(name.to_owned());
             }
 
-            tracked
-                .entry(name.to_owned())
-                .or_insert(if mode == SUBMODULE_MODE {
-                    Entry::Submodule
-                } else {
-                    Entry::File
-                });
+            tracked.entry(name.to_owned()).or_insert(if mode == SUBMODULE_MODE {
+                Entry::Submodule
+            } else {
+                Entry::File
+            });
         }
     }
 
     // A symbolic link is never followed and never read, tracked or not (spec LIST-3).
     untracked.retain(|name| {
-        let link =
-            fs::symlink_metadata(root.join(name)).is_ok_and(|facts| facts.file_type().is_symlink());
+        let link = fs::symlink_metadata(root.join(name)).is_ok_and(|facts| facts.file_type().is_symlink());
 
         if link {
             link_paths.insert(name.clone());
@@ -310,10 +297,9 @@ pub fn list(root: &Path, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
     let mut pairs: Vec<(String, String)> = Vec::new();
 
     untracked.retain(|name| {
-        let held = candidates.get(&lowered(name)).and_then(|held| {
-            held.iter()
-                .find(|held| one_file(&root.join(name), &root.join(held)))
-        });
+        let held = candidates
+            .get(&lowered(name))
+            .and_then(|held| held.iter().find(|held| one_file(&root.join(name), &root.join(held))));
 
         match held {
             Some(held) => {
@@ -447,9 +433,7 @@ pub fn stored(
         ));
     }
 
-    listing
-        .files
-        .sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
+    listing.files.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
 
     Ok((listing, objects))
 }

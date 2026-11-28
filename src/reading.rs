@@ -110,11 +110,7 @@ pub fn start(hand_off_path: Option<&Path>) -> Result<Start, Stop> {
         })?,
     };
 
-    Ok(Start {
-        handed,
-        root,
-        notices,
-    })
+    Ok(Start { handed, root, notices })
 }
 
 /// Reads the working tree, with the hand-off file at the path given or with none. The time of each
@@ -127,13 +123,7 @@ pub fn working(hand_off_path: Option<&Path>, stages: &mut Stages) -> Result<Read
     } = stages.time("handOff", || start(hand_off_path))?;
     let listing = stages.time("files", || files::list(&root, &mut notices))?;
 
-    read(
-        handed.as_ref(),
-        &Tree::working(root),
-        listing,
-        notices,
-        stages,
-    )
+    read(handed.as_ref(), &Tree::working(root), listing, notices, stages)
 }
 
 /// Reads a project from a tree and its file list, with the hand-off file's declarations where there is
@@ -150,24 +140,15 @@ pub fn read(
     // The `package.json` files are read before the tsconfig files, and the fields of both are checked
     // after, so that two faults always give the same line (spec RUN-4).
     let packages = stages.time("packages", || {
-        Ok::<_, Stop>(
-            packages::load(tree, files, &marks.data, &mut notices)?.checked(
-                files,
-                handed.map(|handed| handed.folders.as_slice()),
-                &mut notices,
-            ),
-        )
+        Ok::<_, Stop>(packages::load(tree, files, &marks.data, &mut notices)?.checked(
+            files,
+            handed.map(|handed| handed.folders.as_slice()),
+            &mut notices,
+        ))
     })?;
     let configs = stages.time("tsconfig", || {
         Ok::<_, Stop>(
-            tsconfig::load(
-                tree,
-                files,
-                &marks.data,
-                packages.as_ref().ok(),
-                &mut notices,
-            )?
-            .checked(&mut notices),
+            tsconfig::load(tree, files, &marks.data, packages.as_ref().ok(), &mut notices)?.checked(&mut notices),
         )
     })?;
     let (packages, configs) = match (packages, configs) {
@@ -177,14 +158,7 @@ pub fn read(
     };
     // The base is read with the same settings as the working tree (duplication spec TUNE-7).
     let duplication = Settings::of(handed);
-    let scripts = scripts::read(
-        tree,
-        files,
-        &marks.data,
-        duplication.lens(),
-        &mut notices,
-        stages,
-    )?;
+    let scripts = scripts::read(tree, files, &marks.data, duplication.lens(), &mut notices, stages)?;
     let resolver = stages.time("resolve", || Resolver::new(&listing, &packages, &configs));
     let resolved = stages.time("resolve", || resolver.resolve(tree.root(), &scripts))?;
     let mut entries = stages.time("entries", || {

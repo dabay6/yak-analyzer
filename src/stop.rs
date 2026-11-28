@@ -32,9 +32,7 @@ impl Stop {
     /// What failed, without the fix after the last `;`: at the base, where a file is skipped rather than
     /// fixed (dead-code spec COMMIT-4).
     pub fn reason(&self) -> &str {
-        self.0
-            .rsplit_once("; ")
-            .map_or(&self.0, |(reason, _)| reason)
+        self.0.rsplit_once("; ").map_or(&self.0, |(reason, _)| reason)
     }
 }
 

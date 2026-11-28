@@ -6,10 +6,10 @@ use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
     Argument, BindingIdentifier, BindingPattern, CallExpression, Declaration, ExportAllDeclaration,
-    ExportDefaultDeclarationKind, ExportFromDeclaration, Expression, ImportDeclaration,
-    ImportDeclarationSpecifier, ImportExpression, JSXMemberExpressionObject, ModuleExportName,
-    ObjectPattern, Program, Statement, StringLiteral, TSImportEqualsDeclaration, TSImportType,
-    TSImportTypeQualifier, TSModuleReference, TSTypeName, UnaryOperator, VariableDeclarator,
+    ExportDefaultDeclarationKind, ExportFromDeclaration, Expression, ImportDeclaration, ImportDeclarationSpecifier,
+    ImportExpression, JSXMemberExpressionObject, ModuleExportName, ObjectPattern, Program, Statement, StringLiteral,
+    TSImportEqualsDeclaration, TSImportType, TSImportTypeQualifier, TSModuleReference, TSTypeName, UnaryOperator,
+    VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
@@ -107,11 +107,7 @@ impl Import {
     /// Whether the specifier carries a query or a fragment: a `?`, or a `#` that is not its first
     /// character (spec IMP-4).
     pub fn has_query(&self) -> bool {
-        self.specifier.contains('?')
-            || self
-                .specifier
-                .get(1..)
-                .is_some_and(|rest| rest.contains('#'))
+        self.specifier.contains('?') || self.specifier.get(1..).is_some_and(|rest| rest.contains('#'))
     }
 }
 
@@ -168,11 +164,7 @@ pub fn read(path: &str, text: &str, lens: Option<&Lens>) -> Result<Read, Broken>
 
 /// Parses a Vue component's script block in the language its `lang` names: `ts`, `tsx`, `js` or
 /// `jsx`, and JavaScript when it names none; nothing for a block in any other language (spec PARSE-3).
-pub fn read_block(
-    text: &str,
-    lang: Option<&str>,
-    lens: Option<&Lens>,
-) -> Option<Result<Read, Broken>> {
+pub fn read_block(text: &str, lang: Option<&str>, lens: Option<&Lens>) -> Option<Result<Read, Broken>> {
     let source_type = match lang {
         None | Some("js" | "jsx") => SourceType::jsx(),
         Some("ts") => SourceType::ts(),
@@ -195,12 +187,7 @@ pub fn read_statements(text: &str) -> Result<Vec<Import>, Broken> {
 }
 
 /// Parses as a module first and then as a script.
-fn read_as(
-    text: &str,
-    source_type: SourceType,
-    component: bool,
-    lens: Option<&Lens>,
-) -> Result<Read, Broken> {
+fn read_as(text: &str, source_type: SourceType, component: bool, lens: Option<&Lens>) -> Result<Read, Broken> {
     let module = source_type.with_module(true);
 
     match parse(text, module, component, lens) {
@@ -212,9 +199,7 @@ fn read_as(
 /// The language of a script, from its name. A type declaration file is TypeScript, and JavaScript allows
 /// JSX whatever its ending.
 fn source_type(path: &str) -> SourceType {
-    let typescript = [".ts", ".mts", ".cts"]
-        .iter()
-        .any(|ending| path.ends_with(ending));
+    let typescript = [".ts", ".mts", ".cts"].iter().any(|ending| path.ends_with(ending));
     let declaration = [".d.ts", ".d.mts", ".d.cts"]
         .iter()
         .any(|ending| path.ends_with(ending));
@@ -231,12 +216,7 @@ fn source_type(path: &str) -> SourceType {
 /// Parses once with the source type given. In a Vue component's block, the default export is the
 /// component itself, so what it names is used and not passed on (spec USE-4). With a lens, the parser
 /// keeps its tokens, and the statement lists are read too (duplication spec COPY-5).
-fn parse(
-    text: &str,
-    source_type: SourceType,
-    component: bool,
-    lens: Option<&Lens>,
-) -> Result<Read, Broken> {
+fn parse(text: &str, source_type: SourceType, component: bool, lens: Option<&Lens>) -> Result<Read, Broken> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, text, source_type)
         .with_config(RuntimeParserConfig::new(lens.is_some()))
@@ -384,13 +364,7 @@ impl<'a> Finder<'_, 'a> {
 
     /// Records a name the import at the place given brings in, with the binding it makes, or the
     /// name an `export … from` offers it under.
-    fn brings(
-        &mut self,
-        import: usize,
-        name: String,
-        local: Option<&BindingIdentifier<'a>>,
-        exported: Option<String>,
-    ) {
+    fn brings(&mut self, import: usize, name: String, local: Option<&BindingIdentifier<'a>>, exported: Option<String>) {
         let names = &mut self.imports[import].names;
 
         if let Some(local) = local {
@@ -420,13 +394,12 @@ impl<'a> Finder<'_, 'a> {
     fn literal(expression: &Expression<'_>) -> Option<String> {
         match expression {
             Expression::StringLiteral(literal) => Some(Self::text(literal)),
-            Expression::TemplateLiteral(template) if template.expressions.is_empty() => template
-                .quasis
-                .first()
-                .map(|quasi| match quasi.value.cooked {
+            Expression::TemplateLiteral(template) if template.expressions.is_empty() => {
+                template.quasis.first().map(|quasi| match quasi.value.cooked {
                     Some(cooked) => cooked.display().to_string(),
                     None => quasi.value.raw.to_string(),
-                }),
+                })
+            }
             _ => None,
         }
     }
@@ -484,11 +457,7 @@ impl<'a> Finder<'_, 'a> {
                 Statement::ExportNamedDeclaration(export) => {
                     for specifier in &export.specifiers {
                         if let ModuleExportName::IdentifierReference(local) = &specifier.local {
-                            let symbol = self
-                                .semantic
-                                .scoping()
-                                .get_reference(local.reference_id())
-                                .symbol_id();
+                            let symbol = self.semantic.scoping().get_reference(local.reference_id()).symbol_id();
 
                             self.offered(
                                 Self::written(&specifier.exported),
@@ -518,12 +487,7 @@ impl<'a> Finder<'_, 'a> {
                         _ => None,
                     };
 
-                    self.offered(
-                        DEFAULT.to_owned(),
-                        export.declaration.span(),
-                        symbol,
-                        &mut found,
-                    );
+                    self.offered(DEFAULT.to_owned(), export.declaration.span(), symbol, &mut found);
                 }
                 _ => {}
             }
@@ -582,13 +546,7 @@ impl<'a> Finder<'_, 'a> {
     /// Records one name an `export` statement offers. The binding of an import is passed on under the
     /// name; anything else is the script's own export, a value unless its binding is a type alone, and
     /// one export when the name is offered more than once, as overloads and merged declarations are.
-    fn offered(
-        &mut self,
-        name: String,
-        span: Span,
-        symbol: Option<SymbolId>,
-        found: &mut Vec<Export>,
-    ) {
+    fn offered(&mut self, name: String, span: Span, symbol: Option<SymbolId>, found: &mut Vec<Export>) {
         let passed = symbol
             .and_then(|symbol| self.binding(symbol))
             .filter(|_| !(self.component && name == DEFAULT));
@@ -699,10 +657,7 @@ impl<'a> Finder<'_, 'a> {
                     .iter()
                     .all(|earlier| earlier.name.as_deref() != Some(name.as_str()))
                 {
-                    uses.push(Used {
-                        name: Some(name),
-                        line,
-                    });
+                    uses.push(Used { name: Some(name), line });
                 }
             }
         }
@@ -770,9 +725,7 @@ impl<'a> Finder<'_, 'a> {
                     .names
                     .push((member.property.name.to_string(), member.property.span.start));
             }
-            (span, _, AstKind::ComputedMemberExpression(member))
-                if member.object.span() == span =>
-            {
+            (span, _, AstKind::ComputedMemberExpression(member)) if member.object.span() == span => {
                 match Self::literal(&member.expression) {
                     Some(name) => reads.names.push((name, member.expression.span().start)),
                     None => reads.every = true,
@@ -788,13 +741,7 @@ impl<'a> Finder<'_, 'a> {
 
     /// Follows a declaration's binding of the result: a name that holds the module or its promise, and
     /// is not exported; or, for the module, a destructuring (spec DYN-1, DYN-2).
-    fn bound(
-        &self,
-        variable: &VariableDeclarator<'a>,
-        declarator: NodeId,
-        promise: bool,
-        reads: &mut Reads,
-    ) {
+    fn bound(&self, variable: &VariableDeclarator<'a>, declarator: NodeId, promise: bool, reads: &mut Reads) {
         match &variable.id {
             BindingPattern::BindingIdentifier(identifier) => {
                 let nodes = self.semantic.nodes();
@@ -822,11 +769,7 @@ impl<'a> Finder<'_, 'a> {
     fn held(&self, identifier: &BindingIdentifier<'a>, promise: bool, reads: &mut Reads) {
         let nodes = self.semantic.nodes();
 
-        for reference in self
-            .semantic
-            .scoping()
-            .get_resolved_references(identifier.symbol_id())
-        {
+        for reference in self.semantic.scoping().get_resolved_references(identifier.symbol_id()) {
             let node = reference.node_id();
             let followed = if promise {
                 self.promised(node, reads)
@@ -911,17 +854,13 @@ fn member(parent: AstKind<'_>, reference: NodeId) -> Option<String> {
             .then(|| Finder::literal(&member.expression))
             .flatten(),
         AstKind::TSQualifiedName(qualified) => match &qualified.left {
-            TSTypeName::IdentifierReference(identifier)
-                if identifier.node_id.get() == reference =>
-            {
+            TSTypeName::IdentifierReference(identifier) if identifier.node_id.get() == reference => {
                 Some(qualified.right.name.to_string())
             }
             _ => None,
         },
         AstKind::JSXMemberExpression(member) => match &member.object {
-            JSXMemberExpressionObject::IdentifierReference(identifier)
-                if identifier.node_id.get() == reference =>
-            {
+            JSXMemberExpressionObject::IdentifierReference(identifier) if identifier.node_id.get() == reference => {
                 Some(member.property.name.to_string())
             }
             _ => None,
@@ -957,9 +896,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
 
         for specifier in declaration.specifiers.iter().flatten() {
             let name = match specifier {
-                ImportDeclarationSpecifier::ImportSpecifier(specifier) => {
-                    Self::written(&specifier.imported)
-                }
+                ImportDeclarationSpecifier::ImportSpecifier(specifier) => Self::written(&specifier.imported),
                 ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => DEFAULT.to_owned(),
                 ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => EVERY.to_owned(),
             };
@@ -1015,8 +952,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
     }
 
     fn visit_ts_import_equals_declaration(&mut self, declaration: &TSImportEqualsDeclaration<'a>) {
-        if let TSModuleReference::ExternalModuleReference(reference) = &declaration.module_reference
-        {
+        if let TSModuleReference::ExternalModuleReference(reference) = &declaration.module_reference {
             let import = self.found(
                 Self::text(&reference.expression),
                 Form::ImportEquals,
@@ -1066,12 +1002,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
     }
 
     fn visit_ts_import_type(&mut self, import: &TSImportType<'a>) {
-        let found = self.found(
-            Self::text(&import.source),
-            Form::TypeImport,
-            true,
-            import.span,
-        );
+        let found = self.found(Self::text(&import.source), Form::TypeImport, true, import.span);
         // `import('./x').A.B` reads `A` off the file; with nothing read off it, it is the whole file.
         let mut qualifier = import.qualifier.as_ref();
 

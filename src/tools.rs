@@ -4,8 +4,7 @@
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrayExpressionElement, AssignmentTarget, Expression, ObjectExpression, ObjectPropertyKind,
-    Statement,
+    ArrayExpressionElement, AssignmentTarget, Expression, ObjectExpression, ObjectPropertyKind, Statement,
 };
 use oxc_parser::Parser;
 use oxc_span::SourceType;
@@ -66,10 +65,7 @@ fn cut(text: &str, lines: bool) -> Vec<Vec<String>> {
                 continue;
             }
 
-            if let Some(after) = rest
-                .strip_prefix("\\\r\n")
-                .or_else(|| rest.strip_prefix("\\\n"))
-            {
+            if let Some(after) = rest.strip_prefix("\\\r\n").or_else(|| rest.strip_prefix("\\\n")) {
                 rest = after;
                 continue;
             }
@@ -82,10 +78,7 @@ fn cut(text: &str, lines: bool) -> Vec<Vec<String>> {
             }
         }
 
-        if let Some(separator) = SEPARATORS
-            .iter()
-            .find(|separator| rest.starts_with(**separator))
-        {
+        if let Some(separator) = SEPARATORS.iter().find(|separator| rest.starts_with(**separator)) {
             end_word(&mut words, &mut word, &mut started);
             commands.push(std::mem::take(&mut words));
             rest = &rest[separator.len()..];
@@ -160,9 +153,7 @@ pub fn configured(path: &str, text: &str, property: &[String]) -> Option<Vec<Str
 /// The language a configuration file is parsed in, from its name: TypeScript for a TypeScript ending,
 /// and otherwise JavaScript, as a module.
 fn source_type(path: &str) -> SourceType {
-    let typescript = [".ts", ".mts", ".cts"]
-        .iter()
-        .any(|ending| path.ends_with(ending));
+    let typescript = [".ts", ".mts", ".cts"].iter().any(|ending| path.ends_with(ending));
 
     if typescript {
         SourceType::ts()
@@ -219,41 +210,31 @@ fn unwrapped<'s, 'a>(expression: &'s Expression<'a>) -> &'s Expression<'a> {
 /// The value an object literal states for a key, written as a plain property; the last such one, as the
 /// object's own value is the last one written.
 fn value_of<'s, 'a>(object: &'s ObjectExpression<'a>, key: &str) -> Option<&'s Expression<'a>> {
-    object
-        .properties
-        .iter()
-        .rev()
-        .find_map(|property| match property {
-            ObjectPropertyKind::ObjectProperty(property)
-                if !property.computed
-                    && property
-                        .key
-                        .static_name()
-                        .is_some_and(|name| name.as_str() == Some(key)) =>
-            {
-                Some(&property.value)
-            }
-            _ => None,
-        })
+    object.properties.iter().rev().find_map(|property| match property {
+        ObjectPropertyKind::ObjectProperty(property)
+            if !property.computed
+                && property
+                    .key
+                    .static_name()
+                    .is_some_and(|name| name.as_str() == Some(key)) =>
+        {
+            Some(&property.value)
+        }
+        _ => None,
+    })
 }
 
 /// The strings a value is written as: one string, or a list of strings and nothing else.
 fn strings(value: &Expression<'_>) -> Option<Vec<String>> {
     match value {
         Expression::StringLiteral(literal) => Some(vec![literal.value.display().to_string()]),
-        Expression::TemplateLiteral(literal) => {
-            Some(vec![literal.single_quasi()?.display().to_string()])
-        }
+        Expression::TemplateLiteral(literal) => Some(vec![literal.single_quasi()?.display().to_string()]),
         Expression::ArrayExpression(list) => list
             .elements
             .iter()
             .map(|element| match element {
-                ArrayExpressionElement::StringLiteral(literal) => {
-                    Some(literal.value.display().to_string())
-                }
-                ArrayExpressionElement::TemplateLiteral(literal) => {
-                    Some(literal.single_quasi()?.display().to_string())
-                }
+                ArrayExpressionElement::StringLiteral(literal) => Some(literal.value.display().to_string()),
+                ArrayExpressionElement::TemplateLiteral(literal) => Some(literal.single_quasi()?.display().to_string()),
                 _ => None,
             })
             .collect(),

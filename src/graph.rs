@@ -120,9 +120,7 @@ fn file(
         "tracked": file.tracked,
     });
 
-    if let (Some(read), Some(resolutions)) =
-        (scripts.read.get(&file.path), resolved.get(&file.path))
-    {
+    if let (Some(read), Some(resolutions)) = (scripts.read.get(&file.path), resolved.get(&file.path)) {
         printed["computedImports"] = json!(read.computed);
         printed["exports"] = read.exports.iter().map(export).collect();
         printed["imports"] = read

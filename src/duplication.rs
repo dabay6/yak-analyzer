@@ -250,10 +250,7 @@ pub fn groups(reading: &Reading) -> Grouped {
     let files: Vec<(&str, &[List])> = reading
         .files
         .iter()
-        .filter(|file| {
-            matches!(file.kind, Kind::Script | Kind::Vue)
-                && !reading.marks.generated.contains(&file.path)
-        })
+        .filter(|file| matches!(file.kind, Kind::Script | Kind::Vue) && !reading.marks.generated.contains(&file.path))
         .filter_map(|file| {
             reading
                 .scripts
@@ -295,16 +292,8 @@ pub fn groups(reading: &Reading) -> Grouped {
             }
         } else {
             reduced.push(Group {
-                tokens: kept
-                    .iter()
-                    .map(|copy| copy.tokens)
-                    .min()
-                    .unwrap_or(group.tokens),
-                lines: kept
-                    .iter()
-                    .map(|copy| copy.lines)
-                    .min()
-                    .unwrap_or(group.lines),
+                tokens: kept.iter().map(|copy| copy.tokens).min().unwrap_or(group.tokens),
+                lines: kept.iter().map(|copy| copy.lines).min().unwrap_or(group.lines),
                 copies: kept,
                 ..group
             });
@@ -359,11 +348,7 @@ pub fn groups(reading: &Reading) -> Grouped {
 
     groups.sort_by(|a, b| order(a).cmp(&order(b)));
 
-    Grouped {
-        groups,
-        notices,
-        left,
-    }
+    Grouped { groups, notices, left }
 }
 
 /// The message of a group's finding: how many copies it has, its size, and where each copy is, with no
@@ -382,12 +367,7 @@ pub fn message(group: &Group) -> String {
 pub fn spans<'p>(copies: impl IntoIterator<Item = &'p Place>) -> String {
     copies
         .into_iter()
-        .map(|copy| {
-            format!(
-                "`{}` lines {}–{}",
-                copy.path, copy.start_line, copy.end_line
-            )
-        })
+        .map(|copy| format!("`{}` lines {}–{}", copy.path, copy.start_line, copy.end_line))
         .collect::<Vec<String>>()
         .join(", ")
 }
@@ -452,11 +432,7 @@ impl<'r> Text<'r> {
             }
         }
 
-        Self {
-            files,
-            symbols,
-            places,
-        }
+        Self { files, symbols, places }
     }
 
     /// Each run that repeats, as its length in statements and the places it starts at, where its
@@ -482,24 +458,16 @@ impl<'r> Text<'r> {
 
     /// The group a run makes from the places given, where it has enough copies that do not overlap and
     /// is large enough (spec SAME-3, SIZE-1, SIZE-2, DUP-4).
-    fn group(
-        &self,
-        length: usize,
-        mut at: Vec<usize>,
-        settings: &Settings,
-        minimum: u64,
-    ) -> Option<Group> {
+    fn group(&self, length: usize, mut at: Vec<usize>, settings: &Settings, minimum: u64) -> Option<Group> {
         at.sort_unstable_by_key(|place| self.places[*place]);
 
         // Two copies never overlap: in one list, the copies are taken from its start (spec SAME-3).
         let mut kept: Vec<(usize, usize, usize)> = Vec::new();
 
         for (file, list, index) in at.into_iter().filter_map(|place| self.places[place]) {
-            let overlaps = kept
-                .last()
-                .is_some_and(|&(last_file, last_list, last_index)| {
-                    last_file == file && last_list == list && index < last_index + length
-                });
+            let overlaps = kept.last().is_some_and(|&(last_file, last_list, last_index)| {
+                last_file == file && last_list == list && index < last_index + length
+            });
 
             if !overlaps {
                 kept.push((file, list, index));
@@ -557,12 +525,7 @@ fn suffixes(symbols: &[u64]) -> Vec<usize> {
     let mut step = 1;
 
     loop {
-        let key = |place: usize| {
-            (
-                rank[place],
-                rank.get(place + step).map_or(0, |after| after + 1),
-            )
-        };
+        let key = |place: usize| (rank[place], rank.get(place + step).map_or(0, |after| after + 1));
 
         order.sort_unstable_by_key(|place| key(*place));
         next[order[0]] = 0;
@@ -605,10 +568,7 @@ fn common(symbols: &[u64], order: &[usize]) -> Vec<usize> {
 
         let other = order[at - 1];
 
-        while place + shared < count
-            && other + shared < count
-            && symbols[place + shared] == symbols[other + shared]
-        {
+        while place + shared < count && other + shared < count && symbols[place + shared] == symbols[other + shared] {
             shared += 1;
         }
 
@@ -716,11 +676,7 @@ fn outermost(found: &[Group]) -> Vec<bool> {
                 outer
                     .copies
                     .iter()
-                    .position(|around| {
-                        around.path == copy.path
-                            && around.start <= copy.start
-                            && copy.end <= around.end
-                    })
+                    .position(|around| around.path == copy.path && around.start <= copy.start && copy.end <= around.end)
                     .is_some_and(|at| used.insert(at))
             })
     };
