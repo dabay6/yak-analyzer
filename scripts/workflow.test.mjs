@@ -39,6 +39,10 @@ test('the checks required on main are the seven jobs a pull request runs (spec P
   }
 });
 
+test('a pull request merges only once it is up to date with main (spec GUARD-1)', () => {
+  assert.equal(ruleset('main.json').rules[0].parameters.strict_required_status_checks_policy, true);
+});
+
 test('the published packages are checked on the same five targets (spec PUB-9)', () => {
   const checked = [...workflow.matchAll(/- \{ target: ([\w-]+), runner: [\w.-]+ \}/gu)].map(([, target]) => target);
 
