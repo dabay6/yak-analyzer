@@ -33,7 +33,9 @@ yak-analyzer has the first two and lacks the last two. The cost of the gap:
   checks that are off by default. With the group off, the code drifts from the style every other
   managed Rust project is held to, and nothing catches it. Measured on main at `9705d43` on Windows,
   with a debug build, `cargo clippy --all-targets --locked -- -W clippy::pedantic -W missing_docs`
-  gives 81 warnings (39 in `src/`, 42 in `tests/`), nine of them `too_many_lines`.
+  gives 81 warnings (39 in `src/`, 42 in `tests/`), nine of them `too_many_lines`. These were counted
+  before the reformat; at 120 columns some counts will move (`too_many_lines` counts lines), so the
+  lints pull request measures again from formatted main.
 - **There is no `rustfmt.toml`.** rustfmt, Rust's formatter, falls back to its defaults (lines of at
   most 100 characters), and yak does not recognise the project as a rustfmt project:
   `yak stack format` answers "No file to format". With `max_width = 120`, `cargo fmt` changes 563
@@ -49,7 +51,8 @@ Terms:
   The lint gate is `cargo clippy --release --all-targets --locked -- -D warnings`, where
   `-D warnings` turns every warning into an error.
 - **`#[expect(lint, reason = "...")]`** is a Rust attribute put on one item (a function, a statement,
-  an expression) that silences the named lint there and states why. Unlike `#[allow]`, it raises a
+  a `let` or other statement; stable Rust allows none on an expression such as an `if` condition)
+  that silences the named lint there and states why. Unlike `#[allow]`, it raises a
   warning of its own (`unfulfilled_lint_expectations`) once the lint stops firing at that place; CI's
   `-D warnings` makes that warning fail the build, so a stale one cannot linger.
 - **A crate-wide allow** is a line in the `[lints]` table such as `lint_name = "allow"`, which turns a
@@ -147,7 +150,11 @@ Terms:
   site with `#[expect]`, with a reason saying the analyzer matches extensions by case on purpose, as
   TypeScript and the bundlers do (owner). The sites on main at `9705d43`: `src/files.rs` (`.vue`,
   `.mdx`, `.html`, `tsconfig*.json`), `src/imports.rs` (`.tsx`), `src/resolve.rs` (`.html`) and
-  `src/tsconfig.rs` (`.json`).
+  `src/tsconfig.rs` (`.json`). Five of them sit inside an `if` condition, where stable Rust allows no
+  attribute; each of those comparisons is bound to a named `let` just before its `if`, and the
+  `#[expect]` goes on that `let`. `src/tsconfig.rs`'s already is a `let` statement. So each
+  expectation still covers one comparison, and a comparison added later is still flagged (session's
+  call, keeping the owner's per-site choice).
 - **LINT-4** Every target's warnings are settled, not only Windows'. Two cases differ:
   - Code compiled only on some targets (`#[cfg(unix)]`, `#[cfg(target_os = "linux")]`,
     `#[cfg(not(unix))]`) sits today in `src/launcher.rs`, `tests/file-list.test.rs` and
@@ -162,7 +169,9 @@ Terms:
   CI's run on all five targets is what shows both.
 - **LINT-5** CI keeps `-D warnings`. A Rust toolchain update that brings new pedantic lints, such as
   Dependabot's weekly `rust-toolchain` pull request, fails CI until that pull request fixes them; that
-  is accepted as the cost of the group (owner).
+  is accepted as the cost of the group (owner). The same holds for an `#[expect]` the new toolchain
+  no longer meets, or whose lint it renames. Dependabot writes no fixes: whoever takes up the failing
+  pull request (the owner, or a session the owner asks) pushes the fixes to its branch.
 
 ### Contributors
 
@@ -212,7 +221,10 @@ Terms:
 
   Step 1 leaves the reformat as the only change step 2 meets, so keeping the branch's side there
   loses nothing but layout, which `cargo fmt` puts back; what main gained after the reformat is met
-  only in step 3. `CONTRIBUTING.md` says so with DOC-2 (session's call).
+  only in step 3. Step 2 stops, to be settled by hand, on a conflict `-X theirs` cannot settle (a
+  file deleted or renamed on one side) and on a commit `cargo fmt` cannot parse; after settling,
+  run `cargo fmt`, `git add` and `git rebase --continue`. `CONTRIBUTING.md` gives the recipe with
+  these limits, under DOC-2 (session's call).
 - **A pull request that passed CI before a merge merges after it unchecked.** The ruleset for main
   (`.github/rulesets/main.json`) requires CI to pass but not on a branch up to date with main
   (`strict_required_status_checks_policy` is `false`). So a pull request opened before the reformat,
@@ -239,7 +251,7 @@ Terms:
 
 - The fix for each warning, which ones read worse fixed than silenced (LINT-2), and each `#[expect]`'s
   reason.
-- How each of the nine functions `too_many_lines` flags is handled: split, or `#[expect]` with a reason
+- How each function `too_many_lines` flags after the reformat is handled: split, or `#[expect]` with a reason
   where splitting would scatter one step's logic.
 - The commits of the lints pull request, each a Conventional Commit whose type does not release
   (`style`, `refactor`, `test`, `docs`, `chore`), since nothing the analyzer does changes. Each
