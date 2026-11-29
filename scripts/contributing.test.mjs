@@ -68,6 +68,19 @@ test('the guide says what interface version 1 covers, and that a change that bre
   }
 });
 
+test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC-2, LINT-5)', () => {
+  for (const said of [
+    "turns on clippy's pedantic group",
+    '`#[expect(clippy::<lint>, reason = "<why>")]`',
+    'never with an `allow` for the whole crate',
+    'fixes them in that same pull request',
+    'git config blame.ignoreRevsFile .git-blame-ignore-revs',
+    '`git rebase -X theirs F --exec "cargo fmt && git commit -a --amend --no-edit --allow-empty"`',
+  ]) {
+    assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
+  }
+});
+
 test("the gates it names run the scripts' tests as well as the launcher's (spec GATE-2)", () => {
   assert.ok(guide.includes('node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"'));
 });
