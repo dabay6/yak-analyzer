@@ -26,7 +26,7 @@ fn prints_its_version_on_standard_output_and_exits_zero() {
         String::from_utf8_lossy(&output.stdout),
         format!("yak-analyzer {}\n", env!("CARGO_PKG_VERSION"))
     );
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, [] as [u8; 0]);
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn prints_its_interface_version_hand_off_formats_and_keys_as_one_line_of_json() 
          \"configEntries\",\"scriptCommands\",\"commandFiles\"],\"handOffFormats\":[1],\
          \"interfaceVersion\":1}\n"
     );
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, [] as [u8; 0]);
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn graph_without_a_hand_off_file_prints_one_document_and_says_so_in_a_notice() {
     let document: Value = serde_json::from_slice(&output.stdout).expect("graph prints JSON");
 
     assert!(output.status.success());
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, [] as [u8; 0]);
     assert_eq!(document["handOff"], json!(false));
     assert_eq!(document["files"], json!([]));
     assert_eq!(document["packages"], json!([]));
@@ -108,7 +108,7 @@ fn audit_without_a_hand_off_file_prints_one_sarif_report_and_exits_zero() {
     let notifications = &run["invocations"][0]["toolExecutionNotifications"];
 
     assert!(output.status.success());
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, [] as [u8; 0]);
     assert_eq!(report["version"], json!("2.1.0"));
     assert_eq!(report["runs"].as_array().map(Vec::len), Some(1));
     assert_eq!(run["tool"]["driver"]["name"], json!("yak-analyzer"));
@@ -185,7 +185,7 @@ fn refuses_no_argument_at_all_the_same_way() {
     let error = String::from_utf8_lossy(&output.stderr);
 
     assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
+    assert_eq!(output.stdout, [] as [u8; 0]);
     assert_eq!(error.lines().count(), 1);
     assert!(error.contains("complexity [--hand-off <file>] [--all], and duplication [--hand-off <file>] [--all]"));
 }

@@ -129,7 +129,7 @@ fn run(root: &Path, args: &[&str]) -> Output {
 /// The document a run printed, which must have succeeded and written no line.
 fn printed(output: &Output) -> Value {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, [] as [u8; 0]);
 
     serde_json::from_slice(&output.stdout).expect("the binary prints JSON")
 }
@@ -468,7 +468,7 @@ fn an_audit_killed_while_it_reads_a_base_leaves_nothing_changed_and_no_git_runni
     let ended = binary.wait_with_output().expect("the binary ends");
 
     assert!(!ended.status.success());
-    assert!(ended.stdout.is_empty());
+    assert_eq!(ended.stdout, [] as [u8; 0]);
 
     // Within thirty seconds no git it started is still running, and nothing under the root, `.git`
     // included, has changed: no lock is left (dead-code spec LIFE-2).

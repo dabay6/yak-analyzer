@@ -180,6 +180,10 @@ fn stops_where_graph_stops_with_the_same_line() {
 }
 
 /// One stack named `typescript` that holds the declarations given, the pack's and the project's.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "taken by value so that each test passes its `json!` declarations as they are"
+)]
 fn stack(pack: Value, project: Value) -> Value {
     json!([{ "name": "typescript", "interfaceVersion": 1, "pack": pack, "project": project }])
 }
@@ -712,22 +716,19 @@ fn reports_each_set_of_files_that_load_each_other_once_over_static_imports_alone
         .filter(|result| result["ruleId"] == json!("circular-dependency"))
         .collect();
     let related = |result: &Value| -> Vec<(String, u64)> {
-        result["relatedLocations"]
-            .as_array()
-            .map(|locations| {
-                locations
-                    .iter()
-                    .map(|location| {
-                        let place = &location["physicalLocation"];
+        result["relatedLocations"].as_array().map_or_default(|locations| {
+            locations
+                .iter()
+                .map(|location| {
+                    let place = &location["physicalLocation"];
 
-                        (
-                            place["artifactLocation"]["uri"].as_str().expect("a file").to_owned(),
-                            place["region"]["startLine"].as_u64().expect("a line"),
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+                    (
+                        place["artifactLocation"]["uri"].as_str().expect("a file").to_owned(),
+                        place["region"]["startLine"].as_u64().expect("a line"),
+                    )
+                })
+                .collect()
+        })
     };
 
     // One finding for each set, at the first import of its first file by path that loads another file
@@ -1780,7 +1781,7 @@ fn reports_each_group_once_at_its_copies_with_its_size_in_its_property_bag() {
     let accepted = accepting(3);
     let stale = accepting(2);
 
-    assert!(duplicates(&accepted).is_empty());
+    assert_eq!(duplicates(&accepted), [] as [(Vec<(&str, u64, u64)>, Option<&str>); 0]);
     assert!(!notifications(&accepted).contains(&("accepted-group-not-found", None)));
     assert_eq!(duplicates(&stale).len(), 1);
     assert!(notifications(&stale).contains(&("accepted-group-not-found", None)));

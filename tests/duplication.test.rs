@@ -27,7 +27,7 @@ fn sentence<'d>(document: &'d Value, kind: &str) -> &'d str {
 
 /// Two functions whose bodies are the same: lines 2 to 6, and lines 9 to 15 with a blank line and a
 /// comment among them.
-const BODIES: &str = r#"export function first(items: number[]) {
+const BODIES: &str = r"export function first(items: number[]) {
   const total = items.length;
   if (total > 10) {
     return total * 2;
@@ -43,7 +43,7 @@ export function second(items: number[]) {
   }
   return total;
 }
-"#;
+";
 
 /// The document `duplication` prints for the checkout with the options given. The run must succeed and
 /// write no line.
@@ -231,7 +231,7 @@ fn refuses_a_command_line_it_does_not_take() {
         let line = String::from_utf8_lossy(&output.stderr);
 
         assert_eq!(output.status.code(), Some(2), "{options:?}");
-        assert!(output.stdout.is_empty());
+        assert_eq!(output.stdout, [] as [u8; 0]);
         assert!(line.contains("duplication [--hand-off <file>] [--all]"), "{line}");
     }
 }
@@ -435,14 +435,14 @@ fn takes_copies_that_repeat_back_to_back_without_overlap() {
     project
         .write(
             "src/grow.ts",
-            r#"export function grow(first: number, second: number, third: number) {
+            r"export function grow(first: number, second: number, third: number) {
   let total = 0;
   total += compute(first, second, third);
   total += compute(first, second, third);
   total += compute(first, second, third);
   return total;
 }
-"#,
+",
         )
         .commit();
 
@@ -465,7 +465,7 @@ fn reports_a_group_with_a_copy_the_larger_group_lacks() {
     project
         .write(
             "src/d.ts",
-            r#"export function a() {
+            r"export function a() {
   step(one, two, three);
   finish(one, two, three);
 }
@@ -477,7 +477,7 @@ export function c() {
   step(one, two, three);
   other(one, two, three);
 }
-"#,
+",
         )
         .commit();
 
@@ -777,7 +777,7 @@ fn reads_types_as_code() {
     project
         .write(
             "src/count.ts",
-            r#"export function first(items: number[], offset: number) {
+            r"export function first(items: number[], offset: number) {
   const total: number = items.length + offset;
 }
 export function second(items: number[], offset: number) {
@@ -786,7 +786,7 @@ export function second(items: number[], offset: number) {
 export function third(items: number[], offset: number) {
   const total: number = items.length + offset;
 }
-"#,
+",
         )
         .write(
             "src/point.ts",
@@ -858,7 +858,7 @@ export function beta(size: number) {
         )
         .write(
             "src/n.ts",
-            r#"export function gamma(label: string) {
+            r"export function gamma(label: string) {
   const size = measure(label, 10);
   return describe(label, size * 10);
 }
@@ -866,7 +866,7 @@ export function delta(label: string) {
   const size = measure(label, 20);
   return describe(label, size * 20);
 }
-"#,
+",
         )
         .commit();
 
@@ -1044,12 +1044,12 @@ fn a_jsx_text_s_blank_lines_add_no_line_to_a_run() {
     // Lines 2, 3, 4, 6 and 8 hold a token; the blank lines 5 and 7 inside the JSX text add none, as
     // they add nothing to what JSX renders (spec SIZE-1, SAME-1).
     assert_eq!(document["groups"][0]["lines"], json!(5));
-    assert!(
+    assert_eq!(
         groups(&looking(
             &project,
             &json!({ "duplicationMinimum": 5, "duplicationMinimumLines": 6 })
-        ))
-        .is_empty()
+        )),
+        [] as [Vec<(&str, u64, u64)>; 0]
     );
 }
 

@@ -15,6 +15,10 @@ use serde_json::{Value, json};
 use project::{Project, printed, stopped};
 
 /// One stack named `typescript` whose project declares what is given.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "taken by value so that each test passes its `json!` declarations as they are"
+)]
 fn stack(declared: Value) -> Value {
     json!([{ "name": "typescript", "interfaceVersion": 1, "pack": {}, "project": declared }])
 }
@@ -379,7 +383,7 @@ fn each_glob_counts_the_findings_it_left_out_once_however_many_stacks_state_it()
 
     // `spare` and the unused `docs/note.ts` are left out, and nothing is reported (ignoring spec
     // DEAD-1).
-    assert!(found(&run).is_empty());
+    assert_eq!(found(&run), [] as [(&str, &str, Option<u64>); 0]);
     // Two globs that match one file each count its finding; a glob that two stacks state is one notice;
     // a glob with no effect, or matching only a data file, says 0; a glob that matches nothing gives
     // its own notice instead (ignoring spec COUNT-1, COUNT-2, KEY-8).
@@ -443,7 +447,7 @@ fn an_unreported_entry_point_leaves_a_packages_fault_and_its_files_out_of_the_no
     );
     // The package `extra` holds only unreported files, so it gives no notice that its kinds are not
     // reported (ignoring spec READ-3).
-    assert!(sentences(&run, "kinds-not-reported").is_empty());
+    assert_eq!(sentences(&run, "kinds-not-reported"), [] as [&str; 0]);
 }
 
 #[test]
@@ -661,8 +665,8 @@ fn a_group_loses_its_copies_in_unreported_files_and_one_left_too_small_is_left_o
     for entry in [format!("{wide}/3"), format!("{wide}/2")] {
         let accepted = audit(&project, &with(vec![entry, format!("{narrow}/2")]));
 
-        assert!(duplicates(&accepted).is_empty());
-        assert!(sentences(&accepted, "accepted-group-not-found").is_empty());
+        assert_eq!(duplicates(&accepted), [] as [Vec<(&str, u64, u64)>; 0]);
+        assert_eq!(sentences(&accepted, "accepted-group-not-found"), [] as [&str; 0]);
         assert_eq!(
             sentences(&accepted, "findings-unreported"),
             [

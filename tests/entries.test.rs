@@ -6,6 +6,8 @@
 #[path = "support/project.rs"]
 mod project;
 
+use std::fmt::Write as _;
+
 use serde_json::{Value, json};
 
 use project::{Project, notices, paths, printed, stopped};
@@ -21,6 +23,10 @@ fn declared(by: &str) -> Value {
 }
 
 /// One stack named `typescript` that holds the declarations given, the pack's and the project's.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "taken by value so that each test passes its `json!` declarations as they are"
+)]
 fn stack(pack: Value, project: Value) -> Value {
     json!([{ "name": "typescript", "interfaceVersion": 1, "pack": pack, "project": project }])
 }
@@ -928,10 +934,10 @@ fn a_command_file_nested_deep_aliasing_itself_or_past_a_bound_before_an_error_ad
     let mut chain = String::new();
 
     for level in 0..500 {
-        chain.push_str(&format!("{}k{level}: &a{level}\n", " ".repeat(level)));
+        let _ = writeln!(chain, "{}k{level}: &a{level}", " ".repeat(level));
     }
 
-    chain.push_str(&format!("{}k500: [{}]\n", " ".repeat(500), ["x"; 98_000].join(", ")));
+    let _ = writeln!(chain, "{}k500: [{}]", " ".repeat(500), vec!["x"; 98_000].join(", "));
 
     project
         .write("package.json", r#"{ "name": "root" }"#)
