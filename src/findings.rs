@@ -349,7 +349,7 @@ fn own(reading: &Reading, file: &File, unreported: &BTreeSet<String>) -> bool {
 /// The unused files, exports and types, by the uses given, in every file the analyzer reports on but
 /// the files given (spec KIND-1, KIND-2; ignoring spec DEAD-1).
 fn unused(reading: &Reading, uses: &Uses, unreported: &BTreeSet<String>, found: &mut Vec<Finding>) {
-    let used: BTreeSet<(&str, Option<&str>)> = uses
+    let used_names: BTreeSet<(&str, Option<&str>)> = uses
         .list
         .iter()
         .map(|used| (used.file.as_str(), used.name.as_deref()))
@@ -389,7 +389,7 @@ fn unused(reading: &Reading, uses: &Uses, unreported: &BTreeSet<String>, found: 
         for export in &read.exports {
             let name = export.name.as_str();
 
-            if used.contains(&(path, None)) || used.contains(&(path, Some(name))) {
+            if used_names.contains(&(path, None)) || used_names.contains(&(path, Some(name))) {
                 continue;
             }
 

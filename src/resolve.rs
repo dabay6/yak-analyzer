@@ -293,8 +293,13 @@ impl<'p> Resolver<'p> {
     /// Where one import leads, before git is asked about what led to no file (spec RES-2).
     fn one(&self, importing: &str, import: &Import) -> Result<(Found, Rule), Stop> {
         let specifier = written_path(&import.specifier);
+        #[expect(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
+        )]
+        let from_page = importing.ends_with(".html");
 
-        if import.form == Form::Src && importing.ends_with(".html") {
+        if import.form == Form::Src && from_page {
             return Ok((self.page(importing, specifier), Rule::Page));
         }
 
@@ -396,7 +401,7 @@ impl<'p> Resolver<'p> {
 
             match self.relative(target) {
                 Found::Missing(missing) => asked.extend(missing),
-                found => return found,
+                found @ Found::Done(_) => return found,
             }
         }
 
@@ -425,7 +430,7 @@ impl<'p> Resolver<'p> {
     fn relative(&self, path: &str) -> Found {
         let mut asked = match self.locate(path, true) {
             Found::Missing(asked) => asked,
-            found => return found,
+            found @ Found::Done(_) => return found,
         };
 
         for candidate in self.sources(self.package_folder(path), path, false) {
@@ -794,7 +799,7 @@ impl<'p> Resolver<'p> {
         {
             match found {
                 Found::Missing(missing) => asked = missing,
-                found => return found,
+                found @ Found::Done(_) => return found,
             }
         }
 

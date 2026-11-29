@@ -134,6 +134,10 @@ pub struct Detail {
     pub over: Vec<&'static str>,
     /// Its scores at the base: none without a base, and `Some(None)` where the base does not have
     /// the function.
+    #[expect(
+        clippy::option_option,
+        reason = "the three states (no base, a base without the function, its scores there) are documented here and read in one match"
+    )]
     pub base: Option<Option<Scores>>,
 }
 
@@ -285,18 +289,17 @@ pub fn inherited(over: &[&str], now: Scores, base: Scores, limits: Limits) -> bo
 /// What a new finding's message adds of the base: for each measure it is over, the base's score, and
 /// where that was not over the limit, so (spec NEW-3).
 pub fn at_base(over: &[&str], base: Scores, limits: Limits) -> String {
-    over.iter()
-        .map(|measure| {
-            let was = base.score(measure);
-            let against = match was.cmp(&limits.limit(measure).unwrap_or_default()) {
-                Ordering::Greater => "",
-                Ordering::Equal => ", at the limit",
-                Ordering::Less => ", under the limit",
-            };
+    over.iter().fold(String::new(), |mut text, measure| {
+        let was = base.score(measure);
+        let against = match was.cmp(&limits.limit(measure).unwrap_or_default()) {
+            Ordering::Greater => "",
+            Ordering::Equal => ", at the limit",
+            Ordering::Less => ", under the limit",
+        };
 
-            format!(" At the base its {measure} complexity was {was}{against}.")
-        })
-        .collect()
+        let _ = write!(text, " At the base its {measure} complexity was {was}{against}.");
+        text
+    })
 }
 
 /// Reads the working tree as `audit` does, with the hand-off file given or with none, and returns the

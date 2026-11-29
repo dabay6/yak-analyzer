@@ -178,8 +178,7 @@ pub fn apply(files: &[File], handed: Option<&HandOff>, notices: &mut Vec<Notice>
 fn globs(declaration: Option<&Value>) -> Vec<&str> {
     declaration
         .and_then(Value::as_array)
-        .map(|globs| globs.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default()
+        .map_or_default(|globs| globs.iter().filter_map(Value::as_str).collect())
 }
 
 /// Whether a path lies under the folder and the glob matches it relative to that folder.

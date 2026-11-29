@@ -68,6 +68,10 @@ impl Form {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Name {
     /// The export of the target it names: the export's name, `default`, or `*` for the namespace.
+    #[expect(
+        clippy::struct_field_names,
+        reason = "a `Name` is a name an import brings in, and this is the export's own name, as spec USE-1 says"
+    )]
     pub name: String,
     /// The binding it makes in the importing file, where it makes one.
     pub local: Option<String>,
@@ -204,7 +208,13 @@ fn source_type(path: &str) -> SourceType {
         .iter()
         .any(|ending| path.ends_with(ending));
 
-    if path.ends_with(".tsx") {
+    #[expect(
+        clippy::case_sensitive_file_extension_comparisons,
+        reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
+    )]
+    let tsx = path.ends_with(".tsx");
+
+    if tsx {
         SourceType::tsx()
     } else if typescript {
         SourceType::ts().with_typescript_definition(declaration)
@@ -264,9 +274,7 @@ fn parse(text: &str, source_type: SourceType, component: bool, lens: Option<&Len
     // The functions are found and scored in the same parse (complexity spec FN-3), and the statements
     // read (duplication spec COPY-5).
     let units = functions::units(&parsed.program, &semantic, &lines);
-    let lists = lens
-        .map(|lens| forms::lists(&parsed.program, &parsed.tokens, text, &lines, lens))
-        .unwrap_or_default();
+    let lists = lens.map_or_default(|lens| forms::lists(&parsed.program, &parsed.tokens, text, &lines, lens));
 
     Ok(Read {
         imports: finder.imports,
@@ -565,22 +573,19 @@ impl<'a> Finder<'_, 'a> {
                 .any(|reference| !self.exporting(reference.node_id()))
         });
 
-        match found.iter_mut().find(|export| export.name == name) {
-            Some(export) => {
-                export.is_type &= is_type;
-                export.used_in_file |= used_in_file;
-            }
-            None => {
-                let (line, column) = self.lines.place(span.start);
+        if let Some(export) = found.iter_mut().find(|export| export.name == name) {
+            export.is_type &= is_type;
+            export.used_in_file |= used_in_file;
+        } else {
+            let (line, column) = self.lines.place(span.start);
 
-                found.push(Export {
-                    name,
-                    is_type,
-                    line,
-                    column,
-                    used_in_file,
-                });
-            }
+            found.push(Export {
+                name,
+                is_type,
+                line,
+                column,
+                used_in_file,
+            });
         }
     }
 
@@ -603,15 +608,15 @@ impl<'a> Finder<'_, 'a> {
                     continue;
                 }
 
-                let used = if imported == EVERY {
+                let used_name = if imported == EVERY {
                     member(nodes.parent_kind(node), node)
                 } else {
                     Some(imported.clone())
                 };
 
-                if uses.iter().all(|earlier| earlier.name != used) {
+                if uses.iter().all(|earlier| earlier.name != used_name) {
                     uses.push(Used {
-                        name: used,
+                        name: used_name,
                         line: self.lines.at(nodes.kind(node).span().start),
                     });
                 }
