@@ -1,0 +1,2 @@
+# style: format the crate to a 120-column width (rustfmt.toml, max_width 120), merged in #55
+10c0ec2f3fa3abc71f9d4f9650a49015540e1942
