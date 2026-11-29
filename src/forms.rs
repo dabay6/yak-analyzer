@@ -346,6 +346,10 @@ impl Former<'_> {
     /// Writes the values that make two nodes of one kind differ: every field oxc's `ContentEq` compares
     /// that is not a child node, and which optional child is present where two are of one type (spec
     /// SAME-1).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per kind of node, a table read as one; split, it would scatter the table"
+    )]
     fn values(&mut self, kind: AstKind<'_>) {
         match kind {
             AstKind::IdentifierName(node) => self.name(node.name.as_str()),
@@ -365,7 +369,7 @@ impl Former<'_> {
             }
             AstKind::JSXText(node) => self.string(&rendered(node.value.as_str())),
             AstKind::RegExpLiteral(node) => {
-                self.string(&format!("/{}/{:?}", node.regex.pattern.text.as_str(), node.regex.flags))
+                self.string(&format!("/{}/{:?}", node.regex.pattern.text.as_str(), node.regex.flags));
             }
             AstKind::Directive(node) => self.string(node.directive.as_str()),
             AstKind::NumericLiteral(node) => self.number(&node.value.to_bits().to_le_bytes()),
@@ -504,14 +508,14 @@ impl Former<'_> {
                 )
             )),
             AstKind::TSMethodSignature(node) => {
-                self.flags(format_args!("{:?}", (&node.computed, &node.kind, &node.optional)))
+                self.flags(format_args!("{:?}", (&node.computed, &node.kind, &node.optional)));
             }
             AstKind::TSNamedTupleMember(node) => self.flags(format_args!("{}", node.optional)),
             AstKind::TSNamespaceDeclaration(node) => {
                 self.flags(format_args!("{:?}", (&node.declare, &node.kind)));
             }
             AstKind::TSPropertySignature(node) => {
-                self.flags(format_args!("{:?}", (&node.computed, &node.optional, &node.readonly)))
+                self.flags(format_args!("{:?}", (&node.computed, &node.optional, &node.readonly)));
             }
             AstKind::TSTypeAliasDeclaration(node) => self.flags(format_args!("{}", node.declare)),
             AstKind::TSTypeOperator(node) => self.flags(format_args!("{:?}", node.operator)),
@@ -744,18 +748,15 @@ impl Counted {
                 let piece = (token.kind() == Kind::JSXText)
                     .then(|| text.get(offset(token.start())..offset(token.end())))
                     .flatten();
-                let (last, held) = match piece {
-                    Some(piece) => {
-                        let content = u32::try_from(piece.trim_end().len()).unwrap_or(u32::MAX);
-                        let held = piece.split('\n').skip(1).filter(|line| !line.trim().is_empty()).count();
+                let (last, held) = if let Some(piece) = piece {
+                    let content = u32::try_from(piece.trim_end().len()).unwrap_or(u32::MAX);
+                    let held = piece.split('\n').skip(1).filter(|line| !line.trim().is_empty()).count();
 
-                        (lines.at(token.start() + content.saturating_sub(1)), held)
-                    }
-                    None => {
-                        let last = lines.at(token.end().saturating_sub(1).max(token.start()));
+                    (lines.at(token.start() + content.saturating_sub(1)), held)
+                } else {
+                    let last = lines.at(token.end().saturating_sub(1).max(token.start()));
 
-                        (last, last - first)
-                    }
+                    (last, last - first)
                 };
 
                 starts.push(token.start());

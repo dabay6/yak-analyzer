@@ -10,6 +10,10 @@ use serde_json::{Value, json};
 use project::{Project, notices, paths, printed, stopped};
 
 /// One stack named `typescript` that holds the declarations given, the pack's and the project's.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "taken by value so that each test passes its `json!` declarations as they are"
+)]
 fn stack(pack: Value, project: Value) -> Value {
     json!([{ "name": "typescript", "interfaceVersion": 1, "pack": pack, "project": project }])
 }

@@ -740,23 +740,22 @@ fn named_configs<'c>(
                 continue;
             }
 
-            match resolved(&command.folder, value).filter(|path| listed.contains(path.as_str())) {
-                Some(path) => named.push((command.folder.as_str(), path)),
-                None => {
-                    let naming = match command.script {
-                        Some(script) => format!("The script `{script}` in {}", command.file),
-                        None => format!("A command in {}", command.file),
-                    };
+            if let Some(path) = resolved(&command.folder, value).filter(|path| listed.contains(path.as_str())) {
+                named.push((command.folder.as_str(), path));
+            } else {
+                let naming = match command.script {
+                    Some(script) => format!("The script `{script}` in {}", command.file),
+                    None => format!("A command in {}", command.file),
+                };
 
-                    missing.insert((
-                        command.file.clone(),
-                        format!(
-                            "{naming} names `{value}` after `{option}` as a configuration file of `{}`, and \
-                             no listed file is there, so it adds no entry point.",
-                            options.program
-                        ),
-                    ));
-                }
+                missing.insert((
+                    command.file.clone(),
+                    format!(
+                        "{naming} names `{value}` after `{option}` as a configuration file of `{}`, and \
+                         no listed file is there, so it adds no entry point.",
+                        options.program
+                    ),
+                ));
             }
         }
     }
@@ -942,15 +941,12 @@ impl CommandFiles {
 
 /// The property paths a declaration's field holds, each a list of keys.
 fn property_paths(value: Option<&Value>) -> Vec<Vec<String>> {
-    value
-        .and_then(Value::as_array)
-        .map(|paths| {
-            paths
-                .iter()
-                .map(|path| texts(Some(path)).into_iter().map(str::to_owned).collect())
-                .collect()
-        })
-        .unwrap_or_default()
+    value.and_then(Value::as_array).map_or_default(|paths| {
+        paths
+            .iter()
+            .map(|path| texts(Some(path)).into_iter().map(str::to_owned).collect())
+            .collect()
+    })
 }
 
 /// Whether the analyzer reads a glob a tool's configuration file states: one KEY-5 reads, that does not
@@ -1217,6 +1213,5 @@ fn manifest_path(folder: &str) -> String {
 fn texts(declaration: Option<&Value>) -> Vec<&str> {
     declaration
         .and_then(Value::as_array)
-        .map(|list| list.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default()
+        .map_or_default(|list| list.iter().filter_map(Value::as_str).collect())
 }

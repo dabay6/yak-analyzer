@@ -60,20 +60,40 @@ impl Kind {
     /// The kind of the file with the path given.
     fn of(path: &str) -> Self {
         let name = path.rsplit('/').next().unwrap_or(path);
+        #[expect(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
+        )]
+        let vue = name.ends_with(".vue");
+        #[expect(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
+        )]
+        let mdx = name.ends_with(".mdx");
+        #[expect(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
+        )]
+        let html = name.ends_with(".html");
+        #[expect(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
+        )]
+        let json = name.ends_with(".json");
 
         if DECLARATION_ENDINGS.iter().any(|ending| name.ends_with(ending)) {
             Self::Declaration
         } else if SCRIPT_ENDINGS.iter().any(|ending| name.ends_with(ending)) {
             Self::Script
-        } else if name.ends_with(".vue") {
+        } else if vue {
             Self::Vue
-        } else if name.ends_with(".mdx") {
+        } else if mdx {
             Self::Mdx
-        } else if name.ends_with(".html") {
+        } else if html {
             Self::Page
         } else if name == "package.json" {
             Self::Manifest
-        } else if name == "jsconfig.json" || (name.starts_with("tsconfig") && name.ends_with(".json")) {
+        } else if name == "jsconfig.json" || (name.starts_with("tsconfig") && json) {
             Self::Tsconfig
         } else {
             Self::Other
@@ -192,6 +212,10 @@ pub struct Listing {
 }
 
 /// Asks git for the file list of the root. What was left out on the way is added to the notices.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over git's list, each step of spec LIST-1 to LIST-10 in order; split, the steps would lose the state they share"
+)]
 pub fn list(root: &Path, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
     root_spelling(root)?;
 

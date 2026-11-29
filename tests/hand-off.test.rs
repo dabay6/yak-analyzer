@@ -30,7 +30,7 @@ fn reads_a_hand_off_file_it_can_use() {
     let printed: Value = serde_json::from_slice(&output.stdout).expect("graph prints JSON");
 
     assert!(output.status.success());
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, [] as [u8; 0]);
     // The checkout is empty, so the two globs the hand-off file declares match nothing (spec KEY-5).
     let nothing = |key: &str, glob: &str, source: &str| {
         json!({

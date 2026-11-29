@@ -85,7 +85,7 @@ fn uses_every_key_it_knows_in_every_form_a_glob_may_take() {
     let output = run(&["graph", "--hand-off", &written(&place, &handed)]);
 
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, [] as [u8; 0]);
 }
 
 #[test]

@@ -112,6 +112,10 @@ enum Open {
     /// of another kind, whose value is passed over.
     Map {
         entries: Vec<(String, Rc<Node>)>,
+        #[expect(
+            clippy::option_option,
+            reason = "no key waiting, a key of another kind, and a text key are the three states the comment above names"
+        )]
         key: Option<Option<String>>,
     },
 }

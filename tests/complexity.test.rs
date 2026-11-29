@@ -445,7 +445,7 @@ fn refuses_a_command_line_it_does_not_answer_and_stops_on_a_hand_off_file_it_can
         let line = String::from_utf8_lossy(&output.stderr);
 
         assert_eq!(output.status.code(), Some(2), "{options:?}");
-        assert!(output.stdout.is_empty());
+        assert_eq!(output.stdout, [] as [u8; 0]);
         assert!(line.contains("complexity [--hand-off <file>] [--all]"), "{line}");
     }
 
@@ -465,7 +465,7 @@ fn scores_each_function_as_fallow_counts_it() {
     project
         .write(
             "src/scores.ts",
-            r#"export function plain() {}
+            r"export function plain() {}
 export function nested(a, b) { if (a) { if (b) {} } }
 export function chained(a, b) { if (a) {} else if (b) {} else {} }
 export function elsewise(a, b) { if (a) {} else { if (b) {} } }
@@ -484,7 +484,7 @@ export function outer(a) { if (a) { const inner = (b) => { if (b) {} }; return i
 export function builds(a) { return class { static { if (a) {} } }; }
 export function defaults(a = b ?? 1) {}
 class Top { static { if (x) {} } }
-"#,
+",
         )
         .commit();
 
@@ -526,14 +526,14 @@ fn a_component_s_hooks_and_many_properties_add_to_its_cognitive_score() {
     project
         .write(
             "src/card.tsx",
-            r#"export function Card({ a, b, c, d, e, f }) {
+            r"export function Card({ a, b, c, d, e, f }) {
   const [x] = useState(0);
   useEffect(() => {});
   return <div>{a && b && x}</div>;
 }
 export const Panel = memo(() => { useMemo(() => 1); return <i />; });
 export function helper() { useState(0); return <b />; }
-"#,
+",
         )
         .commit();
 
@@ -574,12 +574,12 @@ export const { Grid } = make(() => { useState(0); });
         )
         .write(
             "src/props.tsx",
-            r#"export function Defaulted({ a, b, c, d, e } = {}) { return <i />; }
+            r"export function Defaulted({ a, b, c, d, e } = {}) { return <i />; }
 export function Nested({ a: { b, c, d, e, f } }) { return <i />; }
 export function Rest({ a, b, c, d, ...rest }) { return <i />; }
 export function Outer({ a, b, c, d, e }) { return () => <i />; }
 export function fields(a) { return class { x = a ? 1 : 2; }; }
-"#,
+",
         )
         .commit();
 

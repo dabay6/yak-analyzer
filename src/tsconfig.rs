@@ -111,6 +111,10 @@ pub struct Configs {
 /// CFG-1, CFG-3, CFG-4). `packages` is there when the `package.json` files' fields hold their forms,
 /// for an `extends` that names a workspace package. At the base, a config that would stop the run is
 /// skipped with a notice instead, and governs nothing (dead-code spec COMMIT-4).
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over the configs in order, each step of spec CFG-1 to CFG-4 in turn; split, the steps would lose the state they share"
+)]
 pub fn load(
     tree: &Tree,
     files: &[File],
@@ -506,30 +510,29 @@ impl Configs {
     /// of two as long (spec RES-2, step 2).
     pub fn paths(&self, config: &TsConfig, specifier: &str) -> Option<Mapped> {
         let paths = config.compiler_options.paths.as_ref()?;
-        let (key, star) = match paths.get_key_value(specifier).filter(|(key, _)| !key.contains('*')) {
-            Some((key, _)) => (key.as_str(), None),
-            None => {
-                let mut best: Option<(&str, &str)> = None;
+        let (key, star) = if let Some((key, _)) = paths.get_key_value(specifier).filter(|(key, _)| !key.contains('*')) {
+            (key.as_str(), None)
+        } else {
+            let mut best: Option<(&str, &str)> = None;
 
-                for key in paths.keys() {
-                    let Some((before, after)) = key.split_once('*') else {
-                        continue;
-                    };
-                    let fits = !after.contains('*')
-                        && specifier.len() >= before.len() + after.len()
-                        && specifier.starts_with(before)
-                        && specifier.ends_with(after);
+            for key in paths.keys() {
+                let Some((before, after)) = key.split_once('*') else {
+                    continue;
+                };
+                let fits = !after.contains('*')
+                    && specifier.len() >= before.len() + after.len()
+                    && specifier.starts_with(before)
+                    && specifier.ends_with(after);
 
-                    if fits && best.is_none_or(|(_, chosen)| before.len() > chosen.len()) {
-                        best = Some((key, before));
-                    }
+                if fits && best.is_none_or(|(_, chosen)| before.len() > chosen.len()) {
+                    best = Some((key, before));
                 }
-
-                let (key, before) = best?;
-                let after = &key[before.len() + 1..];
-
-                (key, Some(&specifier[before.len()..specifier.len() - after.len()]))
             }
+
+            let (key, before) = best?;
+            let after = &key[before.len() + 1..];
+
+            (key, Some(&specifier[before.len()..specifier.len() - after.len()]))
         };
 
         Some(Mapped {
@@ -586,6 +589,10 @@ impl Finder<'_> {
 
         let path = normalized(parent(config), text);
         // TypeScript adds `.json` to a target that is not there without it.
+        #[expect(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
+        )]
         let tried: Vec<String> = if path.ends_with(".json") {
             vec![path]
         } else {
@@ -820,12 +827,11 @@ fn referenced(fields: &Map<String, Value>) -> Vec<String> {
     fields
         .get("references")
         .and_then(Value::as_array)
-        .map(|list| {
+        .map_or_default(|list| {
             list.iter()
                 .filter_map(|reference| reference.get("path")?.as_str().map(str::to_owned))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// A file that is not TypeScript as TypeScript asks about it: a `.ts` file of the same name in the same

@@ -364,6 +364,10 @@ fn command(root: &Path) -> Command {
 }
 
 /// The stop for a git that cannot be started.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "taken by value so that each call reads `map_err(not_started)`"
+)]
 fn not_started(error: std::io::Error) -> Stop {
     let (oldest_major, oldest_minor) = OLDEST;
 

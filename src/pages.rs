@@ -163,7 +163,7 @@ fn name_bindings(import: &mut Import, named: &BTreeMap<String, usize>) {
 
 /// Adds each identifier-shaped word of a text to the words given, with the line of its first place;
 /// `first` is the line the text begins on. With `tags`, a word written with hyphens is also added in
-/// camelCase and in PascalCase, as a template names a component by its tag (spec USE-4). This is a
+/// camelCase and in Pascal case, as a template names a component by its tag (spec USE-4). This is a
 /// scan and not a compiler: it finds more names than a compiler would, never fewer.
 fn words(text: &str, first: usize, tags: bool, found: &mut BTreeMap<String, usize>) {
     let is_word = |each: char| each.is_alphanumeric() || each == '_' || each == '$';
@@ -254,15 +254,14 @@ pub fn mdx(text: &str) -> (Read, Vec<Skipped>) {
             .unwrap_or(lines.len());
         let stop = lines.get(end).map_or(text.len(), |(at, _)| *at);
 
-        match imports::read_statements(&text[start..stop]) {
-            Ok(found) => imports.extend(found.into_iter().map(|import| moved(import, index))),
-            Err(_) => {
-                skipped.push(Skipped::Statement { line: index + 1 });
+        if let Ok(found) = imports::read_statements(&text[start..stop]) {
+            imports.extend(found.into_iter().map(|import| moved(import, index)));
+        } else {
+            skipped.push(Skipped::Statement { line: index + 1 });
 
-                // A statement that does not parse is text, so its words are the text's.
-                for (offset, (_, line)) in lines[index..end].iter().enumerate() {
-                    words(line, index + offset + 1, false, &mut named);
-                }
+            // A statement that does not parse is text, so its words are the text's.
+            for (offset, (_, line)) in lines[index..end].iter().enumerate() {
+                words(line, index + offset + 1, false, &mut named);
             }
         }
 
@@ -457,26 +456,23 @@ fn open_tag(text: &str, start: usize, lower: bool) -> Option<Tag> {
             at += 1;
         }
 
-        let value = match bytes[at] {
-            quote @ (b'"' | b'\'') => {
-                let close = text[at + 1..].find(char::from(quote))? + at + 1;
-                let value = &text[at + 1..close];
+        let value = if let quote @ (b'"' | b'\'') = bytes[at] {
+            let close = text[at + 1..].find(char::from(quote))? + at + 1;
+            let value = &text[at + 1..close];
 
-                at = close + 1;
-                value
+            at = close + 1;
+            value
+        } else {
+            let begins = at;
+
+            while bytes
+                .get(at)
+                .is_some_and(|byte| !byte.is_ascii_whitespace() && *byte != b'>')
+            {
+                at += 1;
             }
-            _ => {
-                let begins = at;
 
-                while bytes
-                    .get(at)
-                    .is_some_and(|byte| !byte.is_ascii_whitespace() && *byte != b'>')
-                {
-                    at += 1;
-                }
-
-                &text[begins..at]
-            }
+            &text[begins..at]
         };
 
         attributes.push((attribute, Some(value.to_owned())));

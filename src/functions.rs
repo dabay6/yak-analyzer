@@ -516,8 +516,7 @@ fn called(callee: &Expression<'_>, arguments: &[Argument<'_>]) -> Option<String>
         .first()
         .and_then(Argument::as_expression)
         .and_then(literal)
-        .map(|text| format!("\"{text}\""))
-        .unwrap_or_default();
+        .map_or_default(|text| format!("\"{text}\""));
 
     chain(callee).map(|callee| format!("{callee}({first})"))
 }

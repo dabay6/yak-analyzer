@@ -68,35 +68,32 @@ pub struct Start {
 /// RUN-4, steps 1 to 5; LIST-1).
 pub fn start(hand_off_path: Option<&Path>) -> Result<Start, Stop> {
     let mut notices = Vec::new();
-    let handed = match hand_off_path {
-        Some(path) => {
-            let handed = hand_off::read(path)?;
+    let handed = if let Some(path) = hand_off_path {
+        let handed = hand_off::read(path)?;
 
-            declarations::check(&handed.stacks)?;
+        declarations::check(&handed.stacks)?;
 
-            if handed.truncated {
-                notices.push(Notice::new(
-                    "detection-cut-short",
-                    None,
-                    "yak's detection stopped at its limit of folders, so the folders the hand-off file lists \
-                     are not the whole workspace."
-                        .to_owned(),
-                ));
-            }
-
-            Some(handed)
-        }
-        None => {
+        if handed.truncated {
             notices.push(Notice::new(
-                "no-hand-off-file",
+                "detection-cut-short",
                 None,
-                "No hand-off file was given, so the project is read from its own standard files, with no \
-                 declarations."
+                "yak's detection stopped at its limit of folders, so the folders the hand-off file lists \
+                 are not the whole workspace."
                     .to_owned(),
             ));
-
-            None
         }
+
+        Some(handed)
+    } else {
+        notices.push(Notice::new(
+            "no-hand-off-file",
+            None,
+            "No hand-off file was given, so the project is read from its own standard files, with no \
+             declarations."
+                .to_owned(),
+        ));
+
+        None
     };
 
     // The root is the folder the hand-off file names, whatever folder the analyzer was started in, and
@@ -160,7 +157,7 @@ pub fn read(
     let duplication = Settings::of(handed);
     let scripts = scripts::read(tree, files, &marks.data, duplication.lens(), &mut notices, stages)?;
     let resolver = stages.time("resolve", || Resolver::new(&listing, &packages, &configs));
-    let resolved = stages.time("resolve", || resolver.resolve(tree.root(), &scripts))?;
+    let resolutions = stages.time("resolve", || resolver.resolve(tree.root(), &scripts))?;
     let mut entries = stages.time("entries", || {
         entries::find(
             &entries::Project {
@@ -169,7 +166,7 @@ pub fn read(
                 packages: &packages,
                 configs: &configs,
                 resolver: &resolver,
-                resolved: &resolved,
+                resolved: &resolutions,
                 handed,
             },
             &mut notices,
@@ -179,7 +176,7 @@ pub fn read(
     // An unreported file is an entry point, made one once the faults are found (ignoring spec READ-2).
     entries.unreported(&marks);
 
-    let uses = stages.time("uses", || uses::find(&scripts, &resolved, &entries));
+    let uses = stages.time("uses", || uses::find(&scripts, &resolutions, &entries));
 
     // git failing while the base was read stops the run (dead-code spec COMMIT-4).
     tree.failure()?;
@@ -190,7 +187,7 @@ pub fn read(
         marks,
         packages,
         scripts,
-        resolved,
+        resolved: resolutions,
         entries,
         uses,
         notices,

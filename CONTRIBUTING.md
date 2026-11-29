@@ -61,6 +61,42 @@ node scripts/check-floor.mjs
 `check-floor.mjs` fails when the binary asks for a newer system than the Node yak needs: glibc
 2.28 on Linux, macOS 11.0, and no separately installed C runtime on Windows.
 
+### Lints
+
+`Cargo.toml` turns on clippy's pedantic group and the compiler's `missing_docs`, both at `warn`,
+and the lint gate's `-D warnings` fails on every warning. A warning is fixed. Where the fix would
+read worse than the code it replaces, the lint is silenced on the smallest item that covers it,
+with `#[expect(clippy::<lint>, reason = "<why>")]`, never with an `allow` for the whole crate. An
+expectation that stops firing is a warning of its own, so none is left behind. A lint that fires on
+only some targets, in code every target builds, is silenced with
+`#[cfg_attr(<those targets>, expect(...))]`.
+
+A Rust update that brings new pedantic lints, such as Dependabot's `rust-toolchain` pull request,
+fails the lint gate until it fixes them in that same pull request.
+
+### Formatting and blame
+
+`rustfmt.toml` sets the edition and a width of 120 columns. `.git-blame-ignore-revs` lists the
+commits that only reformatted the code. GitHub's blame view skips them by itself; for a local
+`git blame` to skip them too, run this once in the checkout:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+A branch begun before a reformat is rebased in three steps, not merged by hand. With `F` the
+formatting commit's hash, as `.git-blame-ignore-revs` lists it:
+
+1. `git rebase F^`, onto the commit just before the reformat, settling conflicts as usual;
+2. `git rebase -X theirs F --exec "cargo fmt && git commit -a --amend --no-edit --allow-empty"`:
+   each conflicting hunk keeps the branch's own side, and every replayed commit is formatted as it
+   lands;
+3. `git rebase main`, settling conflicts as usual.
+
+Step 2 stops, to be settled by hand, on a conflict `-X theirs` cannot settle (a file deleted or
+renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it, run `cargo fmt`,
+`git add` and `git rebase --continue`.
+
 ## The commands
 
 - `yak-analyzer --version` prints the version.

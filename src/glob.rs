@@ -46,12 +46,11 @@ fn translate(glob: &str) -> Result<String, String> {
                 expression.push_str(match (at_start, at_end) {
                     // `**` alone matches every path.
                     (true, true) => ".*",
-                    // `**/` at the start matches any number of whole folders, none included.
-                    (true, false) => "(?:[^/]+/)*",
+                    // `**/` at the start, and `/**/` in the middle, match any number of whole folders, none
+                    // included.
+                    (_, false) => "(?:[^/]+/)*",
                     // `/**` at the end matches everything under the folder before it.
                     (false, true) => ".+",
-                    // `/**/` in the middle matches any number of whole folders, none included.
-                    (false, false) => "(?:[^/]+/)*",
                 });
 
                 // The slash after a `**` that is not at the end is part of what was written above.

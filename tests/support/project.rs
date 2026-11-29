@@ -116,6 +116,10 @@ impl Project {
 
     /// Writes a hand-off file that names the folder given as the root, with the folders yak's detection
     /// looked in and the stacks given, and returns the file's path.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "taken by value so that each test passes its `json!` stacks as they are"
+    )]
     pub fn hand_off(&self, root: &Path, folders: &[&str], stacks: Value) -> String {
         let folder = self.home.join("hand-off");
         let file = folder.join("hand-off.json");
@@ -138,7 +142,7 @@ impl Project {
 /// The document a successful run printed.
 pub fn printed(output: &Output) -> Value {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, [] as [u8; 0]);
 
     serde_json::from_slice(&output.stdout).expect("the binary prints JSON")
 }

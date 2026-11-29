@@ -10,3 +10,21 @@ test('rustfmt reads the edition and a 120-column width from rustfmt.toml (spec F
 
   assert.equal(settings, 'edition = "2024"\nmax_width = 120\n');
 });
+
+test('blame skips the commit that only reformatted the crate (spec FMT-3)', () => {
+  const listed = readFileSync(join(ROOT, '.git-blame-ignore-revs'), 'utf8')
+    .split(/\r?\n/u)
+    .filter((line) => line.trim() !== '' && !line.startsWith('#'));
+
+  assert.deepEqual(listed, ['10c0ec2f3fa3abc71f9d4f9650a49015540e1942']);
+});
+
+test("Cargo.toml turns on clippy's pedantic group and the compiler's missing_docs (spec LINT-1)", () => {
+  const manifest = readFileSync(join(ROOT, 'Cargo.toml'), 'utf8').replaceAll('\r\n', '\n');
+
+  assert.ok(
+    manifest.includes(
+      '\n[lints.rust]\nmissing_docs = "warn"\n\n[lints.clippy]\npedantic = { level = "warn", priority = -1 }\n'
+    )
+  );
+});
