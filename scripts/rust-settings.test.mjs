@@ -18,3 +18,13 @@ test('blame skips the commit that only reformatted the crate (spec FMT-3)', () =
 
   assert.deepEqual(listed, ['10c0ec2f3fa3abc71f9d4f9650a49015540e1942']);
 });
+
+test("Cargo.toml turns on clippy's pedantic group and the compiler's missing_docs (spec LINT-1)", () => {
+  const manifest = readFileSync(join(ROOT, 'Cargo.toml'), 'utf8').replaceAll('\r\n', '\n');
+
+  assert.ok(
+    manifest.includes(
+      '\n[lints.rust]\nmissing_docs = "warn"\n\n[lints.clippy]\npedantic = { level = "warn", priority = -1 }\n'
+    )
+  );
+});
