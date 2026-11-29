@@ -49,8 +49,8 @@ pull request (#55) merged with a merge commit, so the formatting commit keeps it
    two match arms with one body in `glob.rs` become one `(_, false)` arm; the three wildcard arms that
    return a `Found` name `Found::Done(_)`; two bindings too close to `uses` are renamed `used_names` and
    `used_name`; `resolved` in `reading::read` becomes `resolutions`, too close to `resolver`; the test
-   that builds a YAML chain writes with `writeln!` and builds its 98,000 items in a `Vec`, not a 16 KiB
-   array on the stack.
+   that builds a YAML chain writes with `writeln!` and builds its 98,000 items in a `Vec`, not in an array
+   of about 1.5 MiB on the stack (clippy flags a local array over 16 KiB).
 4. **Silenced, each on its item, because the fix reads worse:**
    - `case_sensitive_file_extension_comparisons`, seven times (LINT-3, owner).
    - `option_option` on `complexity::Detail::base` and on the `key` of `yaml`'s `Open::Map`: each
@@ -869,7 +869,7 @@ fn words(text: &str, first: usize, tags: bool, found: &mut BTreeMap<String, usiz
 
 /// Adds each identifier-shaped word of a text to the words given, with the line of its first place;
 /// `first` is the line the text begins on. With `tags`, a word written with hyphens is also added in
-/// camelCase and in `PascalCase`, as a template names a component by its tag (spec USE-4). This is a
+/// camelCase and in Pascal case, as a template names a component by its tag (spec USE-4). This is a
 /// scan and not a compiler: it finds more names than a compiler would, never fewer.
 fn words(text: &str, first: usize, tags: bool, found: &mut BTreeMap<String, usize>) {
     let is_word = |each: char| each.is_alphanumeric() || each == '_' || each == '$';
@@ -1445,10 +1445,7 @@ fn stack(pack: Value, project: Value) -> Value {
     let accepted = accepting(3);
     let stale = accepting(2);
 
-    assert_eq!(
-        duplicates(&accepted),
-        [] as [(std::vec::Vec<(&str, u64, u64)>, std::option::Option<&str>); 0]
-    );
+    assert_eq!(duplicates(&accepted), [] as [(Vec<(&str, u64, u64)>, Option<&str>); 0]);
     assert!(!notifications(&accepted).contains(&("accepted-group-not-found", None)));
     assert_eq!(duplicates(&stale).len(), 1);
     assert!(notifications(&stale).contains(&("accepted-group-not-found", None)));
@@ -1867,7 +1864,7 @@ export function third(items: number[], offset: number) {
             &project,
             &json!({ "duplicationMinimum": 5, "duplicationMinimumLines": 6 })
         )),
-        [] as [std::vec::Vec<(&str, u64, u64)>; 0]
+        [] as [Vec<(&str, u64, u64)>; 0]
     );
 }
 >>>>>>> replace
@@ -2085,7 +2082,7 @@ fn stack(declared: Value) -> Value {
 
     // `spare` and the unused `docs/note.ts` are left out, and nothing is reported (ignoring spec
     // DEAD-1).
-    assert_eq!(found(&run), [] as [(&str, &str, std::option::Option<u64>); 0]);
+    assert_eq!(found(&run), [] as [(&str, &str, Option<u64>); 0]);
     // Two globs that match one file each count its finding; a glob that two stacks state is one notice;
     // a glob with no effect, or matching only a data file, says 0; a glob that matches nothing gives
     // its own notice instead (ignoring spec COUNT-1, COUNT-2, KEY-8).
@@ -2120,7 +2117,7 @@ fn stack(declared: Value) -> Value {
     for entry in [format!("{wide}/3"), format!("{wide}/2")] {
         let accepted = audit(&project, &with(vec![entry, format!("{narrow}/2")]));
 
-        assert_eq!(duplicates(&accepted), [] as [std::vec::Vec<(&str, u64, u64)>; 0]);
+        assert_eq!(duplicates(&accepted), [] as [Vec<(&str, u64, u64)>; 0]);
         assert_eq!(sentences(&accepted, "accepted-group-not-found"), [] as [&str; 0]);
         assert_eq!(
             sentences(&accepted, "findings-unreported"),
