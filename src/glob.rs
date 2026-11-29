@@ -16,8 +16,8 @@ impl Glob {
     /// Reads a glob. The error says why it cannot be read.
     pub fn new(written: &str) -> Result<Self, String> {
         let expression = translate(written)?;
-        let pattern = Regex::new(&format!("^{expression}$"))
-            .map_err(|_| format!("the glob `{written}` cannot be read"))?;
+        let pattern =
+            Regex::new(&format!("^{expression}$")).map_err(|_| format!("the glob `{written}` cannot be read"))?;
 
         Ok(Self { pattern })
     }
@@ -79,9 +79,9 @@ fn translate(glob: &str) -> Result<String, String> {
                 expression.push(')');
             }
             '\\' => {
-                let escaped = characters.get(index + 1).ok_or_else(|| {
-                    format!("the glob `{glob}` ends in a backslash that escapes nothing")
-                })?;
+                let escaped = characters
+                    .get(index + 1)
+                    .ok_or_else(|| format!("the glob `{glob}` ends in a backslash that escapes nothing"))?;
 
                 expression.push_str(&regex::escape(&escaped.to_string()));
                 index += 2;
@@ -201,11 +201,7 @@ mod tests {
             &["fixtures/a.json", "a/b/fixtures/c/d.ts"],
             &["fixtures", "a/myfixtures/b.ts"],
         );
-        check(
-            "src/**/x.ts",
-            &["src/x.ts", "src/a/b/x.ts"],
-            &["srcx.ts", "src/ax.ts"],
-        );
+        check("src/**/x.ts", &["src/x.ts", "src/a/b/x.ts"], &["srcx.ts", "src/ax.ts"]);
         check("**", &["a", "a/b/c.ts"], &[]);
         check(
             "folder/**",

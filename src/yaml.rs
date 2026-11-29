@@ -93,10 +93,7 @@ struct Weight {
 
 impl Weight {
     /// A sequence or a mapping alone, before what it holds.
-    const CONTAINER: Self = Self {
-        values: 1,
-        bytes: 0,
-    };
+    const CONTAINER: Self = Self { values: 1, bytes: 0 };
 
     /// The two weights together.
     const fn plus(self, other: Self) -> Self {
@@ -234,8 +231,7 @@ impl Builder {
     /// mapping that holds it, or as a document.
     fn finish(&mut self, node: Rc<Node>, size: Weight, levels: usize, anchor: usize) {
         if anchor > 0 {
-            self.anchors
-                .insert(anchor, (Rc::clone(&node), size, levels));
+            self.anchors.insert(anchor, (Rc::clone(&node), size, levels));
         }
 
         let Some(frame) = self.frames.last_mut() else {

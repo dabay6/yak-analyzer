@@ -43,10 +43,7 @@ pub struct Stages {
 impl Stages {
     /// Stages that keep their times when `on` is true, and do nothing but run the work otherwise.
     pub const fn new(on: bool) -> Self {
-        Self {
-            on,
-            taken: Vec::new(),
-        }
+        Self { on, taken: Vec::new() }
     }
 
     /// Runs the work given and adds the time it took to the stage named.

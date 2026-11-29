@@ -77,19 +77,14 @@ impl Rule {
             Self::UnusedType => "A type a file exports that no other file uses.",
             Self::UnresolvedImport => "An import that leads to no file.",
             Self::CircularDependency => "Files that import each other in a loop.",
-            Self::Complexity => {
-                "A function whose cyclomatic or cognitive complexity is over its limit."
-            }
+            Self::Complexity => "A function whose cyclomatic or cognitive complexity is over its limit.",
             Self::Duplication => "Runs of statements that are the same in two or more places.",
         }
     }
 
     /// The rule's place in the report's list.
     pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|rule| *rule == self)
-            .unwrap_or_default()
+        Self::ALL.iter().position(|rule| *rule == self).unwrap_or_default()
     }
 }
 
@@ -214,13 +209,7 @@ impl Finding {
             self.parts
                 .iter()
                 .enumerate()
-                .map(|(place, part)| {
-                    if place == 0 {
-                        moved(part)
-                    } else {
-                        part.clone()
-                    }
-                })
+                .map(|(place, part)| if place == 0 { moved(part) } else { part.clone() })
                 .collect()
         };
         let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
@@ -289,12 +278,7 @@ pub fn find(reading: &Reading) -> (Vec<Finding>, Vec<Notice>) {
 pub fn counted(reading: &Reading) -> Vec<Finding> {
     let mut found = Vec::new();
 
-    unused(
-        reading,
-        &reading.uses,
-        &reading.marks.unreported,
-        &mut found,
-    );
+    unused(reading, &reading.uses, &reading.marks.unreported, &mut found);
     unresolved(reading, &reading.marks.unreported, &mut found);
 
     found
@@ -309,11 +293,7 @@ fn left_dead(reading: &Reading, reported: &[Finding]) -> Vec<Vec<String>> {
         return Vec::new();
     }
 
-    let uses = uses::find(
-        &reading.scripts,
-        &reading.resolved,
-        &reading.entries.declared(),
-    );
+    let uses = uses::find(&reading.scripts, &reading.resolved, &reading.entries.declared());
     let none = BTreeSet::new();
     let mut plain = Vec::new();
 
@@ -342,9 +322,7 @@ fn left_dead(reading: &Reading, reported: &[Finding]) -> Vec<Vec<String>> {
 /// Puts findings in the report's order: by rule, then path, line and column, then fingerprint (spec
 /// REPORT-1).
 pub fn sort(found: &mut [Finding]) {
-    found.sort_by(|a, b| {
-        (a.rule, &a.location, &a.fingerprint).cmp(&(b.rule, &b.location, &b.fingerprint))
-    });
+    found.sort_by(|a, b| (a.rule, &a.location, &a.fingerprint).cmp(&(b.rule, &b.location, &b.fingerprint)));
 }
 
 /// Whether the three kinds that depend on entry points are reported for a file: its package's own
@@ -421,9 +399,7 @@ fn unused(reading: &Reading, uses: &Uses, unreported: &BTreeSet<String>, found: 
                 (Rule::UnusedExport, "export")
             };
             let message = if export.used_in_file {
-                format!(
-                    "The {what} `{name}` is used only inside its own file, so its `export` can be dropped."
-                )
+                format!("The {what} `{name}` is used only inside its own file, so its `export` can be dropped.")
             } else {
                 format!("The {what} `{name}` is used nowhere, so it can be removed.")
             };
@@ -446,15 +422,12 @@ fn unused(reading: &Reading, uses: &Uses, unreported: &BTreeSet<String>, found: 
 /// The message of an unused file: that it can go, and, in a package whose entry points are likely
 /// incomplete, that the likely fault is a missing `entries` declaration (spec ENTRY-8).
 fn unused_file(reading: &Reading, path: &str) -> String {
-    let mut message =
-        "No entry point reaches this file through any import, so it can be removed.".to_owned();
-    let fault = reading.packages.of_file.get(path).and_then(|folder| {
-        reading
-            .entries
-            .faults
-            .get(folder)
-            .map(|fault| (folder, fault))
-    });
+    let mut message = "No entry point reaches this file through any import, so it can be removed.".to_owned();
+    let fault = reading
+        .packages
+        .of_file
+        .get(path)
+        .and_then(|folder| reading.entries.faults.get(folder).map(|fault| (folder, fault)));
 
     if let Some((folder, fault)) = fault {
         let why = match fault {
@@ -476,19 +449,14 @@ fn unused_file(reading: &Reading, path: &str) -> String {
 /// reported there (spec ENTRY-9).
 fn not_reported(reading: &Reading, notices: &mut Vec<Notice>) {
     let analyzed = || {
-        reading.files.iter().filter(|file| {
-            scripts::reads(file.kind) && own(reading, file, &reading.marks.unreported)
-        })
+        reading
+            .files
+            .iter()
+            .filter(|file| scripts::reads(file.kind) && own(reading, file, &reading.marks.unreported))
     };
 
-    for package in reading
-        .packages
-        .list
-        .iter()
-        .filter(|package| !package.detected)
-    {
-        let holds = analyzed()
-            .any(|file| reading.packages.of_file.get(&file.path) == Some(&package.folder));
+    for package in reading.packages.list.iter().filter(|package| !package.detected) {
+        let holds = analyzed().any(|file| reading.packages.of_file.get(&file.path) == Some(&package.folder));
 
         if holds {
             notices.push(Notice::new(
@@ -593,17 +561,11 @@ fn edges(reading: &Reading) -> (Vec<&str>, Edges) {
         .map(String::as_str)
         .filter(|path| kinds.get(path) != Some(&Kind::Declaration))
         .collect();
-    let places: BTreeMap<&str, usize> = nodes
-        .iter()
-        .enumerate()
-        .map(|(place, path)| (*path, place))
-        .collect();
+    let places: BTreeMap<&str, usize> = nodes.iter().enumerate().map(|(place, path)| (*path, place)).collect();
     let mut edges = vec![BTreeMap::new(); nodes.len()];
 
     for (from, path) in nodes.iter().enumerate() {
-        let (Some(read), Some(resolutions)) =
-            (reading.scripts.read.get(*path), reading.resolved.get(*path))
-        else {
+        let (Some(read), Some(resolutions)) = (reading.scripts.read.get(*path), reading.resolved.get(*path)) else {
             continue;
         };
 
@@ -618,8 +580,7 @@ fn edges(reading: &Reading) -> (Vec<&str>, Edges) {
 
             for target in targets {
                 if let Some(to) = places.get(target.as_str()) {
-                    let first: &mut (usize, usize) =
-                        edges[from].entry(*to).or_insert((import.line, index));
+                    let first: &mut (usize, usize) = edges[from].entry(*to).or_insert((import.line, index));
 
                     *first = (*first).min((import.line, index));
                 }
@@ -651,11 +612,7 @@ impl<'r> Graph<'r> {
         self.edges
             .iter()
             .enumerate()
-            .flat_map(|(from, targets)| {
-                targets
-                    .keys()
-                    .map(move |to| (self.nodes[from], self.nodes[*to]))
-            })
+            .flat_map(|(from, targets)| targets.keys().map(move |to| (self.nodes[from], self.nodes[*to])))
             .collect()
     }
 
@@ -683,10 +640,7 @@ impl<'r> Graph<'r> {
 /// LIFE-3).
 fn strongly_connected(edges: &Edges) -> Vec<Vec<usize>> {
     let unvisited = usize::MAX;
-    let targets: Vec<Vec<usize>> = edges
-        .iter()
-        .map(|from| from.keys().copied().collect())
-        .collect();
+    let targets: Vec<Vec<usize>> = edges.iter().map(|from| from.keys().copied().collect()).collect();
     let mut index = vec![unvisited; edges.len()];
     let mut low = vec![0; edges.len()];
     let mut held = vec![false; edges.len()];
@@ -850,10 +804,7 @@ fn looped(nodes: &[&str], edges: &Edges, members: &BTreeSet<usize>, first: usize
 
     named.push(format!("`{}`", nodes[first]));
 
-    let mut message = format!(
-        "These files import each other in a loop: {}.",
-        named.join(" → ")
-    );
+    let mut message = format!("These files import each other in a loop: {}.", named.join(" → "));
 
     if members.len() > cycle.len() {
         let _ = write!(
@@ -908,12 +859,7 @@ fn complex(reading: &Reading, found: &mut Vec<Finding>, left: &mut Vec<Vec<Strin
 /// `duplicationAccepted` that matches no group and for a run with no `duplicationMinimum`, and each
 /// group the unreported files left out, by the files of the copies it lost there (duplication spec
 /// DUP-1, TUNE-1, QUIET-1, QUIET-2; ignoring spec DUPE-1).
-fn duplicated(
-    reading: &Reading,
-    found: &mut Vec<Finding>,
-    notices: &mut Vec<Notice>,
-    left: &mut Vec<Vec<String>>,
-) {
+fn duplicated(reading: &Reading, found: &mut Vec<Finding>, notices: &mut Vec<Notice>, left: &mut Vec<Vec<String>>) {
     let grouped = duplication::groups(reading);
 
     found.extend(

@@ -107,29 +107,17 @@ fn with_no_limit_declared_it_lists_no_function_and_says_so() {
     let project = Project::new("complexity-no-limit");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "./src/index.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
         .write("src/index.ts", "export const run = () => 1;\n")
         .commit();
 
     let document = complexity(&project, &[]);
 
     assert_eq!(document["interfaceVersion"], json!(1));
-    assert_eq!(
-        document["limits"],
-        json!({ "cyclomatic": null, "cognitive": null })
-    );
+    assert_eq!(document["limits"], json!({ "cyclomatic": null, "cognitive": null }));
     assert_eq!(document["functions"], json!([]));
-    assert_eq!(
-        notices(&document),
-        ["complexity-not-checked", "no-hand-off-file"]
-    );
-    assert!(
-        sentence(&document, "complexity-not-checked")
-            .contains("`cyclomaticLimit` or `cognitiveLimit`")
-    );
+    assert_eq!(notices(&document), ["complexity-not-checked", "no-hand-off-file"]);
+    assert!(sentence(&document, "complexity-not-checked").contains("`cyclomaticLimit` or `cognitiveLimit`"));
 
     // With `--all`, every function is listed, over nothing (spec SOLO-3).
     let document = complexity(&project, &["--all"]);
@@ -157,20 +145,14 @@ fn with_no_limit_declared_it_lists_no_function_and_says_so() {
 fn the_project_s_limit_wins_over_the_pack_s_and_a_later_stack_s_over_an_earlier_one() {
     let project = Project::new("complexity-limits");
 
-    project
-        .write("src/index.ts", "export const run = () => 1;\n")
-        .commit();
+    project.write("src/index.ts", "export const run = () => 1;\n").commit();
 
     let stack = |name: &str, pack: Value, own: Value| json!({ "name": name, "interfaceVersion": 1, "pack": pack, "project": own });
     let hand_off = project.hand_off(
         &project.root,
         &["."],
         json!([
-            stack(
-                "first",
-                json!({ "cyclomaticLimit": 5 }),
-                json!({ "cognitiveLimit": 9 })
-            ),
+            stack("first", json!({ "cyclomaticLimit": 5 }), json!({ "cognitiveLimit": 9 })),
             stack(
                 "second",
                 json!({ "cyclomaticLimit": 7, "cognitiveLimit": 3 }),
@@ -180,10 +162,7 @@ fn the_project_s_limit_wins_over_the_pack_s_and_a_later_stack_s_over_an_earlier_
     );
     let document = complexity(&project, &["--hand-off", &hand_off]);
 
-    assert_eq!(
-        document["limits"],
-        json!({ "cyclomatic": 7, "cognitive": 9 })
-    );
+    assert_eq!(document["limits"], json!({ "cyclomatic": 7, "cognitive": 9 }));
     assert!(!notices(&document).contains(&"complexity-not-checked"));
 }
 
@@ -191,30 +170,20 @@ fn the_project_s_limit_wins_over_the_pack_s_and_a_later_stack_s_over_an_earlier_
 fn with_one_limit_declared_only_its_measure_is_checked_with_a_notice() {
     let project = Project::new("complexity-one-limit");
 
-    project
-        .write("src/index.ts", "export const run = () => 1;\n")
-        .commit();
+    project.write("src/index.ts", "export const run = () => 1;\n").commit();
 
     let hand_off = declaring(&project, &json!({ "cognitiveLimit": 15 }), &json!({}));
     let document = complexity(&project, &["--hand-off", &hand_off]);
 
-    assert_eq!(
-        document["limits"],
-        json!({ "cyclomatic": null, "cognitive": 15 })
-    );
-    assert!(
-        sentence(&document, "complexity-not-checked")
-            .starts_with("No `cyclomaticLimit` is declared")
-    );
+    assert_eq!(document["limits"], json!({ "cyclomatic": null, "cognitive": 15 }));
+    assert!(sentence(&document, "complexity-not-checked").starts_with("No `cyclomaticLimit` is declared"));
 }
 
 #[test]
 fn a_score_equal_to_its_limit_is_not_over_it() {
     let project = Project::new("complexity-equal");
 
-    project
-        .write("src/index.ts", "export const run = () => 1;\n")
-        .commit();
+    project.write("src/index.ts", "export const run = () => 1;\n").commit();
 
     let hand_off = declaring(
         &project,
@@ -222,10 +191,7 @@ fn a_score_equal_to_its_limit_is_not_over_it() {
         &json!({}),
     );
 
-    assert_eq!(
-        complexity(&project, &["--hand-off", &hand_off])["functions"],
-        json!([])
-    );
+    assert_eq!(complexity(&project, &["--hand-off", &hand_off])["functions"], json!([]));
     assert_eq!(
         complexity(&project, &["--all", "--hand-off", &hand_off])["functions"][0]["over"],
         json!([])
@@ -270,10 +236,7 @@ describe.each(rows)("x", () => {});
 new Promise((resolve) => resolve(1));
 "#,
         )
-        .write(
-            "src/component.ts",
-            "export default defineComponent({ setup() {} });\n",
-        )
+        .write("src/component.ts", "export default defineComponent({ setup() {} });\n")
         .write("src/anonymous.ts", "export default function () {}\n")
         .write("src/settings.ts", "export default { run() {} };\n")
         .commit();
@@ -312,10 +275,7 @@ new Promise((resolve) => resolve(1));
             "new Promise()",
         ]
     );
-    assert_eq!(
-        names(&document, "src/component.ts"),
-        ["defineComponent() > setup"]
-    );
+    assert_eq!(names(&document, "src/component.ts"), ["defineComponent() > setup"]);
     assert_eq!(names(&document, "src/anonymous.ts"), ["default"]);
     assert_eq!(names(&document, "src/settings.ts"), ["default > run"]);
 }
@@ -486,10 +446,7 @@ fn refuses_a_command_line_it_does_not_answer_and_stops_on_a_hand_off_file_it_can
 
         assert_eq!(output.status.code(), Some(2), "{options:?}");
         assert!(output.stdout.is_empty());
-        assert!(
-            line.contains("complexity [--hand-off <file>] [--all]"),
-            "{line}"
-        );
+        assert!(line.contains("complexity [--hand-off <file>] [--all]"), "{line}");
     }
 
     let missing = project.home.join("missing.json");
@@ -682,10 +639,7 @@ fn lists_the_functions_over_a_limit_with_the_measures_they_are_over() {
             .iter()
             .map(|function| {
                 (
-                    function["function"]
-                        .as_str()
-                        .expect("a name path")
-                        .to_owned(),
+                    function["function"].as_str().expect("a name path").to_owned(),
                     function["over"].clone(),
                 )
             })

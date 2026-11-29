@@ -45,11 +45,7 @@ impl Tree {
     }
 
     /// The files git stores at a commit under the root, with their list (dead-code spec COMMIT-2).
-    pub fn base(
-        root: PathBuf,
-        commit: &str,
-        notices: &mut Vec<Notice>,
-    ) -> Result<(Self, Listing), Stop> {
+    pub fn base(root: PathBuf, commit: &str, notices: &mut Vec<Notice>) -> Result<(Self, Listing), Stop> {
         let (listing, objects) = files::stored(&root, commit, notices)?;
         let stored = Stored {
             commit: commit.to_owned(),
@@ -103,10 +99,7 @@ impl Tree {
                 "git does not have the content of {path} at the base, and the analyzer does not fetch it; fetch \
                  the base commit's files, and run again"
             )))),
-            None => Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "not stored at the base",
-            )),
+            None => Err(io::Error::new(io::ErrorKind::NotFound, "not stored at the base")),
         }
     }
 

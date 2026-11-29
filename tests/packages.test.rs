@@ -76,9 +76,7 @@ fn marks_data_and_generated_files_a_packs_globs_from_each_folder_and_a_projects_
     assert_eq!(notices(&document), ["glob-matches-nothing"]);
     assert_eq!(
         document["notices"][0]["sentence"],
-        json!(
-            "The `generated` glob `**/*.never` that the pack states for the stack `typescript` matches no file."
-        )
+        json!("The `generated` glob `**/*.never` that the pack states for the stack `typescript` matches no file.")
     );
 }
 
@@ -93,10 +91,7 @@ fn makes_a_package_of_every_package_json_and_names_the_workspace_ones() {
         )
         .write("packages/a/package.json", r#"{ "name": "a" }"#)
         .write("packages/a/src/x.ts", "")
-        .write(
-            "packages/excluded/package.json",
-            r#"{ "name": "excluded" }"#,
-        )
+        .write("packages/excluded/package.json", r#"{ "name": "excluded" }"#)
         .write("tools/package.json", "\u{feff}{}")
         .write("examples/demo/package.json", r#"{ "name": "a" }"#)
         .write("examples/demo/index.ts", "")
@@ -127,14 +122,8 @@ fn makes_a_package_of_every_package_json_and_names_the_workspace_ones() {
 
     // A stray package of a workspace package's name is no workspace package, so it is no repeat.
     assert_eq!(notices(&document), ["no-hand-off-file"]);
-    assert_eq!(
-        package_of(&document, "packages/a/src/x.ts"),
-        &json!("packages/a")
-    );
-    assert_eq!(
-        package_of(&document, "examples/demo/index.ts"),
-        &json!("examples/demo")
-    );
+    assert_eq!(package_of(&document, "packages/a/src/x.ts"), &json!("packages/a"));
+    assert_eq!(package_of(&document, "examples/demo/index.ts"), &json!("examples/demo"));
     assert_eq!(package_of(&document, "README.md"), &json!("."));
 }
 
@@ -180,10 +169,7 @@ fn takes_the_folders_a_hand_off_file_lists_as_detected_and_as_workspace_packages
     let project = Project::new("packages-detection");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "root", "workspaces": ["packages/*"] }"#,
-        )
+        .write("package.json", r#"{ "name": "root", "workspaces": ["packages/*"] }"#)
         .write("packages/a/package.json", r#"{ "name": "a" }"#)
         .write("apps/web/package.json", r#"{ "name": "web" }"#)
         .commit();
@@ -207,11 +193,7 @@ fn takes_the_folders_a_hand_off_file_lists_as_detected_and_as_workspace_packages
 
     assert_eq!(
         facts,
-        [
-            (".", true, true),
-            ("apps/web", true, true),
-            ("packages/a", true, false)
-        ]
+        [(".", true, true), ("apps/web", true, true), ("packages/a", true, false)]
     );
 }
 
@@ -227,10 +209,7 @@ fn says_when_two_workspace_packages_have_one_name() {
 
     let document = project.graph();
 
-    assert_eq!(
-        notices(&document),
-        ["no-hand-off-file", "package-name-repeated"]
-    );
+    assert_eq!(notices(&document), ["no-hand-off-file", "package-name-repeated"]);
     assert_eq!(
         document["notices"][1],
         json!({
@@ -254,10 +233,7 @@ fn leaves_a_file_with_no_package_above_it_in_no_package() {
 
     let document = project.graph();
 
-    assert_eq!(
-        paths(&document),
-        ["server/main.ts", "web/main.ts", "web/package.json"]
-    );
+    assert_eq!(paths(&document), ["server/main.ts", "web/main.ts", "web/package.json"]);
     assert_eq!(package_of(&document, "server/main.ts"), &Value::Null);
     assert_eq!(package_of(&document, "web/main.ts"), &json!("web"));
 }
@@ -394,8 +370,7 @@ fn stops_on_a_field_of_a_form_it_does_not_have() {
 }
 
 #[test]
-fn reports_an_unreadable_package_json_before_an_unreadable_workspace_list_and_either_before_a_field()
- {
+fn reports_an_unreadable_package_json_before_an_unreadable_workspace_list_and_either_before_a_field() {
     let project = Project::new("packages-order");
 
     project

@@ -10,14 +10,12 @@ use std::collections::BTreeMap;
 
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
-    self, Argument, ArrowFunctionExpression, AssignmentExpression, AssignmentTarget,
-    BindingIdentifier, BindingPattern, BreakStatement, CallExpression, CatchClause, ChainElement,
-    ChainExpression, Class, ConditionalExpression, ContinueStatement, DoWhileStatement,
-    ExportDefaultDeclaration, Expression, ForInStatement, ForOfStatement, ForStatement,
-    FormalParameters, IfStatement, JSXElement, JSXFragment, LogicalExpression, LogicalOperator,
-    MethodDefinition, MethodDefinitionKind, ObjectExpression, ObjectProperty, Program,
-    PropertyDefinition, PropertyKey, PropertyKind, Statement, SwitchCase, SwitchStatement,
-    VariableDeclarator, WhileStatement,
+    self, Argument, ArrowFunctionExpression, AssignmentExpression, AssignmentTarget, BindingIdentifier, BindingPattern,
+    BreakStatement, CallExpression, CatchClause, ChainElement, ChainExpression, Class, ConditionalExpression,
+    ContinueStatement, DoWhileStatement, ExportDefaultDeclaration, Expression, ForInStatement, ForOfStatement,
+    ForStatement, FormalParameters, IfStatement, JSXElement, JSXFragment, LogicalExpression, LogicalOperator,
+    MethodDefinition, MethodDefinitionKind, ObjectExpression, ObjectProperty, Program, PropertyDefinition, PropertyKey,
+    PropertyKind, Statement, SwitchCase, SwitchStatement, VariableDeclarator, WhileStatement,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_semantic::{NodeId, ScopeFlags, Semantic};
@@ -103,9 +101,7 @@ pub fn named(units: &[Unit]) -> Vec<Function> {
         };
         // A class or an object literal with no function inside takes no place (spec FN-5).
         let path = around.filter(|_| unit.holds).map(|mut path| {
-            let count = counts
-                .entry((unit.parent, unit.name.as_deref()))
-                .or_default();
+            let count = counts.entry((unit.parent, unit.name.as_deref())).or_default();
 
             *count += 1;
             path.push(Part {
@@ -330,12 +326,8 @@ impl<'a> Scorer<'_, 'a> {
         }
 
         let name = match holder {
-            AstKind::AssignmentExpression(assignment) if assignment.right.span() == outer => {
-                target(&assignment.left)
-            }
-            AstKind::CallExpression(call) if passed(&call.arguments, outer) => {
-                called(&call.callee, &call.arguments)
-            }
+            AstKind::AssignmentExpression(assignment) if assignment.right.span() == outer => target(&assignment.left),
+            AstKind::CallExpression(call) if passed(&call.arguments, outer) => called(&call.callee, &call.arguments),
             AstKind::NewExpression(call) if passed(&call.arguments, outer) => {
                 called(&call.callee, &call.arguments).map(|called| format!("new {called}"))
             }
@@ -447,14 +439,10 @@ fn declared(holder: AstKind<'_>, outer: Span) -> Option<(String, Option<u32>)> {
     };
 
     match holder {
-        AstKind::VariableDeclarator(declarator) if holds(declarator.init.as_ref(), outer) => {
-            match &declarator.id {
-                BindingPattern::BindingIdentifier(identifier) => {
-                    Some((identifier.name.to_string(), None))
-                }
-                _ => None,
-            }
-        }
+        AstKind::VariableDeclarator(declarator) if holds(declarator.init.as_ref(), outer) => match &declarator.id {
+            BindingPattern::BindingIdentifier(identifier) => Some((identifier.name.to_string(), None)),
+            _ => None,
+        },
         AstKind::ObjectProperty(property) if property.value.span() == outer => {
             let before = match property.kind {
                 PropertyKind::Get => "get ",
@@ -507,16 +495,12 @@ fn key_name(key: &PropertyKey<'_>, computed: bool) -> Option<String> {
 /// The whole left side of an assignment, as a chain of names (spec FN-4).
 fn target(left: &AssignmentTarget<'_>) -> Option<String> {
     match left {
-        AssignmentTarget::AssignmentTargetIdentifier(identifier) => {
-            Some(identifier.name.to_string())
-        }
+        AssignmentTarget::AssignmentTargetIdentifier(identifier) => Some(identifier.name.to_string()),
         AssignmentTarget::StaticMemberExpression(member) => {
             after(&member.object, &format!(".{}", member.property.name))
         }
         AssignmentTarget::ComputedMemberExpression(member) => after(&member.object, "[]"),
-        AssignmentTarget::PrivateFieldExpression(member) => {
-            after(&member.object, &format!(".#{}", member.field.name))
-        }
+        AssignmentTarget::PrivateFieldExpression(member) => after(&member.object, &format!(".#{}", member.field.name)),
         AssignmentTarget::TSAsExpression(wrapped) => chain(&wrapped.expression),
         AssignmentTarget::TSSatisfiesExpression(wrapped) => chain(&wrapped.expression),
         AssignmentTarget::TSNonNullExpression(wrapped) => chain(&wrapped.expression),
@@ -542,9 +526,7 @@ fn called(callee: &Expression<'_>, arguments: &[Argument<'_>]) -> Option<String>
 fn literal(expression: &Expression<'_>) -> Option<String> {
     match expression {
         Expression::StringLiteral(literal) => Some(literal.value.display().to_string()),
-        Expression::TemplateLiteral(template) => template
-            .single_quasi()
-            .map(|text| text.display().to_string()),
+        Expression::TemplateLiteral(template) => template.single_quasi().map(|text| text.display().to_string()),
         _ => None,
     }
 }
@@ -566,26 +548,19 @@ pub fn callee(expression: &Expression<'_>) -> Option<String> {
 /// backticks, and without it, it is no chain, so complexity's names do not change.
 fn written(expression: &Expression<'_>, tagged: bool) -> Option<String> {
     // The chain of an object with the text given after it, written the same way.
-    let followed = |object: &Expression<'_>, text: &str| {
-        written(object, tagged).map(|object| format!("{object}{text}"))
-    };
+    let followed =
+        |object: &Expression<'_>, text: &str| written(object, tagged).map(|object| format!("{object}{text}"));
 
     match expression {
         Expression::Identifier(identifier) => Some(identifier.name.to_string()),
         Expression::ThisExpression(_) => Some("this".to_owned()),
         Expression::Super(_) => Some("super".to_owned()),
-        Expression::StaticMemberExpression(member) => {
-            followed(&member.object, &format!(".{}", member.property.name))
-        }
+        Expression::StaticMemberExpression(member) => followed(&member.object, &format!(".{}", member.property.name)),
         Expression::ComputedMemberExpression(member) => followed(&member.object, "[]"),
-        Expression::PrivateFieldExpression(member) => {
-            followed(&member.object, &format!(".#{}", member.field.name))
-        }
+        Expression::PrivateFieldExpression(member) => followed(&member.object, &format!(".#{}", member.field.name)),
         Expression::CallExpression(call) => followed(&call.callee, "()"),
         Expression::TaggedTemplateExpression(template) if tagged => followed(&template.tag, "``"),
-        Expression::NewExpression(call) => {
-            written(&call.callee, tagged).map(|callee| format!("new {callee}()"))
-        }
+        Expression::NewExpression(call) => written(&call.callee, tagged).map(|callee| format!("new {callee}()")),
         Expression::ChainExpression(chained) => match &chained.expression {
             ChainElement::CallExpression(call) => followed(&call.callee, "()"),
             ChainElement::TSNonNullExpression(wrapped) => written(&wrapped.expression, tagged),
@@ -619,12 +594,7 @@ impl<'a> Visit<'a> for Scorer<'_, 'a> {
         let params = function.body.as_ref().map(|_| &*function.params);
 
         if params.is_some() {
-            self.enter(
-                function.node_id.get(),
-                function.span,
-                function.id.as_ref(),
-                params,
-            );
+            self.enter(function.node_id.get(), function.span, function.id.as_ref(), params);
         }
 
         walk::walk_function(self, function, flags);

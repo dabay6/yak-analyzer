@@ -68,11 +68,7 @@ impl<'s> Offer<'s> {
     /// What a file that was read offers.
     fn of(read: &'s Read) -> Self {
         let mut offer = Self {
-            own: read
-                .exports
-                .iter()
-                .map(|export| export.name.as_str())
-                .collect(),
+            own: read.exports.iter().map(|export| export.name.as_str()).collect(),
             ..Self::default()
         };
 
@@ -81,11 +77,7 @@ impl<'s> Offer<'s> {
                 let from = (name.name != EVERY).then_some(name.name.as_str());
 
                 for exported in &name.exported {
-                    offer
-                        .passed
-                        .entry(exported)
-                        .or_default()
-                        .push((index, from));
+                    offer.passed.entry(exported).or_default().push((index, from));
                 }
 
                 if import.form == Form::ExportAll && name.exported.is_empty() {
@@ -127,11 +119,7 @@ struct Pending<'s> {
 }
 
 /// Finds every use and what the entry points reach.
-pub fn find(
-    scripts: &Scripts,
-    resolved: &BTreeMap<String, Vec<Resolution>>,
-    entries: &Entries,
-) -> Uses {
+pub fn find(scripts: &Scripts, resolved: &BTreeMap<String, Vec<Resolution>>, entries: &Entries) -> Uses {
     Uses {
         list: uses(scripts, resolved, entries),
         reached: reached(scripts, resolved, entries),
@@ -139,11 +127,7 @@ pub fn find(
 }
 
 /// The files an import of a file leads to.
-fn targets<'s>(
-    resolved: &'s BTreeMap<String, Vec<Resolution>>,
-    file: &str,
-    import: usize,
-) -> &'s [String] {
+fn targets<'s>(resolved: &'s BTreeMap<String, Vec<Resolution>>, file: &str, import: usize) -> &'s [String] {
     match resolved.get(file).and_then(|imports| imports.get(import)) {
         Some(Resolution {
             outcome: Outcome::Files(files),
@@ -228,11 +212,7 @@ fn begun<'s>(
 }
 
 /// Every use, passed on to the file that declares the name (spec USE-2, USE-2a, USE-3).
-fn uses(
-    scripts: &Scripts,
-    resolved: &BTreeMap<String, Vec<Resolution>>,
-    entries: &Entries,
-) -> BTreeSet<Use> {
+fn uses(scripts: &Scripts, resolved: &BTreeMap<String, Vec<Resolution>>, entries: &Entries) -> BTreeSet<Use> {
     let offers: BTreeMap<&str, Offer<'_>> = scripts
         .read
         .iter()
@@ -280,11 +260,7 @@ fn uses(
 
                     for (name, passed) in &offer.passed {
                         if *name != DEFAULT && counted.insert((file, Some(name), origin)) {
-                            on.extend(
-                                passed
-                                    .iter()
-                                    .map(|(import, from)| (*import, Wanted::through(*from))),
-                            );
+                            on.extend(passed.iter().map(|(import, from)| (*import, Wanted::through(*from))));
                         }
                     }
 
@@ -296,11 +272,7 @@ fn uses(
                     counted.insert((file, Some(name), origin));
                 } else if let Some(passed) = offer.passed.get(name) {
                     if counted.insert((file, Some(name), origin)) {
-                        on.extend(
-                            passed
-                                .iter()
-                                .map(|(import, from)| (*import, Wanted::through(*from))),
-                        );
+                        on.extend(passed.iter().map(|(import, from)| (*import, Wanted::through(*from))));
                     }
                 } else if name != DEFAULT && looked.insert((file, name, origin)) {
                     // `export *` passes every name on but `default`.
@@ -353,11 +325,7 @@ fn reached(
         };
 
         for (index, import) in read.imports.iter().enumerate() {
-            let reach = if import.has_query() {
-                Reach::Text
-            } else {
-                Reach::Code
-            };
+            let reach = if import.has_query() { Reach::Text } else { Reach::Code };
 
             for target in targets(resolved, path, index) {
                 match (reached.get(target), reach) {

@@ -117,9 +117,7 @@ fn stops_on_a_file_that_is_not_there_or_is_not_json() {
     let unread = stopped(&["graph", "--hand-off", missing]);
 
     assert!(
-        unread.starts_with(&format!(
-            "yak-analyzer: the hand-off file {missing} cannot be read ("
-        )),
+        unread.starts_with(&format!("yak-analyzer: the hand-off file {missing} cannot be read (")),
         "{unread}"
     );
     assert!(
@@ -172,21 +170,9 @@ fn stops_on_a_field_that_is_missing_misshapen_or_not_allowed_and_names_it() {
     let place = folder("hand-off-shape");
     let relative = json!("checkout");
     let cases: [(&str, Value, &str); 22] = [
-        (
-            "/formatVersion",
-            Value::Null,
-            "`formatVersion` must be a whole number",
-        ),
-        (
-            "/formatVersion",
-            json!(1.5),
-            "`formatVersion` must be a whole number",
-        ),
-        (
-            "/root",
-            Value::Null,
-            "`root` must be text that is not empty",
-        ),
+        ("/formatVersion", Value::Null, "`formatVersion` must be a whole number"),
+        ("/formatVersion", json!(1.5), "`formatVersion` must be a whole number"),
+        ("/root", Value::Null, "`root` must be text that is not empty"),
         ("/root", relative.clone(), "`root` must be an absolute path"),
         ("/detection", json!([]), "`detection` must be an object"),
         (
@@ -220,11 +206,7 @@ fn stops_on_a_field_that_is_missing_misshapen_or_not_allowed_and_names_it() {
             "`detection.truncated` must be true or false",
         ),
         ("/stacks", json!({}), "`stacks` must be a list"),
-        (
-            "/stacks/0",
-            json!("typescript"),
-            "`stacks[0]` must be an object",
-        ),
+        ("/stacks/0", json!("typescript"), "`stacks[0]` must be an object"),
         (
             "/stacks/0/name",
             json!(""),
@@ -235,11 +217,7 @@ fn stops_on_a_field_that_is_missing_misshapen_or_not_allowed_and_names_it() {
             json!(0),
             "`stacks[0].interfaceVersion` must be a positive whole number",
         ),
-        (
-            "/stacks/0/pack",
-            json!([]),
-            "`stacks[0].pack` must be an object",
-        ),
+        ("/stacks/0/pack", json!([]), "`stacks[0].pack` must be an object"),
         (
             "/stacks/1/project",
             json!(null),
@@ -367,9 +345,7 @@ fn set(document: &mut Value, pointer: &str, value: Value) {
     let parent = if parent.is_empty() {
         document
     } else {
-        document
-            .pointer_mut(parent)
-            .expect("the pointer's parent is there")
+        document.pointer_mut(parent).expect("the pointer's parent is there")
     };
 
     match parent {

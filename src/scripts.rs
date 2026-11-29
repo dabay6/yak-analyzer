@@ -84,11 +84,7 @@ pub fn read(
 
         match stages.time("scriptsParse", || one(file, bytes, lens)) {
             Ok((read, skipped)) => {
-                notices.extend(
-                    skipped
-                        .into_iter()
-                        .map(|each| passed_over(&file.path, each)),
-                );
+                notices.extend(skipped.into_iter().map(|each| passed_over(&file.path, each)));
                 scripts.read.insert(file.path.clone(), read);
             }
             Err(Unread::Gone) => {
@@ -159,8 +155,7 @@ fn ahead(
     may_start: impl Fn(usize) -> bool,
 ) -> Vec<Option<io::Result<Vec<u8>>>> {
     let next = AtomicUsize::new(0);
-    let slots: Vec<Mutex<Option<io::Result<Vec<u8>>>>> =
-        files.iter().map(|_| Mutex::new(None)).collect();
+    let slots: Vec<Mutex<Option<io::Result<Vec<u8>>>>> = files.iter().map(|_| Mutex::new(None)).collect();
     let work = || {
         let mut index = next.fetch_add(1, Ordering::Relaxed);
 
@@ -190,10 +185,7 @@ fn ahead(
         }
     });
 
-    slots
-        .into_iter()
-        .map(|slot| slot.into_inner().ok().flatten())
-        .collect()
+    slots.into_iter().map(|slot| slot.into_inner().ok().flatten()).collect()
 }
 
 /// The notice for what a reader passed over (spec PARSE-3, PARSE-4).
@@ -221,11 +213,7 @@ fn passed_over(path: &str, skipped: Skipped) -> Notice {
 /// Finds the imports of one file from what reading it from its tree gave, with what its reader passed
 /// over. A script's and a Vue component's statement lists are read through the lens, and no other
 /// file's (duplication spec COPY-4).
-fn one(
-    file: &File,
-    bytes: io::Result<Vec<u8>>,
-    lens: Option<&Lens>,
-) -> Result<(Read, Vec<Skipped>), Unread> {
+fn one(file: &File, bytes: io::Result<Vec<u8>>, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Unread> {
     let path = file.path.as_str();
     let bytes = bytes.map_err(|error| match error.kind() {
         ErrorKind::NotFound => Unread::Gone,
@@ -233,8 +221,7 @@ fn one(
     })?;
     // A byte-order mark at the start of a file is passed over (spec PARSE-1).
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    let text =
-        std::str::from_utf8(bytes).map_err(|_| Unread::Broken("is not valid UTF-8".to_owned()))?;
+    let text = std::str::from_utf8(bytes).map_err(|_| Unread::Broken("is not valid UTF-8".to_owned()))?;
 
     let broken = |Broken { line, message }| {
         Unread::Broken(match line {
@@ -248,13 +235,9 @@ fn one(
         Kind::Vue => pages::vue(text, lens).map_err(broken),
         Kind::Mdx => Ok(pages::mdx(text)),
         Kind::Page => Ok((pages::html(text), Vec::new())),
-        _ => imports::read(
-            path,
-            text,
-            lens.filter(|_| matches!(file.kind, Kind::Script)),
-        )
-        .map(|read| (read, Vec::new()))
-        .map_err(broken),
+        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)))
+            .map(|read| (read, Vec::new()))
+            .map_err(broken),
     }
 }
 

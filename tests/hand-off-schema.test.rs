@@ -71,19 +71,10 @@ fn the_schema_and_the_analyzer_both_refuse_a_file_made_wrong_on_purpose() {
     for (name, handed) in [
         ("no root", no_root),
         ("another format", other_format),
-        (
-            "a field the format does not allow under detection",
-            more_in_detection,
-        ),
+        ("a field the format does not allow under detection", more_in_detection),
         ("no folders", no_folders),
-        (
-            "a field the format does not allow in a stack",
-            more_in_a_stack,
-        ),
-        (
-            "a project value that is neither a list nor a number",
-            odd_project_value,
-        ),
+        ("a field the format does not allow in a stack", more_in_a_stack),
+        ("a project value that is neither a list nor a number", odd_project_value),
         ("a base that is not a commit's full name", short_base),
     ] {
         let output = run(&["graph", "--hand-off", &written(&place, &handed)]);

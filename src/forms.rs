@@ -14,8 +14,8 @@ use std::fmt;
 use oxc_allocator::Vec as ArenaVec;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
-    Argument, ArrowFunctionExpression, BindingPattern, CallExpression, ClassElement,
-    JSXAttributeValue, Program, PropertyKey, Statement, TemplateElement,
+    Argument, ArrowFunctionExpression, BindingPattern, CallExpression, ClassElement, JSXAttributeValue, Program,
+    PropertyKey, Statement, TemplateElement,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::{Kind, Token};
@@ -79,13 +79,7 @@ pub struct Item {
 
 /// The statement lists of a parsed program, in the order the walk meets them, each statement read
 /// through the lens, with its size counted on the program's tokens (spec COPY-5).
-pub fn lists(
-    program: &Program<'_>,
-    tokens: &[Token],
-    text: &str,
-    lines: &Lines<'_>,
-    lens: &Lens,
-) -> Vec<List> {
+pub fn lists(program: &Program<'_>, tokens: &[Token], text: &str, lines: &Lines<'_>, lens: &Lens) -> Vec<List> {
     let mut former = Former {
         lens,
         stream: Vec::new(),
@@ -363,20 +357,16 @@ impl Former<'_> {
             AstKind::TSIndexSignatureName(node) => self.name(node.name.as_str()),
             // A JSX attribute's value written over lines keeps its line endings, as JSX has no escapes
             // (spec DUP-5).
-            AstKind::StringLiteral(node) if self.attribute => {
-                self.string(&fed(&node.value.display().to_string()))
-            }
+            AstKind::StringLiteral(node) if self.attribute => self.string(&fed(&node.value.display().to_string())),
             AstKind::StringLiteral(node) => self.string(&node.value.display().to_string()),
             AstKind::TemplateElement(node) => {
                 self.string(&template(node));
                 self.flags(format_args!("{}", node.tail));
             }
             AstKind::JSXText(node) => self.string(&rendered(node.value.as_str())),
-            AstKind::RegExpLiteral(node) => self.string(&format!(
-                "/{}/{:?}",
-                node.regex.pattern.text.as_str(),
-                node.regex.flags
-            )),
+            AstKind::RegExpLiteral(node) => {
+                self.string(&format!("/{}/{:?}", node.regex.pattern.text.as_str(), node.regex.flags))
+            }
             AstKind::Directive(node) => self.string(node.directive.as_str()),
             AstKind::NumericLiteral(node) => self.number(&node.value.to_bits().to_le_bytes()),
             AstKind::BigIntLiteral(node) => self.number(node.value.as_str().as_bytes()),
@@ -396,17 +386,11 @@ impl Former<'_> {
             // written here.
             AstKind::ArrayAssignmentTarget(node) => self.flags(format_args!(
                 "{:?}",
-                node.elements
-                    .iter()
-                    .map(Option::is_some)
-                    .collect::<Vec<_>>()
+                node.elements.iter().map(Option::is_some).collect::<Vec<_>>()
             )),
             AstKind::ArrayPattern(node) => self.flags(format_args!(
                 "{:?}",
-                node.elements
-                    .iter()
-                    .map(Option::is_some)
-                    .collect::<Vec<_>>()
+                node.elements.iter().map(Option::is_some).collect::<Vec<_>>()
             )),
             AstKind::ArrowFunctionExpression(node) => {
                 self.flags(format_args!("{}", node.r#async));
@@ -423,10 +407,7 @@ impl Former<'_> {
                 self.flags(format_args!("{:?}", (&node.computed, &node.shorthand)));
             }
             AstKind::CallExpression(node) => self.flags(format_args!("{}", node.optional)),
-            AstKind::Class(node) => self.flags(format_args!(
-                "{:?}",
-                (&node.declare, &node.r#abstract, &node.r#type)
-            )),
+            AstKind::Class(node) => self.flags(format_args!("{:?}", (&node.declare, &node.r#abstract, &node.r#type))),
             AstKind::ComputedMemberExpression(node) => {
                 self.flags(format_args!("{}", node.optional));
             }
@@ -440,20 +421,11 @@ impl Former<'_> {
             AstKind::ForOfStatement(node) => self.flags(format_args!("{}", node.r#await)),
             AstKind::ForStatement(node) => self.flags(format_args!(
                 "{:?}",
-                (
-                    node.init.is_some(),
-                    node.test.is_some(),
-                    node.update.is_some()
-                )
+                (node.init.is_some(), node.test.is_some(), node.update.is_some())
             )),
             AstKind::FormalParameter(node) => self.flags(format_args!(
                 "{:?}",
-                (
-                    &node.accessibility,
-                    &node.optional,
-                    &node.r#override,
-                    &node.readonly
-                )
+                (&node.accessibility, &node.optional, &node.r#override, &node.readonly)
             )),
             AstKind::FormalParameters(node) => self.flags(format_args!("{:?}", node.kind)),
             AstKind::Function(node) => self.flags(format_args!(
@@ -531,18 +503,16 @@ impl Former<'_> {
                     node.type_annotation.is_some()
                 )
             )),
-            AstKind::TSMethodSignature(node) => self.flags(format_args!(
-                "{:?}",
-                (&node.computed, &node.kind, &node.optional)
-            )),
+            AstKind::TSMethodSignature(node) => {
+                self.flags(format_args!("{:?}", (&node.computed, &node.kind, &node.optional)))
+            }
             AstKind::TSNamedTupleMember(node) => self.flags(format_args!("{}", node.optional)),
             AstKind::TSNamespaceDeclaration(node) => {
                 self.flags(format_args!("{:?}", (&node.declare, &node.kind)));
             }
-            AstKind::TSPropertySignature(node) => self.flags(format_args!(
-                "{:?}",
-                (&node.computed, &node.optional, &node.readonly)
-            )),
+            AstKind::TSPropertySignature(node) => {
+                self.flags(format_args!("{:?}", (&node.computed, &node.optional, &node.readonly)))
+            }
             AstKind::TSTypeAliasDeclaration(node) => self.flags(format_args!("{}", node.declare)),
             AstKind::TSTypeOperator(node) => self.flags(format_args!("{:?}", node.operator)),
             AstKind::TSTypeParameter(node) => self.flags(format_args!(
@@ -636,8 +606,7 @@ impl<'a> Visit<'a> for Former<'_> {
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
         let test = self.chained
-            || functions::callee(&call.callee)
-                .is_some_and(|chain| self.lens.test_callees.contains(&chain));
+            || functions::callee(&call.callee).is_some_and(|chain| self.lens.test_callees.contains(&chain));
 
         if !test {
             walk::walk_call_expression(self, call);
@@ -741,10 +710,7 @@ impl Counted {
                 }
                 Kind::LParen if dropped.opens.contains(&token.start()) => kept[index] = false,
                 Kind::RParen if dropped.closes.contains(&token.end()) => kept[index] = false,
-                Kind::RParen
-                    if dropped.empty.contains(&token.end())
-                        && matches!(before, Some(Kind::LParen)) =>
-                {
+                Kind::RParen if dropped.empty.contains(&token.end()) && matches!(before, Some(Kind::LParen)) => {
                     kept[index] = false;
                     kept[index - 1] = false;
                 }
@@ -781,11 +747,7 @@ impl Counted {
                 let (last, held) = match piece {
                     Some(piece) => {
                         let content = u32::try_from(piece.trim_end().len()).unwrap_or(u32::MAX);
-                        let held = piece
-                            .split('\n')
-                            .skip(1)
-                            .filter(|line| !line.trim().is_empty())
-                            .count();
+                        let held = piece.split('\n').skip(1).filter(|line| !line.trim().is_empty()).count();
 
                         (lines.at(token.start() + content.saturating_sub(1)), held)
                     }

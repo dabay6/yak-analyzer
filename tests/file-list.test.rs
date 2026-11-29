@@ -61,8 +61,7 @@ fn snapshot(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
             if path.is_dir() {
                 waiting.push(path);
             } else {
-                let content = fs::read(&path)
-                    .unwrap_or_else(|error| panic!("{} can be read: {error}", path.display()));
+                let content = fs::read(&path).unwrap_or_else(|error| panic!("{} can be read: {error}", path.display()));
 
                 found.insert(path, content);
             }
@@ -167,14 +166,7 @@ fn never_reaches_into_a_nested_repository_a_submodule_or_another_worktree() {
         "sub",
     ]);
     project.git(&["commit", "--quiet", "--message", "a submodule"]);
-    project.git(&[
-        "worktree",
-        "add",
-        "--quiet",
-        ".worktrees/second",
-        "-b",
-        "second",
-    ]);
+    project.git(&["worktree", "add", "--quiet", ".worktrees/second", "-b", "second"]);
     project
         .write(".git/info/exclude", ".worktrees/\n")
         .write("nested/inner.ts", "");
@@ -208,8 +200,7 @@ fn leaves_an_untracked_symbolic_link_out_too() {
     let project = Project::new("list-links-untracked");
 
     project.write("src/main.ts", "").commit();
-    std::os::unix::fs::symlink("src/main.ts", project.root.join("also-main.ts"))
-        .expect("a link can be made");
+    std::os::unix::fs::symlink("src/main.ts", project.root.join("also-main.ts")).expect("a link can be made");
 
     let document = project.graph();
 
@@ -221,10 +212,7 @@ fn leaves_an_untracked_symbolic_link_out_too() {
 fn leaves_out_a_tracked_file_that_is_missing_from_the_working_tree() {
     let project = Project::new("list-missing");
 
-    project
-        .write("src/main.ts", "")
-        .write("src/gone.ts", "")
-        .commit();
+    project.write("src/main.ts", "").write("src/gone.ts", "").commit();
     fs::remove_file(project.root.join("src/gone.ts")).expect("the file can be removed");
 
     assert_eq!(paths(&project.graph()), ["src/main.ts"]);
@@ -246,10 +234,7 @@ fn counts_letter_case_in_an_ignore_pattern_on_every_platform() {
     let listed = paths(&listed);
 
     assert!(listed.contains(&"build/out.js"), "{listed:?}");
-    assert!(
-        !listed.iter().any(|path| path.starts_with("Build/")),
-        "{listed:?}"
-    );
+    assert!(!listed.iter().any(|path| path.starts_with("Build/")), "{listed:?}");
 }
 
 #[test]
@@ -267,16 +252,8 @@ fn leaves_out_an_untracked_path_that_differs_from_a_tracked_file_only_in_letter_
     let ignores_case = project.root.join("docs/guide.md").exists();
 
     if ignores_case {
-        fs::rename(
-            project.root.join("docs/Guide.md"),
-            project.root.join("docs/guide.tmp"),
-        )
-        .expect("a rename");
-        fs::rename(
-            project.root.join("docs/guide.tmp"),
-            project.root.join("docs/guide.md"),
-        )
-        .expect("a rename");
+        fs::rename(project.root.join("docs/Guide.md"), project.root.join("docs/guide.tmp")).expect("a rename");
+        fs::rename(project.root.join("docs/guide.tmp"), project.root.join("docs/guide.md")).expect("a rename");
         fs::rename(project.root.join("Assets"), project.root.join("assets.tmp")).expect("a rename");
         fs::rename(project.root.join("assets.tmp"), project.root.join("assets")).expect("a rename");
     } else {
@@ -304,24 +281,15 @@ fn leaves_out_an_untracked_path_that_differs_from_a_tracked_file_only_in_letter_
         return;
     }
 
-    assert_eq!(
-        paths(&document),
-        ["Assets/logo.txt", "docs/Guide.md", "src/main.ts"]
-    );
-    assert_eq!(
-        notices(&document),
-        ["no-hand-off-file", "paths-differ-in-case"]
-    );
+    assert_eq!(paths(&document), ["Assets/logo.txt", "docs/Guide.md", "src/main.ts"]);
+    assert_eq!(notices(&document), ["no-hand-off-file", "paths-differ-in-case"]);
 
     let notice = &document["notices"][1];
     let sentence = notice["sentence"].as_str().expect("a sentence");
 
     // One notice for both pairs, naming the first.
     assert_eq!(notice["file"], json!("Assets/logo.txt"));
-    assert!(
-        sentence.starts_with("2 untracked path(s) were left out"),
-        "{sentence}"
-    );
+    assert!(sentence.starts_with("2 untracked path(s) were left out"), "{sentence}");
     assert!(
         sentence.contains("the first is `assets/logo.txt`, which git holds as `Assets/logo.txt`"),
         "{sentence}"
@@ -343,14 +311,11 @@ fn takes_an_index_that_spells_one_folder_two_ways_as_the_files_git_holds() {
     assert_eq!(paths(&document), ["Dir/a.ts", "dir/b.ts"]);
 
     if ignores_case {
-        assert_eq!(
-            notices(&document),
-            ["no-hand-off-file", "paths-differ-in-case"]
-        );
+        assert_eq!(notices(&document), ["no-hand-off-file", "paths-differ-in-case"]);
         assert!(
-            document["notices"][1]["sentence"].as_str().is_some_and(
-                |sentence| sentence.contains("`Dir/b.ts`, which git holds as `dir/b.ts`")
-            )
+            document["notices"][1]["sentence"]
+                .as_str()
+                .is_some_and(|sentence| sentence.contains("`Dir/b.ts`, which git holds as `dir/b.ts`"))
         );
     } else {
         assert_eq!(notices(&document), ["no-hand-off-file"]);
@@ -379,10 +344,7 @@ fn lists_a_new_file_in_a_folder_whose_case_differs_under_the_disks_spelling() {
 
     if ignores_case {
         // The one notice is about the tracked file renamed with its folder, not about the new file.
-        assert_eq!(
-            notices(&document),
-            ["no-hand-off-file", "paths-differ-in-case"]
-        );
+        assert_eq!(notices(&document), ["no-hand-off-file", "paths-differ-in-case"]);
         assert!(
             document["notices"][1]["sentence"]
                 .as_str()
@@ -397,33 +359,19 @@ fn lists_a_new_file_in_a_folder_whose_case_differs_under_the_disks_spelling() {
 fn keeps_a_file_renamed_in_letter_case_alone_under_the_name_its_file_system_gives_it() {
     let project = Project::new("list-case-rename");
 
-    project
-        .write("src/Old.ts", "")
-        .write("src/main.ts", "")
-        .commit();
+    project.write("src/Old.ts", "").write("src/main.ts", "").commit();
 
     let ignores_case = project.root.join("src/old.ts").exists();
 
-    fs::rename(
-        project.root.join("src/Old.ts"),
-        project.root.join("src/old.tmp"),
-    )
-    .expect("a rename");
-    fs::rename(
-        project.root.join("src/old.tmp"),
-        project.root.join("src/old.ts"),
-    )
-    .expect("a rename");
+    fs::rename(project.root.join("src/Old.ts"), project.root.join("src/old.tmp")).expect("a rename");
+    fs::rename(project.root.join("src/old.tmp"), project.root.join("src/old.ts")).expect("a rename");
 
     let document = project.graph();
 
     if ignores_case {
         // git still finds the tracked name, so the file is listed under git's spelling.
         assert_eq!(paths(&document), ["src/Old.ts", "src/main.ts"]);
-        assert_eq!(
-            notices(&document),
-            ["no-hand-off-file", "paths-differ-in-case"]
-        );
+        assert_eq!(notices(&document), ["no-hand-off-file", "paths-differ-in-case"]);
     } else {
         // git calls the old name missing and the new one untracked, and the file is read as renamed.
         assert_eq!(paths(&document), ["src/main.ts", "src/old.ts"]);
@@ -505,21 +453,16 @@ fn stops_on_a_root_whose_folder_git_spells_otherwise_where_case_is_ignored() {
 #[test]
 fn stops_when_the_root_is_not_a_folder_or_is_not_inside_a_git_work_tree() {
     let project = Project::new("list-no-work-tree");
-    let outside = project
-        .root
-        .parent()
-        .expect("the project's home")
-        .join("no-repository");
+    let outside = project.root.parent().expect("the project's home").join("no-repository");
     let absent = project.root.join("not-there");
 
     fs::create_dir_all(&outside).expect("a folder can be made");
 
     // The test's own folders lie inside this repository's work tree, so git is told to look no higher.
     let line = stopped(&project.run(|binary| {
-        binary.current_dir(&outside).env(
-            "GIT_CEILING_DIRECTORIES",
-            outside.parent().expect("a parent"),
-        );
+        binary
+            .current_dir(&outside)
+            .env("GIT_CEILING_DIRECTORIES", outside.parent().expect("a parent"));
     }));
 
     assert!(
@@ -529,10 +472,7 @@ fn stops_when_the_root_is_not_a_folder_or_is_not_inside_a_git_work_tree() {
         )),
         "{line}"
     );
-    assert!(
-        line.ends_with("; run the analyzer inside a git work tree"),
-        "{line}"
-    );
+    assert!(line.ends_with("; run the analyzer inside a git work tree"), "{line}");
 
     let file = project.hand_off(&absent, &["."], json!([]));
 
@@ -554,11 +494,7 @@ fn stops_when_git_cannot_be_started() {
 
     project.write("src/main.ts", "").commit();
 
-    let empty = project
-        .root
-        .parent()
-        .expect("the project's home")
-        .join("empty-path");
+    let empty = project.root.parent().expect("the project's home").join("empty-path");
 
     fs::create_dir_all(&empty).expect("a folder can be made");
 
@@ -566,14 +502,9 @@ fn stops_when_git_cannot_be_started() {
         binary.env("PATH", &empty);
     }));
 
+    assert!(line.starts_with("yak-analyzer: git cannot be started ("), "{line}");
     assert!(
-        line.starts_with("yak-analyzer: git cannot be started ("),
-        "{line}"
-    );
-    assert!(
-        line.ends_with(
-            "); the analyzer reads a project through git 2.15 or newer, which must be on the PATH"
-        ),
+        line.ends_with("); the analyzer reads a project through git 2.15 or newer, which must be on the PATH"),
         "{line}"
     );
 }
@@ -588,11 +519,7 @@ fn stops_on_a_git_older_than_the_oldest_it_works_with() {
 
     project.write("src/main.ts", "").commit();
 
-    let bin = project
-        .root
-        .parent()
-        .expect("the project's home")
-        .join("old-git");
+    let bin = project.root.parent().expect("the project's home").join("old-git");
     let git = bin.join("git");
 
     fs::create_dir_all(&bin).expect("a folder can be made");
@@ -602,8 +529,7 @@ fn stops_on_a_git_older_than_the_oldest_it_works_with() {
          echo 'error: unknown option: --no-optional-locks' >&2\nexit 129\n",
     )
     .expect("the stand-in can be written");
-    fs::set_permissions(&git, fs::Permissions::from_mode(0o755))
-        .expect("the stand-in can be made a program");
+    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).expect("the stand-in can be made a program");
 
     assert_eq!(
         stopped(&project.run(|binary| {
@@ -623,11 +549,7 @@ fn leaves_out_a_file_whose_name_is_not_valid_utf8_and_says_so() {
     let project = Project::new("list-odd-name");
 
     project.write("src/main.ts", "").commit();
-    fs::write(
-        project.root.join(OsStr::from_bytes(b"odd-\xFF-name.ts")),
-        "",
-    )
-    .expect("the file can be written");
+    fs::write(project.root.join(OsStr::from_bytes(b"odd-\xFF-name.ts")), "").expect("the file can be written");
 
     let document = project.graph();
 
@@ -646,20 +568,13 @@ fn changes_nothing_under_the_root_the_git_folder_included() {
         .write("scratch.ts", "");
 
     // A changed file makes git's index stale, which a plain `git status` would then rewrite.
-    fs::write(
-        project.root.join("src/other.ts"),
-        "export const changed = 1;\n",
-    )
-    .expect("the file can be written");
+    fs::write(project.root.join("src/other.ts"), "export const changed = 1;\n").expect("the file can be written");
 
     let before = snapshot(&project.root);
 
     project.graph();
 
-    assert!(
-        before == snapshot(&project.root),
-        "a file under the root changed"
-    );
+    assert!(before == snapshot(&project.root), "a file under the root changed");
 }
 
 #[test]
@@ -694,18 +609,13 @@ fn does_not_start_a_program_the_repositorys_own_settings_name() {
     let program = home.join("monitor.sh");
     let unix = |path: &Path| path.to_str().expect("valid UTF-8").replace('\\', "/");
 
-    fs::write(
-        &program,
-        format!("#!/bin/sh\ntouch \"{}\"\nexit 1\n", unix(&marker)),
-    )
-    .expect("the program is written");
+    fs::write(&program, format!("#!/bin/sh\ntouch \"{}\"\nexit 1\n", unix(&marker))).expect("the program is written");
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
 
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
-            .expect("the program can be started");
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("the program can be started");
     }
 
     project.git(&["config", "core.fsmonitor", &unix(&program)]);

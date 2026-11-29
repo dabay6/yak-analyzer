@@ -79,9 +79,7 @@ impl Notice {
 /// The notices in the order they are printed in: the working tree's before the base's, and of each,
 /// those about no file first, then by file, by kind and by sentence (spec RUN-8).
 pub fn sorted(mut notices: Vec<Notice>) -> Vec<Notice> {
-    notices.sort_by(|a, b| {
-        (a.base, &a.file, a.kind, &a.sentence).cmp(&(b.base, &b.file, b.kind, &b.sentence))
-    });
+    notices.sort_by(|a, b| (a.base, &a.file, a.kind, &a.sentence).cmp(&(b.base, &b.file, b.kind, &b.sentence)));
 
     notices
 }

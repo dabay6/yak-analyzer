@@ -25,23 +25,18 @@ pub fn watch() {
 
     use crate::stop;
 
-    let Some(launcher) = env::var(VARIABLE)
-        .ok()
-        .and_then(|id| id.parse::<u32>().ok())
-    else {
+    let Some(launcher) = env::var(VARIABLE).ok().and_then(|id| id.parse::<u32>().ok()) else {
         return;
     };
 
     // The thread lives as long as the process; it is never joined.
-    let _ = thread::Builder::new()
-        .name("launcher".to_owned())
-        .spawn(move || {
-            while parent_id() == launcher {
-                thread::sleep(Duration::from_millis(EVERY));
-            }
+    let _ = thread::Builder::new().name("launcher".to_owned()).spawn(move || {
+        while parent_id() == launcher {
+            thread::sleep(Duration::from_millis(EVERY));
+        }
 
-            process::exit(i32::from(stop::STOPPED));
-        });
+        process::exit(i32::from(stop::STOPPED));
+    });
 }
 
 /// Nothing to watch: Node starts the binary in a job that the system ends with Node.

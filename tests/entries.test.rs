@@ -34,10 +34,7 @@ fn entries(document: &Value) -> Vec<(&str, Vec<Value>)> {
         .map(|entry| {
             (
                 entry["path"].as_str().expect("a path"),
-                entry["sources"]
-                    .as_array()
-                    .expect("a list of sources")
-                    .clone(),
+                entry["sources"].as_array().expect("a list of sources").clone(),
             )
         })
         .collect()
@@ -104,15 +101,11 @@ fn a_package_jsons_main_module_types_and_bin_name_entry_points_mapped_back_to_th
 }
 
 #[test]
-fn exports_patterns_fill_one_star_twice_hide_what_a_null_key_matches_and_add_nothing_when_internal()
-{
+fn exports_patterns_fill_one_star_twice_hide_what_a_null_key_matches_and_add_nothing_when_internal() {
     let project = Project::new("entries-exports");
 
     project
-        .write(
-            "package.json",
-            r#"{ "private": true, "workspaces": ["packages/*"] }"#,
-        )
+        .write("package.json", r#"{ "private": true, "workspaces": ["packages/*"] }"#)
         .write(
             "packages/ui/package.json",
             r#"{
@@ -217,15 +210,11 @@ fn a_tsconfigs_files_and_a_pages_scripts_are_entry_points() {
 }
 
 #[test]
-fn entries_globs_apply_a_packs_in_each_folder_and_a_projects_from_the_root_mapped_from_build_output()
- {
+fn entries_globs_apply_a_packs_in_each_folder_and_a_projects_from_the_root_mapped_from_build_output() {
     let project = Project::new("entries-declared");
 
     project
-        .write(
-            "package.json",
-            r#"{ "private": true, "workspaces": ["packages/*"] }"#,
-        )
+        .write("package.json", r#"{ "private": true, "workspaces": ["packages/*"] }"#)
         .write("packages/a/package.json", r#"{ "name": "a" }"#)
         .write(
             "packages/a/tsconfig.json",
@@ -243,11 +232,7 @@ fn entries_globs_apply_a_packs_in_each_folder_and_a_projects_from_the_root_mappe
         json!({ "entries": ["build/**/*.test.js", "test/**/*.test.js", "nothing/**"] }),
         json!({ "entries": ["scripts/*.mjs"] }),
     );
-    let file = project.hand_off(
-        &project.root,
-        &[".", "packages/a", "packages/b"],
-        declarations,
-    );
+    let file = project.hand_off(&project.root, &[".", "packages/a", "packages/b"], declarations);
     let document = printed(&project.run(|binary| {
         binary.args(["--hand-off", &file]);
     }));
@@ -297,10 +282,7 @@ fn a_bin_of_a_form_npm_does_not_give_it_stops_the_run() {
     let document = project.graph();
 
     assert_eq!(paths(&document), ["cli.js", "package.json"]);
-    assert_eq!(
-        entries(&document),
-        [("cli.js", vec![named("bin", "package.json")])]
-    );
+    assert_eq!(entries(&document), [("cli.js", vec![named("bin", "package.json")])]);
 }
 
 /// A source that a stack's `configEntries` declaration names: the configuration file itself, with no
@@ -373,10 +355,7 @@ fn scripts_of_a_form_npm_does_not_give_them_stop_the_run() {
     let project = Project::new("entries-scripts-form");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "scripts": ["node x.js"] }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "scripts": ["node x.js"] }"#)
         .commit();
 
     assert_eq!(
@@ -439,11 +418,7 @@ fn a_configuration_file_names_entry_points_by_a_literal_a_folder_or_its_default(
             }
         ]
     });
-    let file = project.hand_off(
-        &project.root,
-        &[".", "packages/app"],
-        stack(declarations, json!({})),
-    );
+    let file = project.hand_off(&project.root, &[".", "packages/app"], stack(declarations, json!({})));
     let document = printed(&project.run(|binary| {
         binary.args(["--hand-off", &file]);
     }));
@@ -454,10 +429,7 @@ fn a_configuration_file_names_entry_points_by_a_literal_a_folder_or_its_default(
     assert_eq!(
         entries(&document),
         [
-            (
-                "checks/a.check.js",
-                vec![configured(Some("runner.config.js"))]
-            ),
+            ("checks/a.check.js", vec![configured(Some("runner.config.js"))]),
             (
                 "packages/app/test/a.spec.ts",
                 vec![configured(Some("packages/app/vitest.config.ts"))]
@@ -471,10 +443,7 @@ fn a_configuration_file_names_entry_points_by_a_literal_a_folder_or_its_default(
             ("runner.config.js", vec![configured(None)]),
         ]
     );
-    assert_eq!(
-        notices(&document),
-        ["config-glob-not-read", "config-glob-not-read"]
-    );
+    assert_eq!(notices(&document), ["config-glob-not-read", "config-glob-not-read"]);
     assert_eq!(
         document["notices"][0]["sentence"],
         json!(
@@ -560,18 +529,12 @@ fn a_configuration_files_globs_are_relative_as_the_tool_reads_them_dot_and_dot_d
                 vec![configured(Some("packages/a/vitest.config.ts"))]
             ),
             ("packages/a/vitest.config.ts", vec![configured(None)]),
-            (
-                "shared.mjs",
-                vec![configured(Some("packages/a/vitest.config.ts"))]
-            ),
+            ("shared.mjs", vec![configured(Some("packages/a/vitest.config.ts"))]),
         ]
     );
 
     // A glob that would leave the root, and one with a `..` after a wildcard, are passed over.
-    assert_eq!(
-        notices(&document),
-        ["config-glob-not-read", "config-glob-not-read"]
-    );
+    assert_eq!(notices(&document), ["config-glob-not-read", "config-glob-not-read"]);
     assert_eq!(
         document["notices"][0]["sentence"],
         json!(
@@ -618,11 +581,7 @@ fn a_configuration_files_glob_of_build_output_names_the_source_it_is_built_from(
             }
         ]
     });
-    let file = project.hand_off(
-        &project.root,
-        &[".", "packages/ui"],
-        stack(declarations, json!({})),
-    );
+    let file = project.hand_off(&project.root, &[".", "packages/ui"], stack(declarations, json!({})));
     let document = printed(&project.run(|binary| {
         binary.args(["--hand-off", &file]);
     }));
@@ -701,11 +660,7 @@ fn a_configuration_file_a_script_names_by_an_option_is_read_as_a_matched_one_is(
             "options": { "program": "vitest", "names": ["--config", "-c"], "relativeTo": "script" }
         }]
     });
-    let file = project.hand_off(
-        &project.root,
-        &[".", "packages/app"],
-        stack(declarations, json!({})),
-    );
+    let file = project.hand_off(&project.root, &[".", "packages/app"], stack(declarations, json!({})));
     let document = printed(&project.run(|binary| {
         binary.args(["--hand-off", &file]);
     }));
@@ -772,10 +727,7 @@ fn a_root_script_that_runs_another_packages_build_output_names_that_packages_sou
     // none (spec ENTRY-7a).
     assert_eq!(
         entries(&project.graph()),
-        [(
-            "packages/a/lib/run.ts",
-            vec![named("scripts", "package.json")]
-        )]
+        [("packages/a/lib/run.ts", vec![named("scripts", "package.json")])]
     );
 }
 
@@ -795,11 +747,7 @@ fn a_ci_workflows_commands_start_files_as_a_scripts_do() {
                  d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]\n\
                  e: [*d, *d, *d, *d, *d]\n";
     // One long text aliased a hundred times: few values, but 6 MB of text once the aliases are followed.
-    let wide = format!(
-        "a: &a {}\nb: [{}]\n",
-        "x".repeat(60_000),
-        ["*a"; 100].join(", ")
-    );
+    let wide = format!("a: &a {}\nb: [{}]\n", "x".repeat(60_000), ["*a"; 100].join(", "));
 
     project
         .write(
@@ -867,10 +815,7 @@ jobs:
              h: &h [*g, *g, *g, *g, *g, *g, *g, *g, *g, *g]\n\
              i: [*h, *h, *h, *h, *h, *h, *h, *h, *h, *h]\n",
         )
-        .write(
-            ".github/workflows/split.yml",
-            &format!("{split}---\n{split}"),
-        )
+        .write(".github/workflows/split.yml", &format!("{split}---\n{split}"))
         .write(".github/workflows/wide.yml", &wide)
         .write(
             "packages/web/vitest.e2e.config.ts",
@@ -908,11 +853,7 @@ jobs:
             "options": { "program": "vitest", "names": ["--config", "-c"], "relativeTo": "script" }
         }]
     });
-    let file = project.hand_off(
-        &project.root,
-        &[".", "packages/web"],
-        stack(declarations, json!({})),
-    );
+    let file = project.hand_off(&project.root, &[".", "packages/web"], stack(declarations, json!({})));
     let document = printed(&project.run(|binary| {
         binary.args(["--hand-off", &file]);
     }));
@@ -990,18 +931,11 @@ fn a_command_file_nested_deep_aliasing_itself_or_past_a_bound_before_an_error_ad
         chain.push_str(&format!("{}k{level}: &a{level}\n", " ".repeat(level)));
     }
 
-    chain.push_str(&format!(
-        "{}k500: [{}]\n",
-        " ".repeat(500),
-        ["x"; 98_000].join(", ")
-    ));
+    chain.push_str(&format!("{}k500: [{}]\n", " ".repeat(500), ["x"; 98_000].join(", ")));
 
     project
         .write("package.json", r#"{ "name": "root" }"#)
-        .write(
-            ".github/workflows/deep.yml",
-            &format!("{}x\n", "- ".repeat(520_000)),
-        )
+        .write(".github/workflows/deep.yml", &format!("{}x\n", "- ".repeat(520_000)))
         .write(
             ".github/workflows/late.yml",
             "a: &a [x, x, x, x, x, x, x, x, x, x]\n\
@@ -1139,11 +1073,7 @@ fn an_entry_points_exports_are_all_used_through_its_re_exports_too() {
     );
     assert_eq!(
         reachable(&document),
-        [
-            ("src/all.ts", false),
-            ("src/helper.ts", false),
-            ("src/index.ts", false),
-        ]
+        [("src/all.ts", false), ("src/helper.ts", false), ("src/index.ts", false),]
     );
 }
 
@@ -1152,10 +1082,7 @@ fn reaches_files_through_every_form_of_import_and_reads_one_imported_with_a_quer
     let project = Project::new("entries-reach");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "app", "main": "src/main.ts" }"#,
-        )
+        .write("package.json", r#"{ "name": "app", "main": "src/main.ts" }"#)
         .write(
             "src/main.ts",
             "import type { T } from './types';\n\
@@ -1170,10 +1097,7 @@ fn reaches_files_through_every_form_of_import_and_reads_one_imported_with_a_quer
              console.log(raw, both, App, lazy, old);\n",
         )
         .write("src/types.ts", "export type T = string;\n")
-        .write(
-            "src/shader.ts",
-            "export * from './never';\nexport const shade = 1;\n",
-        )
+        .write("src/shader.ts", "export * from './never';\nexport const shade = 1;\n")
         .write("src/never.ts", "export const never = 1;\n")
         .write("src/both.ts", "import './deep';\nexport const both = 1;\n")
         .write("src/deep.ts", "")

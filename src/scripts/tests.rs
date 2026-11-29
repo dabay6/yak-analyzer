@@ -37,8 +37,7 @@ impl Folder {
     fn write(&self, path: &str, content: &str) {
         let full = self.0.join(path);
 
-        fs::create_dir_all(full.parent().expect("a file has a folder"))
-            .expect("the folders can be made");
+        fs::create_dir_all(full.parent().expect("a file has a folder")).expect("the folders can be made");
         fs::write(full, content).expect("the file can be written");
     }
 }
@@ -109,16 +108,10 @@ fn reads_ahead_only_the_files_the_loop_reads() {
     let folder = Folder::new("wanted");
     let files = project(&folder);
     let data = data();
-    let paths: Vec<&str> = wanted(&files, &data)
-        .iter()
-        .map(|file| file.path.as_str())
-        .collect();
+    let paths: Vec<&str> = wanted(&files, &data).iter().map(|file| file.path.as_str()).collect();
 
     assert_eq!(paths.len(), 14, "{paths:?}");
-    assert!(
-        !paths.contains(&"src/data.ts"),
-        "a data file is never read: {paths:?}"
-    );
+    assert!(!paths.contains(&"src/data.ts"), "a data file is never read: {paths:?}");
     assert!(
         !paths.contains(&"package.json"),
         "a `package.json` is not a script: {paths:?}"
@@ -144,10 +137,7 @@ fn gives_the_same_results_in_the_same_places_whatever_the_number_of_threads() {
             .expect("the file is wanted")
     };
 
-    assert_eq!(
-        expected[place("src/gone.ts")],
-        Some(Err(ErrorKind::NotFound))
-    );
+    assert_eq!(expected[place("src/gone.ts")], Some(Err(ErrorKind::NotFound)));
     assert!(
         matches!(expected[place("src/folder.ts")], Some(Err(_))),
         "a folder cannot be read as a file"
@@ -170,17 +160,10 @@ fn reads_every_file_when_threads_cannot_start() {
     let wanted = wanted(&files, &data);
     let tree = Tree::working(folder.0.clone());
     let expected = one_by_one(&tree, &wanted);
-    let refusals: [Refusal; 2] = [
-        ("every thread", |_| false),
-        ("the second thread", |number| number != 2),
-    ];
+    let refusals: [Refusal; 2] = [("every thread", |_| false), ("the second thread", |number| number != 2)];
 
     for (refused, may_start) in refusals {
-        assert_eq!(
-            seen(ahead(&tree, &wanted, 4, may_start)),
-            expected,
-            "{refused} refused"
-        );
+        assert_eq!(seen(ahead(&tree, &wanted, 4, may_start)), expected, "{refused} refused");
     }
 }
 

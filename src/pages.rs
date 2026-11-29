@@ -96,12 +96,7 @@ pub fn vue(text: &str, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Brok
                 );
 
                 for export in found.exports {
-                    if export.name != DEFAULT
-                        && read
-                            .exports
-                            .iter()
-                            .all(|earlier| earlier.name != export.name)
-                    {
+                    if export.name != DEFAULT && read.exports.iter().all(|earlier| earlier.name != export.name) {
                         read.exports.push(imports::Export {
                             line: export.line + above,
                             ..export
@@ -188,11 +183,7 @@ fn words(text: &str, first: usize, tags: bool, found: &mut BTreeMap<String, usiz
 
             if tags && parts.len() > 1 {
                 let pascal: String = parts.iter().map(|part| capitalized(part)).collect();
-                let camel = parts[0].to_owned()
-                    + &parts[1..]
-                        .iter()
-                        .map(|part| capitalized(part))
-                        .collect::<String>();
+                let camel = parts[0].to_owned() + &parts[1..].iter().map(|part| capitalized(part)).collect::<String>();
 
                 add(pascal, first + index);
                 add(camel, first + index);
@@ -205,9 +196,9 @@ fn words(text: &str, first: usize, tags: bool, found: &mut BTreeMap<String, usiz
 fn capitalized(word: &str) -> String {
     let mut letters = word.chars();
 
-    letters.next().map_or_else(String::new, |start| {
-        start.to_uppercase().chain(letters).collect()
-    })
+    letters
+        .next()
+        .map_or_else(String::new, |start| start.to_uppercase().chain(letters).collect())
 }
 
 /// The `import` and `export … from` statements of an MDX document, and nothing else (spec PARSE-4). A
@@ -531,11 +522,7 @@ fn blocks(text: &str) -> Vec<Block> {
         };
 
         at = after;
-        blocks.push(Block {
-            tag,
-            start,
-            content,
-        });
+        blocks.push(Block { tag, start, content });
     }
 
     blocks
@@ -581,10 +568,7 @@ fn closing(text: &str, name: &str, from: usize) -> (Range<usize>, usize) {
 /// The first line after an MDX document's front matter: a block that opens with `---` on the first
 /// line and closes with `---` on a later one. Without one, the first line.
 fn front_matter(lines: &[(usize, &str)]) -> usize {
-    if lines
-        .first()
-        .is_none_or(|(_, line)| line.trim_end() != "---")
-    {
+    if lines.first().is_none_or(|(_, line)| line.trim_end() != "---") {
         return 0;
     }
 
@@ -604,10 +588,7 @@ fn opens(line: &str) -> Option<(char, usize)> {
         return None;
     }
 
-    let mark = trimmed
-        .chars()
-        .next()
-        .filter(|mark| ['`', '~'].contains(mark))?;
+    let mark = trimmed.chars().next().filter(|mark| ['`', '~'].contains(mark))?;
     let size = trimmed.chars().take_while(|each| *each == mark).count();
 
     (size >= 3).then_some((mark, size))

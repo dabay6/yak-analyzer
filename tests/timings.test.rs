@@ -37,14 +37,8 @@ fn project(name: &str) -> Project {
     project
         .write("package.json", r#"{ "name": "app", "main": "src/a.ts" }"#)
         .write("tsconfig.json", r#"{ "compilerOptions": {} }"#)
-        .write(
-            "src/a.ts",
-            "import { b } from './b';\n\nexport const a = b;\n",
-        )
-        .write(
-            "src/b.ts",
-            "import type { a } from './a';\n\nexport const b = 1;\n",
-        )
+        .write("src/a.ts", "import { b } from './b';\n\nexport const a = b;\n")
+        .write("src/b.ts", "import type { a } from './a';\n\nexport const b = 1;\n")
         .commit();
 
     project
@@ -80,11 +74,7 @@ fn set_to_1_it_adds_one_line_with_every_stage_and_changes_nothing_else() {
     );
     assert!(timings["print"].is_u64(), "{line}");
     assert!(timings["total"].is_u64(), "{line}");
-    assert_eq!(
-        line.as_object().map(serde_json::Map::len),
-        Some(1),
-        "{line}"
-    );
+    assert_eq!(line.as_object().map(serde_json::Map::len), Some(1), "{line}");
 }
 
 #[test]

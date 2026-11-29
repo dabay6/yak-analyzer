@@ -125,10 +125,7 @@ impl Source {
 /// project's. The first that cannot be used stops the run (spec KEY-2).
 pub fn check(stacks: &[Stack]) -> Result<(), Stop> {
     for stack in stacks {
-        for (source, declarations) in [
-            (Source::Pack, &stack.pack),
-            (Source::Project, &stack.project),
-        ] {
+        for (source, declarations) in [(Source::Pack, &stack.pack), (Source::Project, &stack.project)] {
             for (key, value) in declarations {
                 if let Some(why) = problem(key, value, source) {
                     return Err(Stop::new(format!(
@@ -168,9 +165,7 @@ fn problem(key: &str, value: &Value, source: Source) -> Option<String> {
     };
 
     match kind {
-        Kind::ProjectGlobs if matches!(source, Source::Pack) => {
-            Some("only a project may state this key".to_owned())
-        }
+        Kind::ProjectGlobs if matches!(source, Source::Pack) => Some("only a project may state this key".to_owned()),
         Kind::Globs | Kind::ProjectGlobs => match texts(value) {
             Some(globs) => globs.iter().find_map(|glob| glob_problem(glob)),
             None => Some("its value must be a list of globs".to_owned()),
@@ -186,41 +181,33 @@ fn problem(key: &str, value: &Value, source: Source) -> Option<String> {
         Kind::Copies => match value.as_u64() {
             Some(number) if number >= 2 => None,
             _ => Some(
-                "its value must be a whole number of 2 or more, since a group is two copies at the least"
-                    .to_owned(),
+                "its value must be a whole number of 2 or more, since a group is two copies at the least".to_owned(),
             ),
         },
         Kind::Words => match texts(value) {
-            Some(words) => words.iter().find(|word| !WORDS.contains(*word)).map(|word| {
-                format!(
-                    "`{word}` is not one of the words it takes, `names`, `strings` and `numbers`"
-                )
-            }),
-            None => Some(
-                "its value must be a list of the words `names`, `strings` and `numbers`".to_owned(),
-            ),
+            Some(words) => words
+                .iter()
+                .find(|word| !WORDS.contains(*word))
+                .map(|word| format!("`{word}` is not one of the words it takes, `names`, `strings` and `numbers`")),
+            None => Some("its value must be a list of the words `names`, `strings` and `numbers`".to_owned()),
         },
         Kind::Chains => match texts(value) {
-            Some(chains) => chains.iter().find(|chain| !is_chain(chain)).map(|chain| {
-                format!("`{chain}` is not a callee chain, such as `it`, `it.only` or `it.each()`")
-            }),
+            Some(chains) => chains
+                .iter()
+                .find(|chain| !is_chain(chain))
+                .map(|chain| format!("`{chain}` is not a callee chain, such as `it`, `it.only` or `it.each()`")),
             None => Some("its value must be a list of callee chains".to_owned()),
         },
         Kind::Accepted => match texts(value) {
-            Some(entries) => entries
-                .iter()
-                .find(|entry| !is_accepted(entry))
-                .map(|entry| {
-                    format!(
-                        "`{entry}` is not a group's fingerprint, its {FINGERPRINT_DIGITS} lower-case \
+            Some(entries) => entries.iter().find(|entry| !is_accepted(entry)).map(|entry| {
+                format!(
+                    "`{entry}` is not a group's fingerprint, its {FINGERPRINT_DIGITS} lower-case \
                          hexadecimal digits, then `/` and its number of copies, 2 or more"
-                    )
-                }),
+                )
+            }),
             None => Some("its value must be a list of accepted groups".to_owned()),
         },
-        Kind::ConfigEntries | Kind::ScriptCommands | Kind::CommandFiles
-            if matches!(source, Source::Project) =>
-        {
+        Kind::ConfigEntries | Kind::ScriptCommands | Kind::CommandFiles if matches!(source, Source::Project) => {
             Some("only a pack may state this key".to_owned())
         }
         Kind::ConfigEntries => config_entries_problem(value),
@@ -247,13 +234,9 @@ fn config_entries_problem(value: &Value) -> Option<String> {
         let Some(fields) = entry.as_object() else {
             return Some(format!("its entry {number} must be an object"));
         };
-        let field =
-            |name: &str, why: &str| Some(format!("its entry {number}'s field `{name}` {why}"));
+        let field = |name: &str, why: &str| Some(format!("its entry {number}'s field `{name}` {why}"));
 
-        if let Some(unknown) = fields
-            .keys()
-            .find(|key| !CONFIG_FIELDS.contains(&key.as_str()))
-        {
+        if let Some(unknown) = fields.keys().find(|key| !CONFIG_FIELDS.contains(&key.as_str())) {
             return field(unknown, "is not one it may hold");
         }
 
@@ -327,20 +310,13 @@ fn command_files_problem(value: &Value) -> Option<String> {
         let Some(fields) = entry.as_object() else {
             return Some(format!("its entry {number} must be an object"));
         };
-        let field =
-            |name: &str, why: &str| Some(format!("its entry {number}'s field `{name}` {why}"));
+        let field = |name: &str, why: &str| Some(format!("its entry {number}'s field `{name}` {why}"));
 
-        if let Some(unknown) = fields
-            .keys()
-            .find(|key| !COMMAND_FIELDS.contains(&key.as_str()))
-        {
+        if let Some(unknown) = fields.keys().find(|key| !COMMAND_FIELDS.contains(&key.as_str())) {
             return field(unknown, "is not one it may hold");
         }
 
-        if let Some(missing) = ["file", "commands"]
-            .iter()
-            .find(|name| !fields.contains_key(**name))
-        {
+        if let Some(missing) = ["file", "commands"].iter().find(|name| !fields.contains_key(**name)) {
             return field(missing, "is missing");
         }
 
@@ -382,33 +358,19 @@ fn options_problem(options: &Value) -> Option<String> {
         return Some("must be an object".to_owned());
     };
 
-    if let Some(unknown) = fields
-        .keys()
-        .find(|key| !OPTIONS_FIELDS.contains(&key.as_str()))
-    {
+    if let Some(unknown) = fields.keys().find(|key| !OPTIONS_FIELDS.contains(&key.as_str())) {
         return Some(format!("holds `{unknown}`, which it may not"));
     }
 
-    if !fields
-        .get("program")
-        .and_then(Value::as_str)
-        .is_some_and(is_word)
-    {
+    if !fields.get("program").and_then(Value::as_str).is_some_and(is_word) {
         return Some("must name its `program`, one word with no white space".to_owned());
     }
 
-    let Some(names) = fields
-        .get("names")
-        .and_then(texts)
-        .filter(|names| !names.is_empty())
-    else {
+    let Some(names) = fields.get("names").and_then(texts).filter(|names| !names.is_empty()) else {
         return Some("must list its option `names`, one or more".to_owned());
     };
 
-    if let Some(name) = names
-        .iter()
-        .find(|name| !is_word(name) || name.contains('='))
-    {
+    if let Some(name) = names.iter().find(|name| !is_word(name) || name.contains('=')) {
         return Some(format!(
             "names the option `{name}`, which is empty or holds white space or `=`"
         ));
@@ -416,9 +378,7 @@ fn options_problem(options: &Value) -> Option<String> {
 
     match fields.get("relativeTo").map(Value::as_str) {
         None | Some(Some("config" | "detection" | "script")) => None,
-        Some(_) => {
-            Some("has a `relativeTo` that is not `config`, `detection` or `script`".to_owned())
-        }
+        Some(_) => Some("has a `relativeTo` that is not `config`, `detection` or `script`".to_owned()),
     }
 }
 
@@ -441,10 +401,7 @@ fn is_chain(text: &str) -> bool {
     };
 
     while !rest.is_empty() {
-        rest = if let Some(after) = ["()", "[]", "``"]
-            .iter()
-            .find_map(|piece| rest.strip_prefix(piece))
-        {
+        rest = if let Some(after) = ["()", "[]", "``"].iter().find_map(|piece| rest.strip_prefix(piece)) {
             after
         } else if let Some(after) = rest.strip_prefix('.') {
             match after_name(after.strip_prefix('#').unwrap_or(after)) {

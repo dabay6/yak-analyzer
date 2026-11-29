@@ -19,11 +19,7 @@ fn led(document: &Value, path: &str, specifier: &str) -> Value {
         .iter()
         .find(|file| file["path"] == json!(path))
         .and_then(|file| file["imports"].as_array())
-        .and_then(|imports| {
-            imports
-                .iter()
-                .find(|import| import["specifier"] == json!(specifier))
-        })
+        .and_then(|imports| imports.iter().find(|import| import["specifier"] == json!(specifier)))
         .unwrap_or_else(|| panic!("{path} imports {specifier}"));
     let mut led = json!({ "outcome": import["outcome"], "rule": import["rule"] });
 
@@ -107,14 +103,8 @@ fn governs_a_file_by_the_nearest_config_that_covers_it_or_one_it_references() {
         package("outside", "@/lib", false)
     );
     // A `jsconfig.json` governs as a `tsconfig.json` does.
-    assert_eq!(
-        led(&document, "web/app.js", "~/util"),
-        files("paths", &["web/util.js"])
-    );
-    assert_eq!(
-        notices(&document),
-        ["no-hand-off-file", "tsconfig-reference-missing"]
-    );
+    assert_eq!(led(&document, "web/app.js", "~/util"), files("paths", &["web/util.js"]));
+    assert_eq!(notices(&document), ["no-hand-off-file", "tsconfig-reference-missing"]);
 }
 
 #[test]
@@ -169,14 +159,8 @@ fn sends_an_import_a_paths_pattern_cannot_settle_on_down_the_order() {
         json!({ "outcome": "unresolved", "rule": "paths" })
     );
     // A workspace package's name, and a dependency's, go on down the order.
-    assert_eq!(
-        main("@scope/ui"),
-        files("package", &["packages/ui/index.ts"])
-    );
-    assert_eq!(
-        main("@scope/installed"),
-        package("outside", "@scope/installed", true)
-    );
+    assert_eq!(main("@scope/ui"), files("package", &["packages/ui/index.ts"]));
+    assert_eq!(main("@scope/installed"), package("outside", "@scope/installed", true));
     // So does whatever the bare `*` cannot settle.
     assert_eq!(main("lodash"), files("paths", &["types/lodash.d.ts"]));
     assert_eq!(main("react"), package("outside", "react", false));
@@ -285,14 +269,8 @@ fn reads_a_config_above_a_sub_folder_root_that_one_under_it_extends() {
     // Nothing above the root is listed, the config read there included.
     assert_eq!(paths(&document), ["src/main.ts", "tsconfig.json"]);
 
-    assert_eq!(
-        led(&document, "src/main.ts", "@shared/util"),
-        above("paths")
-    );
-    assert_eq!(
-        led(&document, "src/main.ts", "../../../shared/util"),
-        above("relative")
-    );
+    assert_eq!(led(&document, "src/main.ts", "@shared/util"), above("paths"));
+    assert_eq!(led(&document, "src/main.ts", "../../../shared/util"), above("relative"));
     assert_eq!(notices(&document), Vec::<&str>::new());
 }
 
@@ -461,11 +439,7 @@ fn stops_on_a_config_field_of_a_form_it_does_not_have_after_any_config_it_cannot
     );
 
     let cases = [
-        (
-            r#"{ "extends": 1 }"#,
-            "extends",
-            "a path, or a list of paths",
-        ),
+        (r#"{ "extends": 1 }"#, "extends", "a path, or a list of paths"),
         (r#"{ "files": [1] }"#, "files", "a list of paths"),
         (r#"{ "exclude": {} }"#, "exclude", "a list of paths"),
         (
@@ -473,11 +447,7 @@ fn stops_on_a_config_field_of_a_form_it_does_not_have_after_any_config_it_cannot
             "references",
             "a list of objects, each with a `path`",
         ),
-        (
-            r#"{ "compilerOptions": [] }"#,
-            "compilerOptions",
-            "an object",
-        ),
+        (r#"{ "compilerOptions": [] }"#, "compilerOptions", "an object"),
         (
             r#"{ "compilerOptions": { "paths": { "@/*": "./src/*" } } }"#,
             "compilerOptions.paths",

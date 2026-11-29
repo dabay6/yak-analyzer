@@ -55,16 +55,10 @@ pub enum Command {
     },
     /// Read the project and print each function's complexity, with a hand-off file or without one: the
     /// functions over a limit, or with `all` every function (complexity spec SOLO-1).
-    Complexity {
-        hand_off: Option<PathBuf>,
-        all: bool,
-    },
+    Complexity { hand_off: Option<PathBuf>, all: bool },
     /// Read the project and print its groups of copies, with a hand-off file or without one: those a
     /// person has not accepted, or with `all` every group (duplication spec SHOW-1).
-    Duplication {
-        hand_off: Option<PathBuf>,
-        all: bool,
-    },
+    Duplication { hand_off: Option<PathBuf>, all: bool },
 }
 
 /// Reads the arguments after the program's name. The error is the text of the refusal.
@@ -79,12 +73,8 @@ pub fn parse(args: &[OsString]) -> Result<Command, String> {
             hand_off: Some(PathBuf::from(&args[2])),
         }),
         [AUDIT_COMMAND, ..] => audit(args),
-        [COMPLEXITY_COMMAND, ..] => {
-            listing(args).map(|(hand_off, all)| Command::Complexity { hand_off, all })
-        }
-        [DUPLICATION_COMMAND, ..] => {
-            listing(args).map(|(hand_off, all)| Command::Duplication { hand_off, all })
-        }
+        [COMPLEXITY_COMMAND, ..] => listing(args).map(|(hand_off, all)| Command::Complexity { hand_off, all }),
+        [DUPLICATION_COMMAND, ..] => listing(args).map(|(hand_off, all)| Command::Duplication { hand_off, all }),
         [] => Err(format!("nothing to do; it answers {ACCEPTED}")),
         _ => Err(refused(args)),
     }
@@ -106,8 +96,7 @@ fn audit(args: &[OsString]) -> Result<Command, String> {
             Some(BASE_OPTION) if base.is_none() => {
                 let named = value.to_string_lossy();
 
-                if named.is_empty() || named.starts_with('-') || named.chars().any(char::is_control)
-                {
+                if named.is_empty() || named.starts_with('-') || named.chars().any(char::is_control) {
                     return Err(format!(
                         "the base `{named}` cannot be a commit's name: it is empty, begins with `-` or holds a \
                          control character, which git would not read as a name; name the commit another way"

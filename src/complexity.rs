@@ -62,12 +62,8 @@ impl Limits {
                 "No `cyclomaticLimit` or `cognitiveLimit` is declared, so no function's complexity is \
                  checked and no complexity finding is reported."
             }
-            (None, Some(_)) => {
-                "No `cyclomaticLimit` is declared, so functions' cyclomatic complexity is not checked."
-            }
-            (Some(_), None) => {
-                "No `cognitiveLimit` is declared, so functions' cognitive complexity is not checked."
-            }
+            (None, Some(_)) => "No `cyclomaticLimit` is declared, so functions' cyclomatic complexity is not checked.",
+            (Some(_), None) => "No `cognitiveLimit` is declared, so functions' cognitive complexity is not checked.",
         };
 
         Some(Notice::new(NOT_CHECKED, None, sentence.to_owned()))
@@ -267,11 +263,7 @@ pub fn message(measured: &Measured, limits: Limits) -> String {
         .filter(|measure| !measured.over.contains(measure))
         .map(|measure| format!("{measure} {}", scores.score(measure)))
         .collect();
-    let mut message = format!(
-        "`{}` has {}",
-        measured.function.readable(),
-        over.join(", and ")
-    );
+    let mut message = format!("`{}` has {}", measured.function.readable(), over.join(", and "));
 
     if !others.is_empty() {
         let _ = write!(message, " ({})", others.join(", "));
@@ -285,9 +277,7 @@ pub fn message(measured: &Measured, limits: Limits) -> String {
 /// over, the base's score is over the same limit and at least as high (spec NEW-1; design BASE-5).
 pub fn inherited(over: &[&str], now: Scores, base: Scores, limits: Limits) -> bool {
     over.iter().all(|measure| {
-        limits
-            .limit(measure)
-            .is_some_and(|limit| base.score(measure) > limit)
+        limits.limit(measure).is_some_and(|limit| base.score(measure) > limit)
             && base.score(measure) >= now.score(measure)
     })
 }

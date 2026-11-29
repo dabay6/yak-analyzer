@@ -19,11 +19,7 @@ fn import<'a>(document: &'a Value, path: &str, specifier: &str) -> &'a Value {
         .iter()
         .find(|file| file["path"] == json!(path))
         .and_then(|file| file["imports"].as_array())
-        .and_then(|imports| {
-            imports
-                .iter()
-                .find(|import| import["specifier"] == json!(specifier))
-        })
+        .and_then(|imports| imports.iter().find(|import| import["specifier"] == json!(specifier)))
         .unwrap_or_else(|| panic!("{path} imports {specifier}"))
 }
 
@@ -100,10 +96,7 @@ fn leads_to_both_a_script_and_the_declaration_file_beside_it() {
     let document = project.graph();
     let main = |specifier: &str| led(&document, "src/main.ts", specifier);
 
-    assert_eq!(
-        main("./plain.js"),
-        files(&["src/plain.d.ts", "src/plain.js"])
-    );
+    assert_eq!(main("./plain.js"), files(&["src/plain.d.ts", "src/plain.js"]));
     assert_eq!(main("./plain"), files(&["src/plain.d.ts", "src/plain.js"]));
     assert_eq!(main("./typed.d.ts"), files(&["src/typed.d.ts"]));
 }
@@ -227,8 +220,7 @@ fn names_each_place_outside_the_project() {
 
     let document = project.graph();
     let main = |specifier: &str| led(&document, "src/main.ts", specifier);
-    let place =
-        |rule: &str, place: &str| json!({ "outcome": "outside", "rule": rule, "outside": place });
+    let place = |rule: &str, place: &str| json!({ "outcome": "outside", "rule": rule, "outside": place });
     let package = |name: &str, listed: bool| json!({ "outcome": "outside", "rule": "outside", "outside": "package", "package": name, "listed": listed });
 
     assert_eq!(main("node:fs"), place("outside", "builtin"));
@@ -237,15 +229,9 @@ fn names_each_place_outside_the_project() {
     assert_eq!(main("react-dom/client"), package("react-dom", false));
     assert_eq!(main("@scope/pkg/deep"), package("@scope/pkg", false));
     assert_eq!(main("/abs/file.js"), place("outside", "elsewhere"));
-    assert_eq!(
-        main("https://cdn.example/x.js"),
-        place("outside", "elsewhere")
-    );
+    assert_eq!(main("https://cdn.example/x.js"), place("outside", "elsewhere"));
     assert_eq!(main("C:/drive/file.js"), place("outside", "elsewhere"));
-    assert_eq!(
-        main("../nested/inner"),
-        place("relative", "other-repository")
-    );
+    assert_eq!(main("../nested/inner"), place("relative", "other-repository"));
     assert_eq!(main("../sub/other"), place("relative", "other-repository"));
     assert_eq!(main("./link-to-main"), place("relative", "link"));
     // A path through a linked folder is through a link (spec LIST-3).
@@ -277,10 +263,7 @@ fn leads_a_path_above_a_sub_folder_root_outside() {
         led(&document, "src/main.ts", "../../../shared/util"),
         json!({ "outcome": "outside", "rule": "relative", "outside": "above-root" })
     );
-    assert_eq!(
-        led(&document, "src/main.ts", "../lib"),
-        files(&["lib/index.ts"])
-    );
+    assert_eq!(led(&document, "src/main.ts", "../lib"), files(&["lib/index.ts"]));
 }
 
 #[test]
@@ -361,16 +344,8 @@ fn leads_an_import_by_a_workspace_packages_name_through_its_exports_to_source() 
         let web = |specifier: &str| led(&document, "apps/web/src/main.ts", specifier);
 
         // Two conditions that name build output of one source lead to that one file (spec RES-5).
-        assert_eq!(
-            web("@demo/lib"),
-            by_name(&["packages/lib/src/index.ts"]),
-            "{label}"
-        );
-        assert_eq!(
-            web("@demo/lib/util"),
-            by_name(&["packages/lib/src/util.ts"]),
-            "{label}"
-        );
+        assert_eq!(web("@demo/lib"), by_name(&["packages/lib/src/index.ts"]), "{label}");
+        assert_eq!(web("@demo/lib/util"), by_name(&["packages/lib/src/util.ts"]), "{label}");
         // A `*` written twice in a target is filled in at both places (spec RES-6).
         assert_eq!(
             web("@demo/lib/icons/star"),
@@ -378,11 +353,7 @@ fn leads_an_import_by_a_workspace_packages_name_through_its_exports_to_source() 
             "{label}"
         );
         // A list is followed entry by entry; the entry with no source adds nothing (spec PACK-6).
-        assert_eq!(
-            web("@demo/lib/list"),
-            by_name(&["packages/lib/src/list.ts"]),
-            "{label}"
-        );
+        assert_eq!(web("@demo/lib/list"), by_name(&["packages/lib/src/list.ts"]), "{label}");
         // Conditions that name two different sources lead to both.
         assert_eq!(
             web("@demo/lib/platform"),
@@ -489,10 +460,7 @@ fn looks_up_a_hash_name_in_the_imports_of_the_files_package() {
             "from": "src/generated/api.ts",
         })
     );
-    assert_eq!(
-        main("#missing"),
-        json!({ "outcome": "unresolved", "rule": "imports" })
-    );
+    assert_eq!(main("#missing"), json!({ "outcome": "unresolved", "rule": "imports" }));
     // A `#` name is looked up in the importing file's own package only.
     assert_eq!(
         led(&document, "tools/run.ts", "#config"),
@@ -506,10 +474,7 @@ fn leads_a_package_with_no_exports_through_its_entries_its_index_or_a_path_insid
 
     project
         .write(".gitignore", "dist/\n")
-        .write(
-            "package.json",
-            r#"{ "name": "root", "workspaces": ["packages/*"] }"#,
-        )
+        .write("package.json", r#"{ "name": "root", "workspaces": ["packages/*"] }"#)
         .write(
             "packages/typed/package.json",
             r#"{ "name": "typed", "typings": "./dist/index.d.ts", "main": "dist/index.cjs" }"#,
@@ -536,15 +501,9 @@ fn leads_a_package_with_no_exports_through_its_entries_its_index_or_a_path_insid
 
     // `typings` is the older name of `types`; both entries map to one source (spec PACK-6, MAP-1).
     assert_eq!(main("typed"), by_name(&["packages/typed/src/index.ts"]));
-    assert_eq!(
-        main("typed/src/helper"),
-        by_name(&["packages/typed/src/helper.ts"])
-    );
+    assert_eq!(main("typed/src/helper"), by_name(&["packages/typed/src/helper.ts"]));
     // A subpath into build output maps to its source (spec MAP-1).
-    assert_eq!(
-        main("typed/dist/helper.js"),
-        by_name(&["packages/typed/src/helper.ts"])
-    );
+    assert_eq!(main("typed/dist/helper.js"), by_name(&["packages/typed/src/helper.ts"]));
     // With no entries, the bare name leads to the index file of the package's folder.
     assert_eq!(main("plain"), by_name(&["packages/plain/index.js"]));
     // Every file the entries lead to.
@@ -553,10 +512,7 @@ fn leads_a_package_with_no_exports_through_its_entries_its_index_or_a_path_insid
         by_name(&["packages/both/cjs/index.js", "packages/both/esm/index.js"])
     );
     // A folder that holds a `package.json` is tried through its entries (spec RES-3).
-    assert_eq!(
-        main("../packages/typed"),
-        files(&["packages/typed/src/index.ts"])
-    );
+    assert_eq!(main("../packages/typed"), files(&["packages/typed/src/index.ts"]));
 }
 
 #[test]
@@ -610,10 +566,7 @@ fn leads_a_name_two_workspace_packages_share_to_the_first_by_path() {
     let project = Project::new("resolve-repeated");
 
     project
-        .write(
-            "package.json",
-            r#"{ "name": "root", "workspaces": ["packages/*"] }"#,
-        )
+        .write("package.json", r#"{ "name": "root", "workspaces": ["packages/*"] }"#)
         .write("packages/a/package.json", r#"{ "name": "same" }"#)
         .write("packages/a/index.ts", "")
         .write("packages/b/package.json", r#"{ "name": "same" }"#)
@@ -623,14 +576,8 @@ fn leads_a_name_two_workspace_packages_share_to_the_first_by_path() {
 
     let document = project.graph();
 
-    assert_eq!(
-        led(&document, "src/main.ts", "same"),
-        by_name(&["packages/a/index.ts"])
-    );
-    assert_eq!(
-        notices(&document),
-        ["no-hand-off-file", "package-name-repeated"]
-    );
+    assert_eq!(led(&document, "src/main.ts", "same"), by_name(&["packages/a/index.ts"]));
+    assert_eq!(notices(&document), ["no-hand-off-file", "package-name-repeated"]);
 }
 
 #[test]
