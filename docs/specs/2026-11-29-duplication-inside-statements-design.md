@@ -39,8 +39,16 @@ that item's report folder); among those judged refactor candidates that the anal
 
 - the same two fields of a zod schema, with the same descriptions, in two input schemas whose other
   fields differ (S4);
-- a schema identical to another apart from one field;
-- the same block of JSX markup (a file name, its tooltip and a meta line) in two React components.
+- a schema close to another: of its five fields, one (`label`) is the same in both, and the others
+  differ in a description's wording or an `.optional()` (S10; owner: "while host is obviously
+  different the rest of the schema is basically identical");
+- a block of JSX markup (a file name, its tooltip and a meta line) in two React components, where the
+  meta line is the same in both, and the name differs in its attributes' order and in its id's text
+  (S61).
+
+Exact pieces (EXACT-1) find all of S4, but only the parts of S10 and S61 that are the same: the
+`label` field, and the meta line, each where it reaches the minimums. Whether that is enough is the
+owner's question (SAMPLE-2).
 
 Two groups the owner judged no candidate as fallow cut them still point the same way: input schemas
 sharing one `item` field (and, in one, a `plan` field) with the same description (S1, S2), where the
@@ -100,8 +108,9 @@ Terms:
 - Groups of statements found today are found as they are, with the same fingerprints and numbers of
   copies, so every accepted group stays accepted (session's call, from the owner's verdicts: the
   statement-level groups the owner agreed with keep being found).
-- The owner's sample run again shows the candidates above found and the non-candidates still
-  unreported, and every new group on the comparison's roots is judged (SAMPLE-1 to SAMPLE-5).
+- The owner's sample run again shows S4 found, the same parts of S10 and S61 found, and the
+  non-candidates still unreported, and every new group on the comparison's roots is judged
+  (SAMPLE-1 to SAMPLE-5).
 
 **Non-goals:**
 
@@ -198,18 +207,25 @@ Terms:
   goal that accepted groups stay accepted.
 
   The groups of pieces are then chosen in this order, each step on what the step before left:
-  1. each group of pieces is made as large as NEST-2's first sentence says, and the groups of pieces
-     below the minimums (BIG-2) are dropped;
+  1. each group of pieces is made as large as NEST-2's first sentence says, the groups of pieces
+     below the minimums (BIG-2) are dropped, and one is dropped where NEST-2's second sentence hides
+     it behind another group of pieces, as groups of statements are chosen before the removal of
+     unreported files today;
   2. each group of pieces loses its copies in unreported files, and one left with fewer copies than
      `duplicationCopies` is dropped, as DUPE-1 says of a group of statements;
   3. a group of pieces is dropped where NEST-3 or NEST-2's second sentence hides it behind a chosen
      group of statements;
   4. among the groups of pieces left, one is dropped where NEST-2's second sentence hides it behind
-     another of them;
+     another of them, as DUPE-1 runs SAME-4 again after the removal;
   5. what is left is reported, but for the accepted ones, which still hid others in steps 3 and 4. A
      group of pieces is accepted, as DUPE-1 says of a group of statements, when an entry of
      `duplicationAccepted` names its fingerprint with its number of copies either before or after
      step 2 (the duplication spec's QUIET-1).
+
+  Groups of pieces count wherever groups of statements do: an entry of `duplicationAccepted` that
+  matches a group of pieces, before or after step 2, is not named by the duplication spec's QUIET-2
+  notice, and a group of pieces that step 2 drops is counted as left out by the unreported files in
+  the ignoring spec's COUNT-2 and COUNT-4 notices, as a group of statements is.
 - **NEST-2** A group of pieces is taken only with its largest runs: no group's run of pieces can be
   made longer by a piece next to it in the same item list, on the same side in every copy, and still
   have the same copies. A group of pieces whose every copy lies inside a distinct copy of a chosen
@@ -242,8 +258,10 @@ Terms:
 - **TELL-3** A group of pieces is fingerprinted as the duplication spec's DUP-4 and DUP-5 say, under
   the scheme `yakAnalyzer/v1`, from **EXACT-1's form** of its run: the word of its kind (Terms),
   then each piece written in the duplication spec's exact form (its FRESH-1: SAME-1's form with
-  nothing loosened). The kind's word makes sure it never shares a fingerprint with a group of
-  statements or a group of another kind. A group of statements keeps today's fingerprint: its form is
+  nothing loosened). The kind's word is written so that no form of a run of statements, and no form
+  of another kind, can begin the same way, and so a group of pieces never shares a fingerprint with a
+  group of statements or a group of another kind; a fixture checks a run of statements and a run of
+  pieces of the same code give two fingerprints. A group of statements keeps today's fingerprint: its form is
   not changed to hold its kind. How the word and the pieces are written into the digest is the
   builder's (Left to the builder). Session's call.
 - **TELL-4** `yak-analyzer duplication` lists groups of pieces with the others, sorted as the
@@ -305,12 +323,14 @@ Terms:
   where `<git common dir>` is what `git rev-parse --git-common-dir` prints).
 - **SAMPLE-2** Of the owner's sample, these are found after the change, each by a group sharing lines
   with the sample group's copies as the duplication spec's YARD-2 matches them: S4 (the shared zod
-  fields), S10 (the schema differing in one field, by its runs on either side of it, where they reach
-  the minimums) and S61 (the JSX block). S1 and S2 (one or two shared fields) are neither required
-  nor ruled out: what the change finds there is judged in SAMPLE-3. Each of the three not found is written in the
-  judged list with why, and the owner decides: a fix in this item, with a failing fixture of its shape
-  first, or left as it is with the owner's reason (the duplication spec's YARD-5). Session's call for
-  the list: the sample's candidates of script code that sit inside statements.
+  fields). S10 and S61 are found only in their parts that are the same (Intent), where those reach
+  the minimums; the judged list says, for each, what was found and what was not. S1 and S2 (one or two
+  shared fields) are neither required nor ruled out: what the change finds there is judged in
+  SAMPLE-3. Where S4 is not found, or the owner judges what was found of S10 or S61 not enough, it is
+  written in the judged list with why, and the owner decides: a fix in this item within EXACT-1, with
+  a failing fixture of its shape first, or left as it is with the owner's reason (the duplication
+  spec's YARD-5). Session's call for the list: the sample's candidates of script code that sit inside
+  statements.
 - **SAMPLE-2a** S9 (two functions the same but for a variable's name) and S41 (a loop inside
   differing code) are runs of statements, which this item doesn't change. The judged list says why
   the analyzer misses each (a minimum, `names` not loosened by the chosen defaults, or another
@@ -320,8 +340,11 @@ Terms:
 - **SAMPLE-3** Every group the change adds on those roots is judged as
   the duplication spec's YARD-3 judges: a refactor candidate or not, with a reason. The owner judges a
   sample of at least ten per root, or all where there are fewer. A shape of group the owner judges no
-  candidate is handled as SAMPLE-2 handles a candidate not found. The owner's sample's non-candidates
-  of script code (among them S14, S26, S46, S62 and S63) stay unreported, or are judged again. The
+  candidate is handled as SAMPLE-2 handles a candidate not found. Among the owner's sample's
+  fallow-only groups judged no candidate, those of script code (S26, S46, S62 and S63 among them)
+  are not reported today; a group of pieces the change finds sharing lines with one of them is a
+  fault unless the owner, judging it, calls it a candidate. A no-candidate group the analyzer reports
+  today as a group of statements (such as S14) stays as it is (NEST-1). The
   groups of statements before and after are compared: one removed or changed (its fingerprint, copies
   or size) is a fault, since NEST-1 allows none.
 - **SAMPLE-4** The time and memory `audit --base` takes on the root with the most files is measured
