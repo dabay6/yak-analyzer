@@ -47,8 +47,9 @@ that item's report folder); among those judged refactor candidates that the anal
   (S61).
 
 Exact pieces (EXACT-1) find all of S4, but only the parts of S10 and S61 that are the same: the
-`label` field, and the meta line, each where it reaches the minimums. Whether that is enough is the
-owner's question (SAMPLE-2).
+`label` field, and the meta line, each where it reaches the minimums. The owner accepts these
+partial finds (SAMPLE-2): finding the whole of either would take near-miss matching or loosened
+strings, and near-miss matching, if it is wanted, is a later item of its own.
 
 Two groups the owner judged no candidate as fallow cut them still point the same way: input schemas
 sharing one `item` field (and, in one, a `plan` field) with the same description (S1, S2), where the
@@ -116,8 +117,8 @@ Terms:
 
 - Near-miss matching: a copy that differs by a changed, added or removed piece. The duplication
   spec's non-goal stands. A schema identical apart from one field is reported through the runs of
-  identical pieces on either side of that field, where a run is big enough (session's call; the owner
-  deferred to it).
+  identical pieces on either side of that field, where a run is big enough (owner: partial finds of
+  S10 and S61 are accepted, and near-miss matching, if wanted, is a later item of its own).
 - A piece that is not an item of an item list: an array's elements, a call's or `new` expression's
   arguments, a JSX element's attributes on their own, an operand, a condition, a chain of calls
   standing alone, a template literal's contents, a type's members, an enum's members, a
@@ -324,12 +325,12 @@ Terms:
 - **SAMPLE-2** Of the owner's sample, these are found after the change, each by a group sharing lines
   with the sample group's copies as the duplication spec's YARD-2 matches them: S4 (the shared zod
   fields). S10 and S61 are found only in their parts that are the same (Intent), where those reach
-  the minimums; the judged list says, for each, what was found and what was not. S1 and S2 (one or two
-  shared fields) are neither required nor ruled out: what the change finds there is judged in
-  SAMPLE-3. Where S4 is not found, or the owner judges what was found of S10 or S61 not enough, it is
-  written in the judged list with why, and the owner decides: a fix in this item within EXACT-1, with
-  a failing fixture of its shape first, or left as it is with the owner's reason (the duplication
-  spec's YARD-5). Session's call for the list: the sample's candidates of script code that sit inside
+  the minimums, and the owner accepts that; the judged list says, for each, what was found and what
+  was not. S1 and S2 (one or two shared fields) are neither required nor ruled out: what the change
+  finds there is judged in SAMPLE-3, and shows whether pieces need a lower minimum, which would be a
+  later item (owner). Where S4 is not found, it is written in the judged list with why, and the owner
+  decides: a fix in this item within EXACT-1, with a failing fixture of its shape first, or left as it
+  is with the owner's reason (the duplication spec's YARD-5). Session's call for the list: the sample's candidates of script code that sit inside
   statements.
 - **SAMPLE-2a** S9 (two functions the same but for a variable's name) and S41 (a loop inside
   differing code) are runs of statements, which this item doesn't change. The judged list says why
@@ -374,7 +375,8 @@ Terms:
 
 - **Near-miss matching,** so a schema differing in one field is one group. It is a different
   algorithm the duplication spec ruled out, and the runs on either side catch most such schemas.
-  Rejected (session's call; the owner deferred to it). Its cost: a differing field in the middle can
+  Rejected (owner, taking the session's recommendation; a later item of its own if it turns out to be
+  wanted). Its cost: a differing field in the middle can
   leave both runs under the minimums, and report nothing.
 - **Letting `duplicationIgnore` loosen pieces too.** One rule for sameness, but with `strings`
   loosened, the default the pack is expected to declare, the zod fields with different descriptions
@@ -388,7 +390,7 @@ Terms:
   accepted groups and reasons. Rejected (session's call).
 - **Minimums of their own for pieces, as new keys.** Pieces may well need a lower minimum, but no
   verdict says so, and a key added is a key the pack must set and yakshaver must pass. Rejected until
-  SAMPLE-3 shows a need (session's call).
+  SAMPLE-3 shows a need (owner, taking the session's recommendation).
 - **Any sub-expression as a piece** (an operand, a condition, a chain of calls). It finds more, but
   every expression would be a candidate, and the noise is unjudged. Rejected for the two item lists
   (session's call).
