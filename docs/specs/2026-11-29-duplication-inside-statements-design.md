@@ -38,13 +38,18 @@ from that comparison, written in its judged list (the duplication spec's YARD-3 
 that item's report folder); among those judged refactor candidates that the analyzer missed:
 
 - the same two fields of a zod schema, with the same descriptions, in two input schemas whose other
-  fields differ (owner: "the item and plan are duplicates and could have been inherited");
+  fields differ (S4);
 - a schema identical to another apart from one field;
 - the same block of JSX markup (a file name, its tooltip and a meta line) in two React components.
 
+Two groups the owner judged no candidate as fallow cut them still point the same way: input schemas
+sharing one `item` field (and, in one, a `plan` field) with the same description (S1, S2), where the
+owner added that "the item and plan are duplicates and could have been inherited".
+
 Two more candidates the analyzer missed are not inside statements, so pieces don't reach them: a loop
 repeated inside two functions whose other code differs (a loop is a statement), and two functions the
-same but for a variable's name (which only the `names` loosening of runs of statements matches).
+same but for a variable's name (which the `names` loosening of runs of statements may be needed
+for; the cause is not yet known).
 SAMPLE-2a writes down why the analyzer missed them; a change to runs of statements is a work item of its own.
 
 And among those the owner judged no candidate: JSX boxes with the same shape but different icons,
@@ -68,8 +73,9 @@ Terms:
   COPY-4 lets the analyzer look at:
   - an object literal's properties (spread properties, getters, setters and methods among them);
   - a JSX element's or fragment's children (elements, expression containers and texts; a JSX text
-    that holds only white space is not a child, as in the duplication spec's SAME-1). A child element
-    is the whole element, its attributes and children included.
+    that holds only white space is not a child, as in the duplication spec's SAME-1, and neither is
+    an expression container that holds only a comment, `{/* … */}`, so a comment never splits a run).
+    A child element is the whole element, its attributes and children included.
 
   These two are the lists the owner's verdicts call for (session's call: the zod fields are
   properties, the JSX block is children). Arrays' elements, calls' arguments and JSX attributes are
@@ -168,7 +174,8 @@ Terms:
 - **BIG-1** A run of pieces has tokens and lines as the duplication spec's SIZE-1 counts them for a
   run of statements. Its tokens are those of its pieces, plus each comma between two pieces of the
   run; the comma after the run's last piece is not counted, whether it is a trailing comma (which a
-  formatter may add or drop) or one followed by a piece outside the run. Its lines are the lines,
+  formatter may add or drop) or one followed by a piece outside the run. JSX children have no
+  separator between them, so a run of children has only its children's tokens. Its lines are the lines,
   from its first piece's first line to its last piece's last line, that hold one of its tokens, so a
   blank or comment line doesn't count. A group's tokens and lines are the fewest of its copies. A run
   inside one line has one line.
@@ -234,13 +241,19 @@ Terms:
 - **TELL-4** `yak-analyzer duplication` lists groups of pieces with the others, sorted as the
   duplication spec's SHOW-2 says, each with `kind` and `length` (TELL-2). Its `settings` don't change.
 - **TELL-5** The duplication spec's FRESH-1 to FRESH-4 hold for groups of pieces, with EXACT-1's form
-  as both the fingerprint's form and the exact form. Session's call: since both trees are read by the
+  as both the fingerprint's form and the exact form, and with the base's groups of pieces as NEST-1's
+  steps 1 to 3 leave them, accepted ones included, where FRESH-1 names the base's groups as SAME-3,
+  SAME-4 and SIZE-2 leave them. Session's call: since both trees are read by the
   same binary, a group of pieces that both the base and the branch hold is `unchanged`, so taking this
   version holds no branch for pieces it didn't touch.
 - **TELL-6** The interface version stays 1: a property is added to the property bag, groups of a new
-  kind are added under the existing rule, and nothing that existed changes (design IF-6). The
-  paragraph of `CONTRIBUTING.md` on duplication, and the module comments that describe what a copy is,
-  say that a copy can be a run of pieces and that `duplicationIgnore` loosens runs of statements only.
+  kind are added under the existing rule, and nothing that existed changes (design IF-6). In
+  `CONTRIBUTING.md`, the paragraph on the interface version that lists the `duplication` property
+  bag's names adds `kind` and `length`, and says that a copy can be a run of statements or a run of
+  pieces and that `duplicationIgnore` loosens runs of statements only; the description of the
+  `yak-analyzer duplication` command under "The commands" says its groups carry their kind. The
+  module comments of `src/forms.rs` and `src/duplication.rs`, which say what the reading keeps and
+  what a copy is, say the same. `scripts/contributing.test.mjs` changes to match.
 
 ### Fixtures
 
@@ -279,16 +292,17 @@ Terms:
   work item `2026-11-23-duplication-findings` (`<git common dir>/yak-reports/2026-11-23-duplication-findings/cmp/`,
   where `<git common dir>` is what `git rev-parse --git-common-dir` prints).
 - **SAMPLE-2** Of the owner's sample, these are found after the change, each by a group sharing lines
-  with the sample group's copies as the duplication spec's YARD-2 matches them: S1, S2 and S4 (the
-  shared zod fields), S10 (the schema differing in one field, by its runs on either side of it, where
-  they reach the minimums) and S61 (the JSX block). Each of these five not found is written in the
+  with the sample group's copies as the duplication spec's YARD-2 matches them: S4 (the shared zod
+  fields), S10 (the schema differing in one field, by its runs on either side of it, where they reach
+  the minimums) and S61 (the JSX block). S1 and S2 (one or two shared fields) are neither required
+  nor ruled out: what the change finds there is judged in SAMPLE-3. Each of the three not found is written in the
   judged list with why, and the owner decides: a fix in this item, with a failing fixture of its shape
   first, or left as it is with the owner's reason (the duplication spec's YARD-5). Session's call for
   the list: the sample's candidates of script code that sit inside statements.
 - **SAMPLE-2a** S9 (two functions the same but for a variable's name) and S41 (a loop inside
   differing code) are runs of statements, which this item doesn't change. The judged list says why
   the analyzer misses each (a minimum, `names` not loosened by the chosen defaults, or another
-  cause), from a run of the analyzer with `names` loosened as YARD-4 tried it. A change to how runs of
+  cause), from a run of the analyzer with `names` loosened as the duplication spec's YARD-4 tried it. A change to how runs of
   statements are found is not made here: where the owner wants one, it is a work item of its own.
   Writing down why is all this item owes them. Session's call.
 - **SAMPLE-3** Every group the change adds on those roots is judged as
@@ -360,7 +374,7 @@ Terms:
   body it holds; SAMPLE-3 looks for it among the groups of statements it judges.
 - **More work and memory at each audit,** since every item list at every depth is kept on both
   trees. Reading stays inside the one parse (PIECE-4), and SAMPLE-4 measures the cost; a cost found
-  too high goes to the speed work.
+  too high goes to a work item of its own on speed, not this one.
 - **The new groups appear at once on every project that takes this version.** A branch is not held
   by them, since the base holds them too (TELL-5), but `audit` with no base and the command list them.
   The release notes of the version say so; a person accepts a group as the duplication spec's QUIET-1
