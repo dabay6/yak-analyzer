@@ -8,8 +8,8 @@ rest of that issue, Vue template markup and CSS, is the work item
 
 **Amends:** `docs/specs/2026-11-23-duplication-findings-design.md` (**the duplication spec** below):
 
-- COPY-1's session's call that an object literal's properties and an array's elements are never looked
-  at: they are, as pieces (PIECE-1).
+- COPY-1's session's call that an object literal's properties are never looked at: they are, as
+  pieces (PIECE-1).
 - SAME-2 and TUNE-4: `duplicationIgnore` loosens runs of statements only (EXACT-1).
 - SAME-4 and QUIET-1: how a group of pieces and a group of statements hide one another (NEST-1 to
   NEST-3).
@@ -39,8 +39,12 @@ that item's report folder); among those judged refactor candidates that the anal
 - the same two fields of a zod schema, with the same descriptions, in two input schemas whose other
   fields differ (owner: "the item and plan are duplicates and could have been inherited");
 - a schema identical to another apart from one field;
-- the same block of JSX markup (a file name, its tooltip and a meta line) in two React components;
-- a loop repeated inside two functions whose other code differs.
+- the same block of JSX markup (a file name, its tooltip and a meta line) in two React components.
+
+Two more candidates the analyzer missed are not inside statements, so pieces don't reach them: a loop
+repeated inside two functions whose other code differs (a loop is a statement), and two functions the
+same but for a variable's name (which only the `names` loosening of runs of statements matches).
+SAMPLE-2 checks why the analyzer missed them, and the owner decides what follows.
 
 And among those the owner judged no candidate: JSX boxes with the same shape but different icons,
 titles and content, and table entries that open alike but hold different data.
@@ -61,17 +65,18 @@ Terms:
   duplication spec defines or uses them.
 - **An item list** is one of these lists of syntax, wherever it appears in code the duplication spec's
   COPY-4 lets the analyzer look at:
-  - an object literal's properties (spread properties and methods among them);
-  - an array literal's elements (spread elements among them; a hole is an element);
-  - a call's or `new` expression's arguments;
-  - a JSX element's attributes (spread attributes among them);
+  - an object literal's properties (spread properties, getters, setters and methods among them);
   - a JSX element's or fragment's children (elements, expression containers and texts; a JSX text
-    that holds only white space is not a child, as in the duplication spec's SAME-1).
+    that holds only white space is not a child, as in the duplication spec's SAME-1). A child element
+    is the whole element, its attributes and children included.
+
+  These two are the lists the owner's verdicts call for (session's call: the zod fields are
+  properties, the JSX block is children). Arrays' elements, calls' arguments and JSX attributes are
+  not item lists (Non-goals).
 - **A piece** is one item of an item list. **A run of pieces** is one or more pieces next to each
   other in one item list. Where this spec says **a run of statements**, it means a run as the
   duplication spec defines it.
-- **The kind** of a run is which list it comes from: `statements`, `properties`, `elements`,
-  `arguments`, `attributes` or `children`.
+- **The kind** of a run is which list it comes from: `statements`, `properties` or `children`.
 - **The owner's sample** is the 71 groups of the duplication comparison the owner judged, each named
   by its number in the judged list (S1 to S71).
 
@@ -95,11 +100,13 @@ Terms:
   spec's non-goal stands. A schema identical apart from one field is reported through the runs of
   identical pieces on either side of that field, where a run is big enough (session's call; the owner
   deferred to it).
-- A piece that is not an item of an item list: an operand, a condition, a chain of calls standing
-  alone, a template literal's contents, a type's members, an enum's members, a destructuring
-  pattern's properties, function parameters. A zod chain is reached as the value of the property it
-  is in. Session's call: the owner's verdicts need no other piece, and every further kind of list
-  adds groups nobody judged.
+- A piece that is not an item of an item list: an array's elements, a call's or `new` expression's
+  arguments, a JSX element's attributes on their own, an operand, a condition, a chain of calls
+  standing alone, a template literal's contents, a type's members, an enum's members, a
+  destructuring pattern's properties, function parameters. A zod chain is reached as the value of
+  the property it is in. Session's call: the owner's verdicts need no other list, and every further
+  kind of list adds groups nobody judged and fingerprints that are hard to change after the swap. A
+  later item can add a list where SAMPLE-3's judgments show a need.
 - Vue templates, HTML, CSS, SCSS, Less and Tailwind class lists: the work item
   `2026-11-30-duplication-vue-templates-and-css` (owner). Angular templates: the work item
   `2026-11-26-angular-support` (owner).
@@ -124,9 +131,9 @@ Terms:
 - **PIECE-1** Runs of pieces are looked for in every item list (Terms) at every depth, in the files
   and code where the duplication spec's COPY-4 looks for runs of statements, at the base as on the
   branch. An item list inside a statement is looked at whether or not the statement joins a run of
-  statements. This replaces COPY-1's session's call that an object literal's properties and an
-  array's elements are not looked at: with EXACT-1, only identical data matches, and the owner's
-  verdicts called identical maps candidates and differing table entries not (session's call).
+  statements. This replaces COPY-1's session's call that an object literal's properties are not
+  looked at: with EXACT-1, only identical data matches, and the owner's verdicts called identical
+  maps candidates and differing table entries not (session's call).
 - **PIECE-2** A run of pieces is one or more pieces, never a part of one: it starts at the start of
   a piece and ends at the end of a piece of the same item list. One piece alone can be a run, such as
   one field whose value is a long zod chain. Session's call.
@@ -146,9 +153,9 @@ Terms:
   SAME-2 and TUNE-4 are read that way. Owner, deferring to the session's suggestion: the verdicts on
   the shared zod fields hinged on identical descriptions, and the JSX boxes judged no candidate
   differed in their titles, which a loosened `strings` would have matched.
-- **EXACT-2** Runs of different kinds are never the same, even where their pieces are: the arguments
-  `(a, b)` and the elements `[a, b]` are two runs. A run of statements and a run of pieces are never
-  the same. Session's call: a copy's fix depends on where it sits.
+- **EXACT-2** Runs of different kinds are never the same: a run of properties, a run of JSX children
+  and a run of statements are three kinds, and a copy is only ever the same as a run of its own kind.
+  Session's call: a copy's fix depends on where it sits.
 - **EXACT-3** The duplication spec's SAME-3 holds for pieces: two copies of one group never overlap.
 
 ### How big a run of pieces must be
@@ -156,8 +163,9 @@ Terms:
 - **BIG-1** A run of pieces has tokens and lines as the duplication spec's SIZE-1 counts them for a
   run of statements: its tokens are those of its pieces, its lines run from the first line that holds
   a token of its first piece to the last line that holds a token of its last piece, and a group's are
-  the fewest of its copies. The commas between pieces are not tokens, as a formatter may add or drop a
-  trailing one. A run inside one line has one line.
+  the fewest of its copies. The comma between two pieces of the run is a token, as SIZE-1 counts it
+  inside a statement, and a trailing comma after the run's last piece is not, since a formatter may
+  add or drop it. A run inside one line has one line.
 - **BIG-2** A group of pieces is reported under the same minimums as a group of statements:
   `duplicationMinimum`, `duplicationMinimumLines` where declared, and `duplicationCopies` (the
   duplication spec's SIZE-2). Session's call: no verdict asks for another size, and SAMPLE-3 judges
@@ -175,18 +183,23 @@ Terms:
   not reported. So a duplicated statement doesn't also report the object literal inside it, and an
   accepted group keeps the groups inside it from being reported, as the duplication spec's QUIET-1
   says. Session's call, as SAME-4.
-- **NEST-3** A group of pieces with a copy that contains a copy of a group of statements is reported
-  with it: both groups are reported, and they share lines. Session's call: the other way, the group of
-  pieces hiding the group of statements, would change a group found today (NEST-1).
+- **NEST-3** A group of pieces whose every copy contains a distinct copy of one reported or accepted
+  group of statements with at least as many copies is not reported: the group of statements already
+  points at the place. So a duplicated method or callback, a run of one property whose body is a run
+  of statements found today, is reported once, as the group of its body. A group of pieces with only
+  some copies containing such a copy is reported, and shares lines with the group of statements.
+  Session's call: the group of pieces can't hide the group of statements (NEST-1), and reporting both
+  would report every duplicated method twice. Its cost: a run of properties larger than the body
+  inside it, such as an object holding a duplicated method and further duplicated fields, is not
+  reported for those fields.
 
 ### The finding
 
 - **TELL-1** A group of pieces is a `duplication` finding as the duplication spec's DUP-1 says, with
   its locations as DUP-2 says. Its message names the kind and counts the pieces: "2 copies of a run of
   2 properties, 8 lines (46 tokens): `src/a.ts` lines 26–33, `src/b.ts` lines 19–26." A run of one
-  piece says "of one property", "of one element", "of one argument", "of one attribute" or "of one
-  JSX child". A group of statements keeps today's message. No message quotes code. Session's call.
-- **TELL-2** The property bag of DUP-3 gains `kind`, one of the six words of Terms, on every group,
+  piece says "of one property" or "of one JSX child". A group of statements keeps today's message. No message quotes code. Session's call.
+- **TELL-2** The property bag of DUP-3 gains `kind`, one of the three words of Terms, on every group,
   `statements` among them, and `pieces`, the number of statements or pieces in each copy. Like the
   rest of the bag, the names are a draft until the swap. Session's call.
 - **TELL-3** A group of pieces is fingerprinted as the duplication spec's DUP-4 and DUP-5 say, under
@@ -208,8 +221,8 @@ Terms:
 
 - **TRY-1** Each requirement above has a made-up project in `tests/` with its expected output written
   in the test (CONTRIBUTING.md, "Fixtures"). These are at least:
-  - a run of properties, of elements, of arguments, of JSX attributes and of JSX children, each found;
-    one property with a long value as a run of one;
+  - a run of properties and a run of JSX children, each found; one property with a long value as a
+    run of one; repeated arrays' elements, calls' arguments and JSX attribute sets alone, not found;
   - two input schemas sharing two fields with the same descriptions and differing in the others,
     found; the same with one description changed, not found, also with `duplicationIgnore` listing
     `strings`, `names` and `numbers`;
@@ -217,10 +230,10 @@ Terms:
     each reaches the minimums, and nothing where neither does;
   - JSX blocks of the same shape with different texts, not found; the same blocks re-indented and
     rewrapped, found as one group with one fingerprint;
-  - the arguments `(a, b)` and the elements `[a, b]` of the same pieces, two different runs;
   - a duplicated statement holding a duplicated object literal, giving only the statement's group;
-    an accepted group hiding a group of pieces inside it; a group of pieces containing a group of
-    statements, giving both (NEST-1 to NEST-3);
+    an accepted group hiding a group of pieces inside it; a duplicated method whose body is a group of
+    statements, giving only the body's group; a group of pieces with one copy holding such a body,
+    giving both (NEST-1 to NEST-3);
   - a project with groups of statements only, whose groups, fingerprints and messages are the same
     as before this item, apart from the bag's new `kind` and `pieces`;
   - a test file whose test callee's arguments repeat, not found, and a hook's object literal that
@@ -240,13 +253,14 @@ Terms:
 - **SAMPLE-2** Of the owner's sample, these are found after the change, each by a group sharing lines
   with the sample group's copies as the duplication spec's YARD-2 matches them: S1, S2 and S4 (the
   shared zod fields), S10 (the schema differing in one field, by its runs on either side of it, where
-  they reach the minimums), S41 (the loop inside differing code), S61 (the JSX block), and S9 (two
-  functions the same but for a variable's name). S9 and S41 are first checked against the analyzer
-  before the change, with `names` loosened as YARD-4 tried it, since runs of statements may already
-  reach them. Each of these not found is written in the judged list with why, and the owner
-  decides: a fix, with a failing fixture of its shape first, or left as it is with the owner's reason
-  (the duplication spec's YARD-5). Session's call for the list: the sample's candidates of script
-  code that sit inside statements.
+  they reach the minimums) and S61 (the JSX block). S9 (two functions the same but for a variable's
+  name) and S41 (a loop inside differing code) are statements, which pieces don't reach: the judged
+  list says why the analyzer misses each (a minimum, `names` not loosened by the chosen defaults, or
+  another cause), from a run of the analyzer with `names` loosened as YARD-4 tried it. Each of the
+  seven not found is written in the judged list with why, and the owner decides: a fix, with a
+  failing fixture of its shape first, or left as it is with the owner's reason (the duplication
+  spec's YARD-5). A fix to how runs of statements are found is a further amendment, not this item.
+  Session's call for the list: the sample's candidates of script code the analyzer missed.
 - **SAMPLE-3** Every group the change adds on those roots, and every group it removes, is judged as
   the duplication spec's YARD-3 judges: a refactor candidate or not, with a reason. The owner judges a
   sample of at least ten per root, or all where there are fewer. A shape of group the owner judges no
@@ -293,22 +307,26 @@ Terms:
   verdict says so, and a key added is a key the pack must set and yakshaver must pass. Rejected until
   SAMPLE-3 shows a need (session's call).
 - **Any sub-expression as a piece** (an operand, a condition, a chain of calls). It finds more, but
-  every expression would be a candidate, and the noise is unjudged. Rejected for the five item lists
+  every expression would be a candidate, and the noise is unjudged. Rejected for the two item lists
   (session's call).
+- **Arrays' elements, calls' arguments and JSX attributes as item lists too.** They would find
+  repeated argument lists and attribute sets, but no verdict of the owner's asks for them, each adds
+  unjudged groups, and their fingerprints are hard to change after the swap. Rejected for now; a later
+  item can add one SAMPLE-3 shows a need for (session's call).
 - **One item with Vue templates and CSS.** The two halves differ in cost: this one reads nothing new.
   Split (owner).
 
 ## Risks
 
-- **Pieces bring groups nobody would refactor,** such as repeated option objects, argument lists or
-  JSX attribute sets. EXACT-1 keeps differing content apart, the minimums apply, NEST-2 hides pieces
+- **Pieces bring groups nobody would refactor,** such as repeated option objects or JSX wrappers. EXACT-1 keeps differing content apart, the minimums apply, NEST-2 hides pieces
   inside reported groups, and SAMPLE-3 judges every group the change adds; a shape judged no candidate
   is fixed or written down before the item closes.
 - **A group found today changes,** voiding accepted groups and recorded reasons. NEST-1 and TELL-3
   keep groups of statements as they are, and a fixture and SAMPLE-3 compare them before and after.
-- **Two groups for one place** (NEST-3): a group of pieces and a group of statements inside it, both
-  reported. It is the cost of NEST-1. SAMPLE-3 counts how often it happens; if it is common, a
-  further amendment decides.
+- **Two groups for one place** (NEST-3): a group of pieces where only some copies hold the group of
+  statements inside it, both reported. SAMPLE-3 counts how often it happens; if it is common, a
+  further amendment decides. **A group missed** where NEST-3 hides a run of properties larger than the
+  body it holds; SAMPLE-3 looks for it among the groups of statements it judges.
 - **More work and memory at each audit,** since every item list at every depth is kept on both
   trees. Reading stays inside the one parse (PIECE-4), and SAMPLE-4 measures the cost; a cost found
   too high goes to the speed work.
@@ -323,7 +341,10 @@ Terms:
 ## Left to the builder
 
 - How item lists are kept in the reading and fed to the grouping, within PIECE-4; whether the
-  grouping of statements is extended or a second pass of the same algorithm runs.
+  grouping of statements is extended or a second pass of the same algorithm runs. The reading's
+  lists and items (`List` and `Item` in `src/forms.rs`) and the grouping's text (`Text` in
+  `src/duplication.rs`) may serve pieces as they serve statements, so long as groups of pieces stay
+  out of the choice of groups of statements (`widest` and `outermost`), as NEST-1 requires.
 - The form of a run of pieces written into the fingerprint's digest, within TELL-3.
 - The exact wording of messages, within TELL-1.
 - The order of keys in the command's JSON and the property bag.
