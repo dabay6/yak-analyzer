@@ -24,8 +24,9 @@ asked it amended. This item departs from it further, and the amendment is owed (
 How to read the marks: **owner** marks what the owner decided in this item's brainstorm, which is on
 the work item's record (`yak work brainstorm-show --item 2026-11-25-duplication-templates-and-expressions`).
 Everything else not taken from the duplication spec is the **session's call**: the session that wrote
-this spec decided it, and the owner has not ruled on it, or deferred to the session's suggestion,
-which the record says where it happened.
+this spec decided it. For most of these the owner has not ruled. Where the owner was asked and chose
+to go with the session's suggestion, the mark says "owner, deferring to the session's suggestion", and
+the record holds the exchange.
 
 ## Intent
 
@@ -138,9 +139,13 @@ Terms:
   a piece and ends at the end of a piece of the same item list. One piece alone can be a run, such as
   one field whose value is a long zod chain. Session's call.
 - **PIECE-3** The duplication spec's COPY-2 and COPY-3 hold for pieces: nothing inside an import or
-  `export … from` declaration is a piece, nothing inside a test callee's callback is looked at, and the
-  arguments of a call to a test callee are not an item list. An item list elsewhere in a statement
-  that holds a test callee's call is looked at, as COPY-3 says of statement lists. Session's call.
+  `export … from` declaration is a piece, and nothing inside a call to a test callee is looked at for
+  pieces: not its arguments, not the arguments of any call in its callee chain, and not anything
+  inside them, at any depth. So in `it.each([{ a: 1 }, { a: 1 }])("x", fn)` the table's objects are
+  not looked at. An item list elsewhere in a statement that holds a test callee's call is looked at,
+  as COPY-3 says of statement lists, such as an object literal in a `beforeEach` hook's callback.
+  Session's call: a test's table is that test's data, and test bodies don't count (the duplication
+  spec's COPY-3, owner).
 - **PIECE-4** Pieces are read in the same parse as runs of statements (the duplication spec's
   COPY-5); the file is not parsed again, and `graph` prints none of it. Session's call.
 
@@ -161,11 +166,12 @@ Terms:
 ### How big a run of pieces must be
 
 - **BIG-1** A run of pieces has tokens and lines as the duplication spec's SIZE-1 counts them for a
-  run of statements: its tokens are those of its pieces, its lines run from the first line that holds
-  a token of its first piece to the last line that holds a token of its last piece, and a group's are
-  the fewest of its copies. The comma between two pieces of the run is a token, as SIZE-1 counts it
-  inside a statement, and a trailing comma after the run's last piece is not, since a formatter may
-  add or drop it. A run inside one line has one line.
+  run of statements. Its tokens are those of its pieces, plus each comma between two pieces of the
+  run; the comma after the run's last piece is not counted, whether it is a trailing comma (which a
+  formatter may add or drop) or one followed by a piece outside the run. Its lines are the lines,
+  from its first piece's first line to its last piece's last line, that hold one of its tokens, so a
+  blank or comment line doesn't count. A group's tokens and lines are the fewest of its copies. A run
+  inside one line has one line.
 - **BIG-2** A group of pieces is reported under the same minimums as a group of statements:
   `duplicationMinimum`, `duplicationMinimumLines` where declared, and `duplicationCopies` (the
   duplication spec's SIZE-2). Session's call: no verdict asks for another size, and SAMPLE-3 judges
@@ -175,16 +181,29 @@ Terms:
 
 - **NEST-1** Groups of statements are found and chosen exactly as the duplication spec's SAME-3,
   SAME-4, SIZE-2 and QUIET-1 say, as though no piece existed. No group of pieces hides, lengthens or
-  changes a group of statements. Session's call, from the goal that accepted groups stay accepted.
-- **NEST-2** A group of pieces is reported only with its largest runs: no reported group's run of
-  pieces can be made longer by a piece next to it in the same item list, on the same side in every
-  copy, and still have the same copies. A group of pieces whose every copy lies inside a distinct copy
-  of another reported or accepted group, of statements or of pieces, with at least as many copies, is
-  not reported. So a duplicated statement doesn't also report the object literal inside it, and an
-  accepted group keeps the groups inside it from being reported, as the duplication spec's QUIET-1
+  changes a group of statements. **The chosen groups of statements** are those SAME-3, SAME-4 and
+  SIZE-2 leave, accepted ones included: the groups of statements `audit` would report before
+  acceptance, as the duplication spec's FRESH-1 names them. Session's call, from the goal that
+  accepted groups stay accepted.
+
+  The groups of pieces are then chosen in this order, each step on what the step before left:
+  1. each group of pieces is made as large as NEST-2's first sentence says, and the groups of pieces
+     below the minimums (BIG-2) are dropped;
+  2. a group of pieces is dropped where NEST-3 or NEST-2's second sentence hides it behind a chosen
+     group of statements;
+  3. among the groups of pieces left, one is dropped where NEST-2's second sentence hides it behind
+     another of them;
+  4. what is left is reported, but for the accepted ones (the duplication spec's QUIET-1), which
+     still hid others in steps 2 and 3.
+- **NEST-2** A group of pieces is taken only with its largest runs: no group's run of pieces can be
+  made longer by a piece next to it in the same item list, on the same side in every copy, and still
+  have the same copies. A group of pieces whose every copy lies inside a distinct copy of a chosen
+  group of statements, or of another group of pieces left by step 2 of NEST-1, with at least as many
+  copies, is hidden. So a duplicated statement doesn't also report the object literal inside it, and
+  an accepted group keeps the groups inside it from being reported, as the duplication spec's QUIET-1
   says. Session's call, as SAME-4.
-- **NEST-3** A group of pieces whose every copy contains a distinct copy of one reported or accepted
-  group of statements with at least as many copies is not reported: the group of statements already
+- **NEST-3** A group of pieces whose every copy contains a distinct copy of one chosen group of
+  statements with at least as many copies is hidden: the group of statements already
   points at the place. So a duplicated method or callback, a run of one property whose body is a run
   of statements found today, is reported once, as the group of its body. A group of pieces with only
   some copies containing such a copy is reported, and shares lines with the group of statements.
@@ -197,17 +216,21 @@ Terms:
 
 - **TELL-1** A group of pieces is a `duplication` finding as the duplication spec's DUP-1 says, with
   its locations as DUP-2 says. Its message names the kind and counts the pieces: "2 copies of a run of
-  2 properties, 8 lines (46 tokens): `src/a.ts` lines 26–33, `src/b.ts` lines 19–26." A run of one
-  piece says "of one property" or "of one JSX child". A group of statements keeps today's message. No message quotes code. Session's call.
+  2 properties, 8 lines (46 tokens): `src/a.ts` lines 26–33, `src/b.ts` lines 19–26." A run of JSX
+  children says "of a run of 3 JSX children". A run of one piece says "of one property" or "of one
+  JSX child". A group of statements keeps today's message. No message quotes code. Session's call.
 - **TELL-2** The property bag of DUP-3 gains `kind`, one of the three words of Terms, on every group,
   `statements` among them, and `length`, the number of statements or pieces in each copy of the run.
   `kind` is an open set: a later item (such as the Vue templates and CSS item) may add words, and a
   reader that meets a word it doesn't know treats the group as any other. Like the rest of the bag,
   the names are a draft until the swap. Session's call.
 - **TELL-3** A group of pieces is fingerprinted as the duplication spec's DUP-4 and DUP-5 say, under
-  the scheme `yakAnalyzer/v1`, from its kind and EXACT-1's form of its run, so that it never shares a
-  fingerprint with a group of statements or a group of another kind. A group of statements keeps
-  today's fingerprint: its form is not changed to hold its kind. Session's call.
+  the scheme `yakAnalyzer/v1`, from **EXACT-1's form** of its run: the word of its kind (Terms),
+  then each piece written in the duplication spec's exact form (its FRESH-1: SAME-1's form with
+  nothing loosened). The kind's word makes sure it never shares a fingerprint with a group of
+  statements or a group of another kind. A group of statements keeps today's fingerprint: its form is
+  not changed to hold its kind. How the word and the pieces are written into the digest is the
+  builder's (Left to the builder). Session's call.
 - **TELL-4** `yak-analyzer duplication` lists groups of pieces with the others, sorted as the
   duplication spec's SHOW-2 says, each with `kind` and `length` (TELL-2). Its `settings` don't change.
 - **TELL-5** The duplication spec's FRESH-1 to FRESH-4 hold for groups of pieces, with EXACT-1's form
@@ -251,7 +274,10 @@ Terms:
 
 - **SAMPLE-1** The analyzer is run again on the duplication comparison's pinned commits and roots,
   with the defaults that comparison chose and no accepted groups, as the duplication spec's YARD-1
-  runs it, before and after this item's change.
+  runs it, before and after this item's change. The commits, roots, hand-off files and chosen
+  defaults are in that comparison's judged list and its working files, in the report folder of the
+  work item `2026-11-23-duplication-findings` (`<git common dir>/yak-reports/2026-11-23-duplication-findings/cmp/`,
+  where `<git common dir>` is what `git rev-parse --git-common-dir` prints).
 - **SAMPLE-2** Of the owner's sample, these are found after the change, each by a group sharing lines
   with the sample group's copies as the duplication spec's YARD-2 matches them: S1, S2 and S4 (the
   shared zod fields), S10 (the schema differing in one field, by its runs on either side of it, where
@@ -265,12 +291,13 @@ Terms:
   cause), from a run of the analyzer with `names` loosened as YARD-4 tried it. A change to how runs of
   statements are found is not made here: where the owner wants one, it is a work item of its own.
   Writing down why is all this item owes them. Session's call.
-- **SAMPLE-3** Every group the change adds on those roots, and every group it removes, is judged as
+- **SAMPLE-3** Every group the change adds on those roots is judged as
   the duplication spec's YARD-3 judges: a refactor candidate or not, with a reason. The owner judges a
   sample of at least ten per root, or all where there are fewer. A shape of group the owner judges no
   candidate is handled as SAMPLE-2 handles a candidate not found. The owner's sample's non-candidates
   of script code (among them S14, S26, S46, S62 and S63) stay unreported, or are judged again. The
-  groups of statements before and after are compared, and any that changed is a fault (NEST-1).
+  groups of statements before and after are compared: one removed or changed (its fingerprint, copies
+  or size) is a fault, since NEST-1 allows none.
 - **SAMPLE-4** The time and memory `audit --base` takes on the root with the most files is measured
   before and after the change, as the duplication spec's YARD-6 measures it. No bar is set.
 - **SAMPLE-5** The judged list of this item, in its report folder, holds the commits, the settings,
@@ -349,8 +376,8 @@ Terms:
   lists and items (`List` and `Item` in `src/forms.rs`) and the grouping's text (`Text` in
   `src/duplication.rs`) may serve pieces as they serve statements, so long as groups of pieces stay
   out of the choice of groups of statements (`widest` and `outermost`), as NEST-1 requires. NEST-2's
-  and NEST-3's containment tests are SAME-4's, which `outermost` makes today, applied with groups of
-  pieces among the candidates hidden.
+  and NEST-3's containment tests are SAME-4's, which `outermost` makes today, but applied in NEST-1's
+  order and against the chosen groups only, where `outermost` today tests against every group found.
 - The form of a run of pieces written into the fingerprint's digest, within TELL-3.
 - The exact wording of messages, within TELL-1.
 - The order of keys in the command's JSON and the property bag.
