@@ -44,7 +44,7 @@ that item's report folder); among those judged refactor candidates that the anal
 Two more candidates the analyzer missed are not inside statements, so pieces don't reach them: a loop
 repeated inside two functions whose other code differs (a loop is a statement), and two functions the
 same but for a variable's name (which only the `names` loosening of runs of statements matches).
-SAMPLE-2 checks why the analyzer missed them, and the owner decides what follows.
+SAMPLE-2a writes down why the analyzer missed them; a change to runs of statements is a work item of its own.
 
 And among those the owner judged no candidate: JSX boxes with the same shape but different icons,
 titles and content, and table entries that open alike but hold different data.
@@ -200,14 +200,16 @@ Terms:
   2 properties, 8 lines (46 tokens): `src/a.ts` lines 26–33, `src/b.ts` lines 19–26." A run of one
   piece says "of one property" or "of one JSX child". A group of statements keeps today's message. No message quotes code. Session's call.
 - **TELL-2** The property bag of DUP-3 gains `kind`, one of the three words of Terms, on every group,
-  `statements` among them, and `pieces`, the number of statements or pieces in each copy. Like the
-  rest of the bag, the names are a draft until the swap. Session's call.
+  `statements` among them, and `length`, the number of statements or pieces in each copy of the run.
+  `kind` is an open set: a later item (such as the Vue templates and CSS item) may add words, and a
+  reader that meets a word it doesn't know treats the group as any other. Like the rest of the bag,
+  the names are a draft until the swap. Session's call.
 - **TELL-3** A group of pieces is fingerprinted as the duplication spec's DUP-4 and DUP-5 say, under
   the scheme `yakAnalyzer/v1`, from its kind and EXACT-1's form of its run, so that it never shares a
   fingerprint with a group of statements or a group of another kind. A group of statements keeps
   today's fingerprint: its form is not changed to hold its kind. Session's call.
 - **TELL-4** `yak-analyzer duplication` lists groups of pieces with the others, sorted as the
-  duplication spec's SHOW-2 says, each with `kind` and `pieces` (TELL-2). Its `settings` don't change.
+  duplication spec's SHOW-2 says, each with `kind` and `length` (TELL-2). Its `settings` don't change.
 - **TELL-5** The duplication spec's FRESH-1 to FRESH-4 hold for groups of pieces, with EXACT-1's form
   as both the fingerprint's form and the exact form. Session's call: since both trees are read by the
   same binary, a group of pieces that both the base and the branch hold is `unchanged`, so taking this
@@ -235,7 +237,7 @@ Terms:
     statements, giving only the body's group; a group of pieces with one copy holding such a body,
     giving both (NEST-1 to NEST-3);
   - a project with groups of statements only, whose groups, fingerprints and messages are the same
-    as before this item, apart from the bag's new `kind` and `pieces`;
+    as before this item, apart from the bag's new `kind` and `length`;
   - a test file whose test callee's arguments repeat, not found, and a hook's object literal that
     repeats, found;
   - an import's specifiers, not found; data, generated and `.d.ts` files, not found;
@@ -253,14 +255,16 @@ Terms:
 - **SAMPLE-2** Of the owner's sample, these are found after the change, each by a group sharing lines
   with the sample group's copies as the duplication spec's YARD-2 matches them: S1, S2 and S4 (the
   shared zod fields), S10 (the schema differing in one field, by its runs on either side of it, where
-  they reach the minimums) and S61 (the JSX block). S9 (two functions the same but for a variable's
-  name) and S41 (a loop inside differing code) are statements, which pieces don't reach: the judged
-  list says why the analyzer misses each (a minimum, `names` not loosened by the chosen defaults, or
-  another cause), from a run of the analyzer with `names` loosened as YARD-4 tried it. Each of the
-  seven not found is written in the judged list with why, and the owner decides: a fix, with a
-  failing fixture of its shape first, or left as it is with the owner's reason (the duplication
-  spec's YARD-5). A fix to how runs of statements are found is a further amendment, not this item.
-  Session's call for the list: the sample's candidates of script code the analyzer missed.
+  they reach the minimums) and S61 (the JSX block). Each of these five not found is written in the
+  judged list with why, and the owner decides: a fix in this item, with a failing fixture of its shape
+  first, or left as it is with the owner's reason (the duplication spec's YARD-5). Session's call for
+  the list: the sample's candidates of script code that sit inside statements.
+- **SAMPLE-2a** S9 (two functions the same but for a variable's name) and S41 (a loop inside
+  differing code) are runs of statements, which this item doesn't change. The judged list says why
+  the analyzer misses each (a minimum, `names` not loosened by the chosen defaults, or another
+  cause), from a run of the analyzer with `names` loosened as YARD-4 tried it. A change to how runs of
+  statements are found is not made here: where the owner wants one, it is a work item of its own.
+  Writing down why is all this item owes them. Session's call.
 - **SAMPLE-3** Every group the change adds on those roots, and every group it removes, is judged as
   the duplication spec's YARD-3 judges: a refactor candidate or not, with a reason. The owner judges a
   sample of at least ten per root, or all where there are fewer. A shape of group the owner judges no
@@ -282,7 +286,7 @@ Terms:
   - an amendment to design FIND-9 beyond the duplication spec's OWED-1: a copy can be a run of
     pieces of an item list, compared with nothing loosened (PIECE-1, EXACT-1);
   - for the engine: a `duplication` result can now be a group of pieces, and `properties.duplication`
-    gains `kind` and `pieces` (TELL-2).
+    gains `kind`, an open set of words, and `length` (TELL-2).
 
   The item closes only once each is filed there, or written in the judged list as still owed.
   Session's call, as the duplication spec's OWED-1.
@@ -344,7 +348,9 @@ Terms:
   grouping of statements is extended or a second pass of the same algorithm runs. The reading's
   lists and items (`List` and `Item` in `src/forms.rs`) and the grouping's text (`Text` in
   `src/duplication.rs`) may serve pieces as they serve statements, so long as groups of pieces stay
-  out of the choice of groups of statements (`widest` and `outermost`), as NEST-1 requires.
+  out of the choice of groups of statements (`widest` and `outermost`), as NEST-1 requires. NEST-2's
+  and NEST-3's containment tests are SAME-4's, which `outermost` makes today, applied with groups of
+  pieces among the candidates hidden.
 - The form of a run of pieces written into the fingerprint's digest, within TELL-3.
 - The exact wording of messages, within TELL-1.
 - The order of keys in the command's JSON and the property bag.
