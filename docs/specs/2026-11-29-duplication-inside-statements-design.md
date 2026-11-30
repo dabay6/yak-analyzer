@@ -73,8 +73,10 @@ Terms:
   COPY-4 lets the analyzer look at:
   - an object literal's properties (spread properties, getters, setters and methods among them);
   - a JSX element's or fragment's children (elements, expression containers and texts; a JSX text
-    that holds only white space is not a child, as in the duplication spec's SAME-1, and neither is
-    an expression container that holds only a comment, `{/* … */}`, so a comment never splits a run).
+    that holds only white space is not a child, as in the duplication spec's SAME-1). An expression
+    container that holds only a comment, `{/* … */}`, is a child as the reading writes it today, so
+    such a comment can split a run of children. Session's call: leaving it out would change the form
+    of every statement holding one, and with it the fingerprints of groups of statements found today.
     A child element is the whole element, its attributes and children included.
 
   These two are the lists the owner's verdicts call for (session's call: the zod fields are
@@ -150,8 +152,9 @@ Terms:
   inside them, at any depth. So in `it.each([{ a: 1 }, { a: 1 }])("x", fn)` the table's objects are
   not looked at. An item list elsewhere in a statement that holds a test callee's call is looked at,
   as COPY-3 says of statement lists, such as an object literal in a `beforeEach` hook's callback.
-  Session's call: a test's table is that test's data, and test bodies don't count (the duplication
-  spec's COPY-3, owner).
+  A piece that holds a call to a test callee anywhere inside it never joins a run of pieces, as
+  COPY-3 says of a statement. Session's call: a test's table is that test's data, and test bodies
+  don't count (the duplication spec's COPY-3, owner).
 - **PIECE-4** Pieces are read in the same parse as runs of statements (the duplication spec's
   COPY-5); the file is not parsed again, and `graph` prints none of it. Session's call.
 
@@ -188,36 +191,41 @@ Terms:
 
 - **NEST-1** Groups of statements are found and chosen exactly as the duplication spec's SAME-3,
   SAME-4, SIZE-2 and QUIET-1 say, as though no piece existed. No group of pieces hides, lengthens or
-  changes a group of statements. **The chosen groups of statements** are those SAME-3, SAME-4 and
-  SIZE-2 leave, accepted ones included: the groups of statements `audit` would report before
-  acceptance, as the duplication spec's FRESH-1 names them. Session's call, from the goal that
-  accepted groups stay accepted.
+  changes a group of statements. **The chosen groups of statements** are the groups of statements
+  `audit` keeps today before acceptance: those SAME-3, SAME-4 and SIZE-2 leave, with their copies in
+  unreported files then removed as the ignoring spec's DUPE-1 says
+  (`docs/specs/2026-11-27-ignoring-files-design.md`), accepted ones included. Session's call, from the
+  goal that accepted groups stay accepted.
 
   The groups of pieces are then chosen in this order, each step on what the step before left:
   1. each group of pieces is made as large as NEST-2's first sentence says, and the groups of pieces
      below the minimums (BIG-2) are dropped;
-  2. a group of pieces is dropped where NEST-3 or NEST-2's second sentence hides it behind a chosen
+  2. each group of pieces loses its copies in unreported files, and one left with fewer copies than
+     `duplicationCopies` is dropped, as DUPE-1 says of a group of statements;
+  3. a group of pieces is dropped where NEST-3 or NEST-2's second sentence hides it behind a chosen
      group of statements;
-  3. among the groups of pieces left, one is dropped where NEST-2's second sentence hides it behind
+  4. among the groups of pieces left, one is dropped where NEST-2's second sentence hides it behind
      another of them;
-  4. what is left is reported, but for the accepted ones (the duplication spec's QUIET-1), which
-     still hid others in steps 2 and 3.
+  5. what is left is reported, but for the accepted ones, which still hid others in steps 3 and 4. A
+     group of pieces is accepted, as DUPE-1 says of a group of statements, when an entry of
+     `duplicationAccepted` names its fingerprint with its number of copies either before or after
+     step 2 (the duplication spec's QUIET-1).
 - **NEST-2** A group of pieces is taken only with its largest runs: no group's run of pieces can be
   made longer by a piece next to it in the same item list, on the same side in every copy, and still
   have the same copies. A group of pieces whose every copy lies inside a distinct copy of a chosen
-  group of statements, or of another group of pieces left by step 2 of NEST-1, with at least as many
+  group of statements, or of another group of pieces left by step 3 of NEST-1, with at least as many
   copies, is hidden. So a duplicated statement doesn't also report the object literal inside it, and
   an accepted group keeps the groups inside it from being reported, as the duplication spec's QUIET-1
   says. Session's call, as SAME-4.
-- **NEST-3** A group of pieces whose every copy contains a distinct copy of one chosen group of
-  statements with at least as many copies is hidden: the group of statements already
-  points at the place. So a duplicated method or callback, a run of one property whose body is a run
-  of statements found today, is reported once, as the group of its body. A group of pieces with only
-  some copies containing such a copy is reported, and shares lines with the group of statements.
-  Session's call: the group of pieces can't hide the group of statements (NEST-1), and reporting both
-  would report every duplicated method twice. Its cost: a run of properties larger than the body
-  inside it, such as an object holding a duplicated method and further duplicated fields, is not
-  reported for those fields.
+- **NEST-3** A group of pieces whose run is one piece, a function (a method, or a property or JSX
+  child whose value is a function), is hidden where, in every copy, the function's whole body is a
+  distinct copy of one chosen group of statements with at least as many copies: the group of
+  statements already points at the place. So a duplicated method or callback is reported once, as the
+  group of its body. Any other group of pieces that holds a copy of a chosen group of statements, such
+  as a run of several properties among which is a duplicated method, is reported, and shares lines
+  with the group of statements. Session's call: the group of pieces can't hide the group of
+  statements (NEST-1); reporting both for a lone function would report every duplicated method
+  twice; and hiding a longer run for one body inside it would lose the rest of the run.
 
 ### The finding
 
@@ -228,9 +236,9 @@ Terms:
   JSX child". A group of statements keeps today's message. No message quotes code. Session's call.
 - **TELL-2** The property bag of DUP-3 gains `kind`, one of the three words of Terms, on every group,
   `statements` among them, and `length`, the number of statements or pieces in each copy of the run.
-  `kind` is an open set: a later item (such as the Vue templates and CSS item) may add words, and a
-  reader that meets a word it doesn't know treats the group as any other. Like the rest of the bag,
-  the names are a draft until the swap. Session's call.
+  `kind` is an open set: a later item (such as the Vue templates and CSS item) may add words. How
+  yakshaver reads a word it doesn't know is owed there (DEBT-1). Like the rest of the bag, the names
+  are a draft until the swap. Session's call.
 - **TELL-3** A group of pieces is fingerprinted as the duplication spec's DUP-4 and DUP-5 say, under
   the scheme `yakAnalyzer/v1`, from **EXACT-1's form** of its run: the word of its kind (Terms),
   then each piece written in the duplication spec's exact form (its FRESH-1: SAME-1's form with
@@ -242,7 +250,7 @@ Terms:
   duplication spec's SHOW-2 says, each with `kind` and `length` (TELL-2). Its `settings` don't change.
 - **TELL-5** The duplication spec's FRESH-1 to FRESH-4 hold for groups of pieces, with EXACT-1's form
   as both the fingerprint's form and the exact form, and with the base's groups of pieces as NEST-1's
-  steps 1 to 3 leave them, accepted ones included, where FRESH-1 names the base's groups as SAME-3,
+  steps 1 to 4 leave them, accepted ones included, where FRESH-1 names the base's groups as SAME-3,
   SAME-4 and SIZE-2 leave them. Session's call: since both trees are read by the
   same binary, a group of pieces that both the base and the branch hold is `unchanged`, so taking this
   version holds no branch for pieces it didn't touch.
@@ -278,6 +286,10 @@ Terms:
     repeats, found;
   - an import's specifiers, not found; data, generated and `.d.ts` files, not found;
   - each case of FRESH-1 for a group of pieces: a copy pasted, a copy edited, a copy removed;
+  - a group of pieces with a copy in an unreported file, losing it, and dropped when too few copies
+    are left; an accepted entry naming its count before the removal (the ignoring spec's DUPE-1);
+  - JSX children split by a comment-only expression container; an object holding a test callee's
+    call, kept out of runs;
   - the same project with CRLF and with LF line endings, giving the same fingerprints;
   - the command listing groups of both kinds.
 - **TRY-2** No fixture copies code from fallow or from the repositories of the duplication
@@ -313,7 +325,9 @@ Terms:
   groups of statements before and after are compared: one removed or changed (its fingerprint, copies
   or size) is a fault, since NEST-1 allows none.
 - **SAMPLE-4** The time and memory `audit --base` takes on the root with the most files is measured
-  before and after the change, as the duplication spec's YARD-6 measures it. No bar is set.
+  before and after the change, as the duplication spec's YARD-6 measures it, with the number of groups
+  found before any is chosen, of statements and of pieces, since choosing compares groups in pairs. No
+  bar is set.
 - **SAMPLE-5** The judged list of this item, in its report folder, holds the commits, the settings,
   the counts before and after per root, each judgment, the owner's sample, SAMPLE-2's outcome for each
   group, SAMPLE-4's measurements and each fix with its fixture. The owner reads it before the item
@@ -327,7 +341,8 @@ Terms:
   - an amendment to design FIND-9 beyond the duplication spec's OWED-1: a copy can be a run of
     pieces of an item list, compared with nothing loosened (PIECE-1, EXACT-1);
   - for the engine: a `duplication` result can now be a group of pieces, and `properties.duplication`
-    gains `kind`, an open set of words, and `length` (TELL-2).
+    gains `kind` and `length` (TELL-2); `kind` is an open set of words, and a reader that meets a
+    word it doesn't know treats the group as any other duplication group.
 
   The item closes only once each is filed there, or written in the judged list as still owed.
   Session's call, as the duplication spec's OWED-1.
@@ -368,10 +383,12 @@ Terms:
   is fixed or written down before the item closes.
 - **A group found today changes,** voiding accepted groups and recorded reasons. NEST-1 and TELL-3
   keep groups of statements as they are, and a fixture and SAMPLE-3 compare them before and after.
-- **Two groups for one place** (NEST-3): a group of pieces where only some copies hold the group of
-  statements inside it, both reported. SAMPLE-3 counts how often it happens; if it is common, a
-  further amendment decides. **A group missed** where NEST-3 hides a run of properties larger than the
-  body it holds; SAMPLE-3 looks for it among the groups of statements it judges.
+- **Two groups for one place** (NEST-3): a run of several pieces holding a duplicated function body,
+  reported beside the group of that body. SAMPLE-3 counts how often it happens; if it is common, a
+  further amendment decides.
+- **A piece holding a test is kept out of runs,** where a piece holding a test callee's call is kept out of runs
+  (PIECE-3): an object with a test inside it is not found. Test bodies don't count by the owner's
+  rule, so this is the rule working, and SAMPLE-3 would show a candidate it costs.
 - **More work and memory at each audit,** since every item list at every depth is kept on both
   trees. Reading stays inside the one parse (PIECE-4), and SAMPLE-4 measures the cost; a cost found
   too high goes to a work item of its own on speed, not this one.
