@@ -19,7 +19,8 @@ the non-goal "C#, Python or any language beyond TypeScript and JavaScript"; AN-3
 and AN-6 (the one program it may start is `git`); and HAND-2 and HAND-3 (one hand-off file per
 checkout). It keeps AN-5 (the same results whether dependencies are installed or not), AN-7 (it does
 not guess through what it cannot read), HAND-4 (the engine passes declarations as data), HAND-6 (the
-format version is the engine's) and the anti-goal against a plugin registry (RULE-1).
+format version is the engine's), CACHE-1 (no cache between runs until a measurement calls for one;
+FRESH-1) and the anti-goal against a plugin registry (RULE-1).
 
 The requirement IDs are this spec's own. A reference to another spec's ID always names that spec.
 
@@ -172,8 +173,7 @@ Terms:
     one), the checkout's root, and its stacks with their declarations, the pack's apart from the
     project's, as format 1 carries them (the reading spec's HO-2);
   - the readers (READ-4), each with the command that starts it, or why it cannot be started (SKIP-2);
-  - the rules (RULE-1), each with the pack that states it;
-  - the cache folder (CACHE-1).
+  - the rules (RULE-1), each with the pack that states it.
 
   A field the analyzer does not know is ignored (design HAND-2).
 - **HO-3** The analyzer checks a format 2 file in the reading spec's order (it can be read, its format
@@ -243,14 +243,17 @@ Terms:
   - **references:** each use of a symbol, from the symbol it is in (or the file, outside any symbol)
     to the symbol it names, resolved where the reader can resolve it (FACT-3);
   - **string uses:** each string constant the code uses, with its value and where it is used: as an
-    argument to a call (the called method's or function's name and the argument's position), as the
-    value of a declared constant, property or object member (that symbol), or in a method alongside
-    which other names it uses (FACT-4);
+    argument to a call (the called method's or function's name, the argument's position, and the
+    call's receiver when the receiver is the result of another call, directly or through a local
+    variable assigned once from it), as the value of a declared constant, property or object member
+    (that symbol), or in a method alongside which other names it uses (FACT-4);
   - **type relations:** for a type, the types it implements or extends, with their type arguments.
 - **FACT-2** The level of detail differs by language (session's call): C# reports types and their
   members (methods, properties, fields, constants); SQL reports schema objects (procedures, functions,
   views, tables, types); TypeScript and JavaScript report files and their exports, as the existing
-  reading does, and member values of an exported object as string uses of that export.
+  reading does, with every string use FACT-1 lists; a member value of an exported object is a string
+  use of that export. The string uses are new work: the existing reading keeps string literals only for
+  import specifiers.
 - **FACT-3** A reference a reader cannot resolve is reported with the name it was written as. A name
   that resolves to nothing in the project but belongs to a package the project's files list (a C#
   `PackageReference`, a `package.json` dependency) is a reference to an external symbol, named with
@@ -267,8 +270,9 @@ Terms:
 - **FACT-6** Each project also gives package facts: the packages it publishes (name and version) and
   the packages it depends on (name and range), from the files each ecosystem uses (`package.json` for
   npm, `.csproj` `PackageReference` and package identifiers for NuGet), read as text, never evaluated
-  (owner: package links are found, not declared). The built-in reader gives npm's, as the existing
-  reading already holds them; the C# reader gives NuGet's.
+  (owner: package links are found, not declared). The built-in reader gives npm's from the existing
+  reading's packages, which gain the `version` field of `package.json` (`src/packages.rs` keeps a
+  package's name and dependencies today, not its version); the C# reader gives NuGet's.
 
 ### The C# reader
 
@@ -285,8 +289,8 @@ Terms:
   SDK-style defaults cover the C# projects the brainstorm looked at, and anything more is MSBuild
   evaluation, which CS-1 rules out.
 - **CS-3** A symbol from a type the compilation cannot resolve (one from a package) is reported as
-  FACT-3 says, with the namespace its file's `using` directives make likely when only one does.
-  Session's call.
+  FACT-3 says, by the name it was written as, with the namespaces its file's `using` directives name as
+  candidates; none is picked as its namespace (design AN-7: it does not guess). Session's call.
 - **CS-4** A generic type's type arguments are kept in type relations and in references (a type that
   implements `IHandler<GetItem, Item>` relates to `GetItem` and `Item`), since a mediator's dispatch is
   found through them (RULE-4).
@@ -320,7 +324,12 @@ Terms:
   calls with given names, each name with its HTTP method (as `MapGet` with GET). It may add a prefix:
   the value of a string use (a property or constant with a given name) on a type that implements or
   extends a given type, joined to the routes of types that share its namespace, or that are declared
-  in it, as the rule says. Prefixes may nest, as route groups do.
+  in it, as the rule says; or the argument of a call with a given name (as a framework's `MapGroup`),
+  joined to the routes mapped on the value that call returns (the call receiver FACT-1 reports). A
+  route under several prefixes takes them all, outermost first. Session's call: the type-and-namespace
+  source covers the organization's convention the brainstorm met, and the call-receiver source the
+  framework's own route groups; a route mapped on a value passed between methods takes no prefix, and
+  matches nothing (Risks).
 - **RULE-3** **HTTP call** rules make call ends. A call end has an HTTP method (or any) and a path. A
   rule says which string uses are request paths: the string values of an object a given export holds,
   of members of types with given names, or of constants in files matching given globs, or the
@@ -375,11 +384,18 @@ Terms:
 
 ### Impact
 
-- **IMP-1** The impact of a place is every place that depends on it: that references it, matches it as
-  a link's other end in the direction of use (a call depends on the route it calls, a route's handler
-  chain on nothing it calls), or depends on one of those, to any depth. A change to a file is a change
-  to every symbol it declares. Session's call for the direction: the question is "what does changing
-  this affect", so the answer follows uses backwards.
+- **IMP-1** The impact of a place is every place that depends on it, directly or through other
+  places, to any depth. A change to a file is a change to every symbol it declares. Which side of a
+  link depends on which:
+  - a reference: the referencing place depends on what it references;
+  - an HTTP link: the place holding the call end depends on the place holding the route end;
+  - a dispatch link: a place that sends the message type depends on the handler;
+  - a procedure link: the place holding the procedure call depends on the procedure;
+  - a package link: the depending project's places that import the package depend on the publishing
+    project's places they import.
+
+  Session's call: the question is "what does changing this affect", so the answer follows uses
+  backwards.
 - **IMP-2** The question is asked with a project, a file path in it, and optionally a symbol name in
   that file. A path or a symbol the graph does not hold is refused with one line saying so, and naming
   the symbols the file declares when only the symbol was not found.
@@ -389,11 +405,13 @@ Terms:
 - **IMP-4** A place reached only through an ambiguous link is marked ambiguous. Unknown call sites of a
   kind the changed places could be reached by (unknown procedure calls, when a procedure is among the
   affected places; unknown HTTP calls, when a route is) are listed apart, as places that may be
-  affected, which a person checks by hand. Session's call.
+  affected, which a person checks by hand. So are the call ends of the same kinds that have a constant
+  path or name but matched nothing (LINK-5), since a route or procedure the rules read wrongly leaves
+  its callers unmatched. Session's call, from the spec's zoom-out review.
 - **IMP-5** Every answer also states what it could not see (owner, for skipped projects; session's
   call, for the rest): each skipped project with its reason and fix (SKIP-1); each file that did not
-  parse; each project's folder, commit and whether it had changes not committed; and when the answer
-  was cut (IMP-6). An answer with any of these never says or implies that nothing else is affected.
+  parse; each project's folder, commit and whether it had changes not committed; the number of call
+  ends in the graph that matched nothing, of every kind; and when the answer was cut (IMP-6). An answer with any of these never says or implies that nothing else is affected.
 - **IMP-6** An answer is cut at 500 places, and says so and how many it left out. Session's call: an
   agent reading it has a context to keep; the number is the builder's to change once measured.
 
@@ -413,26 +431,12 @@ Terms:
   last lines of its standard error, up to 20); or it answered `failed` (its line). The reader is not
   started again in that run.
 
-### Freshness and the cache
+### Freshness
 
-- **FRESH-1** The graph is brought up to date when a question is asked: each project is read again
-  only when its inputs changed since its facts were cached (CACHE-2), and its links are matched again
-  from the facts. There is no resident process and no refresh on yakshaver's events in this slice.
-  Session's call: it gives an answer that is never stale with nothing to keep running, and the
-  measurements (SPEED-1) say whether more is needed.
-- **CACHE-1** Facts are cached in the folder the hand-off file names, under `~/.yak/`, outside every
-  checkout (design CACHE-2). Without the field, nothing is cached.
-- **CACHE-2** A project's facts from one reader are one cache entry, keyed by the reader's name and
-  version, the protocol version, and a digest of the paths and contents of the files the reader was
-  given. A change to any of them reads the project again with that reader; a cached entry is never
-  patched. Session's call: a C# reference in one file depends on declarations in others, so facts are
-  only correct for the whole project.
-- **CACHE-3** An entry is written whole or not at all (written aside, then renamed into place); one that
-  fails its check when read is discarded and its project read again; two runs writing the same entry
-  at once both write the same content, and either wins. No run waits on another. The cache is bounded:
-  entries not used in 30 days are removed by the next run. Session's call, after design CACHE-3 and
-  CACHE-4.
-- **CACHE-4** The cache never changes an answer: the fixtures run cold and warm and must agree.
+- **FRESH-1** Every question reads every project of the graph afresh, and matches its links again.
+  Nothing is kept between runs, no process stays running, and nothing refreshes on yakshaver's events
+  (design CACHE-1: no cache until a measurement calls for one). Session's call: the answer is never
+  stale, and SPEED-1's numbers decide whether a cache or resident readers come next.
 
 ### The commands
 
@@ -444,7 +448,7 @@ Terms:
   and every end that matched nothing, as one JSON document. It is the builder's, the tests' and a
   person's view of what the rules made, as `graph` is of a reading, and is outside the interface
   version. Session's call: a rule that makes no link is otherwise invisible.
-- **CMD-3** A command line either refuses exits 2, as `audit` does; a run that cannot go on exits 1 with
+- **CMD-3** A command line that either command refuses exits 2, as `audit` does; a run that cannot go on exits 1 with
   one line on standard error (the reading spec's RUN-3).
 - **CMD-4** The answer is the same bytes for the same projects, hand-off file and readers, as the
   reading spec's RUN-8 makes it for a reading.
@@ -452,10 +456,10 @@ Terms:
 ### Speed
 
 - **SPEED-1** On the motivating repositories, on the owner's Windows machine, the impact question is
-  timed cold (empty cache) and warm (cache full, nothing changed), and after one file changed in each
-  language; the times, split into reading per reader and matching, are recorded on the work item's
-  record. Warm with nothing changed answers within 5 seconds. Session's call: the cold time decides
-  whether resident readers are next, and that is the owner's call with the numbers in hand.
+  timed on the first run after a restart and on a second run straight after it; the times, split into
+  each reader's start, each reader's reading and the matching, are recorded on the work item's record.
+  No bar is set. Session's call: the numbers decide whether a cache (design CACHE-1) or resident
+  readers come next, and that is the owner's call with them in hand.
 
 ### The interface version
 
@@ -469,7 +473,9 @@ Terms:
   its own npm package holding a framework-dependent .NET build that runs on the .NET runtime already
   on the machine. Session's call: yakshaver's tool installs know npm already, and a framework-dependent
   build is one file set for every platform; it needs the runtime, which the owner accepted. The
-  readers live in this repository, in a folder of their own, with their own release component.
+  readers live in this repository, in a folder of their own, with their own release component, and
+  their first release is in this item: yakshaver's and the pack's items (OWED-1, OWED-2) install a
+  published reader, and only this repository can publish it.
 
 ### Proof
 
@@ -493,8 +499,11 @@ Terms:
   - a C# file and a SQL file that do not parse, named, with the rest read (FACT-5);
   - a project read from a worktree in place of its checkout (SCOPE-3);
   - an answer cut at its limit (IMP-6);
-  - cold and warm runs agreeing, a changed file reading only its project again, and a damaged cache
-    entry read again (CACHE-2 to CACHE-4);
+  - a front-end call to a route mapped under a framework route group, matched with the group's prefix,
+    and a call whose route the rules cannot read, listed as an unmatched end in the procedure's impact
+    (RULE-2, IMP-4);
+  - TypeScript call ends made from a call argument as well as from an exported object's members
+    (FACT-2, RULE-3);
   - rules applied only to the projects whose packs state them (RULE-7);
   - a wrong rule and a format 2 file given to `audit` refused (HO-3, HO-4).
 - **TEST-3** Each rule kind (RULE-2 to RULE-5) and each step of LINK-2's path form has a test of its own
@@ -522,7 +531,7 @@ Terms:
   - design spec amendments for the three statements this work goes against (Builds from), and the
     hand-off format 2 schema's home;
   - the engine writing a format 2 hand-off file for a store: its projects (SCOPE-1 to SCOPE-3), their
-    declarations, the readers it installed or why it could not (SKIP-2), the rules, and the cache folder;
+    declarations, the readers it installed or why it could not (SKIP-2), and the rules;
   - the impact question as a capability: a `yak` command first, printing the answer, and the MCP tool
     from the same declaration (owner: the command first, the MCP tool following from it). It runs
     `yak-analyzer impact` and passes its answer through;
@@ -568,9 +577,10 @@ Terms:
 - **One graph over every tracked project on the machine.** Rejected by the owner: one store's code must
   not reach another's.
 - **A resident analyzer refreshed by yakshaver's events.** Deferred, session's call (FRESH-1): it
-  needs a process to keep running, a store kept consistent across writers, and answers marked stale;
-  on-demand reading with a cache answers from current code with none of that. The protocol is a session
-  so a resident reader stays possible.
+  needs a process to keep running, a store kept consistent across writers, and answers marked stale.
+  The protocol is a session so a resident reader stays possible.
+- **A facts cache between runs.** Deferred, session's call, by design CACHE-1: no cache until a
+  measurement calls for one (SPEED-1).
 - **Pick one link when several match.** Rejected, session's call: impact planning is better served by
   every candidate marked than by one guess (LINK-5).
 - **Self-contained .NET reader builds.** Rejected, session's call: one build per platform, much larger,
@@ -584,8 +594,12 @@ Terms:
   choice to declare.
 - **False links from route matching.** Two APIs with the same path, or an API outside the graph,
   would link a call wrongly. Handled by LINK-5: every candidate is listed, marked ambiguous, and an end
-  that matches nothing is listed by `links`. A base URL that picks one API at run time is not read
-  (Left to the builder lists it as a later rule input).
+  that matches nothing is listed in the answer (IMP-4). A base URL that picks one API at run time is
+  not read; using it to narrow an ambiguous link is left for later (Left to the builder).
+- **Route prefixes the rules cannot read.** A route mapped on a group value passed into another
+  method, or a prefix set by an attribute or a convention no rule kind covers, gives a route without
+  its prefix, which matches nothing. Handled by IMP-4 and IMP-5: its callers are listed as unmatched
+  ends, not dropped.
 - **Missing links that look like none.** A hop no rule covers, a file that does not parse, or a
   project skipped makes an answer short. Handled by IMP-5 for what the analyzer knows it missed;
   what no rule covers is invisible to it, and TEST-5 on the motivating repositories is the check that
@@ -594,12 +608,10 @@ Terms:
   are not seen. A reference into a package is still reported as external (FACT-3); generated code is
   missed, and a link made only through it is missing. Handled by owner's decision to add a full load
   only if this matters; TEST-5 shows whether it does on the motivating code.
-- **Cold reads are slow.** A large C# solution read whole on every change of any of its files may take
-  seconds to tens of seconds. Handled by measuring (SPEED-1) before deciding on resident readers; the
-  warm path with nothing changed reads nothing.
+- **Every question is slow.** Reading every project on every question, a large C# solution included,
+  may take tens of seconds. Accepted for this slice and measured (SPEED-1) before a cache or resident
+  readers are chosen.
 - **A reader hangs.** Handled by SKIP-3's timeout: the project is skipped and named.
-- **The cache is damaged or written twice at once.** Handled by CACHE-3: written whole, checked on
-  read, discarded and rebuilt when it fails; concurrent writers write the same content.
 - **Over-broad TypeScript impact.** The built-in reader works at the level of exports, so a change to
   one route constant reaches every file that imports the object holding it. Accepted, session's call:
   impact planning would rather over-report; a member-level reading is a later refinement.
@@ -617,6 +629,5 @@ Terms:
   from the existing reading (`src/reading.rs`, `src/packages.rs`).
 - The readers' folder layout, their .NET target (the current long-term-support release, session's
   call: .NET 10), and the release component setup for VERS-2.
-- How the cache digest is computed and how the 30-day pruning is tracked.
 - Whether a front end's base-URL setting can narrow an ambiguous link later, as a further rule input.
 - The fixtures' file names and how TEST-1 and TEST-2's cases are spread across test files.
