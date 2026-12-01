@@ -1,0 +1,255 @@
+//! The package links between the projects of one store, and where a reference into a package lands
+//! (yak-graph spec RULE-6, LINK-4, LINK-5, LINK-6, TEST-3).
+
+use crate::facts::{Dependency, Ecosystem, Facts, File, Published, Reference, Target};
+use crate::hand_off::store::Supply;
+use crate::linking::sample::{file, place, project, top_type, unresolved};
+use crate::linking::{End, EndKind, Link, LinkKind, Place, Project, State, Unmatched, link};
+
+/// A package a project publishes from its file and line.
+fn published(ecosystem: Ecosystem, name: &str, version: &str, file: &str, line: u32) -> Published {
+    Published {
+        ecosystem,
+        name: name.to_owned(),
+        version: Some(version.to_owned()),
+        file: file.to_owned(),
+        line,
+    }
+}
+
+/// A package a project depends on, from its file and line.
+fn dependency(ecosystem: Ecosystem, name: &str, range: &str, file: &str, line: u32) -> Dependency {
+    Dependency {
+        ecosystem,
+        name: name.to_owned(),
+        range: Some(range.to_owned()),
+        file: file.to_owned(),
+        line,
+    }
+}
+
+/// A package link with the range asked for and the version published.
+fn package(range: &str, version: &str) -> LinkKind {
+    LinkKind::Package {
+        range: Some(range.to_owned()),
+        version: Some(version.to_owned()),
+    }
+}
+
+/// A front end that depends on the shared interface package and on a package from outside the store.
+fn web() -> Facts {
+    Facts {
+        dependencies: vec![
+            dependency(Ecosystem::Npm, "@acme/ui", "^1.2.0", "package.json", 12),
+            dependency(Ecosystem::Npm, "react", "^19.0.0", "package.json", 13),
+        ],
+        ..Facts::default()
+    }
+}
+
+/// A project that publishes the shared interface package.
+fn ui(version: &str) -> Facts {
+    Facts {
+        published: vec![published(Ecosystem::Npm, "@acme/ui", version, "package.json", 2)],
+        ..Facts::default()
+    }
+}
+
+/// The place of a package a project's `package.json` names on the line given.
+fn manifest(project: &str, line: u32) -> Place {
+    place(project, "package.json", None, line)
+}
+
+#[test]
+fn links_a_dependency_to_the_project_that_publishes_it_with_both_versions() {
+    let (web, ui) = (web(), ui("1.4.0"));
+    let graph = link(&[project("acme/web", &[], &web), project("acme/ui", &[], &ui)]);
+
+    assert_eq!(
+        graph.ends,
+        vec![
+            End {
+                place: manifest("acme/ui", 2),
+                kind: EndKind::Publication {
+                    ecosystem: Ecosystem::Npm,
+                    name: "@acme/ui".to_owned(),
+                    version: Some("1.4.0".to_owned()),
+                },
+            },
+            End {
+                place: manifest("acme/web", 12),
+                kind: EndKind::Dependency {
+                    ecosystem: Ecosystem::Npm,
+                    name: "@acme/ui".to_owned(),
+                    range: Some("^1.2.0".to_owned()),
+                },
+            },
+            End {
+                place: manifest("acme/web", 13),
+                kind: EndKind::Dependency {
+                    ecosystem: Ecosystem::Npm,
+                    name: "react".to_owned(),
+                    range: Some("^19.0.0".to_owned()),
+                },
+            },
+        ]
+    );
+    assert_eq!(
+        graph.links,
+        vec![Link {
+            from: manifest("acme/web", 12),
+            to: manifest("acme/ui", 2),
+            kind: package("^1.2.0", "1.4.0"),
+            state: State::Exact,
+        }]
+    );
+    assert_eq!(
+        graph.unmatched,
+        vec![Unmatched {
+            end: graph.ends[2].clone(),
+            unknown: Vec::new(),
+        }]
+    );
+}
+
+#[test]
+fn marks_a_dependency_ambiguous_when_two_projects_publish_its_name() {
+    let (web, ui, next) = (web(), ui("1.4.0"), ui("2.0.0"));
+    let graph = link(&[
+        project("acme/web", &[], &web),
+        project("acme/ui", &[], &ui),
+        project("acme/ui-next", &[], &next),
+    ]);
+
+    assert_eq!(
+        graph.links,
+        vec![
+            Link {
+                from: manifest("acme/web", 12),
+                to: manifest("acme/ui", 2),
+                kind: package("^1.2.0", "1.4.0"),
+                state: State::Ambiguous {
+                    others: vec![manifest("acme/ui-next", 2)],
+                },
+            },
+            Link {
+                from: manifest("acme/web", 12),
+                to: manifest("acme/ui-next", 2),
+                kind: package("^1.2.0", "2.0.0"),
+                state: State::Ambiguous {
+                    others: vec![manifest("acme/ui", 2)],
+                },
+            },
+        ]
+    );
+}
+
+#[test]
+fn lands_a_reference_into_a_package_on_the_symbol_of_its_name_or_on_the_package() {
+    let reference = |name: &str, line: u32| Reference {
+        within: Some("Acme.Client.Loader.Load".to_owned()),
+        to: Target {
+            package: Some("acme.sdk".to_owned()),
+            ..unresolved(name, &["Acme.Sdk", "System"])
+        },
+        call: None,
+        line,
+    };
+    let client = Facts {
+        files: vec![File {
+            references: vec![reference("ItemClient", 14), reference("Missing", 15)],
+            ..file("Client/Loader.cs")
+        }],
+        dependencies: vec![dependency(
+            Ecosystem::NuGet,
+            "acme.sdk",
+            "2.0.0",
+            "Client/Client.csproj",
+            9,
+        )],
+        ..Facts::default()
+    };
+    let sdk = Facts {
+        files: vec![File {
+            declarations: vec![top_type("Acme.Sdk", "ItemClient", 6)],
+            ..file("Sdk/ItemClient.cs")
+        }],
+        published: vec![published(Ecosystem::NuGet, "Acme.Sdk", "2.1.0", "Sdk/Sdk.csproj", 4)],
+        ..Facts::default()
+    };
+    let graph = link(&[project("acme/client", &[], &client), project("acme/sdk", &[], &sdk)]);
+    let load = |line: u32| place("acme/client", "Client/Loader.cs", Some("Acme.Client.Loader.Load"), line);
+    let exact = |from: Place, to: Place| Link {
+        from,
+        to,
+        kind: package("2.0.0", "2.1.0"),
+        state: State::Exact,
+    };
+
+    assert_eq!(
+        graph.links,
+        vec![
+            exact(
+                place("acme/client", "Client/Client.csproj", None, 9),
+                place("acme/sdk", "Sdk/Sdk.csproj", None, 4)
+            ),
+            exact(
+                load(14),
+                place("acme/sdk", "Sdk/ItemClient.cs", Some("Acme.Sdk.ItemClient"), 6)
+            ),
+            exact(load(15), place("acme/sdk", "Sdk/Sdk.csproj", None, 4)),
+        ]
+    );
+}
+
+#[test]
+fn marks_a_dependency_that_matched_nothing_unknown_when_another_projects_packages_went_unread() {
+    let web = Facts {
+        dependencies: vec![
+            dependency(Ecosystem::Npm, "@acme/ui", "^1.2.0", "package.json", 12),
+            dependency(Ecosystem::Npm, "@acme/web-kit", "^1.0.0", "package.json", 14),
+        ],
+        published: vec![published(
+            Ecosystem::Npm,
+            "@acme/web-kit",
+            "1.0.0",
+            "packages/kit/package.json",
+            2,
+        )],
+        ..Facts::default()
+    };
+    let ui = Facts::default();
+    let graph = link(&[
+        Project {
+            id: "acme/ui",
+            rules: &[],
+            facts: &ui,
+            unread: &[Supply::Package],
+        },
+        // The front end's own packages went unread in part too, which never makes it hold its own match.
+        Project {
+            id: "acme/web",
+            rules: &[],
+            facts: &web,
+            unread: &[Supply::Package],
+        },
+    ]);
+
+    // A dependency on a package the front end publishes itself is neither linked nor unmatched.
+    assert_eq!(graph.links, Vec::new());
+
+    assert_eq!(
+        graph.unmatched,
+        vec![Unmatched {
+            end: End {
+                place: manifest("acme/web", 12),
+                kind: EndKind::Dependency {
+                    ecosystem: Ecosystem::Npm,
+                    name: "@acme/ui".to_owned(),
+                    range: Some("^1.2.0".to_owned()),
+                },
+            },
+            unknown: vec!["acme/ui".to_owned()],
+        }]
+    );
+}

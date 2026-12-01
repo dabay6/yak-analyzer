@@ -13,6 +13,7 @@
 mod calls;
 mod dispatch;
 mod names;
+mod packages;
 mod paths;
 mod procedures;
 mod routes;
@@ -26,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use paths::Path;
 use procedures::ObjectName;
 
-use crate::facts::{Declaration, Facts, File, SymbolKind};
+use crate::facts::{Declaration, Ecosystem, Facts, File, SymbolKind};
 use crate::hand_off::rules::{Kind, Method, Rule};
 use crate::hand_off::store::Supply;
 
@@ -94,6 +95,24 @@ pub enum EndKind {
         /// The procedure's name.
         name: ObjectName,
     },
+    /// A package the project depends on, which needs no rule (yak-graph spec RULE-6).
+    Dependency {
+        /// The package's ecosystem.
+        ecosystem: Ecosystem,
+        /// The package's name.
+        name: String,
+        /// The range of versions the project asks for.
+        range: Option<String>,
+    },
+    /// A package the project publishes, which needs no rule (yak-graph spec RULE-6).
+    Publication {
+        /// The package's ecosystem.
+        ecosystem: Ecosystem,
+        /// The package's name.
+        name: String,
+        /// The version the project's source states.
+        version: Option<String>,
+    },
 }
 
 /// A link the core made: from the place that depends to the place it depends on.
@@ -118,6 +137,14 @@ pub enum LinkKind {
     Dispatch,
     /// A procedure call matched to the procedure (yak-graph spec LINK-3).
     Procedure,
+    /// A dependency, or a reference into a package, linked to the project that publishes the package
+    /// (yak-graph spec LINK-4).
+    Package {
+        /// The range of versions the depending project asks for.
+        range: Option<String>,
+        /// The version the publishing project's source states.
+        version: Option<String>,
+    },
 }
 
 /// Whether a link is the one match, or one of several (yak-graph spec LINK-5).
@@ -178,8 +205,10 @@ pub fn link(projects: &[Project<'_>]) -> Graph {
             }
         }
 
-        // A procedure's ends on the declaring side need no rule (yak-graph spec RULE-5).
+        // A procedure's ends on the declaring side, and a project's packages, need no rule (yak-graph
+        // spec RULE-5, RULE-6).
         ends.extend(procedures::declared(index));
+        ends.extend(packages::ends(index));
     }
 
     ends.sort();
@@ -187,10 +216,13 @@ pub fn link(projects: &[Project<'_>]) -> Graph {
 
     let (http, mut unmatched) = http_calls(&ends);
     let (procedure, missed) = procedure_calls(&ends);
+    let (package, unpublished) = packages::links(&indexes);
 
     unmatched.extend(missed);
+    unmatched.extend(unpublished);
     links.extend(http);
     links.extend(procedure);
+    links.extend(package);
     links.sort();
     links.dedup();
 
@@ -343,10 +375,14 @@ fn judged(end: End, projects: &[&Project<'_>]) -> Unmatched {
     let supply = match &end.kind {
         EndKind::Call { .. } => Some(Supply::Route),
         EndKind::ProcedureCall { .. } => Some(Supply::Procedure),
-        EndKind::Route { .. } | EndKind::Procedure { .. } => None,
+        EndKind::Dependency { .. } => Some(Supply::Package),
+        EndKind::Route { .. } | EndKind::Procedure { .. } | EndKind::Publication { .. } => None,
     };
+    // A dependency is matched only in other projects, so its own project never holds its match.
+    let own = matches!(end.kind, EndKind::Dependency { .. }).then_some(end.place.project.as_str());
     let unknown = projects
         .iter()
+        .filter(|project| Some(project.id) != own)
         .filter(|project| supply.is_some_and(|supply| project.unread.contains(&supply)))
         .map(|project| project.id.to_owned())
         .collect();
