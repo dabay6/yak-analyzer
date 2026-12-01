@@ -455,7 +455,7 @@ fn path_problem(path: &str) -> Option<String> {
 }
 
 /// Why a glob cannot be used, or nothing when it can (spec KEY-5).
-fn glob_problem(glob: &str) -> Option<String> {
+pub fn glob_problem(glob: &str) -> Option<String> {
     if glob.is_empty() {
         return Some("a glob in it is empty".to_owned());
     }
