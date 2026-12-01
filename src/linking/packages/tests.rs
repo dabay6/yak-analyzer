@@ -253,3 +253,50 @@ fn marks_a_dependency_that_matched_nothing_unknown_when_another_projects_package
         }]
     );
 }
+
+#[test]
+fn lands_a_reference_once_when_several_manifests_name_its_package() {
+    let client = Facts {
+        files: vec![File {
+            references: vec![Reference {
+                within: Some("Acme.Client.Loader.Load".to_owned()),
+                to: Target {
+                    package: Some("acme.sdk".to_owned()),
+                    ..unresolved("Missing", &["Acme.Sdk"])
+                },
+                call: None,
+                line: 15,
+            }],
+            ..file("Client/Loader.cs")
+        }],
+        dependencies: vec![
+            dependency(Ecosystem::NuGet, "acme.sdk", "2.0.0", "Client/Client.csproj", 9),
+            dependency(Ecosystem::NuGet, "Acme.Sdk", "2.1.0", "Tools/Tools.csproj", 7),
+        ],
+        ..Facts::default()
+    };
+    let sdk = Facts {
+        published: vec![published(Ecosystem::NuGet, "Acme.Sdk", "2.1.0", "Sdk/Sdk.csproj", 4)],
+        ..Facts::default()
+    };
+    let graph = link(&[project("acme/client", &[], &client), project("acme/sdk", &[], &sdk)]);
+    let sdk = place("acme/sdk", "Sdk/Sdk.csproj", None, 4);
+    let exact = |from: Place, range: &str| Link {
+        from,
+        to: sdk.clone(),
+        kind: package(range, "2.1.0"),
+        state: State::Exact,
+    };
+
+    assert_eq!(
+        graph.links,
+        vec![
+            exact(place("acme/client", "Client/Client.csproj", None, 9), "2.0.0"),
+            exact(
+                place("acme/client", "Client/Loader.cs", Some("Acme.Client.Loader.Load"), 15),
+                "2.0.0"
+            ),
+            exact(place("acme/client", "Tools/Tools.csproj", None, 7), "2.1.0"),
+        ]
+    );
+}

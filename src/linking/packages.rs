@@ -41,7 +41,7 @@ pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
     let mut unmatched = Vec::new();
 
     for index in indexes {
-        for dependency in &index.project.facts.dependencies {
+        for (at, dependency) in index.project.facts.dependencies.iter().enumerate() {
             // A package the project publishes itself is reached by the reader's own references (yak-graph
             // spec LINK-1).
             if index
@@ -86,7 +86,16 @@ pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
             let ambiguous = projects(targets.iter().map(|(place, _)| place)) > 1;
 
             links.extend(linked(&end.place, targets, ambiguous));
-            links.extend(landed(index, dependency, &publishers));
+
+            // The references into a package land once, with the range of the project's first entry for it.
+            let first = !index.project.facts.dependencies[..at].iter().any(|earlier| {
+                earlier.ecosystem == dependency.ecosystem
+                    && same_name(dependency.ecosystem, &earlier.name, &dependency.name)
+            });
+
+            if first {
+                links.extend(landed(index, dependency, &publishers));
+            }
         }
     }
 
@@ -96,7 +105,8 @@ pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
 /// Where each of the depending project's references into the package lands: the symbol of the name it
 /// is written as, in full, under each namespace it may be in, or as written, in each publisher's
 /// source; or each publisher's package as a whole when none declares one. One landing is exact, several
-/// ambiguous (yak-graph spec LINK-4, CS-3).
+/// ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range of the dependency given, the
+/// project's first entry for the package.
 fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>, &Published)]) -> Vec<Link> {
     let mut links = Vec::new();
 
