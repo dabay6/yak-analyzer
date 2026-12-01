@@ -1,0 +1,622 @@
+# yak-graph, first slice: what a change affects, across projects and languages
+
+**Status:** draft.
+
+**Work item:** `2026-11-30-yak-graph`. It answers no issue.
+
+**Amends:**
+
+- `docs/specs/2026-11-11-reading-a-project-design.md` (**the reading spec** below), its RUN-1 (a new
+  command), RUN-6 and RUN-6a (the analyzer may start the reader programs a hand-off file names) and
+  HO-1 to HO-3 (a second hand-off format).
+- `README.md`, its "It only reads", "TypeScript and JavaScript only" and "Analyze other languages"
+  lines (AMD-1).
+
+**Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md`
+in the yakshaver repository (**the design spec** below). This work goes against three of its
+statements, which the owner set aside for it, and owes the design spec an amendment for each (OWED-1):
+the non-goal "C#, Python or any language beyond TypeScript and JavaScript"; AN-3 (the file kinds read)
+and AN-6 (the one program it may start is `git`); and HAND-2 and HAND-3 (one hand-off file per
+checkout). It keeps AN-5 (the same results whether dependencies are installed or not), AN-7 (it does
+not guess through what it cannot read), HAND-4 (the engine passes declarations as data), HAND-6 (the
+format version is the engine's) and the anti-goal against a plugin registry (RULE-1).
+
+The requirement IDs are this spec's own. A reference to another spec's ID always names that spec.
+
+How to read the marks: **owner** marks what the owner decided in this item's brainstorm, which is on
+the work item's record (`yak work brainstorm-show --item 2026-11-30-yak-graph`). Everything else not
+taken from the design spec or an earlier spec of this repository is the **session's call**: the
+session that wrote this spec decided it, and the owner has not ruled on it.
+
+## Intent
+
+A developer planning a bug fix or a feature needs to know what else a change affects, and in the
+projects that matter most, the answer crosses repositories and languages (owner). A typical shape: a
+React front end keeps its API's routes as string constants and calls them through an HTTP client; a C#
+API in a second repository declares those routes, sends each request through a mediator to a handler,
+and the handler's repository runs a stored procedure by name; the procedure is a `.sql` file in a SQL
+Server project in a third repository. Changing that procedure affects the front end, and nothing today
+says so.
+
+The tools in reach don't answer it. The analyzer reads one TypeScript or JavaScript checkout. The code
+graph tools yakshaver's pack installs, codegraph and graphify, build one graph per repository, and are
+installed but read by nothing; when an earlier tool of the owner's merged one such tool's per-repository
+graphs for a whole workspace, none of the links in the merged graph crossed a repository. The links
+that matter are not references a compiler sees: a route string in one language matched to a route
+template in another, a procedure name in a C# string matched to a `CREATE PROCEDURE`, a package one
+project publishes matched to another's dependency.
+
+The brainstorm traced one such chain end to end in the motivating repositories (on the work item's
+record) and found every hop statically findable, each by a different rule, one of them a convention of
+the company's own code rather than of a framework. That decides the design's shape:
+
+- **Readers report facts; rules make links.** A reader per language reports what is in the code:
+  files, declarations, references, and string constants with where they are used. Rules, which are
+  pack data, turn facts into link ends, and the core matches the ends (owner: link rules are pack
+  data, not code in the readers).
+- **A reader is a separate program per language,** written with that language's best tooling and
+  speaking a protocol with the analyzer, so adding a language needs no analyzer release (owner). The
+  cost the owner accepted: a reader needs its language's runtime, which a developer who clones a
+  project to work on it has anyway, and a project whose reader cannot run is skipped and named, never
+  silently (owner).
+- **One graph per store.** The graph spans every project yakshaver tracks in one memory store,
+  across the GitHub organizations that store covers, and never across stores (owner).
+
+This item is the first slice of that design (owner): the graph core, the reader protocol, the C# and
+SQL readers, the TypeScript reading behind the same interface, the link rules, and the impact question,
+proven on a chain of that shape. Later items, already opened: a viewer that draws the graph
+(yakshaver); the Python and Rust readers (this repository); retiring codegraph and graphify from the
+pack once yak-graph is proven against them (yakshaver-pack).
+
+Terms:
+
+- **yak**, **the engine**, **the pack** and **the hand-off file** are as the complexity spec
+  (`docs/specs/2026-11-21-complexity-findings-design.md`) defines them. **A pack** is any of
+  yakshaver's content packs; **the generic pack** is the one every project installs, and **an
+  organization's pack** is one a company's repositories install in their own `yak.json`.
+- **A store** is one of yakshaver's memory stores; each covers a set of GitHub owners, and a project
+  belongs to the store its repository's owner routes to.
+- **A project** is a repository yakshaver tracks (registered with `yak project add`), read from one
+  checkout (SCOPE-3).
+- **yak-graph** is the name of this whole piece of work, not of a command. The analyzer's existing
+  `graph` command is unchanged and unrelated: it prints one checkout's module graph.
+- **A reader** is the part that reads one language's files and reports facts (READ-1). **An external
+  reader** is a separate program; **a built-in reader** is inside the analyzer.
+- **A fact** is one thing a reader reports about the code (FACT-1). **A link end** is a fact a rule has
+  given a link meaning, such as "declares the HTTP route `GET items/{}`" (RULE-2). **A link** joins two
+  places: a reference a reader reports, or two link ends the core matched (LINK-1).
+- **A place** is a project, a file in it, and optionally a symbol in that file, with a line.
+- **Impact** of a place is every place that depends on it, directly or through other places (IMP-1).
+- **The motivating repositories** are the three private repositories the brainstorm traced the chain
+  in. They are named only on the work item's record, never in this repository (CONTRIBUTING.md, "No
+  private names").
+
+## Goals, non-goals and anti-goals
+
+**Goals:**
+
+- Given a file, or a symbol in one, the analyzer lists every place in the store's projects that the
+  change affects, across repositories and languages, with the chain by which each was reached (owner).
+- On a made-up chain of the motivating shape, the impact of the stored procedure reaches the front
+  end's route constant and the files that use it (owner: the proof of the first slice).
+- Every answer says what it could not see: projects skipped and why, with the fix; links that are
+  ambiguous, with their candidates; and places where a link is made at run time, as unknown (owner,
+  for skipped and unknown; session's call, for ambiguous).
+- Adding a language is adding a reader program and pack rules, with no analyzer release (owner).
+- C# and SQL readers, and the existing TypeScript and JavaScript reading behind the same reader
+  interface.
+
+**Non-goals:**
+
+- The viewer. It is its own item, after this one (owner: drawing matters only once the question can
+  be answered).
+- The Python and Rust readers. Their own item (owner). The Rust reader will be built in (owner); this
+  item only proves that a built-in reader fits the interface, with TypeScript.
+- A Go reader. Not in the next group (owner).
+- Retiring codegraph and graphify. Their own item, once yak-graph is proven against them (owner).
+- Running the analyzer without yakshaver. Wanted later, not in this work (owner); this work keeps it
+  possible by passing everything through the hand-off file (HO-1).
+- A resident analyzer or resident readers, and refreshing the graph on yakshaver's events. The graph
+  is brought up to date when it is asked a question (FRESH-1). Session's call.
+- A C# reader that loads projects through MSBuild, restores packages, or resolves types from NuGet
+  packages (owner: source-only first; a full load later only if the source-only graph misses links
+  the owner cares about).
+- Reading third-party code. A reference into a package is a leaf named external (owner).
+- A project's own link rules in its `yak.json`. A convention one company uses lives in that company's
+  pack, which its repositories install already (session's call, from the idea review). A one-off
+  convention of a single project has no home in this work.
+- A graph across stores (owner).
+- Off-the-shelf indexers (SCIP and the like) as readers: none records string constants with where
+  they are used, or framework meaning, which is what the links are made of (session's call, applying
+  the owner's test: use one only if it gives everything needed).
+
+**Anti-goals,** failures even if it technically works:
+
+- "Nothing else is affected" read off a graph that left something out: a skipped project, a reader
+  that failed, a cut answer, or a link made at run time. Every answer carries what it could not see.
+- One link chosen silently where several match. A wrong link hides the right one.
+- A rule compiled into the analyzer that a pack could state: a framework's method name, a company's
+  property name, a folder layout.
+- One store's code in another store's graph.
+- A reader that runs a project's code, writes inside a checkout, or uses the network.
+- Committed text naming the motivating repositories, their organizations, packages or paths, or
+  copying their code.
+
+## Requirements
+
+### Scope: which projects, from which checkout
+
+- **SCOPE-1** A graph spans every project of one store, and only that store's (owner). The engine
+  decides which projects those are and lists them in the hand-off file (HO-2); the analyzer reads what
+  it is given and no other folder.
+- **SCOPE-2** A repository that is not registered with yakshaver is not in the graph. Session's call:
+  registering is how yakshaver knows a repository exists.
+- **SCOPE-3** Each project is read from its registered checkout. When the question is asked from a
+  worktree, that worktree stands in for its own project's checkout (session's call). Every answer
+  names, for each project it read, the folder, the commit, and whether the folder had changes not
+  committed (IMP-5).
+
+### The hand-off file, format 2
+
+- **HO-1** Everything yakshaver gives yak-graph crosses one boundary, the hand-off file: the projects,
+  their declarations, the readers and the rules (session's call, so a later run without yakshaver
+  needs only a hand-off file from elsewhere). The analyzer gains hand-off format 2 and keeps reading
+  format 1; `interface` lists both. Format 2 is written as a JSON Schema in this repository's
+  `tests/hand-off/`, beside format 1's copy, and owed to yakshaver as its home (OWED-1). Session's
+  call: the design spec's HAND-6a gives format 1's schema a home in yakshaver that is not on its main
+  branch yet, and the analyzer's tests already hold a copy.
+- **HO-2** A format 2 file is one JSON object with:
+  - the format version, 2;
+  - the store's name, which answers print and nothing else uses;
+  - the projects: for each, an id (the repository's owner and name, and its checkout label when it has
+    one), the checkout's root, and its stacks with their declarations, the pack's apart from the
+    project's, as format 1 carries them (the reading spec's HO-2);
+  - the readers (READ-4), each with the command that starts it, or why it cannot be started (SKIP-2);
+  - the rules (RULE-1), each with the pack that states it;
+  - the cache folder (CACHE-1).
+
+  A field the analyzer does not know is ignored (design HAND-2).
+- **HO-3** The analyzer checks a format 2 file in the reading spec's order (it can be read, its format
+  version, the shape of each field, each stack's interface version), and a fault stops the run with
+  the reading spec's lines. A rule whose shape is wrong stops the run, naming the pack that states it
+  and the rule's position, as a declaration that is wrong does (the reading spec's KEY-2). Session's
+  call: a wrong rule would otherwise drop links silently.
+- **HO-4** The commands that read one checkout (`graph`, `audit`, `complexity`, `duplication`) refuse
+  a format 2 file, and `impact` refuses a format 1 file, each with one line naming the format it was
+  given and the one it takes. Session's call: format 2 describes a store, format 1 a checkout.
+
+### Readers
+
+- **READ-1** A reader reads one language's files in one project and reports facts (FACT-1). It
+  reports what is in the code and nothing about what a link means: no knowledge of a framework's
+  routes, a mediator or a stored procedure call (owner: link rules are pack data, not code in the
+  readers).
+- **READ-2** An external reader is a separate program that speaks the reader protocol (PROTO-1 to
+  PROTO-6) on its standard input and output (owner).
+- **READ-3** The existing TypeScript and JavaScript reading is a built-in reader: it produces the same
+  facts, in the same shape, through the same interface inside the analyzer, without a process
+  (owner, for the Rust reader to come; session's call, for TypeScript, which proves the interface takes
+  a built-in reader before Rust needs it).
+- **READ-4** Which reader reads which files is data in the hand-off file: each reader has a name, a
+  version, and the file extensions it takes (session's call). The analyzer lists each project's files
+  as it lists them today, through git (the reading spec's file list), and gives each reader the files
+  whose extensions it takes. A file no reader takes is not in the graph. A reader reads only the files
+  it is given, from the project's root.
+- **READ-5** A reader never runs the project's code, never writes inside a checkout, never uses the
+  network, and starts no program. That holds for the C# and SQL readers built here, which this
+  repository tests (TEST-6); the analyzer cannot enforce it on a reader it starts, and says so
+  (AMD-1). Session's call.
+- **READ-6** The analyzer may start the external readers the hand-off file names, and no other
+  program besides `git` (amending the reading spec's RUN-6). It starts each with the command the file
+  gives, with no shell, in the project's root, with the environment the analyzer was started with.
+  Session's call.
+
+### The reader protocol
+
+- **PROTO-1** The protocol is a session: one reader process may read many projects, one after
+  another, so a reader that stays running is possible later without changing the protocol (session's
+  call, from the idea review). In this slice the analyzer starts each reader at most once per run.
+- **PROTO-2** Each message is one JSON object on one line, UTF-8, on the reader's standard input (from
+  the analyzer) or standard output (from the reader). The reader's standard error is free text, kept
+  by the analyzer and shown only when the reader fails (SKIP-3). Session's call.
+- **PROTO-3** The session opens with the analyzer's `hello`, giving the protocol version; the reader
+  answers with its own `hello`: the protocol versions it speaks, its name and version, and the
+  extensions it reads. A reader that speaks none of the analyzer's versions, or whose name or version
+  differs from what the hand-off file says, is a failed reader (SKIP-3). Protocol version 1 is this
+  spec's.
+- **PROTO-4** A `read` request gives a project's root and the paths of its files the reader takes,
+  relative to the root. The reader answers with its facts (FACT-1) and then `done`, or with `failed`
+  and one line saying why, which the analyzer shows (SKIP-3). A file the reader cannot parse is
+  reported as a fact of its own, with the reason, and the rest of the project is still read
+  (FACT-5).
+- **PROTO-5** A `shutdown` request ends the session, and the reader exits. The analyzer sends it when
+  it has read every project the reader takes.
+- **PROTO-6** The protocol, its messages and the facts' shape are written as a JSON Schema in this
+  repository, and the readers' tests check what each reader prints against it (TEST-6). Session's
+  call.
+
+### Facts
+
+- **FACT-1** A reader reports, for each file it was given:
+  - **declarations:** each symbol the file declares, at the reader's level of detail (FACT-2), with
+    its kind, its name, the name of the symbol it is declared in, and its line;
+  - **references:** each use of a symbol, from the symbol it is in (or the file, outside any symbol)
+    to the symbol it names, resolved where the reader can resolve it (FACT-3);
+  - **string uses:** each string constant the code uses, with its value and where it is used: as an
+    argument to a call (the called method's or function's name and the argument's position), as the
+    value of a declared constant, property or object member (that symbol), or in a method alongside
+    which other names it uses (FACT-4);
+  - **type relations:** for a type, the types it implements or extends, with their type arguments.
+- **FACT-2** The level of detail differs by language (session's call): C# reports types and their
+  members (methods, properties, fields, constants); SQL reports schema objects (procedures, functions,
+  views, tables, types); TypeScript and JavaScript report files and their exports, as the existing
+  reading does, and member values of an exported object as string uses of that export.
+- **FACT-3** A reference a reader cannot resolve is reported with the name it was written as. A name
+  that resolves to nothing in the project but belongs to a package the project's files list (a C#
+  `PackageReference`, a `package.json` dependency) is a reference to an external symbol, named with
+  the package where the project's files say which (owner: a reference into a NuGet package is still
+  reported). Third-party code is never read (owner).
+- **FACT-4** A string constant built from other constants (a `const` made of two constants, a C#
+  `nameof`, a property returning a constant) is reported with its value when the reader can work it
+  out from the project's own code, and as not constant otherwise. A call argument that is not a
+  constant (a variable, a value from run time) is reported as a string use with no value. Session's
+  call: this is what lets a rule mark a place where a link is made at run time (LINK-5).
+- **FACT-5** A file that does not parse gives a fact saying so, with the reader's reason, and every
+  answer that reads its project names it (IMP-5). Unlike the audit (design AN-7), it never stops the
+  run: an impact answer with one file missing and named is more use than none. Session's call.
+- **FACT-6** Each project also gives package facts: the packages it publishes (name and version) and
+  the packages it depends on (name and range), from the files each ecosystem uses (`package.json` for
+  npm, `.csproj` `PackageReference` and package identifiers for NuGet), read as text, never evaluated
+  (owner: package links are found, not declared). The built-in reader gives npm's, as the existing
+  reading already holds them; the C# reader gives NuGet's.
+
+### The C# reader
+
+- **CS-1** The C# reader is a .NET program on Roslyn (`Microsoft.CodeAnalysis.CSharp`), source-only
+  (owner): it builds one compilation per C# project from that project's `.cs` files, with references
+  only to the reference assemblies of the .NET runtime it runs on. It does not load MSBuild, restore
+  packages, or evaluate any project file.
+- **CS-2** It finds a C# project from each `.csproj` file among the files it is given, read as XML
+  text: the project's `.cs` files are those under the `.csproj`'s folder and not under a deeper
+  `.csproj`'s folder, leaving out `bin` and `obj`, as an SDK-style project globs them by default; a
+  `ProjectReference` adds the referenced project's declarations to the compilation; a
+  `PackageReference` names a package (FACT-3, FACT-6). A `Compile` item that adds or removes files, a
+  condition, or an import is not followed, and the project's facts say so once. Session's call:
+  SDK-style defaults cover the C# projects the brainstorm looked at, and anything more is MSBuild
+  evaluation, which CS-1 rules out.
+- **CS-3** A symbol from a type the compilation cannot resolve (one from a package) is reported as
+  FACT-3 says, with the namespace its file's `using` directives make likely when only one does.
+  Session's call.
+- **CS-4** A generic type's type arguments are kept in type relations and in references (a type that
+  implements `IHandler<GetItem, Item>` relates to `GetItem` and `Item`), since a mediator's dispatch is
+  found through them (RULE-4).
+
+### The SQL reader
+
+- **SQL-1** The SQL reader is a .NET program on Microsoft's T-SQL parser
+  (`Microsoft.SqlServer.TransactSql.ScriptDom`). It reads `.sql` files only. Session's call: a SQL
+  Server database project is a folder of `.sql` scripts; the `.sqlproj` adds nothing the links need.
+- **SQL-2** It declares each schema object a script creates or alters (procedure, function, view,
+  table, type), named by schema and name, with `dbo` when the script names no schema; and it reports a
+  reference from an object to each object its body names: a table read or written, a procedure run, a
+  function or view used. Names compare without brackets and without regard to letter case, as SQL
+  Server compares them by default. Session's call.
+- **SQL-3** A procedure run with a name that is not a constant (`EXEC (@sql)`, `sp_executesql` with a
+  built string) is a string use with no value (FACT-4).
+- **SQL-4** The C# and SQL readers are separate programs, one per language, and may share a .NET
+  library for the protocol. Session's call: one reader per language is the shape the owner chose, and
+  the Python and Go readers will not share a runtime with them.
+
+### Rules: pack data that turns facts into link ends
+
+- **RULE-1** A rule is pack data in the hand-off file. Its kind is one of a fixed set the analyzer
+  knows (RULE-2 to RULE-5), and everything else about it, method names, property and interface names,
+  file globs, the HTTP method a call name means, is the rule's data (owner: link rules are pack data).
+  The analyzer names no framework, library or company convention. Session's call for the fixed set of
+  kinds: each kind is a general way facts become a link end, as a declaration key is a general way a
+  file becomes an entry point; a new kind is an analyzer change, a new framework is not.
+- **RULE-2** **HTTP route** rules make route ends. A route end has an HTTP method (or any) and a path
+  template. A rule says which string uses are route templates: the argument at a given position of
+  calls with given names, each name with its HTTP method (as `MapGet` with GET). It may add a prefix:
+  the value of a string use (a property or constant with a given name) on a type that implements or
+  extends a given type, joined to the routes of types that share its namespace, or that are declared
+  in it, as the rule says. Prefixes may nest, as route groups do.
+- **RULE-3** **HTTP call** rules make call ends. A call end has an HTTP method (or any) and a path. A
+  rule says which string uses are request paths: the string values of an object a given export holds,
+  of members of types with given names, or of constants in files matching given globs, or the
+  argument at a given position of calls with given names, each with its method.
+- **RULE-4** **Dispatch** rules make a link the code makes through a mediator. A rule names a generic
+  type and the position of its message type argument: a type that implements it handles that message
+  type, and every place that references the message type reaches the handler. A place that references
+  the message type through a call with a given name (as `Send`) may be required, so that a mere
+  mention does not count; the rule says.
+- **RULE-5** **Procedure** rules make procedure-call ends. A rule says which string uses name a
+  procedure: the argument at a given position of calls with given names, or a string constant used in
+  a method that also uses a given name (as a `CommandType.StoredProcedure` member, which is how the
+  motivating code marks a procedure call). The procedure's ends on the declaring side are the SQL
+  reader's procedure declarations, with no rule.
+- **RULE-6** Package links need no rule: a project that depends on a package another project of the
+  graph publishes links to it (FACT-6, LINK-4). Owner: found, not declared.
+- **RULE-7** A rule applies to the projects whose stacks carry the pack that states it, as a
+  declaration does (session's call). So an organization's convention applies to that organization's
+  projects, and a framework's to every project of the stack that knows the framework.
+
+### Links
+
+- **LINK-1** A link joins two places. It is either a reference a reader reported, inside one project or
+  across (a C# `ProjectReference`, a TypeScript import of a workspace package), or a match the core made
+  between link ends (LINK-2 to LINK-4), inside one project or across projects (session's call, from the
+  idea review: a route prefix and a mediator's dispatch are both inside one repository).
+- **LINK-2** A call end matches a route end when their methods agree (either may be any) and their
+  paths agree after both are brought to one form: the scheme, host and query are dropped; the path is
+  split on `/`, empty segments dropped; each placeholder segment, whatever its style (`{0}`,
+  `{id}`, `{id:int}`, `:id`, `${id}`), becomes one parameter; and segments compare without regard to
+  letter case. A path built at run time beyond a placeholder does not match, and is an unknown link
+  (LINK-5). Session's call.
+- **LINK-3** A procedure-call end matches a procedure declaration by schema and name, compared as
+  SQL-2 compares them, with `dbo` for a call that names no schema.
+- **LINK-4** A dependency on a package matches the project that publishes a package of that name in
+  the same ecosystem. The link records the version range the depending project asks for and the
+  version the publishing project's source states, and the answer shows both. Session's call, from the
+  idea review: a consumer pinned to an old version is still affected, later.
+- **LINK-5** A link has a state (session's call, from the idea review):
+  - **exact:** one match;
+  - **ambiguous:** a call end or procedure call that matches ends in more than one place; every
+    candidate is a link, marked ambiguous, with the others named. None is chosen;
+  - **unknown:** a call or procedure call whose path or name is not a constant (FACT-4), which a rule
+    says is a call. It matches nothing, and the answer names it as a place that may reach anything of
+    its kind (IMP-4).
+
+  A call end with a constant path that matches no route end is left as an end that matches nothing,
+  and the `links` command lists it (CMD-2): the API it calls may not be a project of the graph.
+- **LINK-6** A reference into a skipped project, or a link end whose only possible match is in a
+  skipped project, cannot be judged: it is shown as unknown, naming the skipped project (owner:
+  unknown, not absent).
+
+### Impact
+
+- **IMP-1** The impact of a place is every place that depends on it: that references it, matches it as
+  a link's other end in the direction of use (a call depends on the route it calls, a route's handler
+  chain on nothing it calls), or depends on one of those, to any depth. A change to a file is a change
+  to every symbol it declares. Session's call for the direction: the question is "what does changing
+  this affect", so the answer follows uses backwards.
+- **IMP-2** The question is asked with a project, a file path in it, and optionally a symbol name in
+  that file. A path or a symbol the graph does not hold is refused with one line saying so, and naming
+  the symbols the file declares when only the symbol was not found.
+- **IMP-3** The answer lists each affected place once, at the shortest chain that reaches it, with that
+  chain: each step's place and how it was reached (a reference, or a link of a named kind and state).
+  It is grouped by project, then file. Session's call.
+- **IMP-4** A place reached only through an ambiguous link is marked ambiguous. Unknown call sites of a
+  kind the changed places could be reached by (unknown procedure calls, when a procedure is among the
+  affected places; unknown HTTP calls, when a route is) are listed apart, as places that may be
+  affected, which a person checks by hand. Session's call.
+- **IMP-5** Every answer also states what it could not see (owner, for skipped projects; session's
+  call, for the rest): each skipped project with its reason and fix (SKIP-1); each file that did not
+  parse; each project's folder, commit and whether it had changes not committed; and when the answer
+  was cut (IMP-6). An answer with any of these never says or implies that nothing else is affected.
+- **IMP-6** An answer is cut at 500 places, and says so and how many it left out. Session's call: an
+  agent reading it has a context to keep; the number is the builder's to change once measured.
+
+### Skipped projects
+
+- **SKIP-1** A project whose files need a reader that cannot run on this machine is read without those
+  files, and is named in every answer, with which language was not read, why, and the fix (owner:
+  skipped, never silently; the fix, from the idea review). A project none of whose files could be read
+  is skipped whole.
+- **SKIP-2** When the engine knows a reader cannot start, the hand-off file says why instead of giving
+  a command, with the fix: the reader is not installed (the `yak` command that installs it), or the
+  pack names no reader for the language. The analyzer passes the reason and fix through as text.
+- **SKIP-3** When the analyzer starts a reader and it fails, the reason is the analyzer's own: the
+  command was not found (naming the program, and the runtime it belongs to, which the hand-off file's
+  reader entry states, as ".NET 10 runtime"); the reader exited, timed out (PROTO timeout: 300 seconds
+  for one project, session's call, the builder's to change once measured) or broke the protocol (the
+  last lines of its standard error, up to 20); or it answered `failed` (its line). The reader is not
+  started again in that run.
+
+### Freshness and the cache
+
+- **FRESH-1** The graph is brought up to date when a question is asked: each project is read again
+  only when its inputs changed since its facts were cached (CACHE-2), and its links are matched again
+  from the facts. There is no resident process and no refresh on yakshaver's events in this slice.
+  Session's call: it gives an answer that is never stale with nothing to keep running, and the
+  measurements (SPEED-1) say whether more is needed.
+- **CACHE-1** Facts are cached in the folder the hand-off file names, under `~/.yak/`, outside every
+  checkout (design CACHE-2). Without the field, nothing is cached.
+- **CACHE-2** A project's facts from one reader are one cache entry, keyed by the reader's name and
+  version, the protocol version, and a digest of the paths and contents of the files the reader was
+  given. A change to any of them reads the project again with that reader; a cached entry is never
+  patched. Session's call: a C# reference in one file depends on declarations in others, so facts are
+  only correct for the whole project.
+- **CACHE-3** An entry is written whole or not at all (written aside, then renamed into place); one that
+  fails its check when read is discarded and its project read again; two runs writing the same entry
+  at once both write the same content, and either wins. No run waits on another. The cache is bounded:
+  entries not used in 30 days are removed by the next run. Session's call, after design CACHE-3 and
+  CACHE-4.
+- **CACHE-4** The cache never changes an answer: the fixtures run cold and warm and must agree.
+
+### The commands
+
+- **CMD-1** `yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>]
+  [--json]` prints the impact answer (IMP-1 to IMP-6) as text, or with `--json` as one JSON document.
+  Text is what a person reads at a terminal; the JSON document is what yak reads and is part of the
+  interface (VERS-1). Session's call for the names.
+- **CMD-2** `yak-analyzer links --hand-off <file>` prints every link end, every link with its state,
+  and every end that matched nothing, as one JSON document. It is the builder's, the tests' and a
+  person's view of what the rules made, as `graph` is of a reading, and is outside the interface
+  version. Session's call: a rule that makes no link is otherwise invisible.
+- **CMD-3** A command line either refuses exits 2, as `audit` does; a run that cannot go on exits 1 with
+  one line on standard error (the reading spec's RUN-3).
+- **CMD-4** The answer is the same bytes for the same projects, hand-off file and readers, as the
+  reading spec's RUN-8 makes it for a reading.
+
+### Speed
+
+- **SPEED-1** On the motivating repositories, on the owner's Windows machine, the impact question is
+  timed cold (empty cache) and warm (cache full, nothing changed), and after one file changed in each
+  language; the times, split into reading per reader and matching, are recorded on the work item's
+  record. Warm with nothing changed answers within 5 seconds. Session's call: the cold time decides
+  whether resident readers are next, and that is the owner's call with the numbers in hand.
+
+### The interface version
+
+- **VERS-1** The analyzer's interface version stays 1: `impact`, hand-off format 2, the protocol and
+  the rule kinds only add (the complexity spec's VER-1). `interface` lists the hand-off formats it
+  reads, 1 and 2, the reader protocol versions it speaks, and the rule kinds it knows. The JSON form of
+  `impact`'s answer is part of the interface from the release that yak first reads it in; until then it
+  is a draft. CONTRIBUTING.md's "The commands" gains `impact` and `links`, and a paragraph for what
+  this adds to interface version 1.
+- **VERS-2** Each external reader is released and versioned on its own, apart from the analyzer, as
+  its own npm package holding a framework-dependent .NET build that runs on the .NET runtime already
+  on the machine. Session's call: yakshaver's tool installs know npm already, and a framework-dependent
+  build is one file set for every platform; it needs the runtime, which the owner accepted. The
+  readers live in this repository, in a folder of their own, with their own release component.
+
+### Proof
+
+- **TEST-1** Made-up projects (CONTRIBUTING.md's rules), each a git repository of its own in the test's
+  folder, written to the motivating shape without copying it: a TypeScript front end whose route
+  constants are members of an exported object, used by two files; a C# API whose endpoint group type
+  supplies a route prefix through a property, joined to its endpoints by namespace, whose endpoints send
+  a query through a mediator to a handler, whose repository runs a stored procedure by name; and a SQL
+  project declaring that procedure, which reads a table. The impact of the procedure's file reaches the
+  front end's two files through the chain, each step named, every link exact (owner: the first slice's
+  proof).
+- **TEST-2** The same projects show, each with its expected answer written in the test:
+  - a second C# API declaring the same route: the front end's call is ambiguous, both APIs listed
+    (LINK-5);
+  - a procedure run by a name from a variable, listed as a place that may be affected (IMP-4);
+  - a TypeScript project that depends on a package another project publishes, reached through the
+    package link, with both versions (LINK-4);
+  - a reader whose command is not found, a reader that exits, a reader that answers `failed`, and a
+    reader the hand-off file says is not installed: each project skipped, named with its reason and fix,
+    and a link into it unknown (SKIP-1 to SKIP-3, LINK-6);
+  - a C# file and a SQL file that do not parse, named, with the rest read (FACT-5);
+  - a project read from a worktree in place of its checkout (SCOPE-3);
+  - an answer cut at its limit (IMP-6);
+  - cold and warm runs agreeing, a changed file reading only its project again, and a damaged cache
+    entry read again (CACHE-2 to CACHE-4);
+  - rules applied only to the projects whose packs state them (RULE-7);
+  - a wrong rule and a format 2 file given to `audit` refused (HO-3, HO-4).
+- **TEST-3** Each rule kind (RULE-2 to RULE-5) and each step of LINK-2's path form has a test of its own
+  in the analyzer, with facts written in the test rather than read, so the rules are tested without a
+  .NET runtime.
+- **TEST-4** The tests that start the C# and SQL readers need the .NET runtime; CI installs it on all
+  five targets. Session's call: the readers are framework-dependent, so every target runs them.
+- **TEST-5** The check on the motivating repositories: a hand-off file written by hand for the three
+  repositories, kept outside every repository, and the impact of the traced procedure's file asked for.
+  It reaches the front end's route constant (owner: the first slice's proof). The answer, the hand-off
+  file's shape and SPEED-1's times are recorded on the work item's record, never committed.
+- **TEST-6** The readers' own tests, in .NET, read made-up C# and SQL projects and check the facts
+  against expected facts written in the test and against the protocol's schema (PROTO-6); one test per
+  reader checks that reading a project changes no file in it.
+
+### Amendments and what is owed
+
+- **AMD-1** `README.md` changes with this item: the analyzer reads TypeScript and JavaScript itself and
+  other languages through reader programs; it may start `git` and the reader programs yak names; and a
+  reader it starts is trusted not to run the project's code or use the network, which the readers this
+  repository ships are tested for (READ-5). "Analyze other languages" leaves "What it will not do".
+  CONTRIBUTING.md's "It only reads" rule gains the same exception, stated as a rule on readers.
+- **OWED-1** These go to yakshaver, through a work item this item opens there, and not in this
+  repository:
+  - design spec amendments for the three statements this work goes against (Builds from), and the
+    hand-off format 2 schema's home;
+  - the engine writing a format 2 hand-off file for a store: its projects (SCOPE-1 to SCOPE-3), their
+    declarations, the readers it installed or why it could not (SKIP-2), the rules, and the cache folder;
+  - the impact question as a capability: a `yak` command first, printing the answer, and the MCP tool
+    from the same declaration (owner: the command first, the MCP tool following from it). It runs
+    `yak-analyzer impact` and passes its answer through;
+  - the tool-servers spec's non-goal against one tool merging codegraph and graphify, and its rejected
+    alternative of rebuilding them as too big, amended for this work.
+- **OWED-2** These go to yakshaver-pack, through a work item this item opens there: the readers as
+  pinned tools with the runtime each needs; the generic pack's rules for the frameworks the first
+  slice meets (minimal-API route calls, a stored procedure call by command type); and the
+  organization's pack's rule for its endpoint group convention and its mediator's handler type.
+
+  The item closes once each is filed there. The first slice is proven by TEST-1 and TEST-5 with
+  `yak-analyzer impact`; the `yak` command and its MCP tool are proven in yakshaver's item. Session's
+  call: a work item belongs to one repository.
+
+## Alternatives considered
+
+- **Merge per-repository graphs from an existing tool.** Rejected: the evidence on the record shows such
+  a merge produces no link across repositories, which are the links this work is for.
+- **Off-the-shelf indexers (SCIP: scip-dotnet, scip-typescript and others) as readers.** Rejected,
+  session's call applying the owner's test: they record symbols, references and type relations, but
+  not string constants with where they are used, which every cross-language link here is made of, and
+  none is known for T-SQL. Each language would still need its own pass for the rest.
+- **Readers as WebAssembly files loaded by the analyzer.** Rejected by the owner: one file for every
+  platform, but the C# reader could then read only syntax, without Roslyn's binding.
+- **Readers as native libraries, or compiled into the analyzer.** Rejected by the owner: a native
+  library is an unsafe boundary and a file per platform; compiled in, every language needs an analyzer
+  release. Rust is the exception the owner chose, being the analyzer's own language (its own item).
+- **yakshaver runs the readers and hands their facts to the analyzer as files,** so the analyzer still
+  starts only `git` (from the idea review). Rejected, session's call: the analyzer would still trust
+  what the readers wrote, so the trust boundary does not move; the reader protocol's session (PROTO-1)
+  would sit in the engine, which knows no tool's meaning (design HAND-4); and a later run without
+  yakshaver would need the engine's part rebuilt.
+- **A C# reader that loads projects through MSBuild.** Deferred by the owner: it would resolve
+  package types and generated code, but it evaluates project files, which can run code, and restoring
+  uses the network. Source-only first; a full load only if links the owner cares about are missed.
+- **Link rules in each reader.** Rejected by the owner: a framework's or company's convention would be
+  code in a reader, against "a tool's convention is a declaration".
+- **A general query language for rules** (a Datalog or graph pattern over facts). Rejected, session's
+  call: the four kinds cover every hop the brainstorm traced, a pack author can read them, and a query
+  language is a second program to design and test. A new kind is an analyzer change (RULE-1).
+- **A project's own link rules in `yak.json`.** Left out, session's call: the convention met is a
+  company's, which its pack carries; a one-off project convention can be added later as a key.
+- **One graph over every tracked project on the machine.** Rejected by the owner: one store's code must
+  not reach another's.
+- **A resident analyzer refreshed by yakshaver's events.** Deferred, session's call (FRESH-1): it
+  needs a process to keep running, a store kept consistent across writers, and answers marked stale;
+  on-demand reading with a cache answers from current code with none of that. The protocol is a session
+  so a resident reader stays possible.
+- **Pick one link when several match.** Rejected, session's call: impact planning is better served by
+  every candidate marked than by one guess (LINK-5).
+- **Self-contained .NET reader builds.** Rejected, session's call: one build per platform, much larger,
+  for a runtime the owner expects a C# developer to have.
+
+## Risks
+
+- **A reader runs code or uses the network.** The analyzer cannot stop a program it starts. Handled by
+  READ-5: the readers shipped here only parse, are tested to change nothing, and are pinned by version
+  through yakshaver's installs; AMD-1 says plainly what is trusted. A reader from elsewhere is a pack's
+  choice to declare.
+- **False links from route matching.** Two APIs with the same path, or an API outside the graph,
+  would link a call wrongly. Handled by LINK-5: every candidate is listed, marked ambiguous, and an end
+  that matches nothing is listed by `links`. A base URL that picks one API at run time is not read
+  (Left to the builder lists it as a later rule input).
+- **Missing links that look like none.** A hop no rule covers, a file that does not parse, or a
+  project skipped makes an answer short. Handled by IMP-5 for what the analyzer knows it missed;
+  what no rule covers is invisible to it, and TEST-5 on the motivating repositories is the check that
+  the rules cover the traced chain.
+- **Source-only C# misses links.** Types from packages, source generators and conditional compilation
+  are not seen. A reference into a package is still reported as external (FACT-3); generated code is
+  missed, and a link made only through it is missing. Handled by owner's decision to add a full load
+  only if this matters; TEST-5 shows whether it does on the motivating code.
+- **Cold reads are slow.** A large C# solution read whole on every change of any of its files may take
+  seconds to tens of seconds. Handled by measuring (SPEED-1) before deciding on resident readers; the
+  warm path with nothing changed reads nothing.
+- **A reader hangs.** Handled by SKIP-3's timeout: the project is skipped and named.
+- **The cache is damaged or written twice at once.** Handled by CACHE-3: written whole, checked on
+  read, discarded and rebuilt when it fails; concurrent writers write the same content.
+- **Over-broad TypeScript impact.** The built-in reader works at the level of exports, so a change to
+  one route constant reaches every file that imports the object holding it. Accepted, session's call:
+  impact planning would rather over-report; a member-level reading is a later refinement.
+- **A missing runtime surprises a developer** who registered a project only to see impact, not to work
+  on it. Handled by SKIP-1's fix line naming the runtime; the owner accepted the cost.
+- **Private names leak into this repository.** The fixtures and this spec describe the motivating shape
+  without naming it; the real check (TEST-5) keeps its hand-off file and results off every repository.
+
+## Left to the builder
+
+- The names of fact kinds, protocol messages and JSON fields, within FACT-1 and PROTO-1 to PROTO-6, and
+  the rule data's field names within RULE-2 to RULE-5.
+- The text form of `impact`'s answer, within IMP-3 to IMP-5, and the JSON document's shape.
+- Where the graph core sits among the analyzer's modules, and how the built-in reader's facts are taken
+  from the existing reading (`src/reading.rs`, `src/packages.rs`).
+- The readers' folder layout, their .NET target (the current long-term-support release, session's
+  call: .NET 10), and the release component setup for VERS-2.
+- How the cache digest is computed and how the 30-day pruning is tracked.
+- Whether a front end's base-URL setting can narrow an ambiguous link later, as a further rule input.
+- The fixtures' file names and how TEST-1 and TEST-2's cases are spread across test files.
