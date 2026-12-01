@@ -729,8 +729,9 @@ Terms:
   organization's pack's rule for its endpoint group convention and its mediator's handler type.
 
   The item closes once each is filed there. The first slice is proven by TEST-1 and TEST-5 with
-  `yak-analyzer impact`; the `yak` command and its MCP tool are proven in yakshaver's item. Session's
-  call: a work item belongs to one repository.
+  `yak-analyzer impact`; the `yak` command and its MCP tool are proven in yakshaver's items (owner:
+  this item finishes with `yak-analyzer impact`, and new items are created for the `yak` command and
+  the MCP tool).
 
 ## Alternatives considered
 
