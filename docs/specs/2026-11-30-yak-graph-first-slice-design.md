@@ -187,8 +187,9 @@ Terms:
     started with the fix (SKIP-2). An
     entry may name a language for which no reader exists yet: its extensions and, in place of a
     command, that reason (SKIP-2). The built-in reader has no entry: it takes the extensions the
-    existing reading takes (the script, Vue, MDX and HTML files, `package.json`, the tsconfig files
-    and the workspace list), and an entry that names one of those is refused (HO-3).
+    existing reading takes (the script, Vue, MDX and HTML files), and an entry that names one of those
+    is refused (HO-3); it also takes `package.json`, the tsconfig files and the workspace list by
+    name, whatever entry names `.json` or `.yaml`, and those files are never given to another reader.
 
   A project's id is `<owner>/<repository>`, the repository's GitHub owner and name, or
   `<owner>/<repository>#<label>` when yakshaver registered the checkout with a label (`yak project add`
@@ -287,8 +288,11 @@ Terms:
     call's receiver when the receiver is the result of another call in the same method, directly or
     through a local variable assigned once from it: that call's name, its string arguments, and its
     own receiver in the same way, so a chain such as `app.MapGroup("/v1").MapGroup("/items")` is
-    reported whole), or as the value of a declared constant, property or object
-    member (that symbol); and in every case the symbol it is in, whose references then say what else
+    reported whole); as an attribute's argument (the attribute's name, and the argument's position or
+    name, as `[HttpGet("items")]` or `[Route("api/items")]`); as a named argument; as a value assigned
+    to a member, in an assignment or an object initializer (the member's name, as `CommandText`); or
+    as the value of a declared constant, local assigned once, property or object member (that
+    symbol); and in every case the symbol it is in, whose references then say what else
     that symbol uses (FACT-4, RULE-5);
   - **type relations:** for a type, the types it implements or extends, with their type arguments;
     and for a member, the interface or base member it implements or overrides.
@@ -319,17 +323,18 @@ Terms:
   change in the same spirit: a source file that does not parse or cannot be read (RUN-4's item 12) is
   this fact; a `package.json`, workspace list or tsconfig that cannot be read or holds a field of the
   wrong form (items 8 to 11) skip the project's TypeScript and JavaScript files, with RUN-4's line as
-  the reason (SKIP-1); a project root that is not in a git work tree or where git fails (item 7) skips
-  the project whole, since every reader's files are listed through git (READ-4). The hand-off file's own faults and git that cannot be started (items 1 to 6) still stop
+  the reason (SKIP-1); a project root that is not in a git work tree or where git fails (items 7 and 7a)
+  skips the project whole, since every reader's files are listed through git (READ-4). The hand-off file's own faults and git that cannot be started (items 1 to 6) still stop
   the run.
 - **FACT-6** Each project also gives package facts: the packages it publishes (name and version) and
   the packages it depends on (name and range), from the files each ecosystem uses (`package.json` for
   npm; for NuGet, each `.csproj`'s `PackageReference` items, and the package it publishes, named by its
   `PackageId` property, or by the project file's name when it sets none, as NuGet does, and versioned
-  by its `Version` property when it sets one), read as text, never evaluated
+  by its `Version` property when it sets one, and publishing nothing when `IsPackable` is `false`;
+  `package.json`'s `private`, which marks a package not published), read as text, never evaluated
   (owner: package links are found, not declared). The built-in reader gives npm's from the existing
-  reading's packages, which gain the `version` field of `package.json` (`src/packages.rs` keeps a
-  package's name and dependencies today, not its version); the C# reader gives NuGet's.
+  reading's packages, which gain the `version` and `private` fields of `package.json`
+  (`src/packages.rs` keeps a package's name and dependencies today, neither of those); the C# reader gives NuGet's.
 
 ### The C# reader
 
@@ -385,17 +390,25 @@ Terms:
 - **RULE-1** A rule is pack data in the hand-off file. Its kind is one of a fixed set the analyzer
   knows (RULE-2 to RULE-5), and everything else about it, method names, property and interface names,
   file globs, the HTTP method a call name means, is the rule's data (owner: link rules are pack data).
-  The analyzer names no framework, library or company convention. Session's call for the fixed set of
+  The analyzer names no framework, library or company convention. A type or member name in a rule
+  matches a symbol's simple name when the rule gives no namespace, and its full name when it gives
+  one; a generic type is named without its type arguments and matches every arity unless the rule
+  gives one (as ``IHandler`2``). An unresolved name (FACT-3) matches when its last part is the rule's
+  simple name and, when the rule gives a namespace, that namespace is among its candidates (CS-3).
+  Session's call for the fixed set of
   kinds: each kind is a general way facts become a link end, as a declaration key is a general way a
   file becomes an entry point; a new kind is an analyzer change, a new framework is not.
 - **RULE-2** **HTTP route** rules make route ends. A route end has an HTTP method (or any) and a path
   template. A rule says which string uses are route templates: the argument at a given position of
-  calls with given names, each name with its HTTP method (as `MapGet` with GET). It may add prefixes,
-  from two sources:
+  calls with given names, each name with its HTTP method (as `MapGet` with GET), or an attribute's
+  argument (below). It may add prefixes, from the sources below:
   - **a group type:** a type that implements or extends a given type supplies a prefix, the value of
     its property or constant with a given name. The rule says which routes the prefix joins: those
     mapped in types of the same namespace as the group type, or those mapped in types nested inside
     it (declared within its body);
+  - **an attribute:** an attribute with a given name on a method supplies the route template from a
+    given argument, with its HTTP method (as `HttpGet`); the same attribute, or another named one, on
+    the method's type supplies a prefix (as a controller's `Route`);
   - **a group call:** a call with a given name (as a framework's `MapGroup`) supplies its string
     argument at a given position as a prefix, joined to the routes mapped on the value the call
     returns, as the receiver chain FACT-1 reports shows.
@@ -404,7 +417,8 @@ Terms:
   it. Session's call.
 
   A route under several prefixes takes them all, outermost first: a group type's, then each group
-  call's along the receiver chain from the outermost call in. Session's call: the type-and-namespace
+  call's along the receiver chain from the outermost call in, or an attribute's on the type before
+  one on the method. Session's call: the type-and-namespace
   source covers the organization's convention the brainstorm met, and the call-receiver source the
   framework's own route groups; a route mapped on a value passed between methods takes no prefix, and
   matches nothing (Risks).
@@ -422,7 +436,9 @@ Terms:
   the message type through a call with a given name (as `Send`) may be required, so that a mere
   mention does not count; the rule says.
 - **RULE-5** **Procedure** rules make procedure-call ends. A rule says which string uses name a
-  procedure: the argument at a given position of calls with given names, or a string constant used in
+  procedure: the argument at a given position of calls with given names; a value assigned to a member
+  with a given name (as `CommandText`), when the same method's references include a given symbol; or a
+  string constant used in
   a method whose references (FACT-1) include a given symbol (as a `CommandType.StoredProcedure` member,
   which is how the motivating code marks a procedure call). In the second form only a constant shaped
   like an object name counts: one or two names joined by a dot, each a SQL identifier, bracketed or
@@ -441,10 +457,13 @@ Terms:
 
 ### Links
 
-- **LINK-1** A link joins two places. It is either a reference a reader reported, inside one project or
-  across (a C# `ProjectReference`, a TypeScript import of a workspace package), or a match the core made
-  between link ends (LINK-2 to LINK-4), inside one project or across projects (session's call, from the
-  idea review: a route prefix and a mediator's dispatch are both inside one repository).
+- **LINK-1** A link joins two places. It is either a reference a reader reported, inside one project
+  (a C# `ProjectReference` within the project's root, a TypeScript import of a workspace package), or
+  a match the core made between link ends (LINK-2 to LINK-4), inside one project or across projects
+  (session's call, from the idea review: a route prefix and a mediator's dispatch are both inside one
+  repository). A reader reads one project's root, so a reference never crosses projects by itself: a
+  `ProjectReference` that leads outside the root is a fact of its own, its types are unresolved
+  (FACT-3), and the link to another project, if any, is a package link (LINK-4).
 - **LINK-2** A call end matches a route end when their methods agree (either may be any) and their
   paths agree after both are brought to one form: the scheme, host and query are dropped; the path is
   split on `/`, empty segments dropped; each segment that holds a placeholder, whatever its style
@@ -463,7 +482,10 @@ Terms:
   idea review: a consumer pinned to an old version is still affected, later. An import of the package
   lands on the file and export it resolves to in the publishing project's source, by the existing
   reading's mapping of build output back to source; an import it cannot map lands on the publishing
-  project's package as a whole.
+  project's package as a whole. A C# reference to an external symbol whose package another project
+  publishes lands on the symbol of that full name in the publishing project: the name as written,
+  under each of its candidate namespaces (CS-3); one match is exact, several are ambiguous, and none
+  lands on the publishing project's package as a whole.
 - **LINK-5** A link has a state (session's call, from the idea review):
   - **exact:** every match is in one target: for an HTTP call, one project's routes of that path (a
     call with no method matching the GET and the DELETE of one path in one API is exact, linked to
@@ -484,10 +506,11 @@ Terms:
   SKIP-1) cannot be judged: it is shown as unknown, naming the project (owner: unknown, not absent).
   A link end that matched nothing is shown as unknown, naming the skipped projects that could hold its
   match, when there are any, and as matching nothing otherwise. A skipped project could hold the match
-  of an HTTP call end when a route rule applies to it (RULE-7) and some of its files were not read; of
-  a procedure call end, when files of the reader entry that declares procedures were not read in it
-  (the reader entry says which kinds of declaration that link to its files: `procedure` for the SQL
-  reader; HO-2, OWED-2); of a package dependency, when its package files were not read. Session's
+  of an end when files of a reader entry that supplies the kind of end it matches were not read in
+  that project. Each reader entry says which kinds its files supply (HO-2, OWED-2): `route` and
+  `package` for the C# reader, `procedure` for the SQL reader; the built-in reader supplies `route`,
+  `call` and `package`. An entry for a language with no reader yet says what that language's reader
+  would supply, or nothing. Session's
   call: an unread Python folder must not turn every unmatched call in the store into unknown.
 
 ### Impact
@@ -503,8 +526,8 @@ Terms:
   - an HTTP link: the place holding the call end depends on the place holding the route end;
   - a dispatch link: a place that sends the message type depends on the handler;
   - a procedure link: the place holding the procedure call depends on the procedure;
-  - a package link: the depending project's places that import the package depend on the publishing
-    project's places they import.
+  - a package link: the depending project's places that import or reference the package depend on the
+    publishing project's places they land on (LINK-4).
 
   Session's call: the question is "what does changing this affect", so the answer follows uses
   backwards.
@@ -545,9 +568,8 @@ Terms:
 - **SKIP-1** A project whose files need a reader that cannot run on this machine is read without those
   files, and is named in every answer, with which language was not read, why, and the fix (owner:
   skipped, never silently; the fix, from the idea review). Such a project is **skipped in part**; a
-  project none of whose files could be read is **skipped whole**. Both are skipped projects for
-  LINK-6: a link end that matches nothing while any project is skipped, whole or in part, is unknown,
-  naming those projects, not unmatched, since its match may be in the files not read. Session's call.
+  project none of whose files could be read is **skipped whole**. Both are skipped projects, and
+  LINK-6 says when an end that matched nothing is unknown because of one. Session's call.
 - **SKIP-2** When the engine knows a reader cannot start, the hand-off file says why instead of giving
   a command, with the fix: the reader is not installed (the fix: the `yak` command that installs it),
   or no reader exists yet for a language the pack knows (the fix: none yet; the reason names the
@@ -562,7 +584,10 @@ Terms:
   the command that updates the reader; for every other failure, it is the command that updates the
   reader, which the hand-off file's reader entry carries (OWED-1), and, if it fails again,
   to report the failure with the lines shown. The reader is not
-  started again in that run, and every project it had still to read is skipped in part. A reader times
+  started again in that run after it exits, times out or breaks the protocol: the project it was
+  reading and every project it had still to read are skipped in part. A `failed` answer skips only the
+  project it was reading in part, and the reader goes on to the next. Projects are read in the order
+  of their ids, by UTF-8 bytes, so which projects a failure skips is the same on every run (CMD-4). A reader times
   out when its `hello` takes more than 30 seconds, or its answer to one `read` request more than 300
   seconds; after `shutdown`, a reader still running after 10 seconds is ended, which is not a failure.
   Session's call for the numbers, the builder's to change once measured (SPEED-1).
@@ -666,7 +691,8 @@ Terms:
 - **AMD-1** `README.md` changes with this item: the analyzer reads TypeScript and JavaScript itself and
   other languages through reader programs; it may start `git` and the reader programs yak names; and a
   reader it starts is trusted not to run the project's code or use the network, which the readers this
-  repository ships are tested for (READ-5). "Analyze other languages" leaves "What it will not do".
+  repository ships are tested for (READ-5); and the programs it starts are those the hand-off file
+  names, so the file is trusted as yak's tool installs are (Risks). "Analyze other languages" leaves "What it will not do".
   CONTRIBUTING.md's "It only reads" rule gains the same exception, stated as a rule on readers.
 - **OWED-1** These go to yakshaver, through a work item this item opens there, and not in this
   repository:
@@ -682,7 +708,7 @@ Terms:
   - the tool-servers spec's non-goal against one tool merging codegraph and graphify, and its rejected
     alternative of rebuilding them as too big, amended for this work.
 - **OWED-2** These go to yakshaver-pack, through a work item this item opens there: the readers as
-  pinned tools with the runtime each needs; the generic pack's rules for the frameworks the first
+  pinned tools with the runtime each needs, their extensions and the kinds of declaration each supplies (LINK-6); the generic pack's rules for the frameworks the first
   slice meets (minimal-API route calls, a stored procedure call by command type); and the
   organization's pack's rule for its endpoint group convention and its mediator's handler type.
 
@@ -756,6 +782,16 @@ Terms:
   may take tens of seconds. Accepted for this slice and measured (SPEED-1) before a cache or resident
   readers are chosen.
 - **A reader hangs.** Handled by SKIP-3's timeout: the project is skipped and named.
+- **The hand-off file names programs the analyzer runs.** Whoever can write the file can make the
+  analyzer start a program, with the user's environment. The file is written by yak under `~/.yak/`,
+  in the user's own home, which is the trust yak's tool installs already rest on: a person who can
+  write there can change the installed tools themselves. Handled by AMD-1 saying so; the analyzer starts
+  only the commands the file gives, with no shell (READ-6).
+- **String uses the readers do not report.** A route or procedure name reached through a field set in
+  a constructor, a method's return value, a configuration file, or a string built across methods gives
+  no end, and its link is missing without a note. Accepted for this slice, session's call: FACT-1's
+  forms cover the shapes the brainstorm traced and the common framework ones; TEST-5 on the motivating
+  repositories shows what is still missed there.
 - **Over-broad C# impact at a mapping method.** A route end's place is the method that maps it, so a
   type that maps many routes in one method makes each route's handler reach every route mapped there
   and all their callers. Accepted, session's call: the motivating shape maps one route per endpoint
