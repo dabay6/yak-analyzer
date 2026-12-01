@@ -11,8 +11,10 @@
 //! too when a project that could hold its match was not read whole (yak-graph spec LINK-6).
 
 mod calls;
+mod dispatch;
 mod names;
 mod paths;
+mod procedures;
 mod routes;
 #[cfg(test)]
 mod sample;
@@ -22,6 +24,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 
 use paths::Path;
+use procedures::ObjectName;
 
 use crate::facts::{Declaration, Facts, File, SymbolKind};
 use crate::hand_off::rules::{Kind, Method, Rule};
@@ -81,6 +84,16 @@ pub enum EndKind {
         /// Its path, or nothing when it is not a constant: a call made at run time.
         path: Option<Path>,
     },
+    /// A procedure call (yak-graph spec RULE-5).
+    ProcedureCall {
+        /// The procedure's name, or nothing when it is not a constant: a call made at run time.
+        name: Option<ObjectName>,
+    },
+    /// A procedure a script creates or alters, which needs no rule (yak-graph spec RULE-5).
+    Procedure {
+        /// The procedure's name.
+        name: ObjectName,
+    },
 }
 
 /// A link the core made: from the place that depends to the place it depends on.
@@ -101,6 +114,10 @@ pub struct Link {
 pub enum LinkKind {
     /// An HTTP call matched to a route (yak-graph spec LINK-2).
     Http,
+    /// A place that sends a message, linked to the message's handler (yak-graph spec RULE-4).
+    Dispatch,
+    /// A procedure call matched to the procedure (yak-graph spec LINK-3).
+    Procedure,
 }
 
 /// Whether a link is the one match, or one of several (yak-graph spec LINK-5).
@@ -156,17 +173,24 @@ pub fn link(projects: &[Project<'_>]) -> Graph {
             match &rule.kind {
                 Kind::Route(route) => ends.extend(routes::ends(index, route)),
                 Kind::Call(call) => ends.extend(calls::ends(index, call)),
-                Kind::Dispatch(_) | Kind::Procedure(_) => {}
+                Kind::Procedure(procedure) => ends.extend(procedures::ends(index, procedure)),
+                Kind::Dispatch(dispatch) => links.extend(dispatch::links(index, dispatch)),
             }
         }
+
+        // A procedure's ends on the declaring side need no rule (yak-graph spec RULE-5).
+        ends.extend(procedures::declared(index));
     }
 
     ends.sort();
     ends.dedup();
 
-    let (http, unmatched) = http_calls(&ends);
+    let (http, mut unmatched) = http_calls(&ends);
+    let (procedure, missed) = procedure_calls(&ends);
 
+    unmatched.extend(missed);
     links.extend(http);
+    links.extend(procedure);
     links.sort();
     links.dedup();
 
@@ -234,6 +258,46 @@ fn http_calls(ends: &[End]) -> (Vec<Link>, Vec<End>) {
     (links, unmatched)
 }
 
+/// Matches each procedure call with a name to every declaration of that procedure, and gives the calls
+/// that matched none (yak-graph spec LINK-3, LINK-5).
+fn procedure_calls(ends: &[End]) -> (Vec<Link>, Vec<End>) {
+    let declared: Vec<(&Place, &ObjectName)> = ends
+        .iter()
+        .filter_map(|end| {
+            if let EndKind::Procedure { name } = &end.kind {
+                Some((&end.place, name))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let mut links = Vec::new();
+    let mut unmatched = Vec::new();
+
+    for end in ends {
+        let EndKind::ProcedureCall { name: Some(name) } = &end.kind else {
+            continue;
+        };
+        let targets: Vec<(Place, LinkKind)> = declared
+            .iter()
+            .filter(|(_, declared)| *declared == name)
+            .map(|(place, _)| ((*place).clone(), LinkKind::Procedure))
+            .collect();
+
+        if targets.is_empty() {
+            unmatched.push(end.clone());
+            continue;
+        }
+
+        // A script that creates the procedure and others that alter it are one object.
+        let ambiguous = projects(targets.iter().map(|(place, _)| place)) > 1;
+
+        links.extend(linked(&end.place, targets, ambiguous));
+    }
+
+    (links, unmatched)
+}
+
 /// Whether two methods agree: they are the same, or either is any.
 fn agree(one: &Method, other: &Method) -> bool {
     matches!(one, Method::Any) || matches!(other, Method::Any) || one == other
@@ -278,7 +342,8 @@ fn projects<'p>(places: impl IntoIterator<Item = &'p Place>) -> usize {
 fn judged(end: End, projects: &[&Project<'_>]) -> Unmatched {
     let supply = match &end.kind {
         EndKind::Call { .. } => Some(Supply::Route),
-        EndKind::Route { .. } => None,
+        EndKind::ProcedureCall { .. } => Some(Supply::Procedure),
+        EndKind::Route { .. } | EndKind::Procedure { .. } => None,
     };
     let unknown = projects
         .iter()

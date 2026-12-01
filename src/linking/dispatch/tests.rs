@@ -1,0 +1,170 @@
+//! The links a mediator's dispatch makes, from the places that send a message to its handler (yak-graph
+//! spec RULE-4, CS-4, TEST-3).
+
+use serde_json::{Value as Json, json};
+
+use super::links;
+use crate::facts::{Argument, Facts, File, Reference, Relation, SymbolKind};
+use crate::hand_off::rules::{Kind, Position};
+use crate::linking::sample::{declared, file, place, project, resolved, rule, top_type, unresolved};
+use crate::linking::{Index, Link, LinkKind, Place, State};
+
+/// The links the rule written makes of the API below.
+fn read(written: &Json) -> Vec<Link> {
+    let Kind::Dispatch(rule) = rule(written).kind else {
+        panic!("the rule is a dispatch rule");
+    };
+    let facts = api();
+    let project = project("acme/api", &[], &facts);
+
+    links(&Index::new(&project), &rule)
+}
+
+/// An API whose endpoint sends a query through a mediator to its handler, and whose test only builds
+/// the query.
+fn api() -> Facts {
+    let mut handler = unresolved("IRequestHandler", &["Acme.Mediator"]);
+    let query = || resolved("GetItem", "Acme.Api.Items.GetItem");
+
+    handler.arity = 2;
+
+    Facts {
+        files: vec![
+            File {
+                declarations: vec![top_type("Acme.Api.Items", "GetItem", 3)],
+                ..file("Items/GetItem.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Items", "GetItemHandler", 5),
+                    declared(SymbolKind::Member, "Acme.Api.Items.GetItemHandler", "Handle", 9),
+                ],
+                relations: vec![Relation {
+                    from: "Acme.Api.Items.GetItemHandler".to_owned(),
+                    to: handler,
+                    arguments: vec![query(), resolved("Item", "Acme.Api.Items.Item")],
+                }],
+                ..file("Items/GetItemHandler.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Items", "GetItemEndpoint", 4),
+                    declared(SymbolKind::Member, "Acme.Api.Items.GetItemEndpoint", "Map", 6),
+                ],
+                references: vec![Reference {
+                    within: Some("Acme.Api.Items.GetItemEndpoint.Map".to_owned()),
+                    to: query(),
+                    call: Some(Argument {
+                        call: unresolved("Send", &["Acme.Mediator"]),
+                        position: Position::Index(0),
+                        receiver: None,
+                    }),
+                    line: 8,
+                }],
+                ..file("Items/GetItemEndpoint.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Tests", "GetItemTests", 3),
+                    declared(SymbolKind::Member, "Acme.Api.Tests.GetItemTests", "Builds", 6),
+                ],
+                references: vec![Reference {
+                    within: Some("Acme.Api.Tests.GetItemTests.Builds".to_owned()),
+                    to: query(),
+                    call: None,
+                    line: 12,
+                }],
+                ..file("Tests/GetItemTests.cs")
+            },
+        ],
+        ..Facts::default()
+    }
+}
+
+/// The handler type's place.
+fn handler() -> Place {
+    place(
+        "acme/api",
+        "Items/GetItemHandler.cs",
+        Some("Acme.Api.Items.GetItemHandler"),
+        5,
+    )
+}
+
+/// The handling method's place.
+fn handle() -> Place {
+    place(
+        "acme/api",
+        "Items/GetItemHandler.cs",
+        Some("Acme.Api.Items.GetItemHandler.Handle"),
+        9,
+    )
+}
+
+/// A dispatch link, exact.
+fn dispatched(from: Place, to: Place) -> Link {
+    Link {
+        from,
+        to,
+        kind: LinkKind::Dispatch,
+        state: State::Exact,
+    }
+}
+
+#[test]
+fn links_a_place_that_sends_the_message_to_its_handler_and_its_handling_members() {
+    let map = place(
+        "acme/api",
+        "Items/GetItemEndpoint.cs",
+        Some("Acme.Api.Items.GetItemEndpoint.Map"),
+        8,
+    );
+
+    assert_eq!(
+        read(&json!({
+            "kind": "dispatch",
+            "handler": "IRequestHandler`2",
+            "message": 0,
+            "sends": ["Send"],
+            "handles": ["Handle", "HandleAsync"]
+        })),
+        vec![dispatched(map.clone(), handler()), dispatched(map, handle())]
+    );
+}
+
+#[test]
+fn links_every_place_that_references_the_message_when_the_rule_names_no_call() {
+    let map = place(
+        "acme/api",
+        "Items/GetItemEndpoint.cs",
+        Some("Acme.Api.Items.GetItemEndpoint.Map"),
+        8,
+    );
+    let builds = place(
+        "acme/api",
+        "Tests/GetItemTests.cs",
+        Some("Acme.Api.Tests.GetItemTests.Builds"),
+        12,
+    );
+
+    assert_eq!(
+        read(&json!({ "kind": "dispatch", "handler": "IRequestHandler", "message": 0, "handles": ["Handle"] })),
+        vec![
+            dispatched(map.clone(), handler()),
+            dispatched(map, handle()),
+            dispatched(builds.clone(), handler()),
+            dispatched(builds, handle()),
+        ]
+    );
+}
+
+#[test]
+fn makes_no_link_for_another_handler_type_or_arity() {
+    for handler in ["INotificationHandler", "IRequestHandler`1"] {
+        assert_eq!(
+            read(&json!({ "kind": "dispatch", "handler": handler, "message": 0, "handles": ["Handle"] })),
+            Vec::new(),
+            "{handler}"
+        );
+    }
+}

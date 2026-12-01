@@ -4,7 +4,10 @@
 use serde_json::json;
 
 use super::paths::{Path, form};
-use super::sample::{argument, constant, declared, file, place, project, rule, string, top_type, unresolved};
+use super::procedures::ObjectName;
+use super::sample::{
+    argument, constant, declared, file, place, procedure, project, rule, string, top_type, unresolved,
+};
 use super::{End, EndKind, Graph, Link, LinkKind, Place, Project, State, Unmatched, link};
 use crate::facts::{Facts, File, SymbolKind, Value};
 use crate::hand_off::rules::{Method, Rule};
@@ -317,6 +320,171 @@ fn applies_a_rule_only_to_the_projects_it_is_listed_under() {
                 method: method("GET"),
                 path: path("items/{id}"),
             },
+        }]
+    );
+}
+
+/// The rule of a data layer that runs a procedure by the name passed to `ExecuteProcedure`.
+fn data_rules() -> Vec<Rule> {
+    vec![rule(&json!({
+        "kind": "procedure",
+        "calls": [{ "name": "ExecuteProcedure", "argument": 0 }]
+    }))]
+}
+
+/// A data layer whose repository runs each procedure given: its name and its line.
+fn data(calls: &[(&str, u32)]) -> Facts {
+    Facts {
+        files: vec![File {
+            strings: calls
+                .iter()
+                .map(|(name, line)| {
+                    string(
+                        "Acme.Data.ItemRepository.Get",
+                        constant(name),
+                        argument(unresolved("ExecuteProcedure", &[]), 0),
+                        *line,
+                    )
+                })
+                .collect(),
+            ..file("Data/ItemRepository.cs")
+        }],
+        ..Facts::default()
+    }
+}
+
+/// A database project of the scripts given: each script's path, and the schema and name of the
+/// procedure it creates or alters.
+fn database(scripts: &[(&str, &str, &str)]) -> Facts {
+    Facts {
+        files: scripts
+            .iter()
+            .map(|(path, schema, name)| File {
+                declarations: vec![procedure(schema, name)],
+                ..file(path)
+            })
+            .collect(),
+        ..Facts::default()
+    }
+}
+
+/// The place of a procedure call the data layer makes.
+fn run_at(line: u32) -> Place {
+    place(
+        "acme/data",
+        "Data/ItemRepository.cs",
+        Some("Acme.Data.ItemRepository.Get"),
+        line,
+    )
+}
+
+/// A procedure's name, as it is compared.
+fn object(schema: &str, name: &str) -> ObjectName {
+    ObjectName {
+        schema: schema.to_owned(),
+        name: name.to_owned(),
+    }
+}
+
+#[test]
+fn links_a_procedure_call_to_every_script_of_its_procedure_in_one_project_exactly() {
+    let data_rules = data_rules();
+    let data = data(&[("bp.get_item", 31), ("bp.missing", 32)]);
+    let database = database(&[
+        ("bp/get_item.sql", "bp", "get_item"),
+        ("bp/alter_get_item.sql", "BP", "GET_ITEM"),
+    ]);
+    let graph = link(&[
+        project("acme/data", &data_rules, &data),
+        project("acme/db", &[], &database),
+    ]);
+
+    assert_eq!(
+        graph.links,
+        vec![
+            exact(
+                run_at(31),
+                place("acme/db", "bp/alter_get_item.sql", Some("BP.GET_ITEM"), 1),
+                LinkKind::Procedure
+            ),
+            exact(
+                run_at(31),
+                place("acme/db", "bp/get_item.sql", Some("bp.get_item"), 1),
+                LinkKind::Procedure
+            ),
+        ]
+    );
+    assert_eq!(
+        graph.unmatched,
+        vec![Unmatched {
+            end: End {
+                place: run_at(32),
+                kind: EndKind::ProcedureCall {
+                    name: Some(object("bp", "missing")),
+                },
+            },
+            unknown: Vec::new(),
+        }]
+    );
+}
+
+#[test]
+fn marks_a_procedure_call_ambiguous_when_two_projects_declare_its_procedure() {
+    let data_rules = data_rules();
+    let data = data(&[("[bp].[get_item]", 31)]);
+    let (database, copy) = (
+        database(&[("bp/get_item.sql", "bp", "get_item")]),
+        database(&[("bp/get_item.sql", "bp", "get_item")]),
+    );
+    let graph = link(&[
+        project("acme/data", &data_rules, &data),
+        project("acme/db", &[], &database),
+        project("acme/db-copy", &[], &copy),
+    ]);
+    let original = place("acme/db", "bp/get_item.sql", Some("bp.get_item"), 1);
+    let copied = place("acme/db-copy", "bp/get_item.sql", Some("bp.get_item"), 1);
+
+    assert_eq!(
+        graph.links,
+        vec![
+            ambiguous(run_at(31), original.clone(), LinkKind::Procedure, vec![copied.clone()]),
+            ambiguous(run_at(31), copied, LinkKind::Procedure, vec![original]),
+        ]
+    );
+}
+
+#[test]
+fn marks_a_procedure_call_that_matched_nothing_unknown_when_a_projects_scripts_went_unread() {
+    let data_rules = data_rules();
+    let data = data(&[("bp.get_item", 31)]);
+    let web = Facts::default();
+    let database = Facts::default();
+    let graph = link(&[
+        project("acme/data", &data_rules, &data),
+        Project {
+            id: "acme/db",
+            rules: &[],
+            facts: &database,
+            unread: &[Supply::Procedure],
+        },
+        Project {
+            id: "acme/web",
+            rules: &[],
+            facts: &web,
+            unread: &[Supply::Route],
+        },
+    ]);
+
+    assert_eq!(
+        graph.unmatched,
+        vec![Unmatched {
+            end: End {
+                place: run_at(31),
+                kind: EndKind::ProcedureCall {
+                    name: Some(object("bp", "get_item")),
+                },
+            },
+            unknown: vec!["acme/db".to_owned()],
         }]
     );
 }
