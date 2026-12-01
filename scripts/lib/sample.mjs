@@ -191,6 +191,37 @@ export const compare = (before, after) => {
 };
 
 /**
+ * The judged keys that name another group in a new list of the groups added than in the list they were judged on,
+ * or none, since a key is a group's place in its list and a run again can move it.
+ *
+ * @param {(Group & { key: string })[]} previous - The list the judgments were made on.
+ * @param {(Group & { key: string })[]} next - The new list.
+ * @param {Record<string, unknown>} judged - The judgments, by key.
+ * @returns {string[]} The keys whose group is not the same in both lists.
+ */
+export const moved = (previous, next, judged) => {
+  /**
+   * Each group's identity, by its key.
+   *
+   * @param {(Group & { key: string })[]} list - The groups.
+   * @returns {Map<string, string>} Their identities.
+   */
+  const byKey = (list) => {
+    return new Map(
+      list.map((group) => {
+        return [group.key, identity(group)];
+      })
+    );
+  };
+  const was = byKey(previous);
+  const now = byKey(next);
+
+  return Object.keys(judged).filter((key) => {
+    return was.get(key) === undefined || was.get(key) !== now.get(key);
+  });
+};
+
+/**
  * The groups of the owner's sample, from its judged list's headings.
  *
  * @param {string} text - The sample's Markdown.

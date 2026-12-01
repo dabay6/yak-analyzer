@@ -9,7 +9,8 @@
  *   handoffs <set>...         copy the comparison's hand-off files of each set, `siblings` pointed at the copy
  *   run <binary> <set> <out>  run `duplication --all` with each hand-off file of the set, into `runs/<out>/`
  *   diff [<before> <after>]   compare each root's groups: groups of statements removed, changed or added, and the
- *                             groups of pieces added (`diff.json`, and `added.json` for the repository roots)
+ *                             groups of pieces added (`diff.json`, and `added.json` for the repository roots);
+ *                             it refuses when a judged key would name another group
  *   owner                     match each group of the owner's sample against the groups added (`owner.json`)
  *   found <run> <S>...        the groups of one run that match the sample groups named (SAMPLE-2a)
  *   evidence <n>              write the groups added and not yet judged, with their code, in n chunks in `judge/`
@@ -21,7 +22,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { asCopies, compare, groupsOf, isScript, judgment, matches, pick, sampled, seeded } from './lib/sample.mjs';
+import {
+  asCopies,
+  compare,
+  groupsOf,
+  isScript,
+  judgment,
+  matches,
+  moved,
+  pick,
+  sampled,
+  seeded,
+} from './lib/sample.mjs';
 import { fail } from './lib/run.mjs';
 
 /** The most lines of a copy the evidence quotes. */
@@ -297,6 +309,12 @@ const diff = (before, after) => {
     };
 
     console.log(name, JSON.stringify(counts));
+  }
+
+  const shifted = moved(load(join(REPORT, 'added.json'), []), added, load(join(REPORT, 'judgments.json'), {}));
+
+  if (shifted.length > 0) {
+    fail(`judgments.json judges groups that are other groups in this run: ${shifted.join(' ')}`);
   }
 
   save(report, join(REPORT, 'diff.json'));

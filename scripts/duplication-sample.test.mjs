@@ -9,6 +9,7 @@ import {
   isScript,
   judgment,
   matches,
+  moved,
   outsideScript,
   pick,
   sampled,
@@ -121,6 +122,29 @@ test('the same groups before and after give nothing removed or added', () => {
   ]);
 
   assert.deepEqual(compare([kept], [kept]), { added: [], beside: 0, pieces: [], removed: [], statements: 1 });
+});
+
+test('a judged key whose place now holds another group, or no group it was judged on, is named', () => {
+  const first = {
+    key: 'root:p1',
+    ...group('properties', [
+      ['src/a.ts', 2, 4],
+      ['src/b.ts', 2, 4],
+    ]),
+  };
+  const second = {
+    key: 'root:p2',
+    ...group('children', [
+      ['src/c.ts', 2, 4],
+      ['src/d.ts', 2, 4],
+    ]),
+  };
+  const shifted = { ...second, key: 'root:p1' };
+
+  assert.deepEqual(moved([first, second], [first, second], { 'root:p1': {}, 'root:p2': {} }), []);
+  assert.deepEqual(moved([first, second], [shifted], { 'root:p1': {}, 'root:p2': {} }), ['root:p1', 'root:p2']);
+  assert.deepEqual(moved([], [first], { 'root:p1': {} }), ['root:p1']);
+  assert.deepEqual(moved([first], [shifted], {}), []);
 });
 
 test("reads the owner's sample from its headings", () => {
