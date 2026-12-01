@@ -486,7 +486,13 @@ const COMMANDS = {
     diff(rest[0] ?? 'before', rest[1] ?? 'after');
   },
   evidence: () => {
-    evidence(Number(rest[0]));
+    const chunks = Number(rest[0]);
+
+    if (!Number.isInteger(chunks) || chunks < 1) {
+      fail(`evidence needs a count of chunks that is a whole number above 0, not ${rest[0]}`);
+    }
+
+    evidence(chunks);
   },
   found: () => {
     found(rest[0], rest.slice(1));
