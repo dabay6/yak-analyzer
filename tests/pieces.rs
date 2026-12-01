@@ -804,6 +804,37 @@ fn a_group_of_pieces_is_new_where_a_copy_is_pasted_or_removed_and_unchanged_othe
 }
 
 #[test]
+fn a_group_of_pieces_is_new_where_a_copy_is_edited() {
+    let project = Project::new("pieces-edited");
+    let jitter = |name: &str, first: &str, on: &str| {
+        settings(name, first).replace("\"linear\",", &format!("\"linear\",\n    jitter: {on},"))
+    };
+
+    project
+        .write("src/edited-1.ts", &jitter("first", "label: 1", "true"))
+        .write("src/edited-2.ts", &jitter("second", "level: 2", "true"))
+        .commit();
+    project.git(&["switch", "--quiet", "-c", "branch"]);
+    project
+        .write("src/edited-2.ts", &jitter("second", "level: 2", "false"))
+        .commit();
+
+    let hand_off = declaring(&project, json!({ "duplicationMinimum": 10 }));
+    let run = audited(&project, &["--hand-off", &hand_off, "--base", "main"]);
+
+    // Editing the last property of one copy leaves a shorter run, a group the base lacks, so it is new,
+    // and its message says what the base had (spec TELL-5; duplication spec FRESH-1, FRESH-3).
+    assert_eq!(
+        results(&run),
+        [(
+            "2 copies of a run of 3 properties, 3 lines (11 tokens): `src/edited-1.ts` lines 4–6, \
+             `src/edited-2.ts` lines 4–6. The base reports no group of this run.",
+            Some("new")
+        )]
+    );
+}
+
+#[test]
 fn a_group_of_pieces_loses_its_copies_in_unreported_files() {
     let project = Project::new("pieces-unreported");
 
