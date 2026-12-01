@@ -1740,8 +1740,8 @@ fn reports_each_group_once_at_its_copies_with_its_size_in_its_property_bag() {
              `src/c.ts` lines 2–6."
         )
     );
-    // Its property bag holds its size and its copies in the order of its locations (duplication spec
-    // DUP-3).
+    // Its property bag holds its size, its copies in the order of its locations, and the kind and length
+    // of its runs (duplication spec DUP-3; inside statements spec TELL-2).
     assert_eq!(
         result["properties"]["duplication"],
         json!({
@@ -1750,6 +1750,8 @@ fn reports_each_group_once_at_its_copies_with_its_size_in_its_property_bag() {
                 { "endLine": 6, "path": "src/b.ts", "startLine": 2 },
                 { "endLine": 6, "path": "src/c.ts", "startLine": 2 },
             ],
+            "kind": "statements",
+            "length": 3,
             "lines": 5,
             "tokens": 20,
         })
