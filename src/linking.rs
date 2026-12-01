@@ -10,15 +10,21 @@
 //! is unknown and matches nothing; an end with one that matches nothing is listed apart, and is unknown
 //! too when a project that could hold its match was not read whole (yak-graph spec LINK-6).
 
+mod calls;
 mod names;
 mod paths;
+mod routes;
 #[cfg(test)]
 mod sample;
+#[cfg(test)]
+mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use paths::Path;
 
 use crate::facts::{Declaration, Facts, File, SymbolKind};
-use crate::hand_off::rules::Rule;
+use crate::hand_off::rules::{Kind, Method, Rule};
 use crate::hand_off::store::Supply;
 
 /// One project as the graph links it.
@@ -46,6 +52,241 @@ pub struct Place {
     pub symbol: Option<String>,
     /// The line.
     pub line: u32,
+}
+
+/// A link end: a fact a rule gave a link meaning, at its place.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct End {
+    /// Where it is.
+    pub place: Place,
+    /// What it means.
+    pub kind: EndKind,
+}
+
+/// What a link end means.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EndKind {
+    /// An HTTP route (yak-graph spec RULE-2).
+    Route {
+        /// The method it answers, or any.
+        method: Method,
+        /// Its path, with every prefix it is mapped under, or nothing when a part of it is not a
+        /// constant.
+        path: Option<Path>,
+    },
+    /// An HTTP call (yak-graph spec RULE-3).
+    Call {
+        /// The method it sends, or any.
+        method: Method,
+        /// Its path, or nothing when it is not a constant: a call made at run time.
+        path: Option<Path>,
+    },
+}
+
+/// A link the core made: from the place that depends to the place it depends on.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Link {
+    /// The place that depends.
+    pub from: Place,
+    /// The place it depends on.
+    pub to: Place,
+    /// What made the link.
+    pub kind: LinkKind,
+    /// Whether it is the one match, or one of several.
+    pub state: State,
+}
+
+/// What made a link.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LinkKind {
+    /// An HTTP call matched to a route (yak-graph spec LINK-2).
+    Http,
+}
+
+/// Whether a link is the one match, or one of several (yak-graph spec LINK-5).
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum State {
+    /// Every match is in one target.
+    Exact,
+    /// The matches lie in more than one target, and none is chosen.
+    Ambiguous {
+        /// The other candidates.
+        others: Vec<Place>,
+    },
+}
+
+/// An end with a constant path or name that matched nothing (yak-graph spec LINK-5, LINK-6).
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Unmatched {
+    /// The end.
+    pub end: End,
+    /// The projects that could hold its match, whose files that supply it were not read; with none, it
+    /// matches nothing.
+    pub unknown: Vec<String>,
+}
+
+/// What the rules made of every project's facts, and what was matched.
+#[derive(Debug, PartialEq)]
+pub struct Graph {
+    /// Every link end, in the order of their places.
+    pub ends: Vec<End>,
+    /// Every link the core made, in the order of their places.
+    pub links: Vec<Link>,
+    /// The ends with a constant path or name that matched nothing.
+    pub unmatched: Vec<Unmatched>,
+}
+
+/// Makes the link ends of each project's facts by the rules listed under it, and matches the ends into
+/// links.
+pub fn link(projects: &[Project<'_>]) -> Graph {
+    let mut ordered: Vec<&Project<'_>> = projects.iter().collect();
+
+    // Projects are taken in the order of their ids, so the same projects always give the same links
+    // (yak-graph spec CMD-4).
+    ordered.sort_by_key(|project| project.id);
+
+    let indexes: Vec<Index<'_>> = ordered.iter().map(|project| Index::new(project)).collect();
+    let mut ends = Vec::new();
+    let mut links = Vec::new();
+
+    for index in &indexes {
+        // A rule applies to the facts of the projects it is listed under, and to no others (yak-graph
+        // spec RULE-7).
+        for rule in index.project.rules {
+            match &rule.kind {
+                Kind::Route(route) => ends.extend(routes::ends(index, route)),
+                Kind::Call(call) => ends.extend(calls::ends(index, call)),
+                Kind::Dispatch(_) | Kind::Procedure(_) => {}
+            }
+        }
+    }
+
+    ends.sort();
+    ends.dedup();
+
+    let (http, unmatched) = http_calls(&ends);
+
+    links.extend(http);
+    links.sort();
+    links.dedup();
+
+    let mut unmatched: Vec<Unmatched> = unmatched.into_iter().map(|end| judged(end, &ordered)).collect();
+
+    unmatched.sort();
+    unmatched.dedup();
+
+    Graph { ends, links, unmatched }
+}
+
+/// Matches each call end with a path to every route end of the same path whose method agrees, and
+/// gives the call ends that matched none (yak-graph spec LINK-2, LINK-5).
+fn http_calls(ends: &[End]) -> (Vec<Link>, Vec<End>) {
+    let routes: Vec<(&Place, &Method, &Path)> = ends
+        .iter()
+        .filter_map(|end| {
+            if let EndKind::Route {
+                method,
+                path: Some(path),
+            } = &end.kind
+            {
+                Some((&end.place, method, path))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let mut links = Vec::new();
+    let mut unmatched = Vec::new();
+
+    for end in ends {
+        let EndKind::Call {
+            method,
+            path: Some(path),
+        } = &end.kind
+        else {
+            continue;
+        };
+        let matched: Vec<&(&Place, &Method, &Path)> = routes
+            .iter()
+            .filter(|(_, route, at)| agree(method, route) && *at == path)
+            .collect();
+
+        if matched.is_empty() {
+            unmatched.push(end.clone());
+            continue;
+        }
+
+        // Two routes of one project whose methods agree are one method and path declared twice.
+        let twice = matched.iter().enumerate().any(|(position, (place, route, _))| {
+            matched[position + 1..]
+                .iter()
+                .any(|(other, again, _)| other.project == place.project && agree(route, again))
+        });
+        let targets: Vec<(Place, LinkKind)> = matched
+            .iter()
+            .map(|(place, _, _)| ((*place).clone(), LinkKind::Http))
+            .collect();
+        let ambiguous = twice || projects(targets.iter().map(|(place, _)| place)) > 1;
+
+        links.extend(linked(&end.place, targets, ambiguous));
+    }
+
+    (links, unmatched)
+}
+
+/// Whether two methods agree: they are the same, or either is any.
+fn agree(one: &Method, other: &Method) -> bool {
+    matches!(one, Method::Any) || matches!(other, Method::Any) || one == other
+}
+
+/// A link from a place to each target, each naming the others when the match is ambiguous.
+fn linked(from: &Place, targets: Vec<(Place, LinkKind)>, ambiguous: bool) -> Vec<Link> {
+    let places: Vec<Place> = targets.iter().map(|(place, _)| place.clone()).collect();
+
+    targets
+        .into_iter()
+        .map(|(to, kind)| {
+            let state = if ambiguous {
+                State::Ambiguous {
+                    others: places.iter().filter(|other| **other != to).cloned().collect(),
+                }
+            } else {
+                State::Exact
+            };
+
+            Link {
+                from: from.clone(),
+                to,
+                kind,
+                state,
+            }
+        })
+        .collect()
+}
+
+/// How many projects the places lie in.
+fn projects<'p>(places: impl IntoIterator<Item = &'p Place>) -> usize {
+    places
+        .into_iter()
+        .map(|place| place.project.as_str())
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+
+/// An end that matched nothing, with the projects that could hold its match but whose files that supply
+/// its kind of match were not read (yak-graph spec LINK-6).
+fn judged(end: End, projects: &[&Project<'_>]) -> Unmatched {
+    let supply = match &end.kind {
+        EndKind::Call { .. } => Some(Supply::Route),
+        EndKind::Route { .. } => None,
+    };
+    let unknown = projects
+        .iter()
+        .filter(|project| supply.is_some_and(|supply| project.unread.contains(&supply)))
+        .map(|project| project.id.to_owned())
+        .collect();
+
+    Unmatched { end, unknown }
 }
 
 /// One project's facts, with each symbol it declares found by its full name.
