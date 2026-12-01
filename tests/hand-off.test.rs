@@ -1,5 +1,5 @@
 //! Hands the built binary a hand-off file and checks what it reads and what it refuses (spec HO-2 to
-//! HO-5, RUN-3, RUN-4).
+//! HO-5, RUN-3, RUN-4; yak-graph spec HO-4).
 
 mod support;
 
@@ -140,7 +140,7 @@ fn stops_on_a_format_it_does_not_read_and_says_which_side_to_update() {
     let mut older = document(&place);
 
     // The format is asked before any other field, so the missing root is not what is reported.
-    newer["formatVersion"] = json!(2);
+    newer["formatVersion"] = json!(3);
     newer.as_object_mut().expect("an object").remove("root");
     older["formatVersion"] = json!(0);
 
@@ -149,7 +149,7 @@ fn stops_on_a_format_it_does_not_read_and_says_which_side_to_update() {
     assert_eq!(
         stopped(&["graph", "--hand-off", &file]),
         format!(
-            "yak-analyzer: the hand-off file {file} is format 2, newer than any this analyzer reads (1); update \
+            "yak-analyzer: the hand-off file {file} is format 3, newer than any this analyzer reads (1); update \
              the analyzer's version pinned in the pack"
         )
     );
@@ -163,6 +163,28 @@ fn stops_on_a_format_it_does_not_read_and_says_which_side_to_update() {
              yak"
         )
     );
+}
+
+#[test]
+fn the_commands_that_read_a_checkout_refuse_a_stores_file() {
+    let place = folder("hand-off-store");
+    let mut store = document(&place);
+
+    // The format is asked before any other field, so the rest of the file is a checkout's.
+    store["formatVersion"] = json!(2);
+
+    let file = written(&place, &store);
+
+    for command in ["graph", "audit", "complexity", "duplication"] {
+        assert_eq!(
+            stopped(&[command, "--hand-off", &file]),
+            format!(
+                "yak-analyzer: the hand-off file {file} is format 2, which describes a store, and this command \
+                 takes format 1, which describes one checkout; pass the hand-off file yak writes for one checkout"
+            ),
+            "{command}"
+        );
+    }
 }
 
 #[test]

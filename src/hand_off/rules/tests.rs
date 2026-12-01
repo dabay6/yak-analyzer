@@ -1,0 +1,277 @@
+//! Each kind of link rule as a store's hand-off file writes it, and the reasons a rule is refused
+//! (yak-graph spec RULE-1 to RULE-5, HO-3).
+
+use serde_json::{Value, json};
+
+use super::{
+    Argument, Call, Dispatch, Globbed, GroupType, Joins, Kind, Mapped, Marked, Method, Name, Position, Procedure,
+    Refusal, Route, Rule, Valued, read,
+};
+
+/// The rule written in the test, read as the pack `generic` states it.
+fn of(rule: &Value) -> Result<Rule, Refusal> {
+    read("generic", rule.as_object().expect("a rule is an object"))
+}
+
+/// A name with its qualifier and its arity, as a rule writes it.
+fn name(qualifier: Option<&str>, simple: &str, arity: Option<u32>) -> Name {
+    Name {
+        qualifier: qualifier.map(str::to_owned),
+        simple: simple.to_owned(),
+        arity,
+    }
+}
+
+/// A name with no qualifier and no arity.
+fn simple(text: &str) -> Name {
+    name(None, text, None)
+}
+
+/// The method GET.
+fn get() -> Method {
+    Method::Named("GET".to_owned())
+}
+
+/// The rule `generic` states, of the kind given.
+fn generic(kind: Kind) -> Rule {
+    Rule {
+        pack: "generic".to_owned(),
+        kind,
+    }
+}
+
+#[test]
+fn reads_a_route_rule_with_each_source_of_templates_and_prefixes() {
+    let rule = of(&json!({
+        "kind": "httpRoute",
+        "calls": [{ "name": "MapGet", "method": "GET", "argument": 0 }, { "name": "Map", "argument": "pattern" }],
+        "attributes": [{ "name": "HttpGet", "method": "GET", "argument": 0 }],
+        "groupTypes": [
+            { "implements": "Acme.Web.IEndpointGroup", "member": "Prefix", "joins": "namespace" },
+            { "implements": "IArea", "member": "Path", "joins": "nested" }
+        ],
+        "groupAttributes": [{ "name": "Route", "argument": 0 }],
+        "groupCalls": [{ "name": "MapGroup", "argument": 0 }]
+    }));
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Route(Route {
+            calls: vec![
+                Mapped {
+                    name: simple("MapGet"),
+                    method: get(),
+                    argument: Position::Index(0),
+                },
+                Mapped {
+                    name: simple("Map"),
+                    method: Method::Any,
+                    argument: Position::Name("pattern".to_owned()),
+                },
+            ],
+            attributes: vec![Mapped {
+                name: simple("HttpGet"),
+                method: get(),
+                argument: Position::Index(0),
+            }],
+            group_types: vec![
+                GroupType {
+                    implements: name(Some("Acme.Web"), "IEndpointGroup", None),
+                    member: "Prefix".to_owned(),
+                    joins: Joins::Namespace,
+                },
+                GroupType {
+                    implements: simple("IArea"),
+                    member: "Path".to_owned(),
+                    joins: Joins::Nested,
+                },
+            ],
+            group_attributes: vec![Argument {
+                name: simple("Route"),
+                argument: Position::Index(0),
+            }],
+            group_calls: vec![Argument {
+                name: simple("MapGroup"),
+                argument: Position::Index(0),
+            }],
+        })))
+    );
+}
+
+#[test]
+fn reads_a_call_rule_with_each_source_of_paths() {
+    let rule = of(&json!({
+        "kind": "httpCall",
+        "exports": [{ "name": "routes" }],
+        "types": [{ "name": "Api.Routes", "method": "GET" }],
+        "files": [{ "glob": "src/api/**" }],
+        "calls": [{ "name": "fetch", "argument": 0 }]
+    }));
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Call(Call {
+            exports: vec![Valued {
+                name: simple("routes"),
+                method: Method::Any,
+            }],
+            types: vec![Valued {
+                name: name(Some("Api"), "Routes", None),
+                method: get(),
+            }],
+            files: vec![Globbed {
+                glob: "src/api/**".to_owned(),
+                method: Method::Any,
+            }],
+            calls: vec![Mapped {
+                name: simple("fetch"),
+                method: Method::Any,
+                argument: Position::Index(0),
+            }],
+        })))
+    );
+}
+
+#[test]
+fn reads_a_dispatch_rule_naming_a_generic_type_with_its_namespace_and_arity() {
+    let rule = of(&json!({
+        "kind": "dispatch",
+        "handler": "Mediator.IHandler`2",
+        "message": 0,
+        "sends": ["Send", "ISender.Send"],
+        "handles": ["Handle", "HandleAsync"]
+    }));
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Dispatch(Dispatch {
+            handler: name(Some("Mediator"), "IHandler", Some(2)),
+            message: 0,
+            sends: vec![simple("Send"), name(Some("ISender"), "Send", None)],
+            handles: vec!["Handle".to_owned(), "HandleAsync".to_owned()],
+        })))
+    );
+}
+
+#[test]
+fn reads_a_procedure_rule_with_each_source_of_names() {
+    let rule = of(&json!({
+        "kind": "procedure",
+        "calls": [{ "name": "QueryAsync", "argument": 0 }],
+        "members": [{ "member": "CommandText", "marker": "CommandType.StoredProcedure" }],
+        "constants": [{ "marker": "CommandType.StoredProcedure" }]
+    }));
+    let marker = name(Some("CommandType"), "StoredProcedure", None);
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Procedure(Procedure {
+            calls: vec![Argument {
+                name: simple("QueryAsync"),
+                argument: Position::Index(0),
+            }],
+            members: vec![Marked {
+                member: "CommandText".to_owned(),
+                marker: marker.clone(),
+            }],
+            constants: vec![marker],
+        })))
+    );
+}
+
+#[test]
+fn refuses_a_kind_it_does_not_know_as_one_a_newer_analyzer_may() {
+    let refusal = of(&json!({ "kind": "grpcService" })).expect_err("the kind is not known");
+
+    assert_eq!(
+        refusal,
+        Refusal {
+            why: "`grpcService` is not a kind of rule this analyzer knows, which are `httpRoute`, `httpCall`, \
+                  `dispatch` and `procedure`"
+                .to_owned(),
+            newer: true,
+        }
+    );
+    assert_eq!(
+        refusal.fix(),
+        "change it in the pack, or, if the kind is newer than this analyzer, update the analyzer's version \
+         pinned in the pack"
+    );
+}
+
+#[test]
+fn refuses_a_rule_whose_shape_is_wrong_saying_why() {
+    let cases = [
+        (json!({}), "`kind` is missing"),
+        (
+            json!({ "kind": "httpRoute" }),
+            "a rule of the kind `httpRoute` names at least one of `calls`, `attributes`, `groupTypes`, \
+             `groupAttributes` and `groupCalls`",
+        ),
+        (
+            json!({ "kind": "httpRoute", "path": "items", "calls": [{ "name": "MapGet", "argument": 0 }] }),
+            "`path` is not a field of a rule of the kind `httpRoute`",
+        ),
+        (
+            json!({ "kind": "httpRoute", "calls": [{ "name": "MapGet", "argument": 0, "verb": "GET" }] }),
+            "in `calls[0]`, `verb` is not a field of this entry",
+        ),
+        (
+            json!({ "kind": "httpRoute", "calls": [{ "name": "MapGet", "method": "get", "argument": 0 }] }),
+            "in `calls[0]`, `method` must be an HTTP method in capitals, as `GET`",
+        ),
+        (
+            json!({ "kind": "httpRoute", "calls": [{ "name": "MapGet", "argument": -1 }] }),
+            "in `calls[0]`, `argument` must be an argument's position, from 0, or its name",
+        ),
+        (
+            json!({ "kind": "httpRoute", "calls": [{ "name": "Map Get", "argument": 0 }] }),
+            "in `calls[0]`, `name` must be a name, with its namespace before it and `` `n `` after it where \
+             wanted, as ``IHandler`2``, and `Map Get` is not",
+        ),
+        (
+            json!({ "kind": "httpRoute", "groupTypes": [{ "implements": "IGroup", "member": "Prefix", "joins": "folder" }] }),
+            "in `groupTypes[0]`, `joins` must be `namespace` or `nested`",
+        ),
+        (
+            json!({ "kind": "httpCall" }),
+            "a rule of the kind `httpCall` names at least one of `exports`, `types`, `files` and `calls`",
+        ),
+        (
+            json!({ "kind": "httpCall", "files": [{ "glob": "../api/**" }] }),
+            "in `files[0]`, `glob`: the glob `../api/**` is absolute or steps out of its folder with `..`",
+        ),
+        (
+            json!({ "kind": "dispatch", "message": 0, "handles": ["Handle"] }),
+            "`handler` is missing",
+        ),
+        (
+            json!({ "kind": "dispatch", "handler": "IHandler`2", "message": 0 }),
+            "`handles` must be a list of at least one method name",
+        ),
+        (
+            json!({ "kind": "dispatch", "handler": "IHandler`2", "message": 2, "handles": ["Handle"] }),
+            "`message` is 2, and `IHandler` takes 2 type arguments, counted from 0",
+        ),
+        (json!({ "kind": "procedure", "calls": {} }), "`calls` must be a list"),
+        (
+            json!({ "kind": "procedure", "members": [{ "member": "Command Text", "marker": "CommandType.StoredProcedure" }] }),
+            "in `members[0]`, `member` must be a name of letters, digits and `_`, and `Command Text` is not",
+        ),
+        (
+            json!({ "kind": "procedure" }),
+            "a rule of the kind `procedure` names at least one of `calls`, `members` and `constants`",
+        ),
+    ];
+
+    for (rule, why) in cases {
+        assert_eq!(
+            of(&rule),
+            Err(Refusal {
+                why: why.to_owned(),
+                newer: false,
+            }),
+            "{rule}"
+        );
+    }
+}

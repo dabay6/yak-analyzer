@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "yak hand-off file, format 2",
+  "description": "What yak hands yak-analyzer for a store: every project the store tracks, read from its checkout or from the worktree a question is asked in, each with its declarations and the link rules that apply to it, and the reader programs that read the languages the analyzer does not read itself. yak replaces the file whole before each question. A reader ignores a top-level field, or a project's or reader's field, it does not know.",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "type": "number",
+      "const": 2,
+      "description": "The hand-off format: 2, a store's. Format 1 is one checkout's."
+    },
+    "store": {
+      "$ref": "#/$defs/text",
+      "description": "The store's name, which answers print."
+    },
+    "projects": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/project" },
+      "description": "Every project of the store, each read from one folder."
+    },
+    "readers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/reader" },
+      "description": "The reader programs, each with the extensions of the files it reads. The analyzer's own reader, for TypeScript and JavaScript, has no entry."
+    }
+  },
+  "required": ["formatVersion", "store", "projects", "readers"],
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[^/#\\s]+/[^/#\\s]+(#[^/#\\s]+)?$",
+          "description": "`<owner>/<repository>`, or `<owner>/<repository>#<label>` for a checkout yak registered with a label. Unique in the file."
+        },
+        "root": {
+          "$ref": "#/$defs/text",
+          "description": "The folder to read: absolute, the project's registered checkout, or the worktree the question is asked from."
+        },
+        "detection": {
+          "type": "object",
+          "properties": {
+            "folders": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/text" },
+              "description": "The folders, each relative to `root` with forward slashes. The first is `.`."
+            },
+            "truncated": {
+              "type": "boolean",
+              "description": "True when detection stopped at its limit of folders."
+            }
+          },
+          "required": ["folders", "truncated"],
+          "additionalProperties": false,
+          "description": "The folders yak looked in for stacks, as format 1 carries them."
+        },
+        "stacks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/stack" },
+          "description": "The project's stacks and their declarations, as format 1 carries them."
+        },
+        "rules": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/rule" },
+          "description": "The link rules that apply to the project: those of every pack it installs."
+        }
+      },
+      "required": ["id", "root", "detection", "stacks", "rules"]
+    },
+    "stack": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "interfaceVersion": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pack": {
+          "type": "object",
+          "description": "The pack's declarations: each key with its value, any JSON."
+        },
+        "project": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              { "type": "array", "items": { "type": "string" } },
+              { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+            ]
+          },
+          "description": "The project's own declarations under this stack."
+        }
+      },
+      "required": ["name", "pack", "project"],
+      "additionalProperties": false
+    },
+    "reader": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "version": { "$ref": "#/$defs/text" },
+        "extensions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^\\.[^/\\\\\\s]+$" },
+          "description": "The extensions of the files the reader takes, compared without regard to letter case. No two readers take one, and none takes one the analyzer's own reader takes."
+        },
+        "runtime": {
+          "$ref": "#/$defs/text",
+          "description": "The runtime the reader needs, as a person names it: `.NET 10 runtime`."
+        },
+        "supplies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["route", "call", "procedure", "package"] },
+          "description": "The kinds of link end the reader's files supply."
+        },
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/text" },
+          "description": "The program and its arguments that start the reader, run with no shell."
+        },
+        "update": {
+          "$ref": "#/$defs/text",
+          "description": "The command a person runs to update the reader."
+        },
+        "unavailable": {
+          "type": "object",
+          "properties": {
+            "reason": { "$ref": "#/$defs/text" },
+            "fix": { "$ref": "#/$defs/text" }
+          },
+          "required": ["reason"],
+          "additionalProperties": false,
+          "description": "Why the reader cannot be started, with the fix where there is one."
+        }
+      },
+      "required": ["name", "version", "extensions", "runtime", "supplies"],
+      "oneOf": [
+        { "required": ["command", "update"], "not": { "required": ["unavailable"] } },
+        { "required": ["unavailable"], "not": { "required": ["command"] } }
+      ]
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*(`[1-9][0-9]*)?$",
+      "description": "A type's or member's name: its simple name, with its namespace or type before it where wanted and its generic arity after it, as `Mediator.IHandler`2`."
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$"
+    },
+    "method": {
+      "type": "string",
+      "pattern": "^[A-Z]+$",
+      "description": "An HTTP method in capitals. A source with none has every method."
+    },
+    "argument": {
+      "anyOf": [
+        { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        { "$ref": "#/$defs/identifier" }
+      ],
+      "description": "An argument's position, from 0, or its name."
+    },
+    "mapped": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "method": { "$ref": "#/$defs/method" },
+        "argument": { "$ref": "#/$defs/argument" }
+      },
+      "required": ["name", "argument"],
+      "additionalProperties": false
+    },
+    "named": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "argument": { "$ref": "#/$defs/argument" }
+      },
+      "required": ["name", "argument"],
+      "additionalProperties": false
+    },
+    "valued": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "method": { "$ref": "#/$defs/method" }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "rule": {
+      "oneOf": [
+        { "$ref": "#/$defs/httpRoute" },
+        { "$ref": "#/$defs/httpCall" },
+        { "$ref": "#/$defs/dispatch" },
+        { "$ref": "#/$defs/procedure" }
+      ]
+    },
+    "httpRoute": {
+      "type": "object",
+      "properties": {
+        "pack": { "$ref": "#/$defs/text" },
+        "kind": { "const": "httpRoute" },
+        "calls": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
+        "attributes": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
+        "groupTypes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "implements": { "$ref": "#/$defs/name" },
+              "member": { "$ref": "#/$defs/identifier" },
+              "joins": { "enum": ["namespace", "nested"] }
+            },
+            "required": ["implements", "member", "joins"],
+            "additionalProperties": false
+          }
+        },
+        "groupAttributes": { "type": "array", "items": { "$ref": "#/$defs/named" } },
+        "groupCalls": { "type": "array", "items": { "$ref": "#/$defs/named" } }
+      },
+      "required": ["pack", "kind"],
+      "additionalProperties": false
+    },
+    "httpCall": {
+      "type": "object",
+      "properties": {
+        "pack": { "$ref": "#/$defs/text" },
+        "kind": { "const": "httpCall" },
+        "exports": { "type": "array", "items": { "$ref": "#/$defs/valued" } },
+        "types": { "type": "array", "items": { "$ref": "#/$defs/valued" } },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "glob": { "$ref": "#/$defs/text" },
+              "method": { "$ref": "#/$defs/method" }
+            },
+            "required": ["glob"],
+            "additionalProperties": false
+          }
+        },
+        "calls": { "type": "array", "items": { "$ref": "#/$defs/mapped" } }
+      },
+      "required": ["pack", "kind"],
+      "additionalProperties": false
+    },
+    "dispatch": {
+      "type": "object",
+      "properties": {
+        "pack": { "$ref": "#/$defs/text" },
+        "kind": { "const": "dispatch" },
+        "handler": { "$ref": "#/$defs/name" },
+        "message": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "sends": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+        "handles": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/identifier" } }
+      },
+      "required": ["pack", "kind", "handler", "message", "handles"],
+      "additionalProperties": false
+    },
+    "procedure": {
+      "type": "object",
+      "properties": {
+        "pack": { "$ref": "#/$defs/text" },
+        "kind": { "const": "procedure" },
+        "calls": { "type": "array", "items": { "$ref": "#/$defs/named" } },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "member": { "$ref": "#/$defs/identifier" },
+              "marker": { "$ref": "#/$defs/name" }
+            },
+            "required": ["member", "marker"],
+            "additionalProperties": false
+          }
+        },
+        "constants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "marker": { "$ref": "#/$defs/name" }
+            },
+            "required": ["marker"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["pack", "kind"],
+      "additionalProperties": false
+    }
+  }
+}
