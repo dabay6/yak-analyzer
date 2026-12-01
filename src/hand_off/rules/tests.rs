@@ -154,6 +154,35 @@ fn reads_a_dispatch_rule_naming_a_generic_type_with_its_namespace_and_arity() {
 }
 
 #[test]
+fn reads_a_position_written_as_a_whole_number_with_a_fraction_of_zero() {
+    let call = of(&json!({ "kind": "httpCall", "calls": [{ "name": "fetch", "argument": 1.0 }] }));
+    let dispatch = of(&json!({ "kind": "dispatch", "handler": "IHandler`2", "message": 1.0, "handles": ["Handle"] }));
+
+    assert_eq!(
+        call,
+        Ok(generic(Kind::Call(Call {
+            exports: Vec::new(),
+            types: Vec::new(),
+            files: Vec::new(),
+            calls: vec![Mapped {
+                name: simple("fetch"),
+                method: Method::Any,
+                argument: Position::Index(1),
+            }],
+        })))
+    );
+    assert_eq!(
+        dispatch,
+        Ok(generic(Kind::Dispatch(Dispatch {
+            handler: name(None, "IHandler", Some(2)),
+            message: 1,
+            sends: Vec::new(),
+            handles: vec!["Handle".to_owned()],
+        })))
+    );
+}
+
+#[test]
 fn reads_a_procedure_rule_with_each_source_of_names() {
     let rule = of(&json!({
         "kind": "procedure",

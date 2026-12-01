@@ -324,9 +324,8 @@ fn dispatch(rule: &Map<String, Value>) -> Result<Dispatch, String> {
     let handler = name_of(rule, "handler")?;
     let message = rule
         .get("message")
-        .ok_or_else(|| "`message` is missing".to_owned())?
-        .as_u64()
-        .and_then(|position| u32::try_from(position).ok())
+        .ok_or_else(|| "`message` is missing".to_owned())
+        .map(whole)?
         .ok_or_else(|| {
             "`message` must be the position, from 0, of the message type among the handler type's type arguments"
                 .to_owned()
@@ -544,9 +543,7 @@ fn position(entry: &Map<String, Value>) -> Result<Position, String> {
         .get("argument")
         .ok_or_else(|| "`argument` is missing".to_owned())?;
 
-    written
-        .as_u64()
-        .and_then(|index| u32::try_from(index).ok())
+    whole(written)
         .map(Position::Index)
         .or_else(|| {
             written
@@ -555,6 +552,19 @@ fn position(entry: &Map<String, Value>) -> Result<Position, String> {
                 .map(|text| Position::Name(text.to_owned()))
         })
         .ok_or_else(|| "`argument` must be an argument's position, from 0, or its name".to_owned())
+}
+
+/// A whole number from 0 that fits in 32 bits, written as JSON Schema's `integer` allows: `0` or `0.0`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the number is whole and within u32's range, so the cast is exact"
+)]
+fn whole(written: &Value) -> Option<u32> {
+    written
+        .as_f64()
+        .filter(|number| number.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(number))
+        .map(|number| number as u32)
 }
 
 /// A field that must be text that is not empty.
