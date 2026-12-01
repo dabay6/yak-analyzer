@@ -282,7 +282,9 @@ Terms:
   - **declarations:** each symbol the file declares, at the reader's level of detail (FACT-2), with
     its kind, its name, the name of the symbol it is declared in, and its line;
   - **references:** each use of a symbol, from the symbol it is in (or the file, outside any symbol)
-    to the symbol it names, resolved where the reader can resolve it (FACT-3);
+    to the symbol it names, resolved where the reader can resolve it (FACT-3), and, when the use is
+    an argument of a call (as `new GetItem(id)` passed to `Send`), that call's name and the
+    argument's position;
   - **string uses:** each string constant the code uses, with its value and where it is used: as an
     argument to a call (the called method's or function's name, the argument's position, and the
     call's receiver when the receiver is the result of another call in the same method, directly or
@@ -436,7 +438,10 @@ Terms:
   type, and every place that references the message type reaches the handler type and its handling
   members (IMP-1). A place that references
   the message type through a call with a given name (as `Send`) may be required, so that a mere
-  mention does not count; the rule says.
+  mention does not count; the rule says, and the reference's call (FACT-1) shows it. The rule also
+  names the handling methods (as `Handle` and `HandleAsync`): a handler's members with those names are
+  its handling members, which is how they are found when the generic type comes from a package and
+  is unresolved, so that no interface member can be seen. Session's call.
 - **RULE-5** **Procedure** rules make procedure-call ends. A rule says which string uses name a
   procedure: the argument at a given position of calls with given names; a value assigned to a member
   with a given name (as `CommandText`), when the same method's references include a given symbol; or a
@@ -528,7 +533,7 @@ Terms:
     depends on it, so a change to the interface reaches its implementations;
   - an HTTP link: the place holding the call end depends on the place holding the route end;
   - a dispatch link: a place that sends the message type depends on the handler type and on each of
-    its members that implements a member of the rule's generic type (its handling method), so a change
+    its handling members, those with the names the rule gives (RULE-4), so a change
     the handling method reaches, such as one in the repository it calls, reaches the senders;
   - a procedure link: the place holding the procedure call depends on the procedure;
   - a package link: the depending project's places that import or reference the package depend on the
@@ -699,6 +704,12 @@ Terms:
   repository ships are tested for (READ-5); and the programs it starts are those the hand-off file
   names, so the file is trusted as yak's tool installs are (Risks). "Analyze other languages" leaves "What it will not do".
   CONTRIBUTING.md's "It only reads" rule gains the same exception, stated as a rule on readers.
+- **AMD-2** CONTRIBUTING.md's "Toolchain" gains the .NET 10 SDK, for the readers; "The gates" gain,
+  before `cargo test`, one command that builds and tests the readers (`dotnet test` over the readers'
+  folder), which leaves the built readers where the Rust tests look for them. A Rust test that needs a
+  reader and finds none built fails with one line naming that command, never skips. The gates stay
+  four commands to remember plus this one, and CI runs it on all five targets (TEST-4). Session's call:
+  a reader test that skips quietly would let the chain's proof pass without running.
 - **OWED-1** These go to yakshaver, through a work item this item opens there, and not in this
   repository:
   - design spec amendments for the three statements this work goes against (Builds from), and the
