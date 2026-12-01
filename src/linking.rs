@@ -11,6 +11,7 @@
 //! too when a project that could hold its match was not read whole (yak-graph spec LINK-6).
 
 mod names;
+mod paths;
 #[cfg(test)]
 mod sample;
 
