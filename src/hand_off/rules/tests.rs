@@ -256,7 +256,7 @@ fn refuses_a_rule_whose_shape_is_wrong_saying_why() {
         (json!({ "kind": "procedure", "calls": {} }), "`calls` must be a list"),
         (
             json!({ "kind": "procedure", "members": [{ "member": "Command Text", "marker": "CommandType.StoredProcedure" }] }),
-            "in `members[0]`, `member` must be a name of letters, digits and `_`, and `Command Text` is not",
+            "in `members[0]`, `member` must be a name of ASCII letters, digits, `_` and `$`, not beginning with a digit, and `Command Text` is not",
         ),
         (
             json!({ "kind": "procedure" }),

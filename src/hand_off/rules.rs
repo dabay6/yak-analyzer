@@ -607,7 +607,9 @@ fn not_a_name(field: &str, text: &str) -> String {
 
 /// Why text is not a simple name.
 fn not_an_identifier(field: &str, text: &str) -> String {
-    format!("`{field}` must be a name of letters, digits and `_`, and `{text}` is not")
+    format!(
+        "`{field}` must be a name of ASCII letters, digits, `_` and `$`, not beginning with a digit, and `{text}` is not"
+    )
 }
 
 /// Whether text is a simple name: ASCII letters, digits, `_` and `$`, not beginning with a digit.
