@@ -736,6 +736,7 @@ const commandLine = () => {
   }
 };
 
+/** The command line: the report folders, then the command and its arguments. */
 const { positionals, values } = commandLine();
 
 if (values.report === undefined || values.comparison === undefined || positionals.length === 0) {
@@ -945,6 +946,12 @@ const diff = (before, after) => {
   for (const { name, path } of jsonFiles(join(REPORT, 'runs', before))) {
     const old = groupsOf(load(path));
     const compared = compare(old, groupsOf(load(join(REPORT, 'runs', after, `${name}.json`))));
+    /**
+     * How many groups of pieces of a kind there are after.
+     *
+     * @param {string} kind - The kind.
+     * @returns {number} How many.
+     */
     const count = (kind) => {
       return compared.pieces.filter((group) => {
         return group.kind === kind;
@@ -1106,6 +1113,12 @@ const pickSample = () => {
       return group.repo === repository;
     });
 
+    /**
+     * The bucket a group is picked from: its shape and its verdict.
+     *
+     * @param {import('./lib/sample.mjs').Group & { key: string }} group - The group.
+     * @returns {string} Its bucket.
+     */
     const bucketOf = (group) => {
       return `${judgments[group.key].shape} ${judgments[group.key].candidate}`;
     };
@@ -1130,6 +1143,7 @@ const pickSample = () => {
   console.log(picked.length, 'picked');
 };
 
+/** The command asked for, and its arguments. */
 const [command, ...rest] = positionals;
 
 /** Each command, by its name. */
