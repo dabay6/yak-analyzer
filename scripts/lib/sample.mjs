@@ -24,14 +24,14 @@
 
 /**
  * What two runs' groups say: the groups of statements removed or changed and those added, each by its identity,
- * the groups of pieces, and how many of those match a group of statements.
+ * the groups of pieces added, and how many groups of pieces match a group of statements.
  *
  * @typedef {object} Comparison
  * @property {string[]} removed - The identity of each group of statements before that is not there after.
  * @property {string[]} added - The identity of each group of statements after that was not there before.
  * @property {number} statements - How many groups of statements there are after.
- * @property {Group[]} pieces - The groups of pieces after.
- * @property {number} beside - How many groups of pieces match a group of statements (spec NEST-3's risk).
+ * @property {Group[]} pieces - The groups of pieces after that were not there before.
+ * @property {number} beside - How many groups of pieces after match a group of statements (spec NEST-3's risk).
  */
 
 /**
@@ -170,8 +170,21 @@ export const compare = (before, after) => {
   const pieces = after.filter((group) => {
     return group.kind !== 'statements';
   });
-  const was = new Set(before.map(identity));
+  const was = new Set(
+    before
+      .filter((group) => {
+        return group.kind === 'statements';
+      })
+      .map(identity)
+  );
   const now = new Set(statements.map(identity));
+  const piecesBefore = new Set(
+    before
+      .filter((group) => {
+        return group.kind !== 'statements';
+      })
+      .map(identity)
+  );
 
   return {
     added: [...now].filter((id) => {
@@ -182,7 +195,9 @@ export const compare = (before, after) => {
         return matches(piece, group);
       });
     }).length,
-    pieces,
+    pieces: pieces.filter((piece) => {
+      return !piecesBefore.has(identity(piece));
+    }),
     removed: [...was].filter((id) => {
       return !now.has(id);
     }),

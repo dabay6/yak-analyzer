@@ -115,6 +115,27 @@ test('a group of statements whose size changed is removed and added, and pieces 
   assert.equal(compared.beside, 1);
 });
 
+test('a group of pieces the run before found too is neither a removed group of statements nor added', () => {
+  const kept = group('statements', [
+    ['src/a.ts', 1, 9],
+    ['src/b.ts', 1, 9],
+  ]);
+  const old = group('properties', [
+    ['src/e.ts', 2, 4],
+    ['src/f.ts', 2, 4],
+  ]);
+  const fresh = group('children', [
+    ['src/g.ts', 2, 4],
+    ['src/h.ts', 2, 4],
+  ]);
+
+  const compared = compare([kept, old], [kept, old, fresh]);
+
+  assert.deepEqual(compared.removed, []);
+  assert.deepEqual(compared.added, []);
+  assert.deepEqual(compared.pieces, [fresh]);
+});
+
 test('the same groups before and after give nothing removed or added', () => {
   const kept = group('statements', [
     ['src/a.ts', 1, 9],

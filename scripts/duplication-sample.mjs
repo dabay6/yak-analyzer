@@ -275,7 +275,7 @@ const diff = (before, after) => {
     const old = groupsOf(load(path));
     const compared = compare(old, groupsOf(load(join(REPORT, 'runs', after, `${name}.json`))));
     /**
-     * How many groups of pieces of a kind there are after.
+     * How many groups of pieces of a kind were added.
      *
      * @param {string} kind - The kind.
      * @returns {number} How many.
