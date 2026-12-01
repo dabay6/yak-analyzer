@@ -170,7 +170,7 @@ pub struct Marked {
 }
 
 /// The HTTP method a source of templates or paths means.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Method {
     /// Every method: the rule names none.
     Any,
@@ -200,7 +200,7 @@ pub struct Name {
 
 impl Name {
     /// Reads a name as a rule writes it, or nothing when it is not one.
-    fn parse(text: &str) -> Option<Self> {
+    pub fn parse(text: &str) -> Option<Self> {
         let (path, arity) = match text.split_once('`') {
             Some((path, arity)) => (path, Some(Self::arity(arity)?)),
             None => (text, None),
