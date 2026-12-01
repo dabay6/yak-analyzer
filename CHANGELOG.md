@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.15.0](https://github.com/dabay6/yak-analyzer/compare/v0.14.0...v0.15.0) (2026-12-01)
+
+
+### Features
+
+* **duplication:** find repeated pieces inside statements ([1872da9](https://github.com/dabay6/yak-analyzer/commit/1872da93e64352319851e8b31761cf252c0886f7))
+* **duplication:** find repeated pieces inside statements ([1806aa9](https://github.com/dabay6/yak-analyzer/commit/1806aa904a6e91b0c65f7e9bf00e6bea9f6c99ec))
+* **scripts:** add a script that runs a duplication sample again ([179ae13](https://github.com/dabay6/yak-analyzer/commit/179ae13a325f8c2ec7737f5d24870c6747ffe1ba))
+
+
+### Bug Fixes
+
+* **duplication:** place a JSX text child on the lines it renders ([805c9de](https://github.com/dabay6/yak-analyzer/commit/805c9debac8c5694829e0cdd9d37efcc544f0b67))
+* **scripts:** compare groups of pieces with the run before ([d337569](https://github.com/dabay6/yak-analyzer/commit/d33756904fc787ef646100c15c2eac6d650e8b24))
+* **scripts:** refuse a run again that moves a judged group's key ([26dcc58](https://github.com/dabay6/yak-analyzer/commit/26dcc5828b6efcbf7edf4f39ed27967abdc01a67))
+* **scripts:** refuse an evidence count that is not a whole number ([0619782](https://github.com/dabay6/yak-analyzer/commit/0619782a6ecf8256f4ede5ccd25fb18d638b062c))
+
 ## [0.14.0](https://github.com/dabay6/yak-analyzer/compare/v0.13.0...v0.14.0) (2026-11-28)
 
 
