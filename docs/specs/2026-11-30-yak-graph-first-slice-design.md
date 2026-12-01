@@ -75,8 +75,10 @@ Terms:
   (`docs/specs/2026-11-21-complexity-findings-design.md`) defines them. **A pack** is any of
   yakshaver's content packs; **the generic pack** is the one every project installs, and **an
   organization's pack** is one a company's repositories install in their own `yak.json`.
-- **A store** is one of yakshaver's memory stores; each covers a set of GitHub owners, and a project
-  belongs to the store its repository's owner routes to.
+- **A store** is one of yakshaver's memory stores: a separate place yakshaver keeps its notes, work
+  items and settings in, synced on its own, such as one for personal repositories and one for a
+  company's. Each store lists the GitHub owners (users and organizations) whose repositories belong to
+  it, and a project belongs to the store that lists its repository's owner.
 - **A project** is a repository yakshaver tracks (registered with `yak project add`), read from one
   checkout (SCOPE-3).
 - **yak-graph** is the name of this whole piece of work, not of a command. The analyzer's existing
@@ -173,11 +175,16 @@ Terms:
   - the store's name, which answers print and nothing else uses;
   - the projects: for each, an id, the checkout's root, the folders yak's detection looked in and
     whether its limit cut them short (as format 1 carries them; the built-in reader needs them for
-    workspace packages), and its stacks, each with its interface version, its declarations, the pack's
-    apart from the project's, as format 1 carries them (the reading spec's HO-2), and its rules
-    (RULE-1), each with the name of the pack that states it;
+    workspace packages), its stacks, each with its interface version and its declarations, the
+    pack's apart from the project's, as format 1 carries them (the reading spec's HO-2), and the rules
+    (RULE-1) that apply to it, each with the name of the pack that states it (RULE-7);
   - the readers (READ-4), each with its name, version, extensions, the runtime it needs (as ".NET 10
-    runtime"), and the command that starts it, or why it cannot be started (SKIP-2).
+    runtime"), the command that starts it and the command that updates it, or why it cannot be
+    started with the fix (SKIP-2). An
+    entry may name a language for which no reader exists yet: its extensions and, in place of a
+    command, that reason (SKIP-2). The built-in reader has no entry: it takes the extensions the
+    existing reading takes (the script, Vue, MDX and HTML files, `package.json`, the tsconfig files
+    and the workspace list), and an entry that names one of those is refused (HO-3).
 
   A project's id is `<owner>/<repository>`, the repository's GitHub owner and name, or
   `<owner>/<repository>#<label>` when yakshaver registered the checkout with a label (`yak project add`
@@ -189,8 +196,9 @@ Terms:
   A field the analyzer does not know is ignored (design HAND-2). `impact` and `links` use only the
   declaration that changes what is read, `data` (the reading spec's KEY-4), combined as the reading
   spec's KEY-3 combines it; a file declared data is not in the graph. Every other declaration key the
-  analyzer knows (the entry-point, complexity, duplication and `unreported` keys, which only the audit
-  uses) is checked as the reading spec checks it and otherwise ignored. Session's call: one format for
+  analyzer knows (the entry-point, complexity, duplication and `unreported` keys, which the audit
+  and the `complexity` and `duplication` commands use) is checked as the reading spec checks it and
+  otherwise ignored. Session's call: one format for
   a project's declarations, whichever command reads them.
 - **HO-3** The analyzer checks a format 2 file in the reading spec's order (it can be read, its format
   version, the shape of each field, each stack's interface version), and a fault stops the run with
@@ -254,7 +262,7 @@ Terms:
 - **PROTO-5** A `shutdown` request ends the session, and the reader exits. The analyzer sends it when
   it has read every project the reader takes.
 - **PROTO-6** The protocol, its messages and the facts' shape are written as a JSON Schema in this
-  repository, and the readers' tests check what each reader prints against it (TEST-6). Session's
+  repository's `tests/reader/`, and the readers' tests check what each reader prints against it (TEST-6). Session's
   call.
 
 ### Facts
@@ -272,7 +280,8 @@ Terms:
     reported whole), or as the value of a declared constant, property or object
     member (that symbol); and in every case the symbol it is in, whose references then say what else
     that symbol uses (FACT-4, RULE-5);
-  - **type relations:** for a type, the types it implements or extends, with their type arguments.
+  - **type relations:** for a type, the types it implements or extends, with their type arguments;
+    and for a member, the interface or base member it implements or overrides.
 - **FACT-2** The level of detail differs by language (session's call): C# reports types and their
   members (methods, properties, fields, constants); SQL reports schema objects (procedures, functions,
   views, tables, types); TypeScript and JavaScript report files and their exports, as the existing
@@ -291,10 +300,19 @@ Terms:
   call: this is what lets a rule mark a place where a link is made at run time (LINK-5).
 - **FACT-5** A file that does not parse gives a fact saying so, with the reader's reason, and every
   answer that reads its project names it (IMP-5). Unlike the audit (design AN-7), it never stops the
-  run: an impact answer with one file missing and named is more use than none. Session's call.
+  run: an impact answer with one file missing and named is more use than none. Session's call. Under
+  `impact` and `links`, the built-in reader's faults that stop an audit (the reading spec's RUN-4)
+  change in the same spirit: a source file that does not parse or cannot be read (RUN-4's item 12) is
+  this fact; a `package.json`, workspace list or tsconfig that cannot be read or holds a field of the
+  wrong form (items 8 to 11), and a project root that is not in a git work tree or where git fails
+  (item 7), skip the project's TypeScript and JavaScript files, with RUN-4's line as the reason
+  (SKIP-1). The hand-off file's own faults and git that cannot be started (items 1 to 6) still stop
+  the run.
 - **FACT-6** Each project also gives package facts: the packages it publishes (name and version) and
   the packages it depends on (name and range), from the files each ecosystem uses (`package.json` for
-  npm, `.csproj` `PackageReference` and package identifiers for NuGet), read as text, never evaluated
+  npm; for NuGet, each `.csproj`'s `PackageReference` items, and the package it publishes, named by its
+  `PackageId` property, or by the project file's name when it sets none, as NuGet does, and versioned
+  by its `Version` property when it sets one), read as text, never evaluated
   (owner: package links are found, not declared). The built-in reader gives npm's from the existing
   reading's packages, which gain the `version` field of `package.json` (`src/packages.rs` keeps a
   package's name and dependencies today, not its version); the C# reader gives NuGet's.
@@ -305,7 +323,8 @@ Terms:
   (owner): it builds one compilation per C# project from that project's `.cs` files, with references
   only to the reference assemblies of the .NET runtime it runs on. It does not load MSBuild, restore
   packages, or evaluate any project file.
-- **CS-2** It finds a C# project from each `.csproj` file among the files it is given, read as XML
+- **CS-2** Its extensions are `.cs` and `.csproj` (the pack's reader entry names both; OWED-2). It
+  finds a C# project from each `.csproj` file among the files it is given, read as XML
   text: the project's `.cs` files are those under the `.csproj`'s folder and not under a deeper
   `.csproj`'s folder, leaving out `bin` and `obj`, as an SDK-style project globs them by default; a
   `ProjectReference` adds the referenced project's declarations to the compilation; a
@@ -381,9 +400,10 @@ Terms:
   reader's procedure declarations, with no rule.
 - **RULE-6** Package links need no rule: a project that depends on a package another project of the
   graph publishes links to it (FACT-6, LINK-4). Owner: found, not declared.
-- **RULE-7** A rule applies to the facts of the projects whose stacks carry it in the hand-off file
-  (HO-2), as a declaration does; the engine puts a pack's rules under each stack that installs that
-  pack (OWED-1) (session's call). So an organization's convention applies to that organization's
+- **RULE-7** A rule applies to the facts of the projects the hand-off file lists it under (HO-2). The
+  engine lists a pack's rules under every project that installs that pack: the generic pack under
+  every project, an organization's pack under the projects whose `yak.json` installs it (OWED-1).
+  Session's call. So an organization's convention applies to that organization's
   projects, and a framework's to every project of the stack that knows the framework.
 
 ### Links
@@ -433,6 +453,9 @@ Terms:
   places, to any depth. A change to a file is a change to every symbol it declares. Which side of a
   link depends on which:
   - a reference: the referencing place depends on what it references;
+  - an implementation: a place that references an interface or base member depends on every member
+    that implements or overrides it (so a handler calling a repository through its interface reaches
+    the repository's method);
   - an HTTP link: the place holding the call end depends on the place holding the route end;
   - a dispatch link: a place that sends the message type depends on the handler;
   - a procedure link: the place holding the procedure call depends on the procedure;
@@ -479,12 +502,17 @@ Terms:
   LINK-6: a link end that matches nothing while any project is skipped, whole or in part, is unknown,
   naming those projects, not unmatched, since its match may be in the files not read. Session's call.
 - **SKIP-2** When the engine knows a reader cannot start, the hand-off file says why instead of giving
-  a command, with the fix: the reader is not installed (the `yak` command that installs it), or the
-  pack names no reader for the language. The analyzer passes the reason and fix through as text.
+  a command, with the fix: the reader is not installed (the fix: the `yak` command that installs it),
+  or no reader exists yet for a language the pack knows (the fix: none yet; the reason names the
+  language). The analyzer passes the reason and fix through as text. A file whose extension no entry
+  names is not a source file to the graph and is not counted. Session's call.
 - **SKIP-3** When the analyzer starts a reader and it fails, the reason is the analyzer's own: the
   command was not found (naming the program, and the runtime it belongs to, which the hand-off file's
   reader entry states, as ".NET 10 runtime"); the reader exited, timed out, or broke the protocol (the
-  last lines of its standard error, up to 20); or it answered `failed` (its line). The reader is not
+  last lines of its standard error, up to 20); or it answered `failed` (its line). The fix for a
+  command not found is to install that runtime; for every other failure, it is the command that
+  updates the reader, which the hand-off file's reader entry carries (OWED-1), and, if it fails again,
+  to report the failure with the lines shown. The reader is not
   started again in that run, and every project it had still to read is skipped in part. A reader times
   out when its `hello` takes more than 30 seconds, or its answer to one `read` request more than 300
   seconds; after `shutdown`, a reader still running after 10 seconds is ended, which is not a failure.
@@ -596,7 +624,8 @@ Terms:
     hand-off format 2 schema's home;
   - the engine writing a format 2 hand-off file for a store: its projects (SCOPE-1 to SCOPE-3, with a
     worktree's folder as its project's root when the question is asked from one), their
-    declarations, the readers it installed or why it could not (SKIP-2), and the rules;
+    declarations, the readers it installed (each with the commands that start and update it) or why it
+    could not (SKIP-2), and each project's rules from the packs it installs (RULE-7);
   - the impact question as a capability: a `yak` command first, printing the answer, and the MCP tool
     from the same declaration (owner: the command first, the MCP tool following from it). It runs
     `yak-analyzer impact` and passes its answer through;
