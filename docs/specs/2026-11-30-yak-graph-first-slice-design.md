@@ -153,7 +153,9 @@ Terms:
 - **SCOPE-2** A repository that is not registered with yakshaver is not in the graph. Session's call:
   registering is how yakshaver knows a repository exists.
 - **SCOPE-3** Each project is read from its registered checkout. When the question is asked from a
-  worktree, that worktree stands in for its own project's checkout (session's call). Every answer
+  worktree, that worktree stands in for its own project's checkout (session's call). The engine makes
+  the substitution, by writing the worktree's folder as that project's root in the hand-off file
+  (OWED-1); the analyzer reads the root it is given. Every answer
   names, for each project it read, the folder, the commit, and whether the folder had changes not
   committed (IMP-5).
 
@@ -169,27 +171,38 @@ Terms:
 - **HO-2** A format 2 file is one JSON object with:
   - the format version, 2;
   - the store's name, which answers print and nothing else uses;
-  - the projects: for each, an id (the repository's owner and name, and its checkout label when it has
-    one), the checkout's root, the folders yak's detection looked in and whether its limit cut them
-    short (as format 1 carries them; the built-in reader needs them for workspace packages), and its
-    stacks with their declarations, the pack's apart from the project's, as format 1 carries them (the
-    reading spec's HO-2), and each stack's rules (RULE-1), each with the name of the pack that states
-    it;
-  - the readers (READ-4), each with the command that starts it, or why it cannot be started (SKIP-2).
+  - the projects: for each, an id, the checkout's root, the folders yak's detection looked in and
+    whether its limit cut them short (as format 1 carries them; the built-in reader needs them for
+    workspace packages), and its stacks, each with its interface version, its declarations, the pack's
+    apart from the project's, as format 1 carries them (the reading spec's HO-2), and its rules
+    (RULE-1), each with the name of the pack that states it;
+  - the readers (READ-4), each with its name, version, extensions, the runtime it needs (as ".NET 10
+    runtime"), and the command that starts it, or why it cannot be started (SKIP-2).
+
+  A project's id is `<owner>/<repository>`, the repository's GitHub owner and name, or
+  `<owner>/<repository>#<label>` when yakshaver registered the checkout with a label (`yak project add`
+  takes one to tell two checkouts of one repository apart). Ids are unique in a file. Session's call.
+
+  Format 1's base commit and its siblings folder have no place in format 2: an impact question compares
+  with no base, and format 2 is one file for a store, not one per checkout. Session's call.
 
   A field the analyzer does not know is ignored (design HAND-2). `impact` and `links` use only the
   declaration that changes what is read, `data` (the reading spec's KEY-4), combined as the reading
-  spec's KEY-3 combines it; a file declared data is not in the graph. The audit's keys are carried and
-  ignored. Session's call: one format for a project's declarations,
-  whichever command reads them.
+  spec's KEY-3 combines it; a file declared data is not in the graph. Every other declaration key the
+  analyzer knows (the entry-point, complexity, duplication and `unreported` keys, which only the audit
+  uses) is checked as the reading spec checks it and otherwise ignored. Session's call: one format for
+  a project's declarations, whichever command reads them.
 - **HO-3** The analyzer checks a format 2 file in the reading spec's order (it can be read, its format
   version, the shape of each field, each stack's interface version), and a fault stops the run with
   the reading spec's lines. A rule whose shape is wrong stops the run, naming the pack that states it
   and the rule's position, as a declaration that is wrong does (the reading spec's KEY-2). Session's
-  call: a wrong rule would otherwise drop links silently.
+  call: a wrong rule would otherwise drop links silently. So do two readers that take the same
+  extension, naming both, and two projects with the same id.
 - **HO-4** The commands that read one checkout (`graph`, `audit`, `complexity`, `duplication`) refuse
-  a format 2 file, and `impact` refuses a format 1 file, each with one line naming the format it was
-  given and the one it takes. Session's call: format 2 describes a store, format 1 a checkout.
+  a format 2 file, and `impact` and `links` refuse a format 1 file, each with one line naming the
+  format it was given and the one it takes, as a run that cannot go on: exit 1 (the reading spec's
+  RUN-3), since the command line was right and the file is wrong. Session's call: format 2 describes a
+  store, format 1 a checkout.
 
 ### Readers
 
@@ -214,8 +227,9 @@ Terms:
   (AMD-1). Session's call.
 - **READ-6** The analyzer may start the external readers the hand-off file names, and no other
   program besides `git` (amending the reading spec's RUN-6). It starts each with the command the file
-  gives, with no shell, in the project's root, with the environment the analyzer was started with.
-  Session's call.
+  gives, with no shell, in the folder that holds the hand-off file (outside every checkout, since one
+  reader process reads many projects and each `read` request names its project's root), with the
+  environment the analyzer was started with. Session's call.
 
 ### The reader protocol
 
@@ -252,8 +266,10 @@ Terms:
     to the symbol it names, resolved where the reader can resolve it (FACT-3);
   - **string uses:** each string constant the code uses, with its value and where it is used: as an
     argument to a call (the called method's or function's name, the argument's position, and the
-    call's receiver when the receiver is the result of another call, directly or through a local
-    variable assigned once from it), or as the value of a declared constant, property or object
+    call's receiver when the receiver is the result of another call in the same method, directly or
+    through a local variable assigned once from it: that call's name, its string arguments, and its
+    own receiver in the same way, so a chain such as `app.MapGroup("/v1").MapGroup("/items")` is
+    reported whole), or as the value of a declared constant, property or object
     member (that symbol); and in every case the symbol it is in, whose references then say what else
     that symbol uses (FACT-4, RULE-5);
   - **type relations:** for a type, the types it implements or extends, with their type arguments.
@@ -330,19 +346,29 @@ Terms:
   file becomes an entry point; a new kind is an analyzer change, a new framework is not.
 - **RULE-2** **HTTP route** rules make route ends. A route end has an HTTP method (or any) and a path
   template. A rule says which string uses are route templates: the argument at a given position of
-  calls with given names, each name with its HTTP method (as `MapGet` with GET). It may add a prefix:
-  the value of a string use (a property or constant with a given name) on a type that implements or
-  extends a given type, joined to the routes of types that share its namespace, or that are declared
-  in it, as the rule says; or the argument of a call with a given name (as a framework's `MapGroup`),
-  joined to the routes mapped on the value that call returns (the call receiver FACT-1 reports). A
-  route under several prefixes takes them all, outermost first. Session's call: the type-and-namespace
+  calls with given names, each name with its HTTP method (as `MapGet` with GET). It may add prefixes,
+  from two sources:
+  - **a group type:** a type that implements or extends a given type supplies a prefix, the value of
+    its property or constant with a given name. The rule says which routes the prefix joins: those
+    mapped in types of the same namespace as the group type, or those mapped in types nested inside
+    it (declared within its body);
+  - **a group call:** a call with a given name (as a framework's `MapGroup`) supplies its string
+    argument at a given position as a prefix, joined to the routes mapped on the value the call
+    returns, as the receiver chain FACT-1 reports shows.
+
+  A route under several prefixes takes them all, outermost first: a group type's, then each group
+  call's along the receiver chain from the outermost call in. Session's call: the type-and-namespace
   source covers the organization's convention the brainstorm met, and the call-receiver source the
   framework's own route groups; a route mapped on a value passed between methods takes no prefix, and
   matches nothing (Risks).
 - **RULE-3** **HTTP call** rules make call ends. A call end has an HTTP method (or any) and a path. A
   rule says which string uses are request paths: the string values of an object a given export holds,
   of members of types with given names, or of constants in files matching given globs, or the
-  argument at a given position of calls with given names, each with its method.
+  argument at a given position of calls with given names, each with its method. A call end made from a
+  constant or a member value, which says nothing about the method, has the method any unless the rule
+  gives one; any agrees with every route method (LINK-2), and LINK-5 still judges it exact when every
+  route it matches is in one project. In TEST-1 the front end's route constant has the method any and
+  matches the API's one GET route of that path, so its link is exact.
 - **RULE-4** **Dispatch** rules make a link the code makes through a mediator. A rule names a generic
   type and the position of its message type argument: a type that implements it handles that message
   type, and every place that references the message type reaches the handler. A place that references
@@ -396,9 +422,10 @@ Terms:
   A call end with a constant path or name that matches nothing is left as an end that matches nothing:
   the API or database it calls may not be a project of the graph. Impact answers list it (IMP-4), and
   the `links` command lists every one (CMD-2).
-- **LINK-6** A reference into a skipped project, or a link end whose only possible match is in a
-  skipped project, cannot be judged: it is shown as unknown, naming the skipped project (owner:
-  unknown, not absent).
+- **LINK-6** A reference into files that were not read (a skipped project's, whole or in part,
+  SKIP-1), or a link end that matched nothing while a project is skipped, cannot be judged: it is
+  shown as unknown, naming the skipped projects, not as an end that matched nothing (owner: unknown,
+  not absent).
 
 ### Impact
 
@@ -414,12 +441,21 @@ Terms:
 
   Session's call: the question is "what does changing this affect", so the answer follows uses
   backwards.
-- **IMP-2** The question is asked with a project, a file path in it, and optionally a symbol name in
-  that file. A path or a symbol the graph does not hold is refused with one line saying so, and naming
-  the symbols the file declares when only the symbol was not found.
+- **IMP-2** The question is asked with a project id (HO-2), a file path in it, and optionally a symbol
+  name in that file. The path is relative to the project's root, with `/` between folders, as git
+  lists it. The symbol is written as the language names it: a C# member as `Type.Member` and a type
+  as `Type`, with its enclosing types before it for a nested type (`Outer.Inner.Member`), and with the
+  namespace before that only when the shorter name matches more than one symbol in the file; every
+  overload of a method is one symbol. A SQL object is `schema.name`. A TypeScript or JavaScript export
+  is its export name. A path or a symbol the graph does not hold, or a symbol name that still matches
+  more than one, is refused with one line saying so, naming the symbols the file declares when the
+  path was found. Session's call.
 - **IMP-3** The answer lists each affected place once, at the shortest chain that reaches it, with that
   chain: each step's place and how it was reached (a reference, or a link of a named kind and state).
-  It is grouped by project, then file. Session's call.
+  Among chains of the same length, the one whose places sort first, step by step, by the order below,
+  is shown. The answer is grouped by project, projects by id, then by file, files by path; within a
+  file, places sort by line, then symbol name. Paths and names sort by their UTF-8 bytes. Session's
+  call: CMD-4 needs one order.
 - **IMP-4** A place reached only through an ambiguous link is marked ambiguous. Unknown call sites of a
   kind the changed places could be reached by (unknown procedure calls, when a procedure is among the
   affected places; unknown HTTP calls, when a route is) are listed apart, as places that may be
@@ -438,17 +474,21 @@ Terms:
 
 - **SKIP-1** A project whose files need a reader that cannot run on this machine is read without those
   files, and is named in every answer, with which language was not read, why, and the fix (owner:
-  skipped, never silently; the fix, from the idea review). A project none of whose files could be read
-  is skipped whole.
+  skipped, never silently; the fix, from the idea review). Such a project is **skipped in part**; a
+  project none of whose files could be read is **skipped whole**. Both are skipped projects for
+  LINK-6: a link end that matches nothing while any project is skipped, whole or in part, is unknown,
+  naming those projects, not unmatched, since its match may be in the files not read. Session's call.
 - **SKIP-2** When the engine knows a reader cannot start, the hand-off file says why instead of giving
   a command, with the fix: the reader is not installed (the `yak` command that installs it), or the
   pack names no reader for the language. The analyzer passes the reason and fix through as text.
 - **SKIP-3** When the analyzer starts a reader and it fails, the reason is the analyzer's own: the
   command was not found (naming the program, and the runtime it belongs to, which the hand-off file's
-  reader entry states, as ".NET 10 runtime"); the reader exited, timed out (PROTO timeout: 300 seconds
-  for one project, session's call, the builder's to change once measured) or broke the protocol (the
+  reader entry states, as ".NET 10 runtime"); the reader exited, timed out, or broke the protocol (the
   last lines of its standard error, up to 20); or it answered `failed` (its line). The reader is not
-  started again in that run.
+  started again in that run, and every project it had still to read is skipped in part. A reader times
+  out when its `hello` takes more than 30 seconds, or its answer to one `read` request more than 300
+  seconds; after `shutdown`, a reader still running after 10 seconds is ended, which is not a failure.
+  Session's call for the numbers, the builder's to change once measured (SPEED-1).
 
 ### Freshness
 
@@ -494,7 +534,12 @@ Terms:
   build is one file set for every platform; it needs the runtime, which the owner accepted. The
   readers live in this repository, in a folder of their own, with their own release component, and
   their first release is in this item: yakshaver's and the pack's items (OWED-1, OWED-2) install a
-  published reader, and only this repository can publish it.
+  published reader, and only this repository can publish it. A release component is release-please's
+  name for a folder released on its own: it has its own version, notes, tags and release pull request,
+  so a reader's release does not move the analyzer's version. Each reader's npm package is new, so its
+  first publish uses an access token, as CONTRIBUTING.md's "Releasing" says a new package must, and
+  trusted publishing is set up for it after; that first release happens before npm stops publishing
+  with tokens in January 2027, or the release step names another way.
 
 ### Proof
 
@@ -549,7 +594,8 @@ Terms:
   repository:
   - design spec amendments for the three statements this work goes against (Builds from), and the
     hand-off format 2 schema's home;
-  - the engine writing a format 2 hand-off file for a store: its projects (SCOPE-1 to SCOPE-3), their
+  - the engine writing a format 2 hand-off file for a store: its projects (SCOPE-1 to SCOPE-3, with a
+    worktree's folder as its project's root when the question is asked from one), their
     declarations, the readers it installed or why it could not (SKIP-2), and the rules;
   - the impact question as a capability: a `yak` command first, printing the answer, and the MCP tool
     from the same declaration (owner: the command first, the MCP tool following from it). It runs
