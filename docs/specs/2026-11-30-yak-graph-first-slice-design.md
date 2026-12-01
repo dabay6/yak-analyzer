@@ -170,12 +170,18 @@ Terms:
   - the format version, 2;
   - the store's name, which answers print and nothing else uses;
   - the projects: for each, an id (the repository's owner and name, and its checkout label when it has
-    one), the checkout's root, and its stacks with their declarations, the pack's apart from the
-    project's, as format 1 carries them (the reading spec's HO-2);
-  - the readers (READ-4), each with the command that starts it, or why it cannot be started (SKIP-2);
-  - the rules (RULE-1), each with the pack that states it.
+    one), the checkout's root, the folders yak's detection looked in and whether its limit cut them
+    short (as format 1 carries them; the built-in reader needs them for workspace packages), and its
+    stacks with their declarations, the pack's apart from the project's, as format 1 carries them (the
+    reading spec's HO-2), and each stack's rules (RULE-1), each with the name of the pack that states
+    it;
+  - the readers (READ-4), each with the command that starts it, or why it cannot be started (SKIP-2).
 
-  A field the analyzer does not know is ignored (design HAND-2).
+  A field the analyzer does not know is ignored (design HAND-2). `impact` and `links` use only the
+  declaration that changes what is read, `data` (the reading spec's KEY-4), combined as the reading
+  spec's KEY-3 combines it; a file declared data is not in the graph. The audit's keys are carried and
+  ignored. Session's call: one format for a project's declarations,
+  whichever command reads them.
 - **HO-3** The analyzer checks a format 2 file in the reading spec's order (it can be read, its format
   version, the shape of each field, each stack's interface version), and a fault stops the run with
   the reading spec's lines. A rule whose shape is wrong stops the run, naming the pack that states it
@@ -221,8 +227,10 @@ Terms:
   by the analyzer and shown only when the reader fails (SKIP-3). Session's call.
 - **PROTO-3** The session opens with the analyzer's `hello`, giving the protocol version; the reader
   answers with its own `hello`: the protocol versions it speaks, its name and version, and the
-  extensions it reads. A reader that speaks none of the analyzer's versions, or whose name or version
-  differs from what the hand-off file says, is a failed reader (SKIP-3). Protocol version 1 is this
+  extensions it reads. A reader that speaks none of the analyzer's versions, whose name or version
+  differs from what the hand-off file says, or that does not read every extension the hand-off file
+  gives it, is a failed reader (SKIP-3). The hand-off file's extensions decide which files it is given
+  (READ-4); the reader's own list is only checked against them. Protocol version 1 is this
   spec's.
 - **PROTO-4** A `read` request gives a project's root and the paths of its files the reader takes,
   relative to the root. The reader answers with its facts (FACT-1) and then `done`, or with `failed`
@@ -245,8 +253,9 @@ Terms:
   - **string uses:** each string constant the code uses, with its value and where it is used: as an
     argument to a call (the called method's or function's name, the argument's position, and the
     call's receiver when the receiver is the result of another call, directly or through a local
-    variable assigned once from it), as the value of a declared constant, property or object member
-    (that symbol), or in a method alongside which other names it uses (FACT-4);
+    variable assigned once from it), or as the value of a declared constant, property or object
+    member (that symbol); and in every case the symbol it is in, whose references then say what else
+    that symbol uses (FACT-4, RULE-5);
   - **type relations:** for a type, the types it implements or extends, with their type arguments.
 - **FACT-2** The level of detail differs by language (session's call): C# reports types and their
   members (methods, properties, fields, constants); SQL reports schema objects (procedures, functions,
@@ -341,13 +350,14 @@ Terms:
   mention does not count; the rule says.
 - **RULE-5** **Procedure** rules make procedure-call ends. A rule says which string uses name a
   procedure: the argument at a given position of calls with given names, or a string constant used in
-  a method that also uses a given name (as a `CommandType.StoredProcedure` member, which is how the
-  motivating code marks a procedure call). The procedure's ends on the declaring side are the SQL
+  a method whose references (FACT-1) include a given symbol (as a `CommandType.StoredProcedure` member,
+  which is how the motivating code marks a procedure call). The procedure's ends on the declaring side are the SQL
   reader's procedure declarations, with no rule.
 - **RULE-6** Package links need no rule: a project that depends on a package another project of the
   graph publishes links to it (FACT-6, LINK-4). Owner: found, not declared.
-- **RULE-7** A rule applies to the projects whose stacks carry the pack that states it, as a
-  declaration does (session's call). So an organization's convention applies to that organization's
+- **RULE-7** A rule applies to the facts of the projects whose stacks carry it in the hand-off file
+  (HO-2), as a declaration does; the engine puts a pack's rules under each stack that installs that
+  pack (OWED-1) (session's call). So an organization's convention applies to that organization's
   projects, and a framework's to every project of the stack that knows the framework.
 
 ### Links
@@ -367,17 +377,25 @@ Terms:
 - **LINK-4** A dependency on a package matches the project that publishes a package of that name in
   the same ecosystem. The link records the version range the depending project asks for and the
   version the publishing project's source states, and the answer shows both. Session's call, from the
-  idea review: a consumer pinned to an old version is still affected, later.
+  idea review: a consumer pinned to an old version is still affected, later. An import of the package
+  lands on the file and export it resolves to in the publishing project's source, by the existing
+  reading's mapping of build output back to source; an import it cannot map lands on the publishing
+  project's package as a whole.
 - **LINK-5** A link has a state (session's call, from the idea review):
-  - **exact:** one match;
-  - **ambiguous:** a call end or procedure call that matches ends in more than one place; every
+  - **exact:** every match is in one target: for an HTTP call, one project's routes of that path (a
+    call with no method matching the GET and the DELETE of one path in one API is exact, linked to
+    both); for a procedure call, one project's declarations of that object (a script that creates it
+    and others that alter it are one object);
+  - **ambiguous:** the matches lie in more than one target: the same route path in two projects, the
+    same method and path declared twice in one project, or the same procedure in two projects. Every
     candidate is a link, marked ambiguous, with the others named. None is chosen;
   - **unknown:** a call or procedure call whose path or name is not a constant (FACT-4), which a rule
     says is a call. It matches nothing, and the answer names it as a place that may reach anything of
     its kind (IMP-4).
 
-  A call end with a constant path that matches no route end is left as an end that matches nothing,
-  and the `links` command lists it (CMD-2): the API it calls may not be a project of the graph.
+  A call end with a constant path or name that matches nothing is left as an end that matches nothing:
+  the API or database it calls may not be a project of the graph. Impact answers list it (IMP-4), and
+  the `links` command lists every one (CMD-2).
 - **LINK-6** A reference into a skipped project, or a link end whose only possible match is in a
   skipped project, cannot be judged: it is shown as unknown, naming the skipped project (owner:
   unknown, not absent).
@@ -412,7 +430,8 @@ Terms:
   call, for the rest): each skipped project with its reason and fix (SKIP-1); each file that did not
   parse; each project's folder, commit and whether it had changes not committed; the number of call
   ends in the graph that matched nothing, of every kind; and when the answer was cut (IMP-6). An answer with any of these never says or implies that nothing else is affected.
-- **IMP-6** An answer is cut at 500 places, and says so and how many it left out. Session's call: an
+- **IMP-6** An answer is cut at 500 places, counting the affected places and IMP-4's places that may be
+  affected together, and says so and how many of each it left out. Session's call: an
   agent reading it has a context to keep; the number is the builder's to change once measured.
 
 ### Skipped projects
