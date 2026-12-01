@@ -1869,13 +1869,13 @@ fn links_a_call_to_every_route_of_its_path_in_one_project_exactly() {
     let web = web(vec![("request", constant("https://api.example.com/Items/{0}"), 3)]);
 
     // The projects are given out of the order of their ids, which is the order they are taken in.
-    let links = link(&[
+    let graph = link(&[
         project("acme/web", &web_rules, &web),
         project("acme/api", &api_rules, &api),
     ]);
 
     assert_eq!(
-        links,
+        graph,
         Graph {
             ends: vec![
                 End {
@@ -1914,14 +1914,14 @@ fn marks_a_call_ambiguous_when_its_route_is_in_two_projects() {
     let (api_rules, web_rules) = (api_rules(), web_rules());
     let (first, next) = (api(&[("MapGet", "items/{id}", 6)]), api(&[("MapGet", "items/{id}", 6)]));
     let web = web(vec![("request", constant("items/{0}"), 3)]);
-    let links = link(&[
+    let graph = link(&[
         project("acme/api", &api_rules, &first),
         project("acme/api-next", &api_rules, &next),
         project("acme/web", &web_rules, &web),
     ]);
 
     assert_eq!(
-        links.links,
+        graph.links,
         vec![
             ambiguous(
                 call_at(3),
@@ -1944,13 +1944,13 @@ fn marks_a_call_ambiguous_when_one_project_maps_its_method_and_path_twice() {
     let (api_rules, web_rules) = (api_rules(), web_rules());
     let api = api(&[("MapGet", "items/{id}", 6), ("MapGet", "/Items/{itemId}", 9)]);
     let web = web(vec![("request", constant("items/{0}"), 3)]);
-    let links = link(&[
+    let graph = link(&[
         project("acme/api", &api_rules, &api),
         project("acme/web", &web_rules, &web),
     ]);
 
     assert_eq!(
-        links.links,
+        graph.links,
         vec![
             ambiguous(
                 call_at(3),
@@ -1977,13 +1977,13 @@ fn lists_a_call_that_matched_nothing_apart_and_links_none_made_at_run_time() {
         ("request", Value::Unknown, 4),
         ("request", constant("orders"), 5),
     ]);
-    let links = link(&[
+    let graph = link(&[
         project("acme/api", &api_rules, &api),
         project("acme/web", &web_rules, &web),
     ]);
 
-    assert_eq!(links.links, Vec::new());
-    assert!(links.ends.contains(&End {
+    assert_eq!(graph.links, Vec::new());
+    assert!(graph.ends.contains(&End {
         place: call_at(4),
         kind: EndKind::Call {
             method: Method::Any,
@@ -1991,7 +1991,7 @@ fn lists_a_call_that_matched_nothing_apart_and_links_none_made_at_run_time() {
         },
     }));
     assert_eq!(
-        links.unmatched,
+        graph.unmatched,
         vec![
             Unmatched {
                 end: End {
@@ -2023,7 +2023,7 @@ fn marks_a_call_that_matched_nothing_unknown_when_a_project_whose_routes_went_un
     let api = api(&[]);
     let data = Facts::default();
     let web = web(vec![("request", constant("items/{0}"), 3)]);
-    let links = link(&[
+    let graph = link(&[
         Project {
             id: "acme/api",
             rules: &api_rules,
@@ -2040,7 +2040,7 @@ fn marks_a_call_that_matched_nothing_unknown_when_a_project_whose_routes_went_un
     ]);
 
     assert_eq!(
-        links.unmatched,
+        graph.unmatched,
         vec![Unmatched {
             end: End {
                 place: call_at(3),
@@ -2058,13 +2058,13 @@ fn marks_a_call_that_matched_nothing_unknown_when_a_project_whose_routes_went_un
 fn applies_a_rule_only_to_the_projects_it_is_listed_under() {
     let api_rules = api_rules();
     let (listed, other) = (api(&[("MapGet", "items/{id}", 6)]), api(&[("MapGet", "items/{id}", 6)]));
-    let links = link(&[
+    let graph = link(&[
         project("acme/api", &api_rules, &listed),
         project("acme/other", &[], &other),
     ]);
 
     assert_eq!(
-        links.ends,
+        graph.ends,
         vec![End {
             place: route_at("acme/api", 6),
             kind: EndKind::Route {
@@ -3097,7 +3097,7 @@ use crate::facts::{Facts, File, SymbolKind, Value};
 >>>>>>> replace
 <<<<<<< find
     assert_eq!(
-        links.ends,
+        graph.ends,
         vec![End {
             place: route_at("acme/api", 6),
             kind: EndKind::Route {
@@ -3109,7 +3109,7 @@ use crate::facts::{Facts, File, SymbolKind, Value};
 }
 =======
     assert_eq!(
-        links.ends,
+        graph.ends,
         vec![End {
             place: route_at("acme/api", 6),
             kind: EndKind::Route {
@@ -3190,13 +3190,13 @@ fn links_a_procedure_call_to_every_script_of_its_procedure_in_one_project_exactl
         ("bp/get_item.sql", "bp", "get_item"),
         ("bp/alter_get_item.sql", "BP", "GET_ITEM"),
     ]);
-    let links = link(&[
+    let graph = link(&[
         project("acme/data", &data_rules, &data),
         project("acme/db", &[], &database),
     ]);
 
     assert_eq!(
-        links.links,
+        graph.links,
         vec![
             exact(
                 run_at(31),
@@ -3211,7 +3211,7 @@ fn links_a_procedure_call_to_every_script_of_its_procedure_in_one_project_exactl
         ]
     );
     assert_eq!(
-        links.unmatched,
+        graph.unmatched,
         vec![Unmatched {
             end: End {
                 place: run_at(32),
@@ -3232,7 +3232,7 @@ fn marks_a_procedure_call_ambiguous_when_two_projects_declare_its_procedure() {
         database(&[("bp/get_item.sql", "bp", "get_item")]),
         database(&[("bp/get_item.sql", "bp", "get_item")]),
     );
-    let links = link(&[
+    let graph = link(&[
         project("acme/data", &data_rules, &data),
         project("acme/db", &[], &database),
         project("acme/db-copy", &[], &copy),
@@ -3241,7 +3241,7 @@ fn marks_a_procedure_call_ambiguous_when_two_projects_declare_its_procedure() {
     let copied = place("acme/db-copy", "bp/get_item.sql", Some("bp.get_item"), 1);
 
     assert_eq!(
-        links.links,
+        graph.links,
         vec![
             ambiguous(run_at(31), original.clone(), LinkKind::Procedure, vec![copied.clone()]),
             ambiguous(run_at(31), copied, LinkKind::Procedure, vec![original]),
@@ -3255,7 +3255,7 @@ fn marks_a_procedure_call_that_matched_nothing_unknown_when_a_projects_scripts_w
     let data = data(&[("bp.get_item", 31)]);
     let web = Facts::default();
     let database = Facts::default();
-    let links = link(&[
+    let graph = link(&[
         project("acme/data", &data_rules, &data),
         Project {
             id: "acme/db",
@@ -3272,7 +3272,7 @@ fn marks_a_procedure_call_that_matched_nothing_unknown_when_a_projects_scripts_w
     ]);
 
     assert_eq!(
-        links.unmatched,
+        graph.unmatched,
         vec![Unmatched {
             end: End {
                 place: run_at(31),
@@ -3784,10 +3784,10 @@ fn manifest(project: &str, line: u32) -> Place {
 #[test]
 fn links_a_dependency_to_the_project_that_publishes_it_with_both_versions() {
     let (web, ui) = (web(), ui("1.4.0"));
-    let links = link(&[project("acme/web", &[], &web), project("acme/ui", &[], &ui)]);
+    let graph = link(&[project("acme/web", &[], &web), project("acme/ui", &[], &ui)]);
 
     assert_eq!(
-        links.ends,
+        graph.ends,
         vec![
             End {
                 place: manifest("acme/ui", 2),
@@ -3816,7 +3816,7 @@ fn links_a_dependency_to_the_project_that_publishes_it_with_both_versions() {
         ]
     );
     assert_eq!(
-        links.links,
+        graph.links,
         vec![Link {
             from: manifest("acme/web", 12),
             to: manifest("acme/ui", 2),
@@ -3825,9 +3825,9 @@ fn links_a_dependency_to_the_project_that_publishes_it_with_both_versions() {
         }]
     );
     assert_eq!(
-        links.unmatched,
+        graph.unmatched,
         vec![Unmatched {
-            end: links.ends[2].clone(),
+            end: graph.ends[2].clone(),
             unknown: Vec::new(),
         }]
     );
@@ -3836,14 +3836,14 @@ fn links_a_dependency_to_the_project_that_publishes_it_with_both_versions() {
 #[test]
 fn marks_a_dependency_ambiguous_when_two_projects_publish_its_name() {
     let (web, ui, next) = (web(), ui("1.4.0"), ui("2.0.0"));
-    let links = link(&[
+    let graph = link(&[
         project("acme/web", &[], &web),
         project("acme/ui", &[], &ui),
         project("acme/ui-next", &[], &next),
     ]);
 
     assert_eq!(
-        links.links,
+        graph.links,
         vec![
             Link {
                 from: manifest("acme/web", 12),
@@ -3898,7 +3898,7 @@ fn lands_a_reference_into_a_package_on_the_symbol_of_its_name_or_on_the_package(
         published: vec![published(Ecosystem::NuGet, "Acme.Sdk", "2.1.0", "Sdk/Sdk.csproj", 4)],
         ..Facts::default()
     };
-    let links = link(&[project("acme/client", &[], &client), project("acme/sdk", &[], &sdk)]);
+    let graph = link(&[project("acme/client", &[], &client), project("acme/sdk", &[], &sdk)]);
     let load = |line: u32| place("acme/client", "Client/Loader.cs", Some("Acme.Client.Loader.Load"), line);
     let exact = |from: Place, to: Place| Link {
         from,
@@ -3908,7 +3908,7 @@ fn lands_a_reference_into_a_package_on_the_symbol_of_its_name_or_on_the_package(
     };
 
     assert_eq!(
-        links.links,
+        graph.links,
         vec![
             exact(
                 place("acme/client", "Client/Client.csproj", None, 9),
@@ -3940,7 +3940,7 @@ fn marks_a_dependency_that_matched_nothing_unknown_when_another_projects_package
         ..Facts::default()
     };
     let ui = Facts::default();
-    let links = link(&[
+    let graph = link(&[
         Project {
             id: "acme/ui",
             rules: &[],
@@ -3957,10 +3957,10 @@ fn marks_a_dependency_that_matched_nothing_unknown_when_another_projects_package
     ]);
 
     // A dependency on a package the front end publishes itself is neither linked nor unmatched.
-    assert_eq!(links.links, Vec::new());
+    assert_eq!(graph.links, Vec::new());
 
     assert_eq!(
-        links.unmatched,
+        graph.unmatched,
         vec![Unmatched {
             end: End {
                 place: manifest("acme/web", 12),
