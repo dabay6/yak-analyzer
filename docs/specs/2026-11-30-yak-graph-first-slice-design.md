@@ -344,7 +344,8 @@ Terms:
   any other framework, ASP.NET Core's included, are unresolved and named as written (FACT-3), which is
   what the rules match on (RULE-1). It does not load MSBuild, restore
   packages, or evaluate any project file.
-- **CS-2** Its extensions are `.cs` and `.csproj` (the pack's reader entry names both; OWED-2). It
+- **CS-2** Its extensions are `.cs`, `.csproj` and `.props` (the pack's reader entry names all three;
+  OWED-2), so it is given the `Directory.Build.props` and `Directory.Packages.props` files below. It
   finds a C# project from each `.csproj` file among the files it is given, read as XML
   text: the project's `.cs` files are those under the `.csproj`'s folder and not under a deeper
   `.csproj`'s folder, leaving out `bin` and `obj`, as an SDK-style project globs them by default; a
@@ -432,7 +433,8 @@ Terms:
   matches the API's one GET route of that path, so its link is exact.
 - **RULE-4** **Dispatch** rules make a link the code makes through a mediator. A rule names a generic
   type and the position of its message type argument: a type that implements it handles that message
-  type, and every place that references the message type reaches the handler. A place that references
+  type, and every place that references the message type reaches the handler type and its handling
+  members (IMP-1). A place that references
   the message type through a call with a given name (as `Send`) may be required, so that a mere
   mention does not count; the rule says.
 - **RULE-5** **Procedure** rules make procedure-call ends. A rule says which string uses name a
@@ -516,15 +518,18 @@ Terms:
 ### Impact
 
 - **IMP-1** The impact of a place is every place that depends on it, directly or through other
-  places, to any depth. A change to a file is a change to every symbol it declares. Which side of a
-  link depends on which:
+  places, to any depth. A change to a file is a change to every symbol it declares, and a change to a
+  type a change to every member it declares; a member being affected does not make its type affected.
+  Which side of a link depends on which:
   - a reference: the referencing place depends on what it references;
   - an implementation: a place that references an interface or base member depends on every member
     that implements or overrides it (so a handler calling a repository through its interface reaches
     the repository's method); and a member that implements or overrides an interface or base member
     depends on it, so a change to the interface reaches its implementations;
   - an HTTP link: the place holding the call end depends on the place holding the route end;
-  - a dispatch link: a place that sends the message type depends on the handler;
+  - a dispatch link: a place that sends the message type depends on the handler type and on each of
+    its members that implements a member of the rule's generic type (its handling method), so a change
+    the handling method reaches, such as one in the repository it calls, reaches the senders;
   - a procedure link: the place holding the procedure call depends on the procedure;
   - a package link: the depending project's places that import or reference the package depend on the
     publishing project's places they land on (LINK-4).
