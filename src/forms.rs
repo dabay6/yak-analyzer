@@ -296,6 +296,9 @@ struct Raw {
     exact_to: usize,
     /// Where the statement is in the text.
     span: Span,
+    /// Where its copy is said to be: its span, but for a JSX text only what it renders, without the
+    /// white space around it (spec SAME-1; duplication spec DUP-2).
+    place: Span,
     /// Whether it can join a run.
     joins: bool,
     /// Where a piece's function body is.
@@ -348,6 +351,7 @@ impl Former<'_> {
             exact_from: exact,
             exact_to: exact,
             span,
+            place: span,
             joins,
             body,
         });
@@ -751,7 +755,17 @@ impl<'a> Visit<'a> for Former<'_> {
                 _ => None,
             };
 
+            let index = self.lists[list].1.len();
+
             self.item(list, child.span(), true, body, |former| former.visit_jsx_child(child));
+
+            if let JSXChild::Text(text) = child {
+                let source = text.raw.as_ref().map_or(text.value.as_str(), |raw| raw.as_str());
+                let before = u32::try_from(source.len() - source.trim_start().len()).unwrap_or(0);
+                let after = u32::try_from(source.len() - source.trim_end().len()).unwrap_or(0);
+
+                self.lists[list].1[index].place = Span::new(text.span.start + before, text.span.end - after);
+            }
         }
     }
 
@@ -826,7 +840,7 @@ impl<'a> Visit<'a> for Former<'_> {
 struct Counted {
     /// Where each starts, in order.
     starts: Vec<u32>,
-    /// The line each starts on.
+    /// The line each starts on: for a JSX text, the first line it holds more than white space on.
     on: Vec<usize>,
     /// The line each ends on: for a JSX text, the last line it holds more than white space on.
     off: Vec<usize>,
@@ -895,19 +909,29 @@ impl Counted {
 
         for (token, kept) in tokens.iter().zip(kept) {
             if kept {
-                let first = lines.at(token.start());
                 let piece = (token.kind() == Kind::JSXText)
                     .then(|| text.get(offset(token.start())..offset(token.end())))
                     .flatten();
-                let (last, held) = if let Some(piece) = piece {
+                let (first, last, held) = if let Some(piece) = piece {
+                    let blank = u32::try_from(piece.len() - piece.trim_start().len()).unwrap_or(0);
                     let content = u32::try_from(piece.trim_end().len()).unwrap_or(u32::MAX);
-                    let held = piece.split('\n').skip(1).filter(|line| !line.trim().is_empty()).count();
+                    let held = piece
+                        .trim_start()
+                        .split('\n')
+                        .skip(1)
+                        .filter(|line| !line.trim().is_empty())
+                        .count();
 
-                    (lines.at(token.start() + content.saturating_sub(1)), held)
+                    (
+                        lines.at(token.start() + blank),
+                        lines.at(token.start() + content.saturating_sub(1)),
+                        held,
+                    )
                 } else {
+                    let first = lines.at(token.start());
                     let last = lines.at(token.end().saturating_sub(1).max(token.start()));
 
-                    (last, last - first)
+                    (first, last, last - first)
                 };
 
                 starts.push(token.start());
@@ -954,10 +978,10 @@ impl Counted {
                 count: 1 + u64::try_from(self.over[first]).unwrap_or(u64::MAX) + self.breaks[after]
                     - self.breaks[first + 1],
             }),
-            start: raw.span.start,
-            end: raw.span.end,
-            line: lines.at(raw.span.start),
-            end_line: lines.at(raw.span.end.saturating_sub(1)),
+            start: raw.place.start,
+            end: raw.place.end,
+            line: lines.at(raw.place.start),
+            end_line: lines.at(raw.place.end.saturating_sub(1)),
             body: raw.body,
         }
     }

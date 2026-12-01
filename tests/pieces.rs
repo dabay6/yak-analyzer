@@ -674,6 +674,34 @@ fn a_comment_between_children_splits_their_run() {
 }
 
 #[test]
+fn a_run_of_children_that_starts_and_ends_with_a_text_is_placed_on_the_text_s_lines() {
+    let project = Project::new("pieces-jsx-text-ends");
+
+    project
+        .write(
+            "src/a.tsx",
+            "export const A = () => (\n  <div>\n    Saved automatically\n    <footer className=\"hint\">Last changed \
+             today</footer>\n    Thanks for reading\n  </div>\n);\n",
+        )
+        .write(
+            "src/b.tsx",
+            "export const B = () => (\n  <section>\n    <h2>Other</h2>\n    Saved automatically\n    <footer \
+             className=\"hint\">Last changed today</footer>\n    Thanks for reading\n  </section>\n);\n",
+        )
+        .commit();
+
+    let document = looking(&project, json!({ "duplicationMinimum": 10 }));
+
+    // A text child is placed on the lines it renders, not on the white space around it that reaches
+    // the parent's tags (spec SAME-1; duplication spec DUP-2).
+    assert_eq!(
+        groups(&document),
+        [("children", 3, vec![("src/a.tsx", 3, 5), ("src/b.tsx", 4, 6)])]
+    );
+    assert_eq!(document["groups"][0]["lines"], json!(3));
+}
+
+#[test]
 fn an_import_and_data_generated_and_declaration_files_hold_no_piece() {
     let project = Project::new("pieces-files");
     let object = "export const settings = { retries: 3, timeout: 500, backoff: \"linear\", jitter: true };\n";
