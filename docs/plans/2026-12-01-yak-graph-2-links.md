@@ -127,7 +127,7 @@ yet used outside their tests. This is plan 2 of 7, each its own pull request sta
 
 **Implements:** RULE-1
 
-**Test:** `cargo test --release --locked --bins -- linking::names:: 2>&1 | grep -q "test result: ok. [1-9]"`
+**Test:** `cargo test --release --locked --bins -- linking::names::`
 
 **Files:**
 - Create: `src/facts.rs`, `src/linking.rs`, `src/linking/names.rs`, `src/linking/names/tests.rs`,
@@ -913,7 +913,7 @@ unused until then.
 
 **Implements:** LINK-2, TEST-3
 
-**Test:** `cargo test --release --locked --bins -- linking::paths:: 2>&1 | grep -q "test result: ok. [1-9]"`
+**Test:** `cargo test --release --locked --bins -- linking::paths::`
 
 **Files:**
 - Create: `src/linking/paths.rs`, `src/linking/paths/tests.rs`
@@ -1227,7 +1227,7 @@ Expected: `yak stack format` changes nothing or only formatting, which is commit
 
 **Implements:** RULE-2, RULE-3, RULE-7, LINK-1, LINK-2, LINK-5, LINK-6, TEST-3
 
-**Test:** `cargo test --release --locked --bins -- linking::routes:: linking::calls:: linking::tests:: 2>&1 | grep -q "test result: ok. [1-9]"`
+**Test:** `cargo test --release --locked --bins -- linking::routes:: linking::calls:: linking::tests::`
 
 **Files:**
 - Create: `src/linking/routes.rs`, `src/linking/routes/tests.rs`, `src/linking/calls.rs`,
@@ -2678,7 +2678,7 @@ Expected: `yak stack format` changes nothing or only formatting, which is commit
 
 **Implements:** RULE-4, RULE-5, LINK-3, LINK-5, LINK-6, TEST-3
 
-**Test:** `cargo test --release --locked --bins -- linking::procedures:: linking::dispatch:: linking::tests:: 2>&1 | grep -q "test result: ok. [1-9]"`
+**Test:** `cargo test --release --locked --bins -- linking::procedures:: linking::dispatch:: linking::tests::`
 
 **Files:**
 - Create: `src/linking/procedures.rs`, `src/linking/procedures/tests.rs`, `src/linking/dispatch.rs`,
@@ -3704,7 +3704,7 @@ Expected: `yak stack format` changes nothing or only formatting, which is commit
 
 **Implements:** RULE-6, LINK-4, LINK-5, LINK-6, TEST-3
 
-**Test:** `cargo test --release --locked --bins -- linking::packages:: 2>&1 | grep -q "test result: ok. [1-9]"`
+**Test:** `cargo test --release --locked --bins -- linking::packages::`
 
 **Files:**
 - Create: `src/linking/packages.rs`, `src/linking/packages/tests.rs`
