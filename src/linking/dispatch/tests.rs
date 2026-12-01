@@ -168,3 +168,35 @@ fn makes_no_link_for_another_handler_type_or_arity() {
         );
     }
 }
+
+#[test]
+fn links_a_sender_whose_message_went_unresolved_through_the_namespaces_its_file_brings_in() {
+    let Kind::Dispatch(rule) =
+        rule(&json!({ "kind": "dispatch", "handler": "IRequestHandler", "message": 0, "handles": ["Handle"] })).kind
+    else {
+        panic!("the rule is a dispatch rule");
+    };
+    let sent = |namespaces: &[&str]| {
+        let mut facts = api();
+
+        facts.files.truncate(3);
+        facts.files[2].references[0].to = unresolved("GetItem", namespaces);
+        facts
+    };
+    let (found, elsewhere) = (sent(&["System", "Acme.Api.Items"]), sent(&["Acme.Other"]));
+    let map = place(
+        "acme/api",
+        "Items/GetItemEndpoint.cs",
+        Some("Acme.Api.Items.GetItemEndpoint.Map"),
+        8,
+    );
+
+    assert_eq!(
+        links(&Index::new(&project("acme/api", &[], &found)), &rule),
+        vec![dispatched(map.clone(), handler()), dispatched(map, handle())]
+    );
+    assert_eq!(
+        links(&Index::new(&project("acme/api", &[], &elsewhere)), &rule),
+        Vec::new()
+    );
+}

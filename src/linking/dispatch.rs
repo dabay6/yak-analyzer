@@ -74,12 +74,24 @@ pub fn links(index: &Index<'_>, rule: &Dispatch) -> Vec<Link> {
     links
 }
 
-/// Whether two uses name one symbol: by their full names when the reader resolved both, and as written
-/// when it resolved neither.
+/// Whether two uses may name one symbol: when a full name one may have is one the other may have too
+/// (yak-graph spec RULE-1, CS-3).
 fn same(one: &Target, other: &Target) -> bool {
-    match (&one.full, &other.full) {
-        (Some(one), Some(other)) => one == other,
-        (None, None) => one.name == other.name,
-        _ => false,
+    let theirs = full_names(other);
+
+    full_names(one).iter().any(|name| theirs.contains(name))
+}
+
+/// The full names a use may have: its full name when the reader resolved it, and otherwise its name
+/// under each namespace its file brings in, or as written.
+fn full_names(target: &Target) -> Vec<String> {
+    match &target.full {
+        Some(full) => vec![full.clone()],
+        None => target
+            .namespaces
+            .iter()
+            .map(|namespace| format!("{namespace}.{}", target.name))
+            .chain([target.name.clone()])
+            .collect(),
     }
 }
