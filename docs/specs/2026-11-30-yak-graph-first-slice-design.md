@@ -157,7 +157,10 @@ Terms:
 - **SCOPE-3** Each project is read from its registered checkout. When the question is asked from a
   worktree, that worktree stands in for its own project's checkout (session's call). The engine makes
   the substitution, by writing the worktree's folder as that project's root in the hand-off file
-  (OWED-1); the analyzer reads the root it is given. Every answer
+  (OWED-1); the analyzer reads the root it is given. So the engine writes one format 2 file for each
+  store and asking checkout, under `~/.yak/`, outside every checkout, written whole (written aside,
+  then renamed into place) before each question, as design HAND-3 writes a checkout's file; two
+  sessions asking from different worktrees never share a file. Every answer
   names, for each project it read, the folder, the commit, and whether the folder had changes not
   committed (IMP-5).
 
@@ -179,7 +182,8 @@ Terms:
     pack's apart from the project's, as format 1 carries them (the reading spec's HO-2), and the rules
     (RULE-1) that apply to it, each with the name of the pack that states it (RULE-7);
   - the readers (READ-4), each with its name, version, extensions, the runtime it needs (as ".NET 10
-    runtime"), the command that starts it and the command that updates it, or why it cannot be
+    runtime"), the kinds of declaration its files supply that link ends match (LINK-6), the command that
+    starts it and the command that updates it, or why it cannot be
     started with the fix (SKIP-2). An
     entry may name a language for which no reader exists yet: its extensions and, in place of a
     command, that reason (SKIP-2). The built-in reader has no entry: it takes the extensions the
@@ -227,7 +231,8 @@ Terms:
 - **READ-4** Which reader reads which files is data in the hand-off file: each reader has a name, a
   version, and the file extensions it takes (session's call). The analyzer lists each project's files
   as it lists them today, through git (the reading spec's file list), and gives each reader the files
-  whose extensions it takes. A file no reader takes is not in the graph. A reader reads only the files
+  whose extensions it takes, comparing extensions without regard to letter case. A file no reader
+  takes is not in the graph. A reader reads only the files
   it is given, from the project's root.
 - **READ-5** A reader never runs the project's code, never writes inside a checkout, never uses the
   network, and starts no program. That holds for the C# and SQL readers built here, which this
@@ -237,7 +242,10 @@ Terms:
   program besides `git` (amending the reading spec's RUN-6). It starts each with the command the file
   gives, with no shell, in the folder that holds the hand-off file (outside every checkout, since one
   reader process reads many projects and each `read` request names its project's root), with the
-  environment the analyzer was started with. Session's call.
+  environment the analyzer was started with. The command is the runtime's host and the reader's own
+  file (as `dotnet <path of the reader's .dll>`), which the engine works out from where it installed
+  the reader (OWED-1), never a package manager's launcher script, which would start a shell and a
+  second runtime. Session's call.
 
 ### The reader protocol
 
@@ -246,7 +254,9 @@ Terms:
   call, from the idea review). In this slice the analyzer starts each reader at most once per run.
 - **PROTO-2** Each message is one JSON object on one line, UTF-8, on the reader's standard input (from
   the analyzer) or standard output (from the reader). The reader's standard error is free text, kept
-  by the analyzer and shown only when the reader fails (SKIP-3). Session's call.
+  by the analyzer and shown only when the reader fails (SKIP-3); the analyzer reads it as it comes, so
+  a reader never blocks on it, and keeps only its last 20 lines. The facts of a `read` that fails or
+  times out are discarded whole. Session's call.
 - **PROTO-3** The session opens with the analyzer's `hello`, giving the protocol version; the reader
   answers with its own `hello`: the protocol versions it speaks, its name and version, and the
   extensions it reads. A reader that speaks none of the analyzer's versions, whose name or version
@@ -295,18 +305,22 @@ Terms:
   reported). Third-party code is never read (owner).
 - **FACT-4** A string constant built from other constants (a `const` made of two constants, a C#
   `nameof`, a property returning a constant) is reported with its value when the reader can work it
-  out from the project's own code, and as not constant otherwise. A call argument that is not a
-  constant (a variable, a value from run time) is reported as a string use with no value. Session's
-  call: this is what lets a rule mark a place where a link is made at run time (LINK-5).
+  out from the project's own code, and as not constant otherwise. A string built from constant text
+  and run-time values (an interpolated string such as `$"items/{id}"` or a template literal such as
+  `` `items/${id}` ``, or a concatenation) is reported as a template: its constant parts, with a hole
+  for each run-time part. A call argument that is not a constant and not such a template (a variable,
+  a value from run time) is reported as a string use with no value. Session's call: a template is what
+  lets most calls with a parameter match a route (LINK-2), and a use with no value is what lets a rule
+  mark a place where a link is made at run time (LINK-5).
 - **FACT-5** A file that does not parse gives a fact saying so, with the reader's reason, and every
   answer that reads its project names it (IMP-5). Unlike the audit (design AN-7), it never stops the
   run: an impact answer with one file missing and named is more use than none. Session's call. Under
   `impact` and `links`, the built-in reader's faults that stop an audit (the reading spec's RUN-4)
   change in the same spirit: a source file that does not parse or cannot be read (RUN-4's item 12) is
   this fact; a `package.json`, workspace list or tsconfig that cannot be read or holds a field of the
-  wrong form (items 8 to 11), and a project root that is not in a git work tree or where git fails
-  (item 7), skip the project's TypeScript and JavaScript files, with RUN-4's line as the reason
-  (SKIP-1). The hand-off file's own faults and git that cannot be started (items 1 to 6) still stop
+  wrong form (items 8 to 11) skip the project's TypeScript and JavaScript files, with RUN-4's line as
+  the reason (SKIP-1); a project root that is not in a git work tree or where git fails (item 7) skips
+  the project whole, since every reader's files are listed through git (READ-4). The hand-off file's own faults and git that cannot be started (items 1 to 6) still stop
   the run.
 - **FACT-6** Each project also gives package facts: the packages it publishes (name and version) and
   the packages it depends on (name and range), from the files each ecosystem uses (`package.json` for
@@ -321,17 +335,26 @@ Terms:
 
 - **CS-1** The C# reader is a .NET program on Roslyn (`Microsoft.CodeAnalysis.CSharp`), source-only
   (owner): it builds one compilation per C# project from that project's `.cs` files, with references
-  only to the reference assemblies of the .NET runtime it runs on. It does not load MSBuild, restore
+  only to the assemblies of the .NET runtime it runs on (its trusted platform assemblies). Types from
+  any other framework, ASP.NET Core's included, are unresolved and named as written (FACT-3), which is
+  what the rules match on (RULE-1). It does not load MSBuild, restore
   packages, or evaluate any project file.
 - **CS-2** Its extensions are `.cs` and `.csproj` (the pack's reader entry names both; OWED-2). It
   finds a C# project from each `.csproj` file among the files it is given, read as XML
   text: the project's `.cs` files are those under the `.csproj`'s folder and not under a deeper
   `.csproj`'s folder, leaving out `bin` and `obj`, as an SDK-style project globs them by default; a
   `ProjectReference` adds the referenced project's declarations to the compilation; a
-  `PackageReference` names a package (FACT-3, FACT-6). A `Compile` item that adds or removes files, a
+  `PackageReference` names a package (FACT-3, FACT-6). What the SDK adds by default is added as the SDK
+  adds it: with `ImplicitUsings` on, the global usings of the SDK the `.csproj` names (the plain SDK's
+  and the web SDK's lists, which the reader holds); `<Using>` items as global usings. The
+  `Directory.Build.props` files in the project's folder and above it, up to the root, and a
+  `Directory.Packages.props` there, are read as text for the same properties and items, and for
+  central package versions (`PackageVersion`). A `Compile` item that adds or removes files, a
   condition, or an import is not followed, and the project's facts say so once. Session's call:
-  SDK-style defaults cover the C# projects the brainstorm looked at, and anything more is MSBuild
-  evaluation, which CS-1 rules out.
+  SDK-style defaults are what the C# projects the brainstorm looked at use, and anything more is
+  MSBuild evaluation, which CS-1 rules out. A global using that is missing still leaves the project's
+  own types unresolved; each name the reader could not resolve is a fact (FACT-3), and the answer
+  counts them for each project (IMP-5).
 - **CS-3** A symbol from a type the compilation cannot resolve (one from a package) is reported as
   FACT-3 says, by the name it was written as, with the namespaces its file's `using` directives name as
   candidates; none is picked as its namespace (design AN-7: it does not guess). Session's call.
@@ -348,7 +371,9 @@ Terms:
   table, type), named by schema and name, with `dbo` when the script names no schema; and it reports a
   reference from an object to each object its body names: a table read or written, a procedure run, a
   function or view used. Names compare without brackets and without regard to letter case, as SQL
-  Server compares them by default. Session's call.
+  Server compares them by default. A three-part name's database is kept on the reference, and the
+  reference matches by schema and name; a synonym is declared as an object and not followed to what
+  it names. Session's call.
 - **SQL-3** A procedure run with a name that is not a constant (`EXEC (@sql)`, `sp_executesql` with a
   built string) is a string use with no value (FACT-4).
 - **SQL-4** The C# and SQL readers are separate programs, one per language, and may share a .NET
@@ -375,6 +400,9 @@ Terms:
     argument at a given position as a prefix, joined to the routes mapped on the value the call
     returns, as the receiver chain FACT-1 reports shows.
 
+  A group type's namespace prefix joins routes in that namespace only, not in namespaces nested under
+  it. Session's call.
+
   A route under several prefixes takes them all, outermost first: a group type's, then each group
   call's along the receiver chain from the outermost call in. Session's call: the type-and-namespace
   source covers the organization's convention the brainstorm met, and the call-receiver source the
@@ -396,15 +424,20 @@ Terms:
 - **RULE-5** **Procedure** rules make procedure-call ends. A rule says which string uses name a
   procedure: the argument at a given position of calls with given names, or a string constant used in
   a method whose references (FACT-1) include a given symbol (as a `CommandType.StoredProcedure` member,
-  which is how the motivating code marks a procedure call). The procedure's ends on the declaring side are the SQL
+  which is how the motivating code marks a procedure call). In the second form only a constant shaped
+  like an object name counts: one or two names joined by a dot, each a SQL identifier, bracketed or
+  not, with no spaces (`[bp].[get_item]`, `dbo.get_item`, `get_item`). Unknown procedure-call ends come
+  only from the first form: a string use with no value (FACT-4) at the argument position a rule names.
+  Session's call: without the shape, every message and parameter name in such a method would be a
+  procedure call that matches nothing. The procedure's ends on the declaring side are the SQL
   reader's procedure declarations, with no rule.
 - **RULE-6** Package links need no rule: a project that depends on a package another project of the
   graph publishes links to it (FACT-6, LINK-4). Owner: found, not declared.
 - **RULE-7** A rule applies to the facts of the projects the hand-off file lists it under (HO-2). The
   engine lists a pack's rules under every project that installs that pack: the generic pack under
   every project, an organization's pack under the projects whose `yak.json` installs it (OWED-1).
-  Session's call. So an organization's convention applies to that organization's
-  projects, and a framework's to every project of the stack that knows the framework.
+  Session's call. So an organization's convention applies to that organization's projects, and the
+  generic pack's framework rules to every project.
 
 ### Links
 
@@ -414,14 +447,18 @@ Terms:
   idea review: a route prefix and a mediator's dispatch are both inside one repository).
 - **LINK-2** A call end matches a route end when their methods agree (either may be any) and their
   paths agree after both are brought to one form: the scheme, host and query are dropped; the path is
-  split on `/`, empty segments dropped; each placeholder segment, whatever its style (`{0}`,
-  `{id}`, `{id:int}`, `:id`, `${id}`), becomes one parameter; and segments compare without regard to
-  letter case. A path built at run time beyond a placeholder does not match, and is an unknown link
-  (LINK-5). Session's call.
+  split on `/`, empty segments dropped; each segment that holds a placeholder, whatever its style
+  (`{0}`, `{id}`, `{id:int}`, `:id`, or a template's hole, FACT-4), becomes one parameter; and segments
+  compare without regard to letter case. A template whose hole spans a `/` or the start of the path
+  (as `${base}/items`, where the hole is a base URL) drops the hole and its leading part when it comes
+  before the first constant `/`, since a base URL is the scheme and host; any other hole that could
+  span segments makes the end unknown (LINK-5). Session's call.
 - **LINK-3** A procedure-call end matches a procedure declaration by schema and name, compared as
   SQL-2 compares them, with `dbo` for a call that names no schema.
 - **LINK-4** A dependency on a package matches the project that publishes a package of that name in
-  the same ecosystem. The link records the version range the depending project asks for and the
+  the same ecosystem. Two projects that publish the same name make the link ambiguous (LINK-5), both
+  listed. A `.csproj` that sets `IsPackable` to `false`, and a `package.json` that sets `private` to
+  `true`, publish nothing. The link records the version range the depending project asks for and the
   version the publishing project's source states, and the answer shows both. Session's call, from the
   idea review: a consumer pinned to an old version is still affected, later. An import of the package
   lands on the file and export it resolves to in the publishing project's source, by the existing
@@ -433,7 +470,8 @@ Terms:
     both); for a procedure call, one project's declarations of that object (a script that creates it
     and others that alter it are one object);
   - **ambiguous:** the matches lie in more than one target: the same route path in two projects, the
-    same method and path declared twice in one project, or the same procedure in two projects. Every
+    same method and path declared twice in one project, the same procedure in two projects, or the
+    same package published by two projects. Every
     candidate is a link, marked ambiguous, with the others named. None is chosen;
   - **unknown:** a call or procedure call whose path or name is not a constant (FACT-4), which a rule
     says is a call. It matches nothing, and the answer names it as a place that may reach anything of
@@ -443,9 +481,14 @@ Terms:
   the API or database it calls may not be a project of the graph. Impact answers list it (IMP-4), and
   the `links` command lists every one (CMD-2).
 - **LINK-6** A reference into files that were not read (a skipped project's, whole or in part,
-  SKIP-1), or a link end that matched nothing while a project is skipped, cannot be judged: it is
-  shown as unknown, naming the skipped projects, not as an end that matched nothing (owner: unknown,
-  not absent).
+  SKIP-1) cannot be judged: it is shown as unknown, naming the project (owner: unknown, not absent).
+  A link end that matched nothing is shown as unknown, naming the skipped projects that could hold its
+  match, when there are any, and as matching nothing otherwise. A skipped project could hold the match
+  of an HTTP call end when a route rule applies to it (RULE-7) and some of its files were not read; of
+  a procedure call end, when files of the reader entry that declares procedures were not read in it
+  (the reader entry says which kinds of declaration that link to its files: `procedure` for the SQL
+  reader; HO-2, OWED-2); of a package dependency, when its package files were not read. Session's
+  call: an unread Python folder must not turn every unmatched call in the store into unknown.
 
 ### Impact
 
@@ -455,7 +498,8 @@ Terms:
   - a reference: the referencing place depends on what it references;
   - an implementation: a place that references an interface or base member depends on every member
     that implements or overrides it (so a handler calling a repository through its interface reaches
-    the repository's method);
+    the repository's method); and a member that implements or overrides an interface or base member
+    depends on it, so a change to the interface reaches its implementations;
   - an HTTP link: the place holding the call end depends on the place holding the route end;
   - a dispatch link: a place that sends the message type depends on the handler;
   - a procedure link: the place holding the procedure call depends on the procedure;
@@ -487,10 +531,13 @@ Terms:
   its callers unmatched. Session's call, from the spec's zoom-out review.
 - **IMP-5** Every answer also states what it could not see (owner, for skipped projects; session's
   call, for the rest): each skipped project with its reason and fix (SKIP-1); each file that did not
-  parse; each project's folder, commit and whether it had changes not committed; the number of call
+  parse; for each project, how many names its reader could not resolve, so a C# project whose own
+  types failed to bind is seen (CS-2); each project's folder, commit and whether it had changes not committed; the number of call
   ends in the graph that matched nothing, of every kind; and when the answer was cut (IMP-6). An answer with any of these never says or implies that nothing else is affected.
 - **IMP-6** An answer is cut at 500 places, counting the affected places and IMP-4's places that may be
-  affected together, and says so and how many of each it left out. Session's call: an
+  affected together, and says so and how many of each it left out. The affected places are kept first,
+  in IMP-3's order, and the places that may be affected take what room is left, so a definite place is
+  never dropped while a possible one is shown. Session's call: an
   agent reading it has a context to keep; the number is the builder's to change once measured.
 
 ### Skipped projects
@@ -510,8 +557,10 @@ Terms:
   command was not found (naming the program, and the runtime it belongs to, which the hand-off file's
   reader entry states, as ".NET 10 runtime"); the reader exited, timed out, or broke the protocol (the
   last lines of its standard error, up to 20); or it answered `failed` (its line). The fix for a
-  command not found is to install that runtime; for every other failure, it is the command that
-  updates the reader, which the hand-off file's reader entry carries (OWED-1), and, if it fails again,
+  command not found, and for a reader that exits before its `hello` (as a runtime host does when the
+  runtime version the reader needs is missing), is first to install the runtime the entry names, then
+  the command that updates the reader; for every other failure, it is the command that updates the
+  reader, which the hand-off file's reader entry carries (OWED-1), and, if it fails again,
   to report the failure with the lines shown. The reader is not
   started again in that run, and every project it had still to read is skipped in part. A reader times
   out when its `hello` takes more than 30 seconds, or its answer to one `read` request more than 300
@@ -537,8 +586,9 @@ Terms:
   version. Session's call: a rule that makes no link is otherwise invisible.
 - **CMD-3** A command line that either command refuses exits 2, as `audit` does; a run that cannot go on exits 1 with
   one line on standard error (the reading spec's RUN-3).
-- **CMD-4** The answer is the same bytes for the same projects, hand-off file and readers, as the
-  reading spec's RUN-8 makes it for a reading.
+- **CMD-4** The answer is the same bytes for the same projects, hand-off file, readers and runtimes
+  (a runtime's patch version can change what binds), as the reading spec's RUN-8 makes it for a
+  reading.
 
 ### Speed
 
@@ -706,6 +756,14 @@ Terms:
   may take tens of seconds. Accepted for this slice and measured (SPEED-1) before a cache or resident
   readers are chosen.
 - **A reader hangs.** Handled by SKIP-3's timeout: the project is skipped and named.
+- **Over-broad C# impact at a mapping method.** A route end's place is the method that maps it, so a
+  type that maps many routes in one method makes each route's handler reach every route mapped there
+  and all their callers. Accepted, session's call: the motivating shape maps one route per endpoint
+  type, and over-reporting is safer than missing a link.
+- **The readers' first publish misses npm's token cutoff.** A new package's first publish needs a
+  token (VERS-2), and npm stops publishing with tokens in January 2027. Handled by publishing a first
+  version of each reader early in the build, before the cutoff; if it is missed, the release step must
+  find another way first, as CONTRIBUTING.md's "Releasing" says.
 - **Over-broad TypeScript impact.** The built-in reader works at the level of exports, so a change to
   one route constant reaches every file that imports the object holding it. Accepted, session's call:
   impact planning would rather over-report; a member-level reading is a later refinement.
