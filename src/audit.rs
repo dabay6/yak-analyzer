@@ -185,13 +185,16 @@ fn result(finding: &Finding) -> Value {
         result["properties"] = json!({ "complexity": bag(detail) });
     }
 
-    // A duplication finding's copies are its locations, in their order (duplication spec DUP-3).
+    // A duplication finding's copies are its locations, in their order, with the kind of its runs and
+    // their length (duplication spec DUP-3; inside statements spec TELL-2).
     if let Some(group) = &finding.group {
         result["properties"] = json!({ "duplication": {
             "copies": std::iter::once(&finding.location)
                 .chain(&finding.related)
                 .map(|copy| json!({ "endLine": copy.end_line, "path": copy.path, "startLine": copy.line }))
                 .collect::<Vec<Value>>(),
+            "kind": group.kind.word(),
+            "length": group.length,
             "lines": group.lines,
             "tokens": group.tokens,
         } });

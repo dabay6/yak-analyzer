@@ -1,12 +1,15 @@
-//! The statements duplication compares, read in the parse that finds a script's imports: each statement
-//! list, and for each of its statements the digest of its form, its size, its place, and whether it can
-//! join a run (duplication spec COPY-1, COPY-2, COPY-5, SAME-1, SAME-2, SIZE-1, DUP-5).
+//! The statements and pieces duplication compares, read in the parse that finds a script's imports: each
+//! statement list and each item list, an object literal's properties or a JSX element's children, and
+//! for each of their statements or pieces the digest of its form, its size, its place, and whether it
+//! can join a run (duplication spec COPY-1, COPY-2, COPY-5, SAME-1, SAME-2, SIZE-1, DUP-5; inside
+//! statements spec PIECE-1 to PIECE-4, EXACT-1).
 //!
-//! A statement's form is written as the walk meets its syntax tree: the name of each node, and each
-//! value that makes two nodes of one kind differ. Formatting, comments and quotes are not in the tree,
-//! and parentheses that change nothing are passed over, so they leave the form as it is. What the lens
-//! loosens is written as a placeholder. Where it loosens anything, the exact form, with nothing
-//! loosened, is written beside it (duplication spec FRESH-1).
+//! A statement's or a piece's form is written as the walk meets its syntax tree: the name of each node,
+//! and each value that makes two nodes of one kind differ. Formatting, comments and quotes are not in
+//! the tree, and parentheses that change nothing are passed over, so they leave the form as it is. What
+//! the lens loosens is written as a placeholder. Where it loosens anything, the exact form, with nothing
+//! loosened, is written beside it (duplication spec FRESH-1). A piece is compared by its exact form
+//! only: the lens loosens statements alone (inside statements spec EXACT-1).
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -14,8 +17,8 @@ use std::fmt;
 use oxc_allocator::Vec as ArenaVec;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
-    Argument, ArrowFunctionExpression, BindingPattern, CallExpression, ClassElement, JSXAttributeValue, Program,
-    PropertyKey, Statement, TemplateElement,
+    Argument, ArrowFunctionBody, ArrowFunctionExpression, BindingPattern, CallExpression, ClassElement, Expression,
+    JSXAttributeValue, JSXChild, ObjectPropertyKind, Program, PropertyKey, Statement, TemplateElement,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::{Kind, Token};
@@ -32,11 +35,54 @@ pub const DIGEST: usize = 16;
 /// What ends a node in a form.
 const CLOSE: u8 = b')';
 
-/// One statement list: a file's top level, a block's body, a `switch` case's statements or a class's
-/// body (spec COPY-1).
+/// Which list a run comes from, which is the kind of its group (inside statements spec EXACT-2, TELL-2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ListKind {
+    /// A statement list: a file's top level, a block's body, a `switch` case's statements or a class's
+    /// body (spec COPY-1).
+    #[default]
+    Statements,
+    /// An object literal's properties (inside statements spec PIECE-1).
+    Properties,
+    /// A JSX element's or fragment's children, but for a JSX text of white space only.
+    Children,
+}
+
+impl ListKind {
+    /// The word the property bag and the command give it (inside statements spec TELL-2).
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Statements => "statements",
+            Self::Properties => "properties",
+            Self::Children => "children",
+        }
+    }
+
+    /// What a message calls one of its items (inside statements spec TELL-1).
+    pub const fn one(self) -> &'static str {
+        match self {
+            Self::Statements => "statement",
+            Self::Properties => "property",
+            Self::Children => "JSX child",
+        }
+    }
+
+    /// What a message calls more than one.
+    pub const fn many(self) -> &'static str {
+        match self {
+            Self::Statements => "statements",
+            Self::Properties => "properties",
+            Self::Children => "JSX children",
+        }
+    }
+}
+
+/// One statement list or one item list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
-    /// Its statements, in source order.
+    /// Which list it is.
+    pub kind: ListKind,
+    /// Its statements or pieces, in source order.
     pub items: Vec<Item>,
 }
 
@@ -51,17 +97,17 @@ pub struct Held {
     pub count: u64,
 }
 
-/// One statement of a list, or one member of a class's body.
+/// One statement of a list, one member of a class's body, or one piece of an item list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Item {
     /// The first bytes of the SHA-256 digest of its form, with what the lens loosens as placeholders
-    /// (spec SAME-1, SAME-2).
+    /// (spec SAME-1, SAME-2); for a piece, its exact form's (inside statements spec EXACT-1).
     pub digest: [u8; DIGEST],
     /// The same of its exact form, with nothing loosened; its digest where the lens loosens nothing
     /// (spec FRESH-1).
     pub exact: [u8; DIGEST],
-    /// Whether it can join a run: an import cannot, nor a statement that holds a test callee's call
-    /// (spec COPY-2, COPY-3).
+    /// Whether it can join a run: an import cannot, nor a statement or a piece that holds a test
+    /// callee's call (spec COPY-2, COPY-3; inside statements spec PIECE-3).
     pub joins: bool,
     /// How many tokens it holds, as its tree written out in the fixed form counts them (spec SIZE-1).
     pub tokens: u64,
@@ -75,10 +121,14 @@ pub struct Item {
     pub line: usize,
     /// The line it ends on.
     pub end_line: usize,
+    /// Where a piece's value is a function with a body of statements, the first byte of its first
+    /// statement and the byte after its last (inside statements spec NEST-3).
+    pub body: Option<(u32, u32)>,
 }
 
-/// The statement lists of a parsed program, in the order the walk meets them, each statement read
-/// through the lens, with its size counted on the program's tokens (spec COPY-5).
+/// The statement lists and item lists of a parsed program, in the order the walk meets them, each
+/// statement read through the lens and each piece exactly, with its size counted on the program's
+/// tokens (spec COPY-5; inside statements spec PIECE-4, EXACT-1).
 pub fn lists(program: &Program<'_>, tokens: &[Token], text: &str, lines: &Lines<'_>, lens: &Lens) -> Vec<List> {
     let mut former = Former {
         lens,
@@ -87,6 +137,7 @@ pub fn lists(program: &Program<'_>, tokens: &[Token], text: &str, lines: &Lines<
         lists: Vec::new(),
         open: Vec::new(),
         chained: false,
+        testing: false,
         attribute: false,
         keys: Vec::new(),
         dropped: Dropped::default(),
@@ -99,10 +150,23 @@ pub fn lists(program: &Program<'_>, tokens: &[Token], text: &str, lines: &Lines<
     former
         .lists
         .iter()
-        .map(|raws| List {
+        .map(|(kind, raws)| List {
+            kind: *kind,
             items: raws
                 .iter()
-                .map(|raw| counted.item(raw, &former.stream, former.exact.as_deref(), lines))
+                .map(|raw| {
+                    let item = counted.item(raw, &former.stream, former.exact.as_deref(), lines);
+
+                    // A piece is the same as another only exactly (inside statements spec EXACT-1).
+                    if *kind == ListKind::Statements {
+                        item
+                    } else {
+                        Item {
+                            digest: item.exact,
+                            ..item
+                        }
+                    }
+                })
                 .collect(),
         })
         .collect()
@@ -113,6 +177,7 @@ pub fn lists(program: &Program<'_>, tokens: &[Token], text: &str, lines: &Lines<
 pub fn append(lists: &mut Vec<List>, block: Vec<List>, above: usize, offset: u32) {
     lists.extend(block.into_iter().map(|list| {
         List {
+            kind: list.kind,
             items: list
                 .items
                 .into_iter()
@@ -126,6 +191,7 @@ pub fn append(lists: &mut Vec<List>, block: Vec<List>, above: usize, offset: u32
                     end: item.end + offset,
                     line: item.line + above,
                     end_line: item.end_line + above,
+                    body: item.body.map(|(start, end)| (start + offset, end + offset)),
                     ..item
                 })
                 .collect(),
@@ -156,6 +222,22 @@ fn template(element: &TemplateElement<'_>) -> String {
         || element.value.raw.as_str().to_owned(),
         |cooked| cooked.display().to_string(),
     ))
+}
+
+/// Where a piece's value is a function with a body of statements, the first byte of its first statement
+/// and the byte after its last; none for any other value, or a body with no statement (inside
+/// statements spec NEST-3).
+fn body(value: &Expression<'_>) -> Option<(u32, u32)> {
+    let statements = match value.without_parentheses() {
+        Expression::FunctionExpression(function) => &function.body.as_ref()?.statements,
+        Expression::ArrowFunctionExpression(arrow) => match &arrow.body {
+            ArrowFunctionBody::FunctionBody(body) => &body.statements,
+            _ => return None,
+        },
+        _ => return None,
+    };
+
+    Some((statements.first()?.span().start, statements.last()?.span().end))
 }
 
 /// Whether a node with a property key has its key computed; none for a node with no property key.
@@ -202,7 +284,7 @@ fn kept(form: &[u8]) -> [u8; DIGEST] {
     kept
 }
 
-/// One statement as the walk found it.
+/// One statement or piece as the walk found it.
 struct Raw {
     /// Where its form starts in the stream.
     from: usize,
@@ -214,12 +296,17 @@ struct Raw {
     exact_to: usize,
     /// Where the statement is in the text.
     span: Span,
+    /// Where its copy is said to be: its span, but for a JSX text only what it renders, without the
+    /// white space around it (spec SAME-1; duplication spec DUP-2).
+    place: Span,
     /// Whether it can join a run.
     joins: bool,
+    /// Where a piece's function body is.
+    body: Option<(u32, u32)>,
 }
 
 /// Walks a program, writing the form of everything in it to one stream and noting where each
-/// statement's form is.
+/// statement's and each piece's form is.
 struct Former<'l> {
     /// What to loosen.
     lens: &'l Lens,
@@ -227,13 +314,16 @@ struct Former<'l> {
     stream: Vec<u8>,
     /// The exact forms, end to end, where the lens loosens anything.
     exact: Option<Vec<u8>>,
-    /// Each list's statements, in the order the walk met the lists.
-    lists: Vec<Vec<Raw>>,
-    /// The statements the walk is inside, by their list and their place in it.
+    /// Each list, by its kind, with its statements or pieces, in the order the walk met the lists.
+    lists: Vec<(ListKind, Vec<Raw>)>,
+    /// The statements and pieces the walk is inside, by their list and their place in it.
     open: Vec<(usize, usize)>,
     /// Whether the walk is in the callee chain of a test callee's call, where each call is part of the
     /// test's (spec COPY-3).
     chained: bool,
+    /// Whether the walk is inside a test callee's call, where no item list is looked at (inside
+    /// statements spec PIECE-3).
+    testing: bool,
     /// Whether the walk is at a JSX attribute's string value.
     attribute: bool,
     /// Whether each node with a property key the walk is inside has its key computed, the innermost
@@ -244,24 +334,32 @@ struct Former<'l> {
 }
 
 impl Former<'_> {
-    /// Walks one statement of a list, noting where its form starts and ends in the stream.
-    fn item(&mut self, list: usize, span: Span, joins: bool, walk: impl FnOnce(&mut Self)) {
-        let index = self.lists[list].len();
+    /// Starts a list of the kind given, and gives its place.
+    fn list(&mut self, kind: ListKind) -> usize {
+        self.lists.push((kind, Vec::new()));
+        self.lists.len() - 1
+    }
+
+    /// Walks one statement or piece of a list, noting where its form starts and ends in the stream.
+    fn item(&mut self, list: usize, span: Span, joins: bool, body: Option<(u32, u32)>, walk: impl FnOnce(&mut Self)) {
+        let index = self.lists[list].1.len();
         let exact = self.exact.as_ref().map_or(0, Vec::len);
 
-        self.lists[list].push(Raw {
+        self.lists[list].1.push(Raw {
             from: self.stream.len(),
             to: self.stream.len(),
             exact_from: exact,
             exact_to: exact,
             span,
+            place: span,
             joins,
+            body,
         });
         self.open.push((list, index));
         walk(self);
         self.open.pop();
-        self.lists[list][index].to = self.stream.len();
-        self.lists[list][index].exact_to = self.exact.as_ref().map_or(0, Vec::len);
+        self.lists[list].1[index].to = self.stream.len();
+        self.lists[list].1[index].exact_to = self.exact.as_ref().map_or(0, Vec::len);
     }
 
     /// Writes a piece of both forms: its tag, then its bytes after their length.
@@ -576,9 +674,7 @@ impl<'a> Visit<'a> for Former<'_> {
     }
 
     fn visit_statements(&mut self, statements: &ArenaVec<'a, Statement<'a>>) {
-        let list = self.lists.len();
-
-        self.lists.push(Vec::new());
+        let list = self.list(ListKind::Statements);
 
         for statement in statements {
             // An import never joins a run (spec COPY-2).
@@ -590,21 +686,86 @@ impl<'a> Visit<'a> for Former<'_> {
                     | Statement::TSImportEqualsDeclaration(_)
             );
 
-            self.item(list, statement.span(), joins, |former| {
+            self.item(list, statement.span(), joins, None, |former| {
                 former.visit_statement(statement);
             });
         }
     }
 
     fn visit_class_elements(&mut self, elements: &ArenaVec<'a, ClassElement<'a>>) {
-        let list = self.lists.len();
-
-        self.lists.push(Vec::new());
+        let list = self.list(ListKind::Statements);
 
         for element in elements {
-            self.item(list, element.span(), true, |former| {
+            self.item(list, element.span(), true, None, |former| {
                 former.visit_class_element(element);
             });
+        }
+    }
+
+    fn visit_object_property_kinds(&mut self, properties: &ArenaVec<'a, ObjectPropertyKind<'a>>) {
+        // Nothing inside a test callee's call is looked at for pieces (inside statements spec PIECE-3).
+        if self.testing || properties.is_empty() {
+            walk::walk_object_property_kinds(self, properties);
+
+            return;
+        }
+
+        let list = self.list(ListKind::Properties);
+
+        for property in properties {
+            let body = match property {
+                ObjectPropertyKind::ObjectProperty(property) => body(&property.value),
+                ObjectPropertyKind::SpreadProperty(_) => None,
+            };
+
+            self.item(list, property.span(), true, body, |former| {
+                former.visit_object_property_kind(property);
+            });
+        }
+    }
+
+    fn visit_jsx_children(&mut self, children: &ArenaVec<'a, JSXChild<'a>>) {
+        if self.testing {
+            walk::walk_jsx_children(self, children);
+
+            return;
+        }
+
+        // A JSX text of white space only is no child (spec SAME-1).
+        let blank =
+            |child: &JSXChild<'a>| matches!(child, JSXChild::Text(text) if rendered(text.value.as_str()).is_empty());
+
+        if children.iter().all(blank) {
+            walk::walk_jsx_children(self, children);
+
+            return;
+        }
+
+        let list = self.list(ListKind::Children);
+
+        for child in children {
+            if blank(child) {
+                self.visit_jsx_child(child);
+
+                continue;
+            }
+
+            let body = match child {
+                JSXChild::ExpressionContainer(container) => container.expression.as_expression().and_then(body),
+                _ => None,
+            };
+
+            let index = self.lists[list].1.len();
+
+            self.item(list, child.span(), true, body, |former| former.visit_jsx_child(child));
+
+            if let JSXChild::Text(text) = child {
+                let source = text.raw.as_ref().map_or(text.value.as_str(), |raw| raw.as_str());
+                let before = u32::try_from(source.len() - source.trim_start().len()).unwrap_or(0);
+                let after = u32::try_from(source.len() - source.trim_end().len()).unwrap_or(0);
+
+                self.lists[list].1[index].place = Span::new(text.span.start + before, text.span.end - after);
+            }
         }
     }
 
@@ -618,17 +779,20 @@ impl<'a> Visit<'a> for Former<'_> {
             return;
         }
 
-        // A statement that holds a test callee's call joins no run (spec COPY-3).
+        // A statement or a piece that holds a test callee's call joins no run (spec COPY-3; inside
+        // statements spec PIECE-3).
         if !self.chained {
             for &(list, index) in &self.open {
-                self.lists[list][index].joins = false;
+                self.lists[list].1[index].joins = false;
             }
         }
 
         let kind = AstKind::CallExpression(self.alloc(call));
         let chained = self.chained;
+        let testing = self.testing;
 
         self.enter_node(kind);
+        self.testing = true;
         self.chained = true;
         self.visit_expression(&call.callee);
         self.chained = false;
@@ -648,6 +812,7 @@ impl<'a> Visit<'a> for Former<'_> {
         }
 
         self.chained = chained;
+        self.testing = testing;
         self.leave_node(kind);
     }
 
@@ -675,7 +840,7 @@ impl<'a> Visit<'a> for Former<'_> {
 struct Counted {
     /// Where each starts, in order.
     starts: Vec<u32>,
-    /// The line each starts on.
+    /// The line each starts on: for a JSX text, the first line it holds more than white space on.
     on: Vec<usize>,
     /// The line each ends on: for a JSX text, the last line it holds more than white space on.
     off: Vec<usize>,
@@ -744,19 +909,29 @@ impl Counted {
 
         for (token, kept) in tokens.iter().zip(kept) {
             if kept {
-                let first = lines.at(token.start());
                 let piece = (token.kind() == Kind::JSXText)
                     .then(|| text.get(offset(token.start())..offset(token.end())))
                     .flatten();
-                let (last, held) = if let Some(piece) = piece {
+                let (first, last, held) = if let Some(piece) = piece {
+                    let blank = u32::try_from(piece.len() - piece.trim_start().len()).unwrap_or(0);
                     let content = u32::try_from(piece.trim_end().len()).unwrap_or(u32::MAX);
-                    let held = piece.split('\n').skip(1).filter(|line| !line.trim().is_empty()).count();
+                    let held = piece
+                        .trim_start()
+                        .split('\n')
+                        .skip(1)
+                        .filter(|line| !line.trim().is_empty())
+                        .count();
 
-                    (lines.at(token.start() + content.saturating_sub(1)), held)
+                    (
+                        lines.at(token.start() + blank),
+                        lines.at(token.start() + content.saturating_sub(1)),
+                        held,
+                    )
                 } else {
+                    let first = lines.at(token.start());
                     let last = lines.at(token.end().saturating_sub(1).max(token.start()));
 
-                    (last, last - first)
+                    (first, last, last - first)
                 };
 
                 starts.push(token.start());
@@ -786,7 +961,7 @@ impl Counted {
         }
     }
 
-    /// One statement, with its digests, its size and its place.
+    /// One statement or piece, with its digests, its size and its place.
     fn item(&self, raw: &Raw, stream: &[u8], exact: Option<&[u8]>, lines: &Lines<'_>) -> Item {
         let first = self.starts.partition_point(|start| *start < raw.span.start);
         let after = self.starts.partition_point(|start| *start < raw.span.end);
@@ -803,10 +978,11 @@ impl Counted {
                 count: 1 + u64::try_from(self.over[first]).unwrap_or(u64::MAX) + self.breaks[after]
                     - self.breaks[first + 1],
             }),
-            start: raw.span.start,
-            end: raw.span.end,
-            line: lines.at(raw.span.start),
-            end_line: lines.at(raw.span.end.saturating_sub(1)),
+            start: raw.place.start,
+            end: raw.place.end,
+            line: lines.at(raw.place.start),
+            end_line: lines.at(raw.place.end.saturating_sub(1)),
+            body: raw.body,
         }
     }
 }
