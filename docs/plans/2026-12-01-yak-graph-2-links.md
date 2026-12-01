@@ -2355,8 +2355,11 @@ fn judged(end: End, projects: &[&Project<'_>]) -> Unmatched {
         EndKind::Call { .. } => Some(Supply::Route),
         EndKind::Route { .. } => None,
     };
+    // A dependency is matched only in other projects, so its own project never holds its match.
+    let own = matches!(end.kind, EndKind::Dependency { .. }).then_some(end.place.project.as_str());
     let unknown = projects
         .iter()
+        .filter(|project| Some(project.id) != own)
         .filter(|project| supply.is_some_and(|supply| project.unread.contains(&supply)))
         .map(|project| project.id.to_owned())
         .collect();
@@ -3921,9 +3924,19 @@ fn lands_a_reference_into_a_package_on_the_symbol_of_its_name_or_on_the_package(
 }
 
 #[test]
-fn marks_a_dependency_that_matched_nothing_unknown_when_a_projects_packages_went_unread() {
+fn marks_a_dependency_that_matched_nothing_unknown_when_another_projects_packages_went_unread() {
     let web = Facts {
-        dependencies: vec![dependency(Ecosystem::Npm, "@acme/ui", "^1.2.0", "package.json", 12)],
+        dependencies: vec![
+            dependency(Ecosystem::Npm, "@acme/ui", "^1.2.0", "package.json", 12),
+            dependency(Ecosystem::Npm, "@acme/web-kit", "^1.0.0", "package.json", 14),
+        ],
+        published: vec![published(
+            Ecosystem::Npm,
+            "@acme/web-kit",
+            "1.0.0",
+            "packages/kit/package.json",
+            2,
+        )],
         ..Facts::default()
     };
     let ui = Facts::default();
@@ -3934,8 +3947,17 @@ fn marks_a_dependency_that_matched_nothing_unknown_when_a_projects_packages_went
             facts: &ui,
             unread: &[Supply::Package],
         },
-        project("acme/web", &[], &web),
+        // The front end's own packages went unread in part too, which never makes it hold its own match.
+        Project {
+            id: "acme/web",
+            rules: &[],
+            facts: &web,
+            unread: &[Supply::Package],
+        },
     ]);
+
+    // A dependency on a package the front end publishes itself is neither linked nor unmatched.
+    assert_eq!(links.links, Vec::new());
 
     assert_eq!(
         links.unmatched,
@@ -4104,13 +4126,26 @@ pub fn ends(index: &Index<'_>) -> Vec<End> {
 }
 
 /// Links each dependency to the other projects that publish its package, with the references into the
-/// package, and gives the dependencies no other project publishes.
+/// package, and gives the dependencies no project publishes; a dependency on a package the project
+/// publishes itself is neither.
 pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
     let mut links = Vec::new();
     let mut unmatched = Vec::new();
 
     for index in indexes {
         for dependency in &index.project.facts.dependencies {
+            // A package the project publishes itself is reached by the reader's own references (yak-graph
+            // spec LINK-1).
+            if index
+                .project
+                .facts
+                .published
+                .iter()
+                .any(|published| same_package(published, dependency))
+            {
+                continue;
+            }
+
             let publishers: Vec<(&Index<'_>, &Published)> = indexes
                 .iter()
                 .filter(|other| other.project.id != index.project.id)
@@ -4131,18 +4166,19 @@ pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
                 continue;
             }
 
-            let kind = |published: &Published| LinkKind::Package {
-                range: dependency.range.clone(),
-                version: published.version.clone(),
-            };
             let targets: Vec<(Place, LinkKind)> = publishers
                 .iter()
-                .map(|(other, published)| (other.place(&published.file, None, published.line), kind(published)))
+                .map(|(other, published)| {
+                    (
+                        other.place(&published.file, None, published.line),
+                        package(dependency, published),
+                    )
+                })
                 .collect();
             let ambiguous = projects(targets.iter().map(|(place, _)| place)) > 1;
 
             links.extend(linked(&end.place, targets, ambiguous));
-            links.extend(landed(index, dependency, &publishers, &kind));
+            links.extend(landed(index, dependency, &publishers));
         }
     }
 
@@ -4153,22 +4189,17 @@ pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
 /// is written as, in full, under each namespace it may be in, or as written, in each publisher's
 /// source; or each publisher's package as a whole when none declares one. One landing is exact, several
 /// ambiguous (yak-graph spec LINK-4, CS-3).
-fn landed(
-    index: &Index<'_>,
-    dependency: &Dependency,
-    publishers: &[(&Index<'_>, &Published)],
-    kind: &dyn Fn(&Published) -> LinkKind,
-) -> Vec<Link> {
+fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>, &Published)]) -> Vec<Link> {
     let mut links = Vec::new();
 
     for file in index.files() {
         for reference in &file.references {
             let to = &reference.to;
-            let Some(package) = &to.package else {
+            let Some(holder) = &to.package else {
                 continue;
             };
 
-            if !same_name(dependency.ecosystem, package, &dependency.name) {
+            if !same_name(dependency.ecosystem, holder, &dependency.name) {
                 continue;
             }
 
@@ -4186,7 +4217,10 @@ fn landed(
                         .iter()
                         .filter_map(|name| {
                             other.find(name).map(|(path, declaration)| {
-                                (other.place(path, Some(name), declaration.line), kind(published))
+                                (
+                                    other.place(path, Some(name), declaration.line),
+                                    package(dependency, published),
+                                )
                             })
                         })
                         .collect::<Vec<_>>()
@@ -4196,7 +4230,12 @@ fn landed(
             if targets.is_empty() {
                 targets = publishers
                     .iter()
-                    .map(|(other, published)| (other.place(&published.file, None, published.line), kind(published)))
+                    .map(|(other, published)| {
+                        (
+                            other.place(&published.file, None, published.line),
+                            package(dependency, published),
+                        )
+                    })
                     .collect();
             }
 
@@ -4214,6 +4253,15 @@ fn landed(
     }
 
     links
+}
+
+/// The package link from a dependency to one of its publishers, with the range asked for and the
+/// version published.
+fn package(dependency: &Dependency, published: &Published) -> LinkKind {
+    LinkKind::Package {
+        range: dependency.range.clone(),
+        version: published.version.clone(),
+    }
 }
 
 /// A dependency as a link end.
