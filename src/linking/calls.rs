@@ -12,7 +12,7 @@ mod tests;
 use super::names::{declares, names};
 use super::paths::form;
 use super::{End, EndKind, Index};
-use crate::facts::{Site, Value};
+use crate::facts::Site;
 use crate::glob::Glob;
 use crate::hand_off::rules::{Call, Method};
 
@@ -34,7 +34,7 @@ pub fn ends(index: &Index<'_>, rule: &Call) -> Vec<End> {
                     .iter()
                     .find(|mapped| names(&mapped.name, &argument.call) && mapped.argument == argument.position)
                     .map(|mapped| &mapped.method),
-                Site::Declared(_) if !matches!(string.value, Value::Unknown) => {
+                Site::Declared(_) if form(&string.value).is_some() => {
                     held(index, rule, &globs, &file.path, string.within.as_deref())
                 }
                 Site::Attribute { .. } | Site::Assigned(_) | Site::Declared(_) => None,

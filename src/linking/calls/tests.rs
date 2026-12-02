@@ -38,7 +38,7 @@ fn value(within: &str, name: &str, value: Value, line: u32) -> StringUse {
 }
 
 #[test]
-fn takes_the_string_values_of_an_exports_object_with_any_method() {
+fn takes_the_string_values_of_an_exports_object_with_any_method_and_none_with_no_form() {
     let facts = Facts {
         files: vec![File {
             declarations: vec![export("Uri", 1), export("Labels", 9)],
@@ -46,6 +46,9 @@ fn takes_the_string_values_of_an_exports_object_with_any_method() {
                 value("Uri", "items.byId", constant("items/{0}"), 3),
                 value("Uri", "items.list", constant("/items"), 4),
                 value("Uri", "items.found", Value::Unknown, 5),
+                value("Uri", "items.any", template(&[None]), 6),
+                value("Uri", "items.near", template(&[Some("items"), None]), 7),
+                value("Uri", "items.one", template(&[Some("items/"), None]), 8),
                 value("Labels", "save", constant("Save"), 10),
             ],
             ..file("src/api/uri.ts")
@@ -58,6 +61,7 @@ fn takes_the_string_values_of_an_exports_object_with_any_method() {
         vec![
             call("src/api/uri.ts", "Uri", 3, Method::Any, Some("items/{0}")),
             call("src/api/uri.ts", "Uri", 4, Method::Any, Some("items")),
+            call("src/api/uri.ts", "Uri", 8, Method::Any, Some("items/{id}")),
         ]
     );
 }
