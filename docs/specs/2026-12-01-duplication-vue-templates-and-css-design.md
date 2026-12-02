@@ -78,7 +78,10 @@ merged under one selector list.
 Terms:
 
 - **Run**, **copy**, **group**, **token**, **test callee**, **the base**, **the judged list** and
-  **the report folder** are as the duplication spec defines or uses them. **An item list**, **a
+  **the report folder** are as the duplication spec defines or uses them. **fallow** is the outside
+  analyzer yakshaver runs today, whose duplication findings the comparison matched against the
+  analyzer's. **The idea review** is the review of this item's idea by three fresh readers during its
+  brainstorm, whose findings are on the work item's record. **An item list**, **a
   piece**, **a run of pieces** and **the kind** of a run are as the pieces spec defines them, and this
   spec adds two item lists (below).
 - **A template** is a Vue component's top-level `<template>` block with no `lang` attribute or
@@ -213,8 +216,10 @@ Terms:
   what leaves it unable to tell where an item ends, such as an element never closed before its
   parent's end tag. Session's call for which input counts as unreadable.
 - **READ-5** A component's markup and rules are read in the one read of the component that finds its
-  imports, so it is not read twice; a stylesheet, which has no such read, is read once, when the
-  run reads its files' text for duplication, at the base as on the branch; and `graph` prints none of it (the duplication spec's COPY-5). A
+  imports, so it is not read twice. A stylesheet joins the files that same reading pass reads (today
+  `wanted` and `reads` in `src/scripts.rs`, on the reading's threads), unless declared data, and is
+  read there once, for its rules only, at the base as on the branch; whether `graph`, which prints
+  none of it, skips reading it is the builder's; and `graph` prints none of it (the duplication spec's COPY-5). A
   template's reading for uses (the dead-code spec's USE-4) doesn't change. Session's call.
 - **READ-6** The readers limit how deep they go: past a depth of 256 nested elements or blocks, the
   block is unreadable (READ-4), so no input can exhaust the stack. Session's call.
@@ -227,7 +232,8 @@ Terms:
 - **MARK-2** Two start tags are the same when they have the same tag name, written as it is (so
   `<AppPaging>` and `<app-paging>` differ), the same attributes in the same order, each with the same
   name, and each attribute's value the same by MARK-3. A self-closing tag (`<x />`) and a tag with an
-  empty end tag (`<x></x>`) are the same element. Session's call for the order and the name's
+  empty end tag (`<x></x>`) are the same element, and so are an element whose end tag HTML lets be
+  left out (`<li>`, `<p>`) and the same element with its end tag written. Session's call for the order and the name's
   spelling, as the pieces spec compares JSX attributes.
 - **MARK-3** A free attribute's value matches any value, but the attribute must be there in both
   (owner). Any other static attribute's value is compared exactly, as written once its quotes are
@@ -281,7 +287,9 @@ Terms:
   markup are: each `<`, `</`, `>` and `/>`; each tag name; each attribute name, each `=`, and each
   attribute value as one token; each token of a directive's expression or an interpolation's, as a
   JavaScript lexer splits its text into names, literals and punctuators (lexing only splits the text
-  and never fails; nothing is parsed, MARK-3); each `{{` and `}}`; and each word of a text. The tokens
+  and never fails; nothing is parsed, MARK-3); each `{{` and `}}`; and each word of a text, a word
+  being what lies between runs of white space. A directive's name, with its argument and modifiers
+  (`@click.stop`), is one token, as an attribute name is; quotes around a value are no token. The tokens
   of CSS are every token the CSS syntax's tokenizer (CSS Syntax Module Level 3) gives, white space and
   comments left out, selectors included: so `.note svg { flex: none; }` is 9 tokens: `.`, `note`,
   `svg`, `{`, `flex`, `:`, `none`, `;` and `}`. Each copy's selectors count in that copy's tokens, so the group's tokens, the fewest
@@ -309,9 +317,11 @@ Terms:
   CSS. Session's call.
 - **TELL-2** Each copy of a run of markup or rules has an **exact form**, which the duplication
   spec's FRESH-1 compares: the word of its kind, then everything MARK-1 to MARK-4 and RULE-1 to
-  RULE-4 compare and, besides, the values of free attributes and the selectors, collapsed. A group's
+  RULE-4 compare and, besides, the values of free attributes, the selectors and the names of
+  `@keyframes` rules, collapsed. A group's
   copies can differ in their exact forms. Session's call: with the free parts in the exact form,
-  FRESH-1 tells a copy whose classes or selectors were edited from one left as it was.
+  FRESH-1 tells a copy whose classes, selectors or animation names were edited from one left as it
+  was.
 - **TELL-3** A group of markup or rules is fingerprinted as the pieces spec's TELL-3 fingerprints a
   group of pieces, under the scheme `yakAnalyzer/v1`, from the word of its kind followed by the form
   MARK-1 to MARK-4 and RULE-1 to RULE-4 compare, without the free parts. The kind's word is written
@@ -409,9 +419,8 @@ Terms:
   - an amendment to design FIND-9: duplication also reads Vue template markup and plain CSS, with free
     attributes and free selectors (MARK-3, RULE-2); and to design AN-3: CSS is read, for duplication
     only (READ-1);
-  - for the engine: `properties.duplication.kind` can be `markup` or `rules` (TELL-1); the existing
-    notice kind `vue-block-not-read` now also names template and style blocks (READ-3), and
-    `duplication-block-not-read` is a new notice kind (READ-4).
+  - for the engine: `properties.duplication.kind` can be `markup` or `rules` (TELL-1). Notice kinds
+    are not part of the interface (TELL-6), so READ-3's and READ-4's notices owe nothing there.
 
   The item closes only once each is filed there, or written in the judged list as still owed.
   Session's call, as the pieces spec's DEBT-1.
