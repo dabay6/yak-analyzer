@@ -44,15 +44,15 @@ misses. The owner judged a sample of 71 groups from that comparison (**the owner
 group named S1 to S71, in the judged list of the work item `2026-11-23-duplication-findings`); among
 the candidates fallow alone found:
 
-- **S21:** two Vue views repeat the markup of a section with a title and a count: a
-  `<section v-for="section in sections" :key="section.key">` holding an `<h2>` with the section's
-  title and its formatted count. Every `class` and `data-test` value differs between the two
-  (`retiring-section…` against `upcoming-section…`); the element names, the bindings and the
-  `{{ }}` content are the same (owner: "definitely refactor candidate"; the owner looked at the
-  `<section>` through the `</h2>`).
-- **S29:** two rules, `.brickset-note` and `.brickset-note wa-icon`, copied word for word into the
+- **S21:** two Vue views repeat the markup of a section with a title and a count: a `<section>`
+  repeated with `v-for` and keyed with `:key`, holding a heading with the section's title and its
+  formatted count, and after the heading a paragraph whose `v-if` differs. Every `class` and
+  `data-test` value differs between the two, each view prefixing them with its own name; the element
+  names, the directives and the `{{ }}` content are the same (owner: "definitely refactor candidate";
+  the owner looked at the `<section>` through the end of its heading).
+- **S29:** two rules, one for a note and one for the icon inside it, copied word for word into the
   `<style>` blocks of two Vue components.
-- **S66:** two rules for `.fm-search` repeated in one `.css` file, differing only in where their
+- **S66:** two rules for a search box repeated in one `.css` file, differing only in where their
   lines break.
 
 And among those the owner judged no candidate:
@@ -60,9 +60,9 @@ And among those the owner judged no candidate:
 - **S22:** two views using the same shared components, each with its own labels, sizes and bindings.
 - **S69:** two button rules that share some declarations but differ in height, padding and hover.
 
-Looking for S21's styles in the same project found its CSS twin: four rules for `.retiring-section`,
-`-title`, `-count` and `-note` and four for `.upcoming-section…`, with the same declarations and
-different selectors. The owner called that a copy too: "at that point the selectors can be combined,
+Looking for S21's styles in the same project found its CSS twin (**S21's CSS twin** below): the four
+rules for each view's section, its title, its count and its note, the same declarations in both
+views under selectors with each view's prefix. The owner called that a copy too: "at that point the selectors can be combined,
 like `h1, h2, h3 { display: flex; }`, instead of three classes that do exactly the same thing".
 
 The owner plans to replace fallow with the analyzer in yakshaver (**the swap**), and this item is the
@@ -92,20 +92,29 @@ Terms:
   A node is an element (its start tag, its children and its end tag, as one whole), a text, or an
   interpolation (`{{ … }}`). A comment is no node. A text that holds only white space is no node.
   `<template>` elements inside a template (`<template v-if>`, `<template #slot>`) are elements.
-  Session's call: the start tag as the first item lets a run take an element's opening and its first
-  children, which S21 needs, since its `<p>` after the `</h2>` differs.
+  The end tag is no item of the element's own list: it is part of the element where the element is
+  an item of its parent's list. So a run that takes an element's whole list (its start tag and every
+  child) lies inside the element as an item of its parent's list, which BIG-4 then reports in its
+  place where both are groups. Session's call: the start tag as the first item lets a run take an
+  element's opening and its first children, which S21 needs, since its paragraph after the heading
+  differs.
+- **A grouping at-rule** is an `@media`, `@supports`, `@container`, `@layer`, `@scope` or
+  `@starting-style` rule with a block: the at-rules whose block holds style rules.
 - **A rule list** is one of these lists in plain CSS:
   - the top-level rules of a style block or a stylesheet;
-  - the rules inside one at-rule's block, such as `@media`, `@supports`, `@container` or `@layer`,
-    at every depth.
+  - the rules inside one grouping at-rule's block, at every depth.
 
   An item of a rule list is **a rule**: a style rule (a selector list and its block) or an at-rule
-  (`@media (…) { … }`, `@font-face { … }`, `@keyframes fade { … }`, `@import …;`), each whole.
+  (`@media (…) { … }`, `@font-face { … }`, `@keyframes fade { … }`, `@import …;`), each whole. An
+  at-rule has an **at-keyword** (`@media`, `@keyframes`), a **prelude** (the text between the
+  at-keyword and its block or `;`, such as `(max-width: 600px)` or `fade`), and a block or none. Only
+  a grouping at-rule's block is a rule list; the block of any other at-rule, `@keyframes` among them,
+  is compared whole (RULE-4) and no run is looked for in it.
 - **A run of markup** is one or more items next to each other in one markup list; **a run of rules**
   is one or more rules next to each other in one rule list. Both are runs of pieces, of the kinds
   `markup` and `rules` (TELL-1).
-- **The context** of a rule is the chain of at-rules whose blocks hold it, from the outermost: each
-  at-rule's name and prelude, such as `@media (max-width: 600px)`.
+- **The context** of a rule is the chain of grouping at-rules whose blocks hold it, from the
+  outermost: each one's at-keyword and prelude, such as `@media (max-width: 600px)`.
 - **A free attribute** is a static attribute named `class` or `id`, or whose name begins with
   `data-` (owner). A static attribute is one written as `name="value"`, `name='value'`, `name=value`
   or `name` alone, not a Vue directive.
@@ -172,12 +181,11 @@ Terms:
   stays as it is for a file of the kind `other` today: none of its text is read for imports, exports
   or uses (its `@import` rules lead nowhere); a path that leads to it resolves to it and nothing is
   followed from it, as the reading spec's RES-3 says of a file of the kind "other", which this item
-  amends to name the kind `style` too; it is reached as the dead-code spec's USE-6 and the reading
-  of reached files say now; it is in `graph`'s reached files where
-  it is reached today; and no dead-code finding is reported in it, as none is today (the dead-code spec's KIND-1,
-  `docs/specs/2026-11-13-dead-code-findings-design.md`, reports unused files among scripts and Vue
-  components only). The one change
-  `graph` shows is its kind, `style` in place of `other`. Session's call: a kind of its own keeps
+  amends to name the kind `style` too; it is reached, and listed in `graph`'s `reachable`, wherever
+  it is today, as any file an import leads to is; and no dead-code finding is reported in it, as
+  none is today (the dead-code spec's KIND-1, `docs/specs/2026-11-13-dead-code-findings-design.md`,
+  reports unused files among scripts and Vue components only). The one change `graph` shows is its
+  kind, `style` in place of `other`. Session's call: a kind of its own keeps
   the rule that a file of the kind `other` is never read, and names in `graph` what is read.
 - **READ-2** Runs of markup are looked for in every template, and runs of rules in every style block
   and stylesheet, in the files the duplication spec's COPY-4 lets the analyzer look at: never in a
@@ -193,8 +201,8 @@ Terms:
   notice, as today. Session's call: the owner chose to skip SCSS and Less; the notice keeps "not
   read" from looking like "no duplication", as the owner chose for an unreadable block (READ-4).
 - **READ-4** A template, style block or stylesheet the analyzer can't read as markup or plain CSS
-  gets a notice of the kind `duplication-block-not-read`, naming the file, the block's line and the
-  line where reading failed, and holds no copy; nothing else changes. So does a stylesheet that is
+  gets a notice of the kind `duplication-block-not-read`, naming the file, the block's line (for a
+  stylesheet, none) and the line where reading failed where there is one, and holds no copy; nothing else changes. So does a stylesheet that is
   not valid UTF-8 or can't be read from the tree or the disk, tracked or not, where a script would
   stop the run under the reading spec's PARSE-2. The run goes on, the
   component's script block is read as today, and its dead-code, complexity and script duplication
@@ -204,8 +212,9 @@ Terms:
   element written without `/>`, an unknown at-rule, a declaration it doesn't know. It refuses only
   what leaves it unable to tell where an item ends, such as an element never closed before its
   parent's end tag. Session's call for which input counts as unreadable.
-- **READ-5** Markup and rules are read in the one read of the file that finds its imports; a
-  component is not read twice, and `graph` prints none of it (the duplication spec's COPY-5). A
+- **READ-5** A component's markup and rules are read in the one read of the component that finds its
+  imports, so it is not read twice; a stylesheet, which has no such read, is read once, when the
+  run reads its files' text for duplication, at the base as on the branch; and `graph` prints none of it (the duplication spec's COPY-5). A
   template's reading for uses (the dead-code spec's USE-4) doesn't change. Session's call.
 - **READ-6** The readers limit how deep they go: past a depth of 256 nested elements or blocks, the
   block is unreadable (READ-4), so no input can exhaust the stack. Session's call.
@@ -222,7 +231,9 @@ Terms:
   spelling, as the pieces spec compares JSX attributes.
 - **MARK-3** A free attribute's value matches any value, but the attribute must be there in both
   (owner). Any other static attribute's value is compared exactly, as written once its quotes are
-  removed (owner). A directive's name, argument and modifiers are compared exactly (`:key`,
+  removed (owner). Character references (`&amp;`, `&#38;`) are not decoded, in attribute values or
+  texts: two values are compared as written (session's call: it needs no table of names, and the
+  same component's copies are written alike). A directive's name, argument and modifiers are compared exactly (`:key`,
   `@click.stop`), and its expression is compared collapsed. A bound `:class` or `:id` is a
   directive, not a free attribute. Session's call for comparing expressions as collapsed text: it
   needs no second parse, never fails, and two expressions a formatter wrote alike match.
@@ -237,8 +248,8 @@ Terms:
 ### When two runs of rules are the same
 
 - **RULE-1** Two runs of rules are the same when they have the same number of rules, each pair of
-  rules is the same by RULE-2 to RULE-4, and the two runs have the same context, each at-rule's name
-  and prelude the same once collapsed (session's call: rules can be merged only under the same
+  rules is the same by RULE-2 to RULE-4, and the two runs have the same context, each grouping
+  at-rule's at-keyword and prelude the same once collapsed (session's call: rules can be merged only under the same
   conditions). Nothing `duplicationIgnore` says loosens them. Comments and white space are never
   compared.
 - **RULE-2** Two style rules are the same when their blocks hold the same declarations in the same
@@ -251,10 +262,14 @@ Terms:
   declarations and its nested rules, in order, each nested rule's selector compared collapsed and
   exactly. Runs are not looked for inside a style rule's block. Session's call: merging two rules
   under one selector list keeps their nested rules only where those are the same.
-- **RULE-4** Two at-rules are the same when they have the same name and the same prelude once
-  collapsed, and their blocks are the same: a block of declarations (`@font-face`, `@page`) by RULE-2,
-  and a block of rules item for item by RULE-2 to RULE-4. In `@keyframes`, the name is free, as a
-  selector is, and each keyframe's selector (`from`, `to`, `40%`) is compared exactly. Session's call.
+- **RULE-4** Two at-rules are the same when they have the same at-keyword, the same prelude once
+  collapsed, and the same block: a block of declarations (`@font-face`, `@page`) by RULE-2's rule for
+  declarations, and a block of rules item for item by RULE-2 to RULE-4. One exception: two
+  `@keyframes` rules are the same whatever their preludes (the animation's name), which are free as a
+  selector is, when their blocks hold the same keyframes in the same order, each keyframe's selector
+  (`from`, `to`, `40%`) compared exactly and its declarations by RULE-2. A `@keyframes` rule is an
+  item, never a context, so this exception doesn't touch RULE-1's rule for contexts. Session's call:
+  two animations alike but for their names can be one.
 - **RULE-5** A run of rules in a style block and one in a stylesheet can be the same (session's call:
   the fix is the same shared stylesheet). A run of rules and a run of another kind are never the
   same.
@@ -264,11 +279,13 @@ Terms:
 - **BIG-1** A run of markup or rules has tokens and lines as the duplication spec's SIZE-1 counts them
   for a run of statements, and a group's tokens and lines are the fewest of its copies. The tokens of
   markup are: each `<`, `</`, `>` and `/>`; each tag name; each attribute name, each `=`, and each
-  attribute value as one token; each token of a directive's expression or an interpolation's, as the
-  analyzer counts script tokens (an expression that won't parse as script counts one token per
-  collapsed word); each `{{` and `}}`; and each word of a text. The tokens of CSS are those of the
-  CSS syntax's tokenizer (CSS Syntax Module Level 3), white space and comments left out: so a
-  selector, a property, a `:`, each value token, each `;`, and each brace. Lines are the lines from
+  attribute value as one token; each token of a directive's expression or an interpolation's, as a
+  JavaScript lexer splits its text into names, literals and punctuators (lexing only splits the text
+  and never fails; nothing is parsed, MARK-3); each `{{` and `}}`; and each word of a text. The tokens
+  of CSS are every token the CSS syntax's tokenizer (CSS Syntax Module Level 3) gives, white space and
+  comments left out, selectors included: so `.note svg { flex: none; }` is 9 tokens: `.`, `note`,
+  `svg`, `{`, `flex`, `:`, `none`, `;` and `}`. Each copy's selectors count in that copy's tokens, so the group's tokens, the fewest
+  of its copies, can come from its copy with the shortest selectors. Lines are the lines from
   the run's first token to its last that hold a token. Session's call.
 - **BIG-2** A group of markup or rules is reported under the same minimums as every group:
   `duplicationMinimum`, `duplicationMinimumLines` where declared, and `duplicationCopies` (the
@@ -316,7 +333,8 @@ Terms:
   and a notice's kind are not part of the interface (CONTRIBUTING.md). `CONTRIBUTING.md`'s paragraph
   on the `duplication` property bag names the two new kinds and says a copy can be a run of markup or
   of CSS rules; the README's "TypeScript and JavaScript only" line says that duplication also reads
-  Vue template markup and plain CSS; the module comments of the files that say what a copy is say
+  Vue template markup and plain CSS; the module comments of `src/forms.rs` and `src/duplication.rs`,
+  and of the modules this item adds for markup and CSS, which say what a copy is, say
   the same. `scripts/contributing.test.mjs` changes to match.
 
 ### Fixtures
@@ -365,7 +383,7 @@ Terms:
   what `git rev-parse --git-common-dir` prints).
 - **SAMPLE-2** After the change, these are found, each by a group sharing lines with the sample
   group's copies as the duplication spec's YARD-2 matches them: S21 (its `<section>` through its
-  `</h2>`), S29 and S66; and S21's CSS twin (its four rules in each copy). Where one is not found, it
+  heading), S29 and S66; and S21's CSS twin (its four rules in each copy). Where one is not found, it
   is written in the judged list with why, and the owner decides: a fix in this item within MARK-1 to
   RULE-5, with a failing fixture of its shape first, or left as it is with the owner's reason (the
   duplication spec's YARD-5). A minimum too high for one of them is such a case. Owner, for the list.
@@ -423,7 +441,7 @@ Terms:
 - **Token runs that start and end anywhere, as fallow's.** They find every repeat but cut through
   elements and rules, which the owner rejected for the duplication spec. Rejected (session's call).
 - **Comparing directive expressions by parsing them as script.** It would match `'a'` with `"a"`, but
-  it needs a second parse per expression, fails on Vue's own forms (`v-for="a in b"`, slot props), and
+  it needs a second parse per expression (BIG-1's count only lexes them), fails on Vue's own forms (`v-for="a in b"`, slot props), and
   matches what a formatter writes alike anyway. Rejected for collapsed text (session's call).
 - **A `.css` file read by its path, with no new kind.** It changes nothing in `graph`, but breaks the
   rule that a file of the kind `other` is never read, and hides from `graph` what is read. Rejected
@@ -437,7 +455,7 @@ Terms:
   group the change adds, and a shape judged no candidate is fixed or written down before the item
   closes.
 - **A candidate falls under the minimums.** Markup and CSS count tokens differently from script, and
-  S29's two rules are near bricklog's minimum of 50 tokens. SAMPLE-2 names each candidate not found and
+  S29's two rules are near the minimum of 50 tokens the comparison chose for that project. SAMPLE-2 names each candidate not found and
   why, and the owner decides; a separate minimum would be a later item (BIG-2).
 - **The readers refuse markup or CSS that works.** The block drops out of duplication with a notice
   (READ-4), nothing else is lost, and SAMPLE-5 lists every such notice on the comparison's roots, so
