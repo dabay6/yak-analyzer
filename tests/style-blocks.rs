@@ -289,3 +289,29 @@ fn finds_the_same_groups_in_components_with_crlf_and_with_lf() {
     );
     assert_eq!(groups(&lf_document).len(), 1);
 }
+
+#[test]
+fn reads_and_names_no_style_block_of_a_generated_component() {
+    let project = Project::new("style-blocks-generated");
+
+    project
+        .write(
+            "src/generated/Sass.vue",
+            &component("<style lang=\"scss\">", &rules("a")),
+        )
+        .write("src/generated/Broken.vue", &component("<style>", ".a {\n"))
+        .write("src/generated/Plain.vue", &component("<style>", &rules("b")))
+        .write("src/plain.css", &rules("c"))
+        .commit();
+
+    let document = looking(
+        &project,
+        json!({ "duplicationMinimum": 20, "generated": ["src/generated/**"] }),
+    );
+
+    // Runs of rules are never looked for in a generated file, so its style blocks are neither named nor
+    // copies (spec READ-2, READ-3).
+    assert_eq!(said(&document, "vue-block-not-read"), []);
+    assert_eq!(said(&document, "duplication-block-not-read"), []);
+    assert_eq!(groups(&document), []);
+}

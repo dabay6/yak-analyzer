@@ -159,7 +159,15 @@ pub fn read(
     };
     // The base is read with the same settings as the working tree (duplication spec TUNE-7).
     let duplication = Settings::of(handed);
-    let scripts = scripts::read(tree, files, &marks.data, duplication.lens(), &mut notices, stages)?;
+    let scripts = scripts::read(
+        tree,
+        files,
+        &marks.data,
+        &marks.generated,
+        duplication.lens(),
+        &mut notices,
+        stages,
+    )?;
     let sheets = styles::read(tree, files, &marks.data, &marks.generated, duplication.lens());
     let resolver = stages.time("resolve", || Resolver::new(&listing, &packages, &configs));
     let resolutions = stages.time("resolve", || resolver.resolve(tree.root(), &scripts))?;

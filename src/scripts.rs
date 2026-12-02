@@ -61,12 +61,13 @@ enum Unread {
 ///
 /// With a lens, each script's and Vue block's statement lists are read through it (duplication spec
 /// COPY-4, COPY-5), and each Vue component's style blocks are read, its text's digest kept, and what
-/// they pass over named in notices of their own (duplication in Vue templates and CSS spec READ-3 to
-/// READ-5, TELL-4).
+/// they pass over named in notices of their own; a generated component's are neither kept nor named,
+/// since it holds no copy (duplication in Vue templates and CSS spec READ-2 to READ-5, TELL-4).
 pub fn read(
     tree: &Tree,
     files: &[File],
     data: &BTreeSet<String>,
+    generated: &BTreeSet<String>,
     lens: Option<&Lens>,
     notices: &mut Vec<Notice>,
     stages: &mut Stages,
@@ -92,7 +93,9 @@ pub fn read(
             None => stages.time("scriptsRead", || tree.read(&file.path)),
         };
 
-        if lens.is_some()
+        let looking = lens.is_some() && !generated.contains(&file.path);
+
+        if looking
             && matches!(file.kind, Kind::Vue)
             && let Ok(bytes) = &bytes
         {
@@ -108,7 +111,9 @@ pub fn read(
                     let notice = passed_over(&file.path, each);
 
                     if looked {
-                        scripts.blocks.push(notice);
+                        if looking {
+                            scripts.blocks.push(notice);
+                        }
                     } else {
                         notices.push(notice);
                     }

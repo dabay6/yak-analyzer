@@ -213,3 +213,36 @@ fn compares_groups_of_rules_where_only_the_line_endings_of_a_block_the_base_coul
     );
     assert_eq!(notified(&run, "duplication-not-compared"), []);
 }
+
+#[test]
+fn compares_groups_of_rules_where_the_branch_changed_a_generated_component_the_base_could_not_read() {
+    let project = Project::new("rules-base-unreadable-generated");
+    let hand_off = declaring(
+        &project,
+        json!({ "duplicationMinimum": 20, "generated": ["src/generated/**"] }),
+    );
+
+    project
+        .write("src/generated/Panel.vue", &component(".a {\n  display: flex;\n"))
+        .write("src/kept-1.css", &badge(".a"))
+        .write("src/kept-2.css", &badge(".b"))
+        .commit();
+    project.git(&["switch", "--quiet", "-c", "branch"]);
+    project
+        .write("src/generated/Panel.vue", &component(&panel(".a", ".d")))
+        .commit();
+
+    let report = printed(&project.start("audit", |binary| {
+        binary.args(["--hand-off", &hand_off, "--base", "main"]);
+    }));
+    let run = &report["runs"][0];
+
+    // A generated component holds no copy, at the base or on the branch, so its style block is never
+    // read or named, and groups are compared as ever (spec READ-2, READ-3, TELL-4).
+    assert_eq!(
+        results(run).iter().map(|(_, state)| *state).collect::<Vec<&str>>(),
+        ["unchanged"]
+    );
+    assert_eq!(notified(run, "duplication-not-compared"), []);
+    assert_eq!(notified(run, "duplication-block-not-read"), []);
+}
