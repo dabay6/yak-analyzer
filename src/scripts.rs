@@ -16,6 +16,7 @@ use std::thread;
 
 use crate::duplication::Lens;
 use crate::files::{File, Kind};
+use crate::forms::{self, DIGEST};
 use crate::imports::{self, Broken, Read};
 use crate::notice::Notice;
 use crate::pages::{self, Skipped};
@@ -34,6 +35,9 @@ pub struct Scripts {
     /// The notices for the Vue template and style blocks passed over, which only duplication gives
     /// (duplication in Vue templates and CSS spec READ-3, READ-4).
     pub blocks: Vec<Notice>,
+    /// The digest of the text of each Vue component read where duplication is looked for, by its path
+    /// (duplication in Vue templates and CSS spec TELL-4).
+    pub texts: BTreeMap<String, [u8; DIGEST]>,
 }
 
 /// Why a file was not read.
@@ -56,8 +60,9 @@ enum Unread {
 /// the files (spec TIME-2, TIME-2b; parallel reading spec CLOCK-1).
 ///
 /// With a lens, each script's and Vue block's statement lists are read through it (duplication spec
-/// COPY-4, COPY-5), and each Vue component's style blocks are read, and what they pass over named in
-/// notices of their own (duplication in Vue templates and CSS spec READ-3 to READ-5).
+/// COPY-4, COPY-5), and each Vue component's style blocks are read, its text's digest kept, and what
+/// they pass over named in notices of their own (duplication in Vue templates and CSS spec READ-3 to
+/// READ-5, TELL-4).
 pub fn read(
     tree: &Tree,
     files: &[File],
@@ -86,6 +91,15 @@ pub fn read(
             Some(bytes) => bytes,
             None => stages.time("scriptsRead", || tree.read(&file.path)),
         };
+
+        if lens.is_some()
+            && matches!(file.kind, Kind::Vue)
+            && let Ok(bytes) = &bytes
+        {
+            let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+
+            scripts.texts.insert(file.path.clone(), forms::digest(text));
+        }
 
         match stages.time("scriptsParse", || one(file, bytes, lens)) {
             Ok((read, skipped)) => {

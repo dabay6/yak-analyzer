@@ -19,7 +19,7 @@ use std::io::ErrorKind;
 
 use crate::duplication::Lens;
 use crate::files::{File, Kind};
-use crate::forms::{self, Held, Item, List, ListKind};
+use crate::forms::{self, DIGEST, Held, Item, List, ListKind};
 use crate::imports::Lines;
 use crate::notice::Notice;
 use crate::tree::Tree;
@@ -65,6 +65,8 @@ pub struct Sheets {
     pub lists: BTreeMap<String, Vec<List>>,
     /// A notice for each stylesheet that could not be read.
     pub unread: Vec<Notice>,
+    /// The digest of the text of each stylesheet read from its tree, by its path (spec TELL-4).
+    pub texts: BTreeMap<String, [u8; DIGEST]>,
 }
 
 /// Why a text can't be read as plain CSS, with the line where reading stopped (spec READ-4, READ-6).
@@ -118,6 +120,8 @@ pub fn read(
         };
         // A byte-order mark at the start of a file is passed over, as a script's is.
         let bytes = owned.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&owned);
+
+        sheets.texts.insert(path.clone(), forms::digest(bytes));
 
         let Ok(text) = std::str::from_utf8(bytes) else {
             sheets.unread.push(unread("is not valid UTF-8"));

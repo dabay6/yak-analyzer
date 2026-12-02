@@ -95,6 +95,10 @@ path = "tests/stylesheets.rs"
 name = "style-blocks"
 path = "tests/style-blocks.rs"
 
+[[test]]
+name = "rules-base"
+path = "tests/rules-base.rs"
+
 [dependencies]
 # Parse scripts into syntax trees, walk them, and tie each reference to the binding it names
 # (`oxc_semantic`, spec USE-1); released together, so pinned together (spec AN-2, DEP-3).
