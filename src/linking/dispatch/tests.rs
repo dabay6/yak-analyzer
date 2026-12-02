@@ -200,3 +200,53 @@ fn links_a_sender_whose_message_went_unresolved_through_the_namespaces_its_file_
         Vec::new()
     );
 }
+
+#[test]
+fn marks_a_sender_ambiguous_when_its_unresolved_message_may_be_two_message_types() {
+    let Kind::Dispatch(rule) =
+        rule(&json!({ "kind": "dispatch", "handler": "IRequestHandler", "message": 0, "handles": ["Handle"] })).kind
+    else {
+        panic!("the rule is a dispatch rule");
+    };
+    let mut facts = api();
+
+    facts.files.truncate(3);
+    facts.files[2].references[0].to = unresolved("GetItem", &["Acme.Api.Items", "Acme.Api.Orders"]);
+    facts.files.push(File {
+        declarations: vec![top_type("Acme.Api.Orders", "GetItemHandler", 4)],
+        relations: vec![Relation {
+            from: "Acme.Api.Orders.GetItemHandler".to_owned(),
+            to: unresolved("IRequestHandler", &["Acme.Mediator"]),
+            arguments: vec![resolved("GetItem", "Acme.Api.Orders.GetItem")],
+        }],
+        ..file("Orders/GetItemHandler.cs")
+    });
+
+    let map = place(
+        "acme/api",
+        "Items/GetItemEndpoint.cs",
+        Some("Acme.Api.Items.GetItemEndpoint.Map"),
+        8,
+    );
+    let orders = place(
+        "acme/api",
+        "Orders/GetItemHandler.cs",
+        Some("Acme.Api.Orders.GetItemHandler"),
+        4,
+    );
+    let ambiguous = |to: Place, others: Vec<Place>| Link {
+        from: map.clone(),
+        to,
+        kind: LinkKind::Dispatch,
+        state: State::Ambiguous { others },
+    };
+
+    assert_eq!(
+        links(&Index::new(&project("acme/api", &[], &facts)), &rule),
+        vec![
+            ambiguous(handler(), vec![handle(), orders.clone()]),
+            ambiguous(handle(), vec![handler(), orders.clone()]),
+            ambiguous(orders, vec![handler(), handle()]),
+        ]
+    );
+}

@@ -5,22 +5,88 @@
 //!
 //! The handling members are found by name, since the handler type is often a package's, which a
 //! source-only reader leaves unresolved, so no interface member can be seen. A message with several
-//! handlers reaches each of them, each link exact.
+//! handlers reaches each of them, each link exact; a sender whose message may be several message
+//! types, as an unresolved name its file brings in under two namespaces, reaches the handlers of each,
+//! each link ambiguous.
 
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
+
 use super::names::names;
-use super::{Index, Link, LinkKind, State};
+use super::{Index, Link, LinkKind, Place, State};
 use crate::facts::{SymbolKind, Target};
 use crate::hand_off::rules::Dispatch;
 
+/// A type that implements the rule's handler type.
+struct Handler<'a> {
+    /// The message type it handles.
+    message: &'a Target,
+    /// Its place, then each of its handling members' places.
+    handling: Vec<Place>,
+}
+
 /// The dispatch links the rule makes in the project.
 pub fn links(index: &Index<'_>, rule: &Dispatch) -> Vec<Link> {
+    let handlers = handlers(index, rule);
+    let mut links = Vec::new();
+
+    for handler in &handlers {
+        for sender in index.files() {
+            for reference in &sender.references {
+                let sent = rule.sends.is_empty()
+                    || reference
+                        .call
+                        .as_ref()
+                        .is_some_and(|argument| rule.sends.iter().any(|send| names(send, &argument.call)));
+
+                if !sent || shared(&reference.to, handler.message).is_none() {
+                    continue;
+                }
+
+                // A message that may be more than one message type reaches the handlers of each,
+                // and none is chosen (yak-graph spec LINK-5, CS-3).
+                let matched: Vec<&Handler<'_>> = handlers
+                    .iter()
+                    .filter(|other| shared(&reference.to, other.message).is_some())
+                    .collect();
+                let messages: BTreeSet<String> = matched
+                    .iter()
+                    .filter_map(|other| shared(&reference.to, other.message))
+                    .collect();
+                let from = index.place(&sender.path, reference.within.as_deref(), reference.line);
+
+                links.extend(handler.handling.iter().map(|to| Link {
+                    from: from.clone(),
+                    to: to.clone(),
+                    kind: LinkKind::Dispatch,
+                    state: if messages.len() > 1 {
+                        State::Ambiguous {
+                            others: matched
+                                .iter()
+                                .flat_map(|other| &other.handling)
+                                .filter(|other| *other != to)
+                                .cloned()
+                                .collect(),
+                        }
+                    } else {
+                        State::Exact
+                    },
+                }));
+            }
+        }
+    }
+
+    links
+}
+
+/// The types that implement the rule's handler type, each with the message type it handles.
+fn handlers<'a>(index: &Index<'a>, rule: &Dispatch) -> Vec<Handler<'a>> {
     let Ok(position) = usize::try_from(rule.message) else {
         return Vec::new();
     };
-    let mut links = Vec::new();
+    let mut handlers = Vec::new();
 
     for file in index.files() {
         for relation in &file.relations {
@@ -48,38 +114,18 @@ pub fn links(index: &Index<'_>, rule: &Dispatch) -> Vec<Link> {
                 }
             }
 
-            for sender in index.files() {
-                for reference in &sender.references {
-                    let sent = rule.sends.is_empty()
-                        || reference
-                            .call
-                            .as_ref()
-                            .is_some_and(|argument| rule.sends.iter().any(|send| names(send, &argument.call)));
-
-                    if sent && same(&reference.to, message) {
-                        let from = index.place(&sender.path, reference.within.as_deref(), reference.line);
-
-                        links.extend(handling.iter().map(|to| Link {
-                            from: from.clone(),
-                            to: to.clone(),
-                            kind: LinkKind::Dispatch,
-                            state: State::Exact,
-                        }));
-                    }
-                }
-            }
+            handlers.push(Handler { message, handling });
         }
     }
 
-    links
+    handlers
 }
 
-/// Whether two uses may name one symbol: when a full name one may have is one the other may have too
-/// (yak-graph spec RULE-1, CS-3).
-fn same(one: &Target, other: &Target) -> bool {
+/// A full name both uses may have, when they may name one symbol (yak-graph spec RULE-1, CS-3).
+fn shared(one: &Target, other: &Target) -> Option<String> {
     let theirs = full_names(other);
 
-    full_names(one).iter().any(|name| theirs.contains(name))
+    full_names(one).into_iter().find(|name| theirs.contains(name))
 }
 
 /// The full names a use may have: its full name when the reader resolved it, and otherwise its name
