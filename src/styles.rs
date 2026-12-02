@@ -371,10 +371,33 @@ impl Scanner<'_> {
         }
     }
 
-    /// Passes over a name.
+    /// Passes over a name. A hex escape is up to six hex digits and one white-space character after
+    /// them, a CRLF counted as one, all part of the name (CSS Syntax Module Level 3, section 4.3.7).
     fn name(&mut self) {
         while self.name_byte(0) {
-            self.at += if self.peek(0) == Some(b'\\') { 2 } else { 1 };
+            if self.peek(0) != Some(b'\\') {
+                self.at += 1;
+
+                continue;
+            }
+
+            let hex = (1..=6)
+                .take_while(|&ahead| self.peek(ahead).is_some_and(|byte| byte.is_ascii_hexdigit()))
+                .count();
+
+            if hex == 0 {
+                self.at += 2;
+
+                continue;
+            }
+
+            self.at += 1 + hex;
+
+            if self.sees("\r\n") {
+                self.at += 2;
+            } else if matches!(self.peek(0), Some(b' ' | b'\t' | b'\n' | b'\r' | 0x0C)) {
+                self.at += 1;
+            }
         }
     }
 

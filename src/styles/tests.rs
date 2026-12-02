@@ -285,6 +285,22 @@ fn reads_escapes_and_characters_past_ascii_whole() {
 }
 
 #[test]
+fn reads_a_hex_escape_with_the_white_space_after_it_as_part_of_its_name() {
+    // `.`, `\31 a`, `{`, `color`, `:`, `red`, `;` and `}`: the one white-space character after a hex
+    // escape is part of it, a CRLF counted as one, so the name goes on after it.
+    assert_eq!(one(r".\31 a { color: red; }").tokens, 8);
+    assert_eq!(one(".\\31\r\na { color: red; }").tokens, 8);
+    // A hex escape takes six hex digits at most, so the white space after a seventh ends the name; and it
+    // takes only one white-space character.
+    assert_eq!(one(r".\0000311 a { color: red; }").tokens, 9);
+    assert_eq!(one(r".\31  a { color: red; }").tokens, 9);
+    assert_eq!(
+        compared(r".\31 a { color: red; }", r".\31  a { color: red; }"),
+        (true, false)
+    );
+}
+
+#[test]
 fn reads_an_empty_text_as_an_empty_top_level() {
     assert_eq!(top(""), []);
     assert_eq!(top("/* nothing */\n"), []);
