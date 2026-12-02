@@ -18,7 +18,7 @@ mod paths;
 mod procedures;
 mod routes;
 #[cfg(test)]
-mod sample;
+pub mod sample;
 #[cfg(test)]
 mod tests;
 
