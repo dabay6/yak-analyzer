@@ -172,6 +172,47 @@ fn a_sql_object_is_named_by_schema_and_name_and_an_export_by_its_name() {
 }
 
 #[test]
+fn an_export_is_changed_in_the_file_asked_about_when_another_file_exports_its_name() {
+    // The barrel `src/index.ts` comes first and re-exports a `Button` of its own name.
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("Button", 2)],
+                ..file("src/index.ts")
+            },
+            File {
+                declarations: vec![export("Button", 4)],
+                ..file("src/button.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/web", &[], &web)];
+    let in_web = |path, symbol| {
+        ask(
+            &projects,
+            &Question {
+                project: "acme/web",
+                path,
+                symbol,
+            },
+        )
+    };
+
+    assert_eq!(
+        in_web("src/button.ts", None),
+        Ok(vec![
+            place("acme/web", "src/button.ts", None, 0),
+            place("acme/web", "src/button.ts", Some("Button"), 4),
+        ])
+    );
+    assert_eq!(
+        in_web("src/button.ts", Some("Button")),
+        Ok(vec![place("acme/web", "src/button.ts", Some("Button"), 4)])
+    );
+}
+
+#[test]
 fn refuses_a_project_a_file_or_a_symbol_the_graph_does_not_hold() {
     let facts = api();
 

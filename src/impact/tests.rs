@@ -536,3 +536,41 @@ fn a_package_is_affected_by_every_place_of_the_project_that_publishes_it() {
         ]
     );
 }
+
+#[test]
+fn a_link_to_an_export_reaches_from_its_own_file_and_not_from_another_file_exporting_its_name() {
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("Button", 2)],
+                ..file("src/index.ts")
+            },
+            File {
+                declarations: vec![export("Button", 4)],
+                ..file("src/button.ts")
+            },
+            file("src/app.ts"),
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/web", &[], &web)];
+    let button = place("acme/web", "src/button.ts", Some("Button"), 4);
+    let app = place("acme/web", "src/app.ts", None, 0);
+    let links = graph(vec![link(
+        Place { line: 3, ..app.clone() },
+        Place {
+            line: 5,
+            ..button.clone()
+        },
+        LinkKind::Http,
+    )]);
+
+    assert_eq!(
+        ask(&projects, &links, "acme/web", "src/button.ts", Some("Button")).affected,
+        vec![reached(&[(&button, How::Changed), (&app, by(LinkKind::Http))], false)]
+    );
+    assert_eq!(
+        ask(&projects, &links, "acme/web", "src/index.ts", Some("Button")).affected,
+        Vec::new()
+    );
+}

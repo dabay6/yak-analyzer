@@ -3,9 +3,10 @@
 //!
 //! A question names a project, a file in it and optionally a symbol that file declares. It changes the
 //! file as a whole and every symbol it declares, or the symbol; and with each symbol, every symbol
-//! declared within it (yak-graph spec IMP-1, IMP-2). A symbol is one place in its project, at its
-//! declaration in the first file that declares it, as the links find it; code outside every symbol is one
-//! place, its whole file, at line 0.
+//! declared within it (yak-graph spec IMP-1, IMP-2). A type or member is one place in its project, at its
+//! declaration in the first file that declares it, as the links find it, so a partial type is one place;
+//! any other symbol is at its declaration in the place's own file when that file declares it, since an
+//! export's full name is only its name; code outside every symbol is one place, its whole file, at line 0.
 //!
 //! The answer follows uses backwards: a place depends on what it references; on what it implements,
 //! extends or overrides; on each member that implements an interface or base member it references; and
@@ -168,22 +169,45 @@ pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) 
 struct Symbols<'a> {
     /// Each full name, with the first file that declares it and its declaration there.
     declared: BTreeMap<String, (&'a str, &'a Declaration)>,
+    /// Each file's path, with each full name it declares and its first declaration there.
+    in_files: BTreeMap<&'a str, BTreeMap<String, &'a Declaration>>,
 }
 
 impl<'a> Symbols<'a> {
     /// Finds each symbol the project's files declare.
     fn new(facts: &'a Facts) -> Self {
         let mut declared = BTreeMap::new();
+        let mut in_files: BTreeMap<&str, BTreeMap<String, &Declaration>> = BTreeMap::new();
 
         for file in &facts.files {
             for declaration in &file.declarations {
                 declared
                     .entry(declaration.full_name())
                     .or_insert((file.path.as_str(), declaration));
+                in_files
+                    .entry(file.path.as_str())
+                    .or_default()
+                    .entry(declaration.full_name())
+                    .or_insert(declaration);
             }
         }
 
-        Self { declared }
+        Self { declared, in_files }
+    }
+
+    /// Where a symbol named in a file is declared: a type or member, which can be partial, in the first
+    /// file that declares it; any other symbol in the file given when it declares it, as two files'
+    /// exports of one name are two symbols, or else in the first file that declares it.
+    fn find(&self, file: &str, symbol: &str) -> Option<(&'a str, &'a Declaration)> {
+        let own = self
+            .in_files
+            .get_key_value(file)
+            .and_then(|(file, declared)| Some((*file, *declared.get(symbol)?)));
+
+        match own {
+            Some((_, declaration)) if !matches!(declaration.kind, SymbolKind::Type | SymbolKind::Member) => own,
+            _ => self.declared.get(symbol).copied(),
+        }
     }
 
     /// The kind of a symbol the project declares.
@@ -212,17 +236,17 @@ impl<'a> Symbols<'a> {
     }
 }
 
-/// A place as an answer holds it: a symbol its project declares at its declaration, another symbol where
-/// it is used, and code outside every symbol as its whole file, at line 0.
+/// A place as an answer holds it: a symbol its project declares at its declaration, as `Symbols::find`
+/// finds it, another symbol where it is used, and code outside every symbol as its whole file, at line 0.
 fn at(symbols: &BTreeMap<&str, Symbols<'_>>, place: &Place) -> Place {
     let declared = place
         .symbol
         .as_deref()
-        .and_then(|symbol| symbols.get(place.project.as_str())?.declared.get(symbol));
+        .and_then(|symbol| symbols.get(place.project.as_str())?.find(&place.file, symbol));
 
     match (declared, &place.symbol) {
         (Some((file, declaration)), _) => Place {
-            file: (*file).to_owned(),
+            file: file.to_owned(),
             line: declaration.line,
             ..place.clone()
         },
