@@ -7,12 +7,13 @@
 //! source-only reader leaves unresolved, so no interface member can be seen. A message with several
 //! handlers reaches each of them, each link exact; a sender whose message may be several message
 //! types, as an unresolved name its file brings in under two namespaces, reaches the handlers of each,
-//! each link ambiguous.
+//! each link ambiguous when those message types have different handlers. A handler type listed more
+//! than once is reached once.
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::names::names;
 use super::{Index, Link, LinkKind, Place, State};
@@ -32,7 +33,7 @@ pub fn links(index: &Index<'_>, rule: &Dispatch) -> Vec<Link> {
     let handlers = handlers(index, rule);
     let mut links = Vec::new();
 
-    for handler in &handlers {
+    for (at, handler) in handlers.iter().enumerate() {
         for sender in index.files() {
             for reference in &sender.references {
                 let sent = rule.sends.is_empty()
@@ -45,31 +46,46 @@ pub fn links(index: &Index<'_>, rule: &Dispatch) -> Vec<Link> {
                     continue;
                 }
 
+                // A handler type listed more than once, as the parts of a partial type or as a type
+                // that handles several of the message types, is reached once.
+                if handlers[..at].iter().any(|earlier| {
+                    earlier.handling == handler.handling && shared(&reference.to, earlier.message).is_some()
+                }) {
+                    continue;
+                }
+
                 // A message that may be more than one message type reaches the handlers of each,
-                // and none is chosen (yak-graph spec LINK-5, CS-3).
+                // and none is chosen when those message types have different handlers (yak-graph
+                // spec LINK-5, CS-3).
                 let matched: Vec<&Handler<'_>> = handlers
                     .iter()
                     .filter(|other| shared(&reference.to, other.message).is_some())
                     .collect();
-                let messages: BTreeSet<String> = matched
-                    .iter()
-                    .filter_map(|other| shared(&reference.to, other.message))
-                    .collect();
+                let mut reached: BTreeMap<String, BTreeSet<&Vec<Place>>> = BTreeMap::new();
+
+                for other in &matched {
+                    if let Some(message) = shared(&reference.to, other.message) {
+                        reached.entry(message).or_default().insert(&other.handling);
+                    }
+                }
+
+                let ambiguous = reached.values().any(|targets| Some(targets) != reached.values().next());
                 let from = index.place(&sender.path, reference.within.as_deref(), reference.line);
 
                 links.extend(handler.handling.iter().map(|to| Link {
                     from: from.clone(),
                     to: to.clone(),
                     kind: LinkKind::Dispatch,
-                    state: if messages.len() > 1 {
-                        State::Ambiguous {
-                            others: matched
-                                .iter()
-                                .flat_map(|other| &other.handling)
-                                .filter(|other| *other != to)
-                                .cloned()
-                                .collect(),
+                    state: if ambiguous {
+                        let mut others: Vec<Place> = Vec::new();
+
+                        for other in matched.iter().flat_map(|other| &other.handling) {
+                            if other != to && !others.contains(other) {
+                                others.push(other.clone());
+                            }
                         }
+
+                        State::Ambiguous { others }
                     } else {
                         State::Exact
                     },
