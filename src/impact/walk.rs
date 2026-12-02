@@ -49,7 +49,12 @@ impl Dependents {
                 for reference in &file.references {
                     // Only a use the reader resolved to a symbol of the project names one; a use of a
                     // package's symbol reaches its publisher by a package link (yak-graph spec LINK-4).
-                    let Some(full) = reference.to.full.as_deref().filter(|full| own.kind(full).is_some()) else {
+                    let Some(full) = reference
+                        .to
+                        .full
+                        .as_deref()
+                        .filter(|full| reference.to.package.is_none() && own.kind(full).is_some())
+                    else {
                         continue;
                     };
                     let from = place(&file.path, reference.within.as_deref(), reference.line);

@@ -574,3 +574,40 @@ fn a_link_to_an_export_reaches_from_its_own_file_and_not_from_another_file_expor
         Vec::new()
     );
 }
+
+#[test]
+fn a_use_of_a_packages_symbol_is_not_followed_to_the_projects_own_symbol_of_its_name() {
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("Button", 2)],
+                ..file("src/button.ts")
+            },
+            File {
+                references: vec![reference(
+                    None,
+                    Target {
+                        package: Some("@acme/ui".to_owned()),
+                        ..resolved("Button", "Button")
+                    },
+                    4,
+                )],
+                ..file("src/app.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/web", &[], &web)];
+
+    assert_eq!(
+        ask(
+            &projects,
+            &graph(Vec::new()),
+            "acme/web",
+            "src/button.ts",
+            Some("Button")
+        )
+        .affected,
+        Vec::new()
+    );
+}
