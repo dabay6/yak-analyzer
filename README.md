@@ -74,7 +74,8 @@ the Model Context Protocol (MCP).
   no network. The one program it may start is `git`.
 - **SARIF 2.1.0** is its report format.
 - **Shipped through npm:** one main package and one package per platform holding the binary.
-- **TypeScript and JavaScript only.** It reads syntax, scopes and imports; it is not type-aware.
+- **TypeScript and JavaScript,** and for duplication plain CSS too: stylesheets and Vue components'
+  plain-CSS style blocks. It reads syntax, scopes and imports; it is not type-aware.
 
 ## What it will not do
 

@@ -21,6 +21,11 @@ test('its status says the analyzer reports the five dead-code kinds, new or inhe
   assert.ok(!readme.includes('no findings yet'));
 });
 
+test('it says that duplication reads plain CSS besides TypeScript and JavaScript (Vue templates and CSS spec TELL-6)', () => {
+  assert.ok(readme.includes('**TypeScript and JavaScript,** and for duplication plain CSS too'));
+  assert.ok(!readme.includes('TypeScript and JavaScript only'));
+});
+
 test('it names the oldest git the analyzer reads a project with, and a base in a partial clone (spec DEP-2, dead-code COMMIT-2)', () => {
   assert.ok(readme.includes('`git` 2.15 or later on the `PATH`'));
   assert.ok(readme.includes('a partial clone needs git 2.44 or later'));
