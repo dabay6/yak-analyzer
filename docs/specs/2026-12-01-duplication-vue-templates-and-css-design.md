@@ -159,17 +159,22 @@ Terms:
   prelude, or a rule's context.
 - A finding that carries the copied markup or CSS (the duplication spec's anti-goal).
 - Reading something that is not read now in a way that changes what `graph` prints about imports,
-  entries or uses.
+  entries, reached files or uses; the one change `graph` shows is a stylesheet's kind (READ-1).
 
 ## Requirements
 
 ### What is read
 
 - **READ-1** A file whose name ends in `.css` is a file of a new kind, `style`, where it was `other`
-  (the reading spec's file kinds). A stylesheet is read for duplication only: it has no imports,
-  exports or uses, and is never an entry or reached; `graph` lists it with the kind `style` and
-  nothing else. Session's call: a kind of its own keeps the rule that a file of the kind `other` is
-  never read, and names in `graph` what is read.
+  (the reading spec's LIST-6). A stylesheet is read for duplication only. Everything else about it
+  stays as it is for a file of the kind `other` today: none of its text is read for imports, exports
+  or uses (its `@import` rules lead nowhere); an import of it from a script resolves to it and
+  reaches it as the reading spec's RES-3 and USE-6 say now; it is in `graph`'s reached files where
+  it is reached today; and no dead-code finding is reported in it, as none is today (the dead-code spec's KIND-1,
+  `docs/specs/2026-11-13-dead-code-findings-design.md`, reports unused files among scripts and Vue
+  components only). The one change
+  `graph` shows is its kind, `style` in place of `other`. Session's call: a kind of its own keeps
+  the rule that a file of the kind `other` is never read, and names in `graph` what is read.
 - **READ-2** Runs of markup are looked for in every template, and runs of rules in every style block
   and stylesheet, in the files the duplication spec's COPY-4 lets the analyzer look at: never in a
   file declared data or generated (design FIND-10), and a file matched by `unreported` is read and
@@ -376,9 +381,9 @@ Terms:
   - an amendment to design FIND-9: duplication also reads Vue template markup and plain CSS, with free
     attributes and free selectors (MARK-3, RULE-2); and to design AN-3: CSS is read, for duplication
     only (READ-1);
-  - for the engine: `properties.duplication.kind` can be `markup` or `rules` (TELL-1), and the
-    notice kinds `vue-block-not-read` for style and template blocks and `duplication-block-not-read`
-    are new (READ-3, READ-4).
+  - for the engine: `properties.duplication.kind` can be `markup` or `rules` (TELL-1); the existing
+    notice kind `vue-block-not-read` now also names template and style blocks (READ-3), and
+    `duplication-block-not-read` is a new notice kind (READ-4).
 
   The item closes only once each is filed there, or written in the judged list as still owed.
   Session's call, as the pieces spec's DEBT-1.
