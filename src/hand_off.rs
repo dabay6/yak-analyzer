@@ -11,7 +11,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's sixth plan"
+        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
     )
 )]
 pub mod rules;
@@ -19,7 +19,7 @@ pub mod rules;
     not(test),
     expect(
         dead_code,
-        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's sixth plan"
+        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
     )
 )]
 pub mod store;

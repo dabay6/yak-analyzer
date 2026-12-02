@@ -1,0 +1,102 @@
+//! Each step of the form both sides of an HTTP link are compared in (yak-graph spec LINK-2, TEST-3).
+
+use super::{Path, Segment, form, joined};
+use crate::facts::Value;
+use crate::linking::sample::{constant, template};
+
+/// A path of the segments given, each constant text in lower case or, where none, a parameter.
+fn path(segments: &[Option<&str>]) -> Path {
+    Path(
+        segments
+            .iter()
+            .map(|segment| segment.map_or(Segment::Parameter, |text| Segment::Constant(text.to_owned())))
+            .collect(),
+    )
+}
+
+#[test]
+fn drops_the_scheme_the_host_the_query_and_the_fragment() {
+    assert_eq!(
+        form(&constant("https://api.example.com:8080/Items/7?expand=all#top")),
+        Some(path(&[Some("items"), Some("7")]))
+    );
+    assert_eq!(form(&constant("//cdn.example.com/items")), Some(path(&[Some("items")])));
+    assert_eq!(form(&constant("https://api.example.com")), Some(path(&[])));
+}
+
+#[test]
+fn splits_on_slashes_and_drops_empty_segments() {
+    assert_eq!(form(&constant("/items//7/")), Some(path(&[Some("items"), Some("7")])));
+    assert_eq!(form(&constant("items")), Some(path(&[Some("items")])));
+    assert_eq!(form(&constant("")), Some(path(&[])));
+}
+
+#[test]
+fn makes_a_segment_holding_a_placeholder_of_any_style_one_parameter() {
+    for written in [
+        "items/{0}",
+        "items/{id}",
+        "items/{id:int}",
+        "items/:id",
+        "items/{id}.json",
+    ] {
+        assert_eq!(
+            form(&constant(written)),
+            Some(path(&[Some("items"), None])),
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn compares_segments_without_regard_to_letter_case() {
+    assert_eq!(form(&constant("/Items/Blue")), form(&constant("items/BLUE")));
+    assert_eq!(
+        form(&constant("/Items/Blue")),
+        Some(path(&[Some("items"), Some("blue")]))
+    );
+}
+
+#[test]
+fn makes_a_segment_holding_a_templates_hole_one_parameter() {
+    assert_eq!(
+        form(&template(&[Some("items/"), None, Some("/parts")])),
+        Some(path(&[Some("items"), None, Some("parts")]))
+    );
+    assert_eq!(
+        form(&template(&[Some("items/item-"), None])),
+        Some(path(&[Some("items"), None]))
+    );
+}
+
+#[test]
+fn drops_a_hole_before_the_first_slash_as_a_base_url() {
+    assert_eq!(
+        form(&template(&[None, Some("/items/"), None])),
+        Some(path(&[Some("items"), None]))
+    );
+    assert_eq!(
+        form(&template(&[Some("https://"), None, Some("/items")])),
+        Some(path(&[Some("items")]))
+    );
+    assert_eq!(
+        form(&template(&[Some("api"), None, Some("/items")])),
+        Some(path(&[Some("items")]))
+    );
+}
+
+#[test]
+fn has_no_form_for_a_hole_no_slash_bounds_or_a_value_from_run_time() {
+    assert_eq!(form(&template(&[None])), None);
+    assert_eq!(form(&template(&[Some("items"), None])), None);
+    assert_eq!(form(&Value::Unknown), None);
+}
+
+#[test]
+fn joins_prefixes_and_a_template_outermost_first() {
+    assert_eq!(
+        joined([&constant("/v1"), &constant("items/"), &constant("{id}")]),
+        Some(path(&[Some("v1"), Some("items"), None]))
+    );
+    assert_eq!(joined([&constant("/v1"), &Value::Unknown]), None);
+}
