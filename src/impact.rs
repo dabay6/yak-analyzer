@@ -106,9 +106,14 @@ pub enum How {
     Reference,
     /// It implements, extends or overrides the place before.
     Implements,
-    /// It uses the interface or base member of this full name, which the place before implements
-    /// or overrides.
-    Through(String),
+    /// It uses an interface or base member, which the place before implements or overrides.
+    Through {
+        /// The interface or base member's full name.
+        member: String,
+        /// Whether its use of that member is one of several matches of an ambiguous link (yak-graph
+        /// spec IMP-4).
+        ambiguous: bool,
+    },
     /// A link joins it to the place before.
     Link {
         /// What made the link.

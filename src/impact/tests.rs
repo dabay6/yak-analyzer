@@ -52,6 +52,15 @@ fn by(kind: LinkKind) -> How {
     }
 }
 
+/// How a place that uses the interface or base member of the full name given, by a use or an exact link,
+/// is reached from a member that implements or overrides it.
+fn through(member: &str) -> How {
+    How::Through {
+        member: member.to_owned(),
+        ambiguous: false,
+    }
+}
+
 /// What changing a project's file, or a symbol in it, affects.
 fn ask(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbol: Option<&str>) -> Answer {
     answer(projects, graph, &Question { project, path, symbol }).expect("the question is answered")
@@ -220,11 +229,10 @@ fn a_procedure_reaches_the_front_end_through_the_api_each_step_named() {
         ),
     ]);
     let answer = ask(&projects, &links, "acme/db", "dbo/get_item.sql", None);
-    let through = How::Through("Acme.Api.Items.IItemRepository.GetItem".to_owned());
     let to_map = [
         (&get_item, How::Changed),
         (&repository, by(LinkKind::Procedure)),
-        (&handle, through.clone()),
+        (&handle, through("Acme.Api.Items.IItemRepository.GetItem")),
         (&map, by(LinkKind::Dispatch)),
     ];
     let to_uri = then(&to_map, &uri, by(LinkKind::Http));
@@ -305,10 +313,7 @@ fn an_interface_reaches_its_implementations_and_an_implementation_what_uses_the_
     assert_eq!(
         ask(&projects, &none, "acme/api", "Store.cs", Some("Store.Save")).affected,
         vec![reached(
-            &[
-                (&saved, How::Changed),
-                (&run, How::Through("Acme.Store.IStore.Save".to_owned()))
-            ],
+            &[(&saved, How::Changed), (&run, through("Acme.Store.IStore.Save"))],
             false
         )]
     );
@@ -612,9 +617,9 @@ fn a_use_of_a_packages_symbol_is_not_followed_to_the_projects_own_symbol_of_its_
     );
 }
 
-#[test]
-fn an_implementation_reaches_what_uses_the_interface_from_another_project_through_a_package() {
-    let store = Facts {
+/// A library with an interface and a type that implements it, its member implementing the interface's.
+fn store_library() -> Facts {
+    Facts {
         files: vec![
             File {
                 declarations: vec![
@@ -636,8 +641,12 @@ fn an_implementation_reaches_what_uses_the_interface_from_another_project_throug
             },
         ],
         ..Facts::default()
-    };
-    let app = Facts {
+    }
+}
+
+/// A consumer of the library, whose method uses the interface's member.
+fn store_consumer() -> Facts {
+    Facts {
         files: vec![File {
             declarations: vec![
                 top_type("Acme.App", "Saver", 2),
@@ -646,31 +655,55 @@ fn an_implementation_reaches_what_uses_the_interface_from_another_project_throug
             ..file("Saver.cs")
         }],
         ..Facts::default()
-    };
+    }
+}
+
+/// What changing the library's implementing member affects, when the consumer's use of the interface's
+/// member lands on it through a package link in the state given.
+fn store_change(state: State) -> Vec<Affected> {
+    let (store, app) = (store_library(), store_consumer());
     let projects = [project("acme/app", &[], &app), project("acme/store", &[], &store)];
-    let save = place("acme/store", "IStore.cs", Some("Acme.Store.IStore.Save"), 5);
-    let saved = place("acme/store", "Store.cs", Some("Acme.Store.Store.Save"), 8);
-    let run = place("acme/app", "Saver.cs", Some("Acme.App.Saver.Run"), 6);
-    // The consumer's use of the interface's member lands on it through a package link.
     let links = graph(vec![Link {
-        from: Place { line: 8, ..run.clone() },
-        to: save,
+        from: place("acme/app", "Saver.cs", Some("Acme.App.Saver.Run"), 8),
+        to: place("acme/store", "IStore.cs", Some("Acme.Store.IStore.Save"), 5),
         kind: LinkKind::Package {
             range: Some("^1.0.0".to_owned()),
             version: Some("1.2.0".to_owned()),
         },
-        state: State::Exact,
+        state,
     }]);
 
+    ask(&projects, &links, "acme/store", "Store.cs", Some("Store.Save")).affected
+}
+
+#[test]
+fn an_implementation_reaches_what_uses_the_interface_from_another_project_through_a_package() {
+    let saved = place("acme/store", "Store.cs", Some("Acme.Store.Store.Save"), 8);
+    let run = place("acme/app", "Saver.cs", Some("Acme.App.Saver.Run"), 6);
+
     assert_eq!(
-        ask(&projects, &links, "acme/store", "Store.cs", Some("Store.Save")).affected,
+        store_change(State::Exact),
         vec![reached(
-            &[
-                (&saved, How::Changed),
-                (&run, How::Through("Acme.Store.IStore.Save".to_owned()))
-            ],
+            &[(&saved, How::Changed), (&run, through("Acme.Store.IStore.Save"))],
             false
         )]
+    );
+}
+
+#[test]
+fn a_use_of_the_interface_through_an_ambiguous_link_is_reached_from_an_implementation_as_ambiguous() {
+    let saved = place("acme/store", "Store.cs", Some("Acme.Store.Store.Save"), 8);
+    let run = place("acme/app", "Saver.cs", Some("Acme.App.Saver.Run"), 6);
+    let ambiguous = How::Through {
+        member: "Acme.Store.IStore.Save".to_owned(),
+        ambiguous: true,
+    };
+
+    assert_eq!(
+        store_change(State::Ambiguous {
+            others: vec![place("acme/other", "IStore.cs", Some("Acme.Store.IStore.Save"), 5)],
+        }),
+        vec![reached(&[(&saved, How::Changed), (&run, ambiguous)], true)]
     );
 }
 

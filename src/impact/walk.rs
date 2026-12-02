@@ -99,19 +99,29 @@ impl Dependents {
 
         // A place that uses an interface or base member, in its own project or through a link from
         // another, depends on each member that implements or overrides it; read once every use and link
-        // is in.
+        // is in. A use through an ambiguous link stays ambiguous (yak-graph spec IMP-4).
         for (member, base, full) in implementations {
-            let users: Vec<Place> = dependents
+            let users: Vec<(Place, bool)> = dependents
                 .on
                 .get(&base)
                 .into_iter()
                 .flatten()
-                .filter(|(_, how)| matches!(how, How::Reference | How::Link { .. }))
-                .map(|(user, _)| user.clone())
+                .filter_map(|(user, how)| match how {
+                    How::Reference => Some((user.clone(), false)),
+                    How::Link { state, .. } => Some((user.clone(), matches!(state, State::Ambiguous { .. }))),
+                    _ => None,
+                })
                 .collect();
 
-            for user in users {
-                dependents.add(member.clone(), user, How::Through(full.to_owned()));
+            for (user, ambiguous) in users {
+                dependents.add(
+                    member.clone(),
+                    user,
+                    How::Through {
+                        member: full.to_owned(),
+                        ambiguous,
+                    },
+                );
             }
         }
 
@@ -159,7 +169,7 @@ impl Dependents {
                         How::Link {
                             state: State::Ambiguous { .. },
                             ..
-                        }
+                        } | How::Through { ambiguous: true, .. }
                     );
 
                     if (exact && ambiguous) || chains.contains_key(&place) {
