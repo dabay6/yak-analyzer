@@ -203,24 +203,34 @@ Terms:
   duplication." `.scss`, `.less`, `.sass` and `.styl` files stay of the kind `other` and get no
   notice, as today. Session's call: the owner chose to skip SCSS and Less; the notice keeps "not
   read" from looking like "no duplication", as the owner chose for an unreadable block (READ-4).
+  A `<template>` or `<style>` block with a `src` attribute holds no markup or rules of its own and
+  gets no notice; a stylesheet its `src` names is read as any stylesheet is. READ-3's and READ-4's
+  notices are given only where duplication is looked for (`audit` and `duplication` with a
+  `duplicationMinimum`), never by `graph`.
 - **READ-4** A template, style block or stylesheet the analyzer can't read as markup or plain CSS
   gets a notice of the kind `duplication-block-not-read`, naming the file, the block's line (for a
-  stylesheet, none) and the line where reading failed where there is one, and holds no copy; nothing else changes. So does a stylesheet that is
-  not valid UTF-8 or can't be read from the tree or the disk, tracked or not, where a script would
-  stop the run under the reading spec's PARSE-2. The run goes on, the
+  stylesheet, none) and the line where reading failed where there is one, and holds no copy; nothing
+  else changes. So does a stylesheet that is not valid UTF-8, or can't be read from the tree or the
+  disk, tracked or not, where a script would stop the run under the reading spec's PARSE-2; it stays
+  in the file list as it is today. The run goes on, the
   component's script block is read as today, and its dead-code, complexity and script duplication
   findings stay (owner). Unlike a broken script block in a tracked file, which stops the run (the
-  reading spec's PARSE-2), it never stops the run, at the base or on the branch. The reader accepts
-  what Vue's compiler and browsers accept wherever it can: an unclosed `<p>` or `<li>`, a void
-  element written without `/>`, an unknown at-rule, a declaration it doesn't know. It refuses only
-  what leaves it unable to tell where an item ends, such as an element never closed before its
-  parent's end tag. Session's call for which input counts as unreadable.
+  reading spec's PARSE-2), it never stops the run, at the base or on the branch. The markup reader
+  takes what Vue's template compiler takes: a void element (`<br>`, `<img>`, `<input>`) written
+  without `/>`, and any element closed by its end tag or by `/>`; an element Vue's compiler reports as
+  missing its end tag makes the template unreadable. The CSS reader skips what CSS's own error
+  recovery skips (an unknown at-rule is kept as an at-rule; a declaration it can't parse is kept as
+  its text), and refuses only what leaves it unable to tell where a rule ends, such as a block never
+  closed. Session's call for which input counts as unreadable.
 - **READ-5** A component's markup and rules are read in the one read of the component that finds its
-  imports, so it is not read twice. A stylesheet joins the files that same reading pass reads (today
-  `wanted` and `reads` in `src/scripts.rs`, on the reading's threads), unless declared data, and is
-  read there once, for its rules only, at the base as on the branch; whether `graph`, which prints
-  none of it, skips reading it is the builder's; and `graph` prints none of it (the duplication spec's COPY-5). A
-  template's reading for uses (the dead-code spec's USE-4) doesn't change. Session's call.
+  imports, so it is not read twice, and `graph` prints none of it (the duplication spec's COPY-5). A
+  stylesheet is read once, for its rules only, unless declared data, at the base as on the branch,
+  and only where duplication is looked for. It is read by a path of its own, not by joining the kinds
+  `scripts::reads` names (`src/scripts.rs`), which also decide which folders tsconfigs are looked for
+  in (the reading spec's CFG-4) and which kinds the `kinds-not-reported` notice counts (the dead-code
+  spec's ENTRY-9): so neither changes, and a stylesheet gone by the time it is read gets READ-4's
+  notice and stays in `graph`'s files. A template's reading for uses (the dead-code spec's USE-4)
+  doesn't change. Session's call.
 - **READ-6** The readers limit how deep they go: past a depth of 256 nested elements or blocks, the
   block is unreadable (READ-4), so no input can exhaust the stack. Session's call.
 
@@ -232,14 +242,16 @@ Terms:
 - **MARK-2** Two start tags are the same when they have the same tag name, written as it is (so
   `<AppPaging>` and `<app-paging>` differ), the same attributes in the same order, each with the same
   name, and each attribute's value the same by MARK-3. A self-closing tag (`<x />`) and a tag with an
-  empty end tag (`<x></x>`) are the same element, and so are an element whose end tag HTML lets be
-  left out (`<li>`, `<p>`) and the same element with its end tag written. Session's call for the order and the name's
-  spelling, as the pieces spec compares JSX attributes.
+  empty end tag (`<x></x>`) are the same element, and so are a void element written with and without
+  `/>`. Session's call for the order and the name's spelling, as the pieces spec compares JSX
+  attributes.
 - **MARK-3** A free attribute's value matches any value, but the attribute must be there in both
   (owner). Any other static attribute's value is compared exactly, as written once its quotes are
   removed (owner). Character references (`&amp;`, `&#38;`) are not decoded, in attribute values or
   texts: two values are compared as written (session's call: it needs no table of names, and the
-  same component's copies are written alike). A directive's name, argument and modifiers are compared exactly (`:key`,
+  same component's copies are written alike). Everything compared and every form (TELL-2, TELL-3) is
+  read with each CRLF and lone CR as LF, so a checkout's line endings change nothing (the duplication
+  spec's DUP-5). A directive's name, argument and modifiers are compared exactly (`:key`,
   `@click.stop`), and its expression is compared collapsed. A bound `:class` or `:id` is a
   directive, not a free attribute. Session's call for comparing expressions as collapsed text: it
   needs no second parse, never fails, and two expressions a formatter wrote alike match.
@@ -261,7 +273,9 @@ Terms:
 - **RULE-2** Two style rules are the same when their blocks hold the same declarations in the same
   order; their selector lists may differ in any way (owner). A declaration is the same when its
   property name is the same, its value the same once collapsed and with the white space next to a
-  comma, `(` or `)` removed, and its `!important` the same. Property names are compared in lower case,
+  comma, `(` or `)` removed, and its `!important` the same. A string in a value, and an unquoted
+  `url(…)`'s contents, are compared as written, never collapsed (with line endings read as MARK-3
+  says). Property names are compared in lower case,
   since CSS reads them so; custom properties (`--name`) as written. Session's call for the order:
   within a rule, a later declaration can override an earlier one.
 - **RULE-3** A style rule's block that holds nested rules (native CSS nesting) is compared whole: its
@@ -324,7 +338,10 @@ Terms:
   was.
 - **TELL-3** A group of markup or rules is fingerprinted as the pieces spec's TELL-3 fingerprints a
   group of pieces, under the scheme `yakAnalyzer/v1`, from the word of its kind followed by the form
-  MARK-1 to MARK-4 and RULE-1 to RULE-4 compare, without the free parts. The kind's word is written
+  MARK-1 to MARK-4 and RULE-1 to RULE-4 compare, in which each free part is replaced by one mark that
+  stands for any value, as the duplication spec's DUP-4 writes a loosened name or string: a free
+  attribute keeps its name and has the mark for its value, and each style rule's selector list and
+  each `@keyframes` name is the mark. The kind's word is written
   so that no other kind's form can begin the same way, so a group of markup or rules never shares a
   fingerprint with a group of another kind. Editing a class name or a selector in one copy keeps the
   group's fingerprint, and an accepted group stays accepted. Session's call, as the
@@ -373,6 +390,10 @@ Terms:
     component's script duplication and dead-code findings unchanged and the run not stopped, on the
     branch and at the base;
   - markup nested deeper than READ-6's limit, named in a notice;
+  - the same templates and stylesheets with CRLF and with LF line endings, giving the same groups and
+    fingerprints;
+  - a `<style src>` and a `<template src>`, giving no notice; `graph` on a project with an unreadable
+    style block, giving no READ-3 or READ-4 notice and the same output as before but the kind;
   - a stylesheet declared data or generated, not looked at; one matched by `unreported`, its copies
     removed as DUPE-1 says;
   - a project with script code only, whose groups, fingerprints and messages are the same as before;
