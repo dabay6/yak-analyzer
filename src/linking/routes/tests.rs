@@ -162,6 +162,56 @@ fn joins_a_group_types_prefix_to_the_routes_mapped_in_its_namespace_only() {
 }
 
 #[test]
+fn joins_the_prefix_of_a_partial_group_type_whose_parts_each_list_the_group_type_once() {
+    let part = |path: &str| File {
+        declarations: vec![top_type("Acme.Api.Items", "ItemsGroup", 5)],
+        relations: vec![implementing("Acme.Api.Items.ItemsGroup", "IEndpointGroup")],
+        ..file(path)
+    };
+    let facts = Facts {
+        files: vec![
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Items", "ItemsGroup", 5),
+                    declared(SymbolKind::Member, "Acme.Api.Items.ItemsGroup", "Prefix", 7),
+                ],
+                relations: vec![implementing("Acme.Api.Items.ItemsGroup", "IEndpointGroup")],
+                strings: vec![prefix("Acme.Api.Items.ItemsGroup", "Prefix", constant("items"), 7)],
+                ..file("Items/ItemsGroup.cs")
+            },
+            part("Items/ItemsGroup.Routes.cs"),
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Items", "GetItem", 4),
+                    declared(SymbolKind::Member, "Acme.Api.Items.GetItem", "Map", 6),
+                ],
+                strings: vec![map_get("Acme.Api.Items.GetItem.Map", constant("/{id}"), 8)],
+                ..file("Items/GetItem.cs")
+            },
+        ],
+        ..Facts::default()
+    };
+
+    assert_eq!(
+        read(
+            &facts,
+            &json!({
+                "kind": "httpRoute",
+                "calls": [{ "name": "MapGet", "method": "GET", "argument": 0 }],
+                "groupTypes": [{ "implements": "IEndpointGroup", "member": "Prefix", "joins": "namespace" }]
+            })
+        ),
+        vec![route(
+            "Items/GetItem.cs",
+            "Acme.Api.Items.GetItem.Map",
+            8,
+            get(),
+            Some("items/{id}")
+        )]
+    );
+}
+
+#[test]
 fn joins_a_group_types_prefix_to_the_routes_mapped_in_types_nested_in_it() {
     let facts = Facts {
         files: vec![

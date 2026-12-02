@@ -105,6 +105,8 @@ fn groups<'a>(index: &Index<'a>, group_types: &'a [GroupType]) -> Vec<Group<'a>>
     }
 
     groups.sort_by(|one, other| (one.name.len(), &one.name).cmp(&(other.name.len(), &other.name)));
+    // A partial type whose parts each list the group type is one group: its prefix joins once.
+    groups.dedup_by(|one, other| one.name == other.name && std::ptr::eq(one.joins, other.joins));
     groups
 }
 
