@@ -10,8 +10,11 @@
 //! The answer follows uses backwards: a place depends on what it references; on what it implements,
 //! extends or overrides; on each member that implements an interface or base member it references; and
 //! on the place a link from it reaches. Each place is listed once, at the shortest chain that reaches it,
-//! and a place only an ambiguous link reaches is marked so (yak-graph spec IMP-1, IMP-3, IMP-4).
+//! and a place only an ambiguous link reaches is marked so (yak-graph spec IMP-1, IMP-3, IMP-4). The call
+//! sites that may reach a changed or affected route or procedure are listed apart, and the answer is cut
+//! at its limit (yak-graph spec IMP-4, IMP-6).
 
+mod possible;
 mod question;
 #[cfg(test)]
 mod tests;
@@ -22,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use walk::Dependents;
 
 use crate::facts::{Declaration, Facts, SymbolKind};
-use crate::linking::{Graph, LinkKind, Place, Project, State};
+use crate::linking::{End, Graph, LinkKind, Place, Project, State};
 use crate::stop::Stop;
 
 /// What is asked: a project, a file in it, and optionally a symbol that file declares (yak-graph spec
@@ -45,6 +48,31 @@ pub struct Answer {
     /// Every other place that depends on them, directly or through other places, each once, in the order
     /// of their places.
     pub affected: Vec<Affected>,
+    /// The call sites that may reach a changed or affected place, which a person checks by hand, in the
+    /// order of their places.
+    pub possible: Vec<Possible>,
+    /// How many places the cut left out, when it left any out.
+    pub cut: Option<Cut>,
+}
+
+/// A call site that may reach a changed or affected place: a call made at run time, or one with a
+/// constant path or name that matched nothing (yak-graph spec IMP-4).
+#[derive(Debug, PartialEq)]
+pub struct Possible {
+    /// The call's end.
+    pub end: End,
+    /// The projects that could hold its match, whose files that supply it were not read (yak-graph spec
+    /// LINK-6).
+    pub unknown: Vec<String>,
+}
+
+/// How many places the cut left out (yak-graph spec IMP-6).
+#[derive(Debug, PartialEq)]
+pub struct Cut {
+    /// The affected places left out.
+    pub affected: usize,
+    /// The places that may be affected left out.
+    pub possible: usize,
 }
 
 /// A place a change affects.
@@ -91,9 +119,10 @@ pub enum How {
 }
 
 /// What changing the question's place affects in the projects as the graph links them: every place that
-/// depends on it, each once, in the order of their places, at the shortest chain that reaches it. The
-/// question is refused, with the line that says why, when the graph holds no such project, file or
-/// symbol, or when the symbol's name matches more than one (yak-graph spec IMP-2).
+/// depends on it, each once, in the order of their places, at the shortest chain that reaches it; the
+/// call sites that may reach it; and how many places the cut left out. The question is refused, with the
+/// line that says why, when the graph holds no such project, file or symbol, or when the symbol's name
+/// matches more than one (yak-graph spec IMP-2).
 pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) -> Result<Answer, Stop> {
     let symbols: BTreeMap<&str, Symbols<'_>> = projects
         .iter()
@@ -124,7 +153,15 @@ pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) 
 
     affected.sort_by(|one, other| order(&one.place).cmp(&order(&other.place)));
 
-    Ok(Answer { changed, affected })
+    let mut by_hand = possible::places(graph, &symbols, &changed, &affected);
+    let cut = possible::cut(&mut affected, &mut by_hand);
+
+    Ok(Answer {
+        changed,
+        affected,
+        possible: by_hand,
+        cut,
+    })
 }
 
 /// One project's symbols, each by its full name at the first file that declares it.
