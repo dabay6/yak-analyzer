@@ -6,7 +6,8 @@
 //! declared within it (yak-graph spec IMP-1, IMP-2). A type or member is one place in its project, at its
 //! declaration in the first file that declares it, as the links find it, so a partial type is one place;
 //! any other symbol is at its declaration in the place's own file when that file declares it, since an
-//! export's full name is only its name; code outside every symbol is one place, its whole file, at line 0.
+//! export's full name is only its name, and a use of it from a file that does not declare it depends on
+//! each file that does; code outside every symbol is one place, its whole file, at line 0.
 //!
 //! The answer follows uses backwards: a place depends on what it references; on what it implements,
 //! extends or overrides; on each member that implements an interface or base member it uses; and
@@ -171,6 +172,8 @@ struct Symbols<'a> {
     declared: BTreeMap<String, (&'a str, &'a Declaration)>,
     /// Each file's path, with each full name it declares and its first declaration there.
     in_files: BTreeMap<&'a str, BTreeMap<String, &'a Declaration>>,
+    /// Each full name, with every file that declares it.
+    declaring: BTreeMap<String, BTreeSet<&'a str>>,
 }
 
 impl<'a> Symbols<'a> {
@@ -178,6 +181,7 @@ impl<'a> Symbols<'a> {
     fn new(facts: &'a Facts) -> Self {
         let mut declared = BTreeMap::new();
         let mut in_files: BTreeMap<&str, BTreeMap<String, &Declaration>> = BTreeMap::new();
+        let mut declaring: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
 
         for file in &facts.files {
             for declaration in &file.declarations {
@@ -189,10 +193,18 @@ impl<'a> Symbols<'a> {
                     .or_default()
                     .entry(declaration.full_name())
                     .or_insert(declaration);
+                declaring
+                    .entry(declaration.full_name())
+                    .or_default()
+                    .insert(file.path.as_str());
             }
         }
 
-        Self { declared, in_files }
+        Self {
+            declared,
+            in_files,
+            declaring,
+        }
     }
 
     /// Where a symbol named in a file is declared: a type or member, which can be partial, in the first
@@ -207,6 +219,23 @@ impl<'a> Symbols<'a> {
         match own {
             Some((_, declaration)) if !matches!(declaration.kind, SymbolKind::Type | SymbolKind::Member) => own,
             _ => self.declared.get(symbol).copied(),
+        }
+    }
+
+    /// The files whose declaration of a symbol a use of it in the file given depends on: each file that
+    /// declares it, when it is neither a type nor a member, several files declare it and the file given
+    /// is not one of them, since a use does not say which file's export it is; or else the file given,
+    /// where `find` places it.
+    fn used<'s>(&'s self, file: &'s str, symbol: &str) -> Vec<&'s str> {
+        match self.declaring.get(symbol) {
+            Some(files)
+                if files.len() > 1
+                    && !files.contains(file)
+                    && !matches!(self.kind(symbol), Some(SymbolKind::Type | SymbolKind::Member)) =>
+            {
+                files.iter().copied().collect()
+            }
+            _ => vec![file],
         }
     }
 

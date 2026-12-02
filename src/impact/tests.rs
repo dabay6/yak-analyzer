@@ -673,3 +673,37 @@ fn an_implementation_reaches_what_uses_the_interface_from_another_project_throug
         )]
     );
 }
+
+#[test]
+fn a_use_of_an_export_several_other_files_declare_depends_on_each_of_them() {
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("Button", 2)],
+                ..file("src/index.ts")
+            },
+            File {
+                declarations: vec![export("Button", 4)],
+                ..file("src/button.ts")
+            },
+            File {
+                references: vec![reference(None, resolved("Button", "Button"), 3)],
+                ..file("src/app.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/web", &[], &web)];
+    let none = graph(Vec::new());
+    let app = place("acme/web", "src/app.ts", None, 0);
+
+    for (path, line) in [("src/button.ts", 4), ("src/index.ts", 2)] {
+        let button = place("acme/web", path, Some("Button"), line);
+
+        assert_eq!(
+            ask(&projects, &none, "acme/web", path, Some("Button")).affected,
+            vec![reached(&[(&button, How::Changed), (&app, How::Reference)], false)],
+            "asking about {path}"
+        );
+    }
+}

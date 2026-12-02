@@ -59,7 +59,9 @@ impl Dependents {
                     };
                     let from = place(&file.path, reference.within.as_deref(), reference.line);
 
-                    dependents.add(place(&file.path, Some(full), 0), from, How::Reference);
+                    for declaring in own.used(&file.path, full) {
+                        dependents.add(place(declaring, Some(full), 0), from.clone(), How::Reference);
+                    }
                 }
             }
 
