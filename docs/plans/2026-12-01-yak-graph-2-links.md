@@ -72,8 +72,10 @@ yet used outside their tests. This is plan 2 of 7, each its own pull request sta
    `items${id}`, could be any path: such a template has no form, and its end is unknown (LINK-2). A
    value beginning `//` is taken to start with a host.
 6. **Only a call's argument gives an unknown end.** For calls as for procedures, a value from an
-   export, a type's member or a file's constant that is not a constant gives no end, since the rule
-   names a holder of paths, not a call made at run time (RULE-3, mirroring RULE-5's last sentence).
+   export, a type's member or a file's constant that has no path form gives no end, since the rule
+   names a holder of paths, not a call made at run time (RULE-3, mirroring RULE-5's last sentence). A
+   held template that has a form, as `items/${id}`, gives its end as a constant would (decision 5;
+   owner, 2026-12-02, after plan 2's code review F2).
 7. **A procedure's name must be shaped like an object's name in every form**, not only the constant
    form: one or two SQL identifiers joined by a dot, bracketed or not, with no spaces, a regular one
    beginning with a letter or `_`, so `@id` is not one. A constant passed to a rule's call that is not
