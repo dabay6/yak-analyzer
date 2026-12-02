@@ -706,7 +706,7 @@ impl Reader<'_> {
     }
 
     /// The form of an at-rule's block: its contents as a style rule's block holds them where the
-    /// at-rule is one the reader knows, and otherwise each of its tokens as it is (spec RULE-4).
+    /// at-rule is one the reader knows, and otherwise its tokens collapsed (spec RULE-4).
     fn at_block(&self, name: &str, from: usize, to: usize) -> Form {
         if GROUPING.contains(&name) || DECLARING.contains(&name) || keyframes(name) {
             return self.block(from, to);
@@ -715,11 +715,7 @@ impl Reader<'_> {
         let mut form = Form::default();
 
         form.sign(b'{');
-
-        for at in from..to {
-            form.part(&self.raw(at));
-        }
-
+        form.part(&self.spaced(from, to, false));
         form.sign(b'}');
 
         form

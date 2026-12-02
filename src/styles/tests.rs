@@ -226,6 +226,21 @@ fn compares_other_at_rules_by_their_at_keyword_prelude_and_block() {
 }
 
 #[test]
+fn keeps_where_white_space_parts_tokens_in_an_unknown_at_rules_block() {
+    assert_eq!(
+        compared("@theme { .a .b { x: y } }", "@theme { .a.b { x: y } }"),
+        (false, false)
+    );
+    assert_eq!(
+        compared(
+            "@theme { .a .b { x : y } }",
+            "@theme {\n  .a   /* c */ .b { x\n: y }\n}"
+        ),
+        (true, true)
+    );
+}
+
+#[test]
 fn never_lets_an_import_a_charset_or_a_namespace_join_a_run() {
     let rules =
         top("@charset \"utf-8\";\n@import \"a.css\";\n@namespace svg url(x);\n@layer base;\n.a { color: red; }\n");
