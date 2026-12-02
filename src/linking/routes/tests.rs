@@ -162,6 +162,42 @@ fn joins_a_group_types_prefix_to_the_routes_mapped_in_its_namespace_only() {
 }
 
 #[test]
+fn maps_a_methods_attribute_with_an_empty_template_to_its_types_prefix_alone() {
+    let facts = Facts {
+        files: vec![File {
+            declarations: vec![
+                top_type("Acme.Web", "ItemsController", 4),
+                declared(SymbolKind::Member, "Acme.Web.ItemsController", "List", 8),
+            ],
+            strings: vec![
+                string("Acme.Web.ItemsController", constant("api/items"), attribute("Route"), 3),
+                string("Acme.Web.ItemsController.List", constant(""), attribute("HttpGet"), 7),
+            ],
+            ..file("ItemsController.cs")
+        }],
+        ..Facts::default()
+    };
+
+    assert_eq!(
+        read(
+            &facts,
+            &json!({
+                "kind": "httpRoute",
+                "attributes": [{ "name": "HttpGet", "method": "GET", "argument": 0 }],
+                "groupAttributes": [{ "name": "Route", "argument": 0 }]
+            })
+        ),
+        vec![route(
+            "ItemsController.cs",
+            "Acme.Web.ItemsController.List",
+            7,
+            get(),
+            Some("api/items")
+        )]
+    );
+}
+
+#[test]
 fn joins_the_prefix_of_a_partial_group_type_whose_parts_each_list_the_group_type_once() {
     let part = |path: &str| File {
         declarations: vec![top_type("Acme.Api.Items", "ItemsGroup", 5)],
