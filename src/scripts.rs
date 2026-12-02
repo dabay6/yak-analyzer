@@ -20,6 +20,7 @@ use crate::imports::{self, Broken, Read};
 use crate::notice::Notice;
 use crate::pages::{self, Skipped};
 use crate::stop::Stop;
+use crate::styles;
 use crate::timings::Stages;
 use crate::tree::Tree;
 
@@ -30,6 +31,9 @@ pub struct Scripts {
     pub read: BTreeMap<String, Read>,
     /// The listed files that were gone by the time they were read, which leave the list (spec LIST-3).
     pub gone: BTreeSet<String>,
+    /// The notices for the Vue template and style blocks passed over, which only duplication gives
+    /// (duplication in Vue templates and CSS spec READ-3, READ-4).
+    pub blocks: Vec<Notice>,
 }
 
 /// Why a file was not read.
@@ -52,7 +56,8 @@ enum Unread {
 /// the files (spec TIME-2, TIME-2b; parallel reading spec CLOCK-1).
 ///
 /// With a lens, each script's and Vue block's statement lists are read through it (duplication spec
-/// COPY-4, COPY-5).
+/// COPY-4, COPY-5), and each Vue component's style blocks are read, and what they pass over named in
+/// notices of their own (duplication in Vue templates and CSS spec READ-3 to READ-5).
 pub fn read(
     tree: &Tree,
     files: &[File],
@@ -84,7 +89,17 @@ pub fn read(
 
         match stages.time("scriptsParse", || one(file, bytes, lens)) {
             Ok((read, skipped)) => {
-                notices.extend(skipped.into_iter().map(|each| passed_over(&file.path, each)));
+                for each in skipped {
+                    let looked = matches!(each, Skipped::Block { .. } | Skipped::Unreadable { .. });
+                    let notice = passed_over(&file.path, each);
+
+                    if looked {
+                        scripts.blocks.push(notice);
+                    } else {
+                        notices.push(notice);
+                    }
+                }
+
                 scripts.read.insert(file.path.clone(), read);
             }
             Err(Unread::Gone) => {
@@ -188,7 +203,8 @@ fn ahead(
     slots.into_iter().map(|slot| slot.into_inner().ok().flatten()).collect()
 }
 
-/// The notice for what a reader passed over (spec PARSE-3, PARSE-4).
+/// The notice for what a reader passed over (spec PARSE-3, PARSE-4; duplication in Vue templates and
+/// CSS spec READ-3, READ-4).
 fn passed_over(path: &str, skipped: Skipped) -> Notice {
     match skipped {
         Skipped::Language { line, language } => Notice::new(
@@ -205,6 +221,22 @@ fn passed_over(path: &str, skipped: Skipped) -> Notice {
             format!(
                 "Line {line} begins like an `import` or `export` statement and does not parse as one, so it is \
                  read as text."
+            ),
+        ),
+        Skipped::Block { name, line, language } => Notice::new(
+            "vue-block-not-read",
+            Some(path.to_owned()),
+            format!(
+                "The {name} block on line {line} is in the language `{language}`, which the analyzer does not \
+                 read, so it is not looked at for duplication."
+            ),
+        ),
+        Skipped::Unreadable { name, line, at, why } => Notice::new(
+            styles::UNREADABLE,
+            Some(path.to_owned()),
+            format!(
+                "The {name} block on line {line} can't be read from line {at}, where {why}, so it is not looked \
+                 at for duplication."
             ),
         ),
     }

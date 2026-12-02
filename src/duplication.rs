@@ -356,6 +356,7 @@ pub fn groups(reading: &Reading) -> Grouped {
 
     // A template, style block or stylesheet passed over is named only where duplication is looked for
     // (duplication in Vue templates and CSS spec READ-3, READ-4).
+    notices.extend(reading.scripts.blocks.iter().cloned());
     notices.extend(reading.sheets.unread.iter().cloned());
 
     for group in &mut groups {
