@@ -36,12 +36,13 @@ pub fn changed(
     let starts: Vec<&String> = match question.symbol {
         None => declared.iter().collect(),
         Some(symbol) => {
-            // A symbol is written as its full name, or the end of it after a `.`.
+            // A symbol is written as its full name, or the end of it after a `.`; a full name written whole
+            // picks its symbol, even where it is the end of another's.
             let suffix = format!(".{symbol}");
-            let matched: Vec<&String> = declared
-                .iter()
-                .filter(|name| name.as_str() == symbol || name.ends_with(&suffix))
-                .collect();
+            let matched: Vec<&String> = match declared.get(symbol) {
+                Some(name) => vec![name],
+                None => declared.iter().filter(|name| name.ends_with(&suffix)).collect(),
+            };
 
             match matched.len() {
                 1 => matched,

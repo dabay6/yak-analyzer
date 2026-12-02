@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::changed;
-use crate::facts::{Facts, File, SymbolKind};
+use crate::facts::{Declaration, Facts, File, SymbolKind};
 use crate::impact::{Question, Symbols};
 use crate::linking::sample::{declared, export, file, place, procedure, project, top_type};
 use crate::linking::{Place, Project};
@@ -121,6 +121,43 @@ fn a_symbol_whose_short_name_matches_several_is_written_with_its_namespace() {
     assert_eq!(
         in_api("Api/Items.cs", Some("Acme.Api.Orders")),
         Ok(vec![api_at("Api/Items.cs", Some("Acme.Api.Orders"), 20)])
+    );
+}
+
+#[test]
+fn a_full_name_written_whole_picks_its_symbol_where_it_ends_another() {
+    let facts = Facts {
+        files: vec![File {
+            declarations: vec![
+                Declaration {
+                    namespace: None,
+                    ..top_type("", "Items", 2)
+                },
+                top_type("Acme", "Items", 5),
+            ],
+            ..file("Items.cs")
+        }],
+        ..Facts::default()
+    };
+    let projects = [project("acme/api", &[], &facts)];
+    let in_file = |symbol| {
+        ask(
+            &projects,
+            &Question {
+                project: "acme/api",
+                path: "Items.cs",
+                symbol: Some(symbol),
+            },
+        )
+    };
+
+    assert_eq!(
+        in_file("Items"),
+        Ok(vec![place("acme/api", "Items.cs", Some("Items"), 2)])
+    );
+    assert_eq!(
+        in_file("Acme.Items"),
+        Ok(vec![place("acme/api", "Items.cs", Some("Acme.Items"), 5)])
     );
 }
 
