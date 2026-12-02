@@ -18,7 +18,9 @@ first part, expressions inside statements and JSX, was the work item
   (TELL-1).
 - `docs/specs/2026-11-11-reading-a-project-design.md` (**the reading spec** below): LIST-6, whose
   file kinds gain one for stylesheets, and under which CSS, as a file of the kind "other", is never
-  read (READ-1); and PARSE-3, for template and style blocks (READ-3).
+  read (READ-1); RES-3, under which a path that leads to a file of the kind "other" resolves to it
+  and nothing is followed from it, which holds for the kind `style` too (READ-1); and PARSE-2 and
+  PARSE-3, for template and style blocks and stylesheets (READ-3, READ-4).
 
 **Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md`
 in the yakshaver repository (**the design spec** below): FIND-9 (duplication), FIND-10 (data and
@@ -168,8 +170,10 @@ Terms:
 - **READ-1** A file whose name ends in `.css` is a file of a new kind, `style`, where it was `other`
   (the reading spec's LIST-6). A stylesheet is read for duplication only. Everything else about it
   stays as it is for a file of the kind `other` today: none of its text is read for imports, exports
-  or uses (its `@import` rules lead nowhere); an import of it from a script resolves to it and
-  reaches it as the reading spec's RES-3 and USE-6 say now; it is in `graph`'s reached files where
+  or uses (its `@import` rules lead nowhere); a path that leads to it resolves to it and nothing is
+  followed from it, as the reading spec's RES-3 says of a file of the kind "other", which this item
+  amends to name the kind `style` too; it is reached as the dead-code spec's USE-6 and the reading
+  of reached files say now; it is in `graph`'s reached files where
   it is reached today; and no dead-code finding is reported in it, as none is today (the dead-code spec's KIND-1,
   `docs/specs/2026-11-13-dead-code-findings-design.md`, reports unused files among scripts and Vue
   components only). The one change
@@ -190,7 +194,9 @@ Terms:
   read" from looking like "no duplication", as the owner chose for an unreadable block (READ-4).
 - **READ-4** A template, style block or stylesheet the analyzer can't read as markup or plain CSS
   gets a notice of the kind `duplication-block-not-read`, naming the file, the block's line and the
-  line where reading failed, and holds no copy; nothing else changes. The run goes on, the
+  line where reading failed, and holds no copy; nothing else changes. So does a stylesheet that is
+  not valid UTF-8 or can't be read from the tree or the disk, tracked or not, where a script would
+  stop the run under the reading spec's PARSE-2. The run goes on, the
   component's script block is read as today, and its dead-code, complexity and script duplication
   findings stay (owner). Unlike a broken script block in a tracked file, which stops the run (the
   reading spec's PARSE-2), it never stops the run, at the base or on the branch. The reader accepts
@@ -200,7 +206,7 @@ Terms:
   parent's end tag. Session's call for which input counts as unreadable.
 - **READ-5** Markup and rules are read in the one read of the file that finds its imports; a
   component is not read twice, and `graph` prints none of it (the duplication spec's COPY-5). A
-  template's reading for uses (the reading spec's USE-4) doesn't change. Session's call.
+  template's reading for uses (the dead-code spec's USE-4) doesn't change. Session's call.
 - **READ-6** The readers limit how deep they go: past a depth of 256 nested elements or blocks, the
   block is unreadable (READ-4), so no input can exhaust the stack. Session's call.
 
@@ -298,12 +304,16 @@ Terms:
   duplication spec's DUP-4 makes a loosened group's fingerprint from its loosened form.
 - **TELL-4** The duplication spec's FRESH-1 to FRESH-4 hold for groups of markup and rules, with
   TELL-2's exact form, as the pieces spec's TELL-5 says of groups of pieces. A block unreadable at the
-  base or on the branch (READ-4) holds no copy there; FRESH-1 then reads a copy that appears or
-  disappears with it as one added or removed.
+  base or on the branch (READ-4) holds no copy there. At the base, it is treated as the duplication
+  spec's FRESH-4 treats a script skipped at the base: where the branch changed or removed the file
+  that holds it, every group of markup and rules is new, and the notice says why and names the file;
+  where the branch left that file as it was, groups are compared as FRESH-1 says. Session's call, as
+  FRESH-4.
 - **TELL-5** `yak-analyzer duplication` lists groups of markup and rules with the others, each with
   its `kind` and `length`. Its `settings` don't change.
-- **TELL-6** The interface version stays 1: a file kind in `graph`, two words in an open set and a
-  notice kind are added, and nothing that existed changes (design IF-6). `CONTRIBUTING.md`'s paragraph
+- **TELL-6** The interface version stays 1: two words are added to the open set of `kind`, and
+  nothing that existed changes (design IF-6). What `graph` prints, the stylesheet's kind among it,
+  and a notice's kind are not part of the interface (CONTRIBUTING.md). `CONTRIBUTING.md`'s paragraph
   on the `duplication` property bag names the two new kinds and says a copy can be a run of markup or
   of CSS rules; the README's "TypeScript and JavaScript only" line says that duplication also reads
   Vue template markup and plain CSS; the module comments of the files that say what a copy is say
