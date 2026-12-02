@@ -112,7 +112,9 @@ Terms:
   at-rule has an **at-keyword** (`@media`, `@keyframes`), a **prelude** (the text between the
   at-keyword and its block or `;`, such as `(max-width: 600px)` or `fade`), and a block or none. Only
   a grouping at-rule's block is a rule list; the block of any other at-rule, `@keyframes` among them,
-  is compared whole (RULE-4) and no run is looked for in it.
+  is compared whole (RULE-4) and no run is looked for in it. An `@import`, `@charset` or `@namespace`
+  rule never joins a run, as the duplication spec's COPY-2 keeps imports out: a run stops before it
+  and starts after it. Session's call.
 - **A run of markup** is one or more items next to each other in one markup list; **a run of rules**
   is one or more rules next to each other in one rule list. Both are runs of pieces, of the kinds
   `markup` and `rules` (TELL-1).
@@ -224,8 +226,9 @@ Terms:
   closed. Session's call for which input counts as unreadable.
 - **READ-5** A component's markup and rules are read in the one read of the component that finds its
   imports, so it is not read twice, and `graph` prints none of it (the duplication spec's COPY-5). A
-  stylesheet is read once, for its rules only, unless declared data, at the base as on the branch,
-  and only where duplication is looked for. It is read by a path of its own, not by joining the kinds
+  stylesheet is read once, for its rules only, at the base as on the branch, and only where
+  duplication is looked for; one declared data or generated is not read at all (READ-2 looks for no
+  run in it), so it costs nothing, gives no READ-4 notice, and never counts under TELL-4. It is read by a path of its own, not by joining the kinds
   `scripts::reads` names (`src/scripts.rs`), which also decide which folders tsconfigs are looked for
   in (the reading spec's CFG-4) and which kinds the `kinds-not-reported` notice counts (the dead-code
   spec's ENTRY-9): so neither changes, and a stylesheet gone by the time it is read gets READ-4's
@@ -255,7 +258,10 @@ Terms:
   `@click.stop`), and its expression is compared collapsed. A bound `:class` or `:id` is a
   directive, not a free attribute. Session's call for comparing expressions as collapsed text: it
   needs no second parse, never fails, and two expressions a formatter wrote alike match.
-- **MARK-4** Two texts are the same when they are the same once collapsed. Two interpolations are the
+- **MARK-4** Two texts are the same when they are the same once collapsed, except inside a `<pre>`
+  or `<textarea>`, where white space is kept and texts are compared as written. The content of a
+  `<textarea>`, `<title>`, `<script>` or `<style>` element inside a template, and of an element with
+  `v-pre`, is one text, read as written with no elements, interpolations or directives inside it. Two interpolations are the
   same when their expressions are the same once collapsed. Two elements are the same when their start
   tags, their children (as runs of markup, item for item) and their tag names are the same. Session's
   call, as the duplication spec's SAME-1 compares JSX text.
@@ -288,8 +294,12 @@ Terms:
   `@keyframes` rules are the same whatever their preludes (the animation's name), which are free as a
   selector is, when their blocks hold the same keyframes in the same order, each keyframe's selector
   (`from`, `to`, `40%`) compared exactly and its declarations by RULE-2. A `@keyframes` rule is an
-  item, never a context, so this exception doesn't touch RULE-1's rule for contexts. Session's call:
-  two animations alike but for their names can be one.
+  item, never a context, so this exception doesn't touch RULE-1's rule for contexts. An at-rule the
+  reader doesn't know (such as a framework's `@apply` or `@theme`) is compared by its at-keyword, its
+  prelude and its block's tokens, each collapsed and exactly, with no free part; a declaration the
+  reader kept as its text (READ-4) is compared as that text collapsed. Session's call: two
+  animations alike but for their names can be one, and what the reader doesn't understand is only the
+  same when it is written the same.
 - **RULE-5** A run of rules in a style block and one in a stylesheet can be the same (session's call:
   the fix is the same shared stylesheet). A run of rules and a run of another kind are never the
   same.
@@ -341,7 +351,9 @@ Terms:
   MARK-1 to MARK-4 and RULE-1 to RULE-4 compare, in which each free part is replaced by one mark that
   stands for any value, as the duplication spec's DUP-4 writes a loosened name or string: a free
   attribute keeps its name and has the mark for its value, and each style rule's selector list and
-  each `@keyframes` name is the mark. The kind's word is written
+  each `@keyframes` name is the mark. Only the selector list of a style rule that is itself an item
+  of a rule list is free; the selectors of rules nested in a style rule's block (RULE-3) are written
+  as they are compared, exactly. The kind's word is written
   so that no other kind's form can begin the same way, so a group of markup or rules never shares a
   fingerprint with a group of another kind. Editing a class name or a selector in one copy keeps the
   group's fingerprint, and an accepted group stays accepted. Session's call, as the
