@@ -149,6 +149,7 @@ fn joins_a_group_types_prefix_to_the_routes_mapped_in_its_namespace_only() {
                 get(),
                 Some("items/{id}")
             ),
+            route("Items/GetItem.cs", "Acme.Api.Items.GetItem.Map", 9, get(), None),
             route(
                 "Items/Parts/GetPart.cs",
                 "Acme.Api.Items.Parts.GetPart.Map",

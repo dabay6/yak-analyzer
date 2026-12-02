@@ -33,10 +33,6 @@ pub fn ends(index: &Index<'_>, rule: &Route) -> Vec<End> {
 
     for file in index.files() {
         for string in &file.strings {
-            if matches!(string.value, Value::Unknown) {
-                continue;
-            }
-
             let within = string.within.as_deref();
             let owner = within.and_then(|symbol| index.type_of(symbol));
             let on_method = within
