@@ -11,9 +11,10 @@
 //! loosened, is written beside it (duplication spec FRESH-1). A piece is compared by its exact form
 //! only: the lens loosens statements alone (inside statements spec EXACT-1).
 //!
-//! A run of CSS rules is a copy too: `styles` reads a stylesheet's or a style block's rule lists into
-//! lists of the kind `Rules`, with items of the same shape (duplication in Vue templates and CSS spec
-//! TELL-6).
+//! A run of CSS rules or of markup is a copy too: `styles` reads a stylesheet's or a style block's rule
+//! lists into lists of the kind `Rules`, and `markup` a Vue template's markup lists into lists of the
+//! kind `Markup`, with items of the same shape, each form written as a `Form` (duplication in Vue
+//! templates and CSS spec TELL-6).
 
 use std::collections::BTreeSet;
 use std::fmt;

@@ -21,8 +21,8 @@ test('its status says the analyzer reports the five dead-code kinds, new or inhe
   assert.ok(!readme.includes('no findings yet'));
 });
 
-test('it says that duplication reads plain CSS besides TypeScript and JavaScript (Vue templates and CSS spec TELL-6)', () => {
-  assert.ok(readme.includes('**TypeScript and JavaScript,** and for duplication plain CSS too'));
+test('it says that duplication reads Vue template markup and plain CSS besides TypeScript and JavaScript (Vue templates and CSS spec TELL-6)', () => {
+  assert.ok(readme.includes('**TypeScript and JavaScript,** and for duplication Vue template markup and plain CSS'));
   assert.ok(!readme.includes('TypeScript and JavaScript only'));
 });
 
