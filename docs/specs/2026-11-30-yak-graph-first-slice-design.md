@@ -836,3 +836,26 @@ Terms:
   call: .NET 10), and the release component setup for VERS-2.
 - Whether a front end's base-URL setting can narrow an ambiguous link later, as a further rule input.
 - The fixtures' file names and how TEST-1 and TEST-2's cases are spread across test files.
+
+## Amendments
+
+### 2026-12-02: A route attribute given no template
+
+Plan 2's code review found a route this spec's facts cannot express. In ASP.NET, `[HttpGet]` with no
+argument on an action of a controller marked `[Route("api/items")]` maps `GET api/items`: the
+controller's list or create endpoint, a common shape and not an edge case. FACT-1 reports string
+constants only, so such an attribute gives no string use, RULE-2 makes no route end, and a call to
+`api/items` matches nothing; impact would then miss the controller, a missing link that looks like
+none (Risks). The owner approved this amendment on 2026-12-02. An approved spec's text is never
+rewritten, so FACT-1 and RULE-2 above carry no mark of it: read them with this section.
+
+- **FACT-7** An attribute given no positional argument, as `[HttpGet]` or `[HttpGet(Name = "x")]`,
+  is reported as a string use of the empty constant `""` as the attribute's argument at the first
+  position, with the attribute's name and the symbol it is on. Amends FACT-1's string uses. A reader
+  does not know the rules, so it reports this for every such attribute; RULE-2 still decides which
+  of them are route templates, and the rest are never read. Session's call: one empty string use per
+  attribute costs little beside the facts a file already gives.
+- **RULE-8** An empty template joins its prefixes as nothing: a route attribute whose template is the
+  empty constant maps the route its prefixes give alone, so `[HttpGet]` under `[Route("api/items")]`
+  is the route `GET api/items`, and with no prefix it is the root path. Amends RULE-2. A linking test
+  pins it (TEST-3).
