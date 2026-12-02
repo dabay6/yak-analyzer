@@ -1,0 +1,538 @@
+//! What a change affects, through references, implementations and links, each place once at its
+//! shortest chain, and what only an ambiguous link reaches (yak-graph spec IMP-1, IMP-3, IMP-4).
+
+use super::{Affected, Answer, How, Question, Step, answer};
+use crate::facts::{Ecosystem, Facts, File, Reference, Relation, SymbolKind, Target};
+use crate::linking::sample::{declared, export, file, place, procedure, project, resolved, top_type};
+use crate::linking::{End, EndKind, Graph, Link, LinkKind, Place, Project, State};
+
+/// A use of a symbol, in the symbol of the full name given or outside every symbol.
+fn reference(within: Option<&str>, to: Target, line: u32) -> Reference {
+    Reference {
+        within: within.map(str::to_owned),
+        to,
+        call: None,
+        line,
+    }
+}
+
+/// What the type or member of the full name given implements, extends or overrides.
+fn relation(from: &str, to: Target) -> Relation {
+    Relation {
+        from: from.to_owned(),
+        to,
+        arguments: Vec::new(),
+    }
+}
+
+/// An exact link of the kind given, from the place that depends to the place it depends on.
+fn link(from: Place, to: Place, kind: LinkKind) -> Link {
+    Link {
+        from,
+        to,
+        kind,
+        state: State::Exact,
+    }
+}
+
+/// A graph of the links given, with no ends.
+fn graph(links: Vec<Link>) -> Graph {
+    Graph {
+        ends: Vec::new(),
+        links,
+        unmatched: Vec::new(),
+    }
+}
+
+/// How an exact link of the kind given reaches a place.
+fn by(kind: LinkKind) -> How {
+    How::Link {
+        kind,
+        state: State::Exact,
+    }
+}
+
+/// What changing a project's file, or a symbol in it, affects.
+fn ask(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbol: Option<&str>) -> Answer {
+    answer(projects, graph, &Question { project, path, symbol }).expect("the question is answered")
+}
+
+/// A chain with one more step: the place given, reached as given from the chain's last place.
+fn then<'p>(chain: &[(&'p Place, How)], place: &'p Place, how: How) -> Vec<(&'p Place, How)> {
+    let mut longer = chain.to_vec();
+
+    longer.push((place, how));
+    longer
+}
+
+/// A place reached by the chain given, each place with how it was reached from the one before, the first
+/// a changed place.
+fn reached(chain: &[(&Place, How)], ambiguous: bool) -> Affected {
+    let chain: Vec<Step> = chain
+        .iter()
+        .map(|(place, how)| Step {
+            place: (*place).clone(),
+            how: how.clone(),
+        })
+        .collect();
+
+    Affected {
+        place: chain.last().expect("a chain has a step").place.clone(),
+        chain,
+        ambiguous,
+    }
+}
+
+/// An API whose endpoint sends a message to a handler, which runs the repository's method through its
+/// interface.
+fn chain_api() -> Facts {
+    Facts {
+        files: vec![
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Items", "GetItemEndpoint", 6),
+                    declared(SymbolKind::Member, "Acme.Api.Items.GetItemEndpoint", "Map", 8),
+                ],
+                ..file("Items/GetItemEndpoint.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Items", "GetItemHandler", 7),
+                    declared(SymbolKind::Member, "Acme.Api.Items.GetItemHandler", "Handle", 12),
+                ],
+                references: vec![reference(
+                    Some("Acme.Api.Items.GetItemHandler.Handle"),
+                    resolved("repository.GetItem", "Acme.Api.Items.IItemRepository.GetItem"),
+                    14,
+                )],
+                ..file("Items/GetItemHandler.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Items", "IItemRepository", 3),
+                    declared(SymbolKind::Member, "Acme.Api.Items.IItemRepository", "GetItem", 5),
+                ],
+                ..file("Items/IItemRepository.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Items", "ItemRepository", 5),
+                    declared(SymbolKind::Member, "Acme.Api.Items.ItemRepository", "GetItem", 9),
+                ],
+                relations: vec![
+                    relation(
+                        "Acme.Api.Items.ItemRepository",
+                        resolved("IItemRepository", "Acme.Api.Items.IItemRepository"),
+                    ),
+                    relation(
+                        "Acme.Api.Items.ItemRepository.GetItem",
+                        resolved("GetItem", "Acme.Api.Items.IItemRepository.GetItem"),
+                    ),
+                ],
+                ..file("Items/ItemRepository.cs")
+            },
+        ],
+        ..Facts::default()
+    }
+}
+
+/// A front end whose route constant one file's export uses, and another file's top-level code.
+fn chain_web() -> Facts {
+    Facts {
+        files: vec![
+            File {
+                declarations: vec![export("Uri", 1)],
+                ..file("src/api/uri.ts")
+            },
+            File {
+                declarations: vec![export("loadItem", 3)],
+                references: vec![reference(Some("loadItem"), resolved("Uri", "Uri"), 5)],
+                ..file("src/items/load.ts")
+            },
+            File {
+                references: vec![reference(None, resolved("Uri", "Uri"), 2)],
+                ..file("src/items/view.tsx")
+            },
+        ],
+        ..Facts::default()
+    }
+}
+
+#[test]
+fn a_procedure_reaches_the_front_end_through_the_api_each_step_named() {
+    let database = Facts {
+        files: vec![File {
+            declarations: vec![procedure("dbo", "get_item")],
+            ..file("dbo/get_item.sql")
+        }],
+        ..Facts::default()
+    };
+    let (api, web) = (chain_api(), chain_web());
+    let projects = [
+        project("acme/db", &[], &database),
+        project("acme/api", &[], &api),
+        project("acme/web", &[], &web),
+    ];
+    let get_item = place("acme/db", "dbo/get_item.sql", Some("dbo.get_item"), 1);
+    let repository = place(
+        "acme/api",
+        "Items/ItemRepository.cs",
+        Some("Acme.Api.Items.ItemRepository.GetItem"),
+        9,
+    );
+    let handler = place(
+        "acme/api",
+        "Items/GetItemHandler.cs",
+        Some("Acme.Api.Items.GetItemHandler"),
+        7,
+    );
+    let handle = place(
+        "acme/api",
+        "Items/GetItemHandler.cs",
+        Some("Acme.Api.Items.GetItemHandler.Handle"),
+        12,
+    );
+    let map = place(
+        "acme/api",
+        "Items/GetItemEndpoint.cs",
+        Some("Acme.Api.Items.GetItemEndpoint.Map"),
+        8,
+    );
+    let uri = place("acme/web", "src/api/uri.ts", Some("Uri"), 1);
+    let load = place("acme/web", "src/items/load.ts", Some("loadItem"), 3);
+    let view = place("acme/web", "src/items/view.tsx", None, 0);
+    // A link's places are where its ends are; the answer holds each symbol at its declaration.
+    let links = graph(vec![
+        link(
+            Place {
+                line: 10,
+                ..repository.clone()
+            },
+            get_item.clone(),
+            LinkKind::Procedure,
+        ),
+        link(Place { line: 9, ..map.clone() }, handler, LinkKind::Dispatch),
+        link(Place { line: 9, ..map.clone() }, handle.clone(), LinkKind::Dispatch),
+        link(
+            Place { line: 2, ..uri.clone() },
+            Place { line: 9, ..map.clone() },
+            LinkKind::Http,
+        ),
+    ]);
+    let answer = ask(&projects, &links, "acme/db", "dbo/get_item.sql", None);
+    let through = How::Through("Acme.Api.Items.IItemRepository.GetItem".to_owned());
+    let to_map = [
+        (&get_item, How::Changed),
+        (&repository, by(LinkKind::Procedure)),
+        (&handle, through.clone()),
+        (&map, by(LinkKind::Dispatch)),
+    ];
+    let to_uri = then(&to_map, &uri, by(LinkKind::Http));
+
+    assert_eq!(
+        answer.changed,
+        vec![place("acme/db", "dbo/get_item.sql", None, 0), get_item.clone()]
+    );
+    assert_eq!(
+        answer.affected,
+        vec![
+            reached(&to_map, false),
+            reached(&to_map[..3], false),
+            reached(&to_map[..2], false),
+            reached(&to_uri, false),
+            reached(&then(&to_uri, &load, How::Reference), false),
+            reached(&then(&to_uri, &view, How::Reference), false),
+        ]
+    );
+}
+
+#[test]
+fn an_interface_reaches_its_implementations_and_an_implementation_what_uses_the_interface() {
+    let api = Facts {
+        files: vec![
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "IStore", 3),
+                    declared(SymbolKind::Member, "Acme.Store.IStore", "Save", 5),
+                ],
+                ..file("IStore.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "Saver", 2),
+                    declared(SymbolKind::Member, "Acme.Store.Saver", "Run", 6),
+                ],
+                references: vec![reference(
+                    Some("Acme.Store.Saver.Run"),
+                    resolved("store.Save", "Acme.Store.IStore.Save"),
+                    8,
+                )],
+                ..file("Saver.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "Store", 4),
+                    declared(SymbolKind::Member, "Acme.Store.Store", "Save", 8),
+                ],
+                relations: vec![
+                    relation("Acme.Store.Store", resolved("IStore", "Acme.Store.IStore")),
+                    relation("Acme.Store.Store.Save", resolved("Save", "Acme.Store.IStore.Save")),
+                ],
+                ..file("Store.cs")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/api", &[], &api)];
+    let none = graph(Vec::new());
+    let interface = place("acme/api", "IStore.cs", Some("Acme.Store.IStore"), 3);
+    let save = place("acme/api", "IStore.cs", Some("Acme.Store.IStore.Save"), 5);
+    let run = place("acme/api", "Saver.cs", Some("Acme.Store.Saver.Run"), 6);
+    let store = place("acme/api", "Store.cs", Some("Acme.Store.Store"), 4);
+    let saved = place("acme/api", "Store.cs", Some("Acme.Store.Store.Save"), 8);
+
+    // The type that uses the interface is not reached through its member.
+    assert_eq!(
+        ask(&projects, &none, "acme/api", "IStore.cs", Some("IStore")).affected,
+        vec![
+            reached(&[(&save, How::Changed), (&run, How::Reference)], false),
+            reached(&[(&interface, How::Changed), (&store, How::Implements)], false),
+            reached(&[(&save, How::Changed), (&saved, How::Implements)], false),
+        ]
+    );
+    // The implementing member reaches what uses the interface's member, and neither the interface nor its
+    // own type.
+    assert_eq!(
+        ask(&projects, &none, "acme/api", "Store.cs", Some("Store.Save")).affected,
+        vec![reached(
+            &[
+                (&saved, How::Changed),
+                (&run, How::Through("Acme.Store.IStore.Save".to_owned()))
+            ],
+            false
+        )]
+    );
+}
+
+#[test]
+fn a_place_is_reached_once_at_its_shortest_chain_and_the_first_of_those_in_order() {
+    let uses = |name: &str, line: u32, used: &[&str]| File {
+        declarations: vec![export(name, line)],
+        references: used
+            .iter()
+            .zip(2..)
+            .map(|(used, line)| reference(Some(name), resolved(used, used), line))
+            .collect(),
+        ..file(&format!("src/{name}.ts"))
+    };
+    // `a` uses `e`, which uses `a`, so the walk comes back to a changed place.
+    let web = Facts {
+        files: vec![
+            uses("a", 1, &["e"]),
+            uses("b", 1, &["a"]),
+            uses("c", 1, &["a"]),
+            uses("d", 1, &["c", "b"]),
+            uses("e", 1, &["d", "a"]),
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/web", &[], &web)];
+    let at = |name: &str| place("acme/web", &format!("src/{name}.ts"), Some(name), 1);
+    let (at_a, at_b, at_c, at_d, at_e) = (at("a"), at("b"), at("c"), at("d"), at("e"));
+
+    assert_eq!(
+        ask(&projects, &graph(Vec::new()), "acme/web", "src/a.ts", None).affected,
+        vec![
+            reached(&[(&at_a, How::Changed), (&at_b, How::Reference)], false),
+            reached(&[(&at_a, How::Changed), (&at_c, How::Reference)], false),
+            reached(
+                &[(&at_a, How::Changed), (&at_b, How::Reference), (&at_d, How::Reference)],
+                false
+            ),
+            reached(&[(&at_a, How::Changed), (&at_e, How::Reference)], false),
+        ]
+    );
+}
+
+#[test]
+fn a_place_reached_only_through_an_ambiguous_link_is_marked_and_one_an_exact_chain_reaches_is_not() {
+    let api = |namespace: &str| Facts {
+        files: vec![File {
+            declarations: vec![
+                top_type(namespace, "Items", 2),
+                declared(SymbolKind::Member, &format!("{namespace}.Items"), "Map", 4),
+            ],
+            ..file("Items.cs")
+        }],
+        ..Facts::default()
+    };
+    let (ours, theirs) = (api("Acme.Api"), api("Acme.Other"));
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("Orders", 1)],
+                ..file("src/orders.ts")
+            },
+            File {
+                declarations: vec![export("Uri", 1)],
+                ..file("src/uri.ts")
+            },
+            File {
+                declarations: vec![export("x", 1)],
+                references: vec![
+                    reference(Some("x"), resolved("Uri", "Uri"), 2),
+                    reference(Some("x"), resolved("y", "y"), 3),
+                ],
+                ..file("src/x.ts")
+            },
+            File {
+                declarations: vec![export("y", 1)],
+                references: vec![reference(Some("y"), resolved("Orders", "Orders"), 2)],
+                ..file("src/y.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [
+        project("acme/api", &[], &ours),
+        project("acme/other", &[], &theirs),
+        project("acme/web", &[], &web),
+    ];
+    let map = place("acme/api", "Items.cs", Some("Acme.Api.Items.Map"), 4);
+    let other = place("acme/other", "Items.cs", Some("Acme.Other.Items.Map"), 4);
+    let orders = place("acme/web", "src/orders.ts", Some("Orders"), 1);
+    let uri = place("acme/web", "src/uri.ts", Some("Uri"), 1);
+    let x = place("acme/web", "src/x.ts", Some("x"), 1);
+    let y = place("acme/web", "src/y.ts", Some("y"), 1);
+    let ambiguous = |others: &Place| State::Ambiguous {
+        others: vec![others.clone()],
+    };
+    let links = graph(vec![
+        Link {
+            state: ambiguous(&other),
+            ..link(uri.clone(), map.clone(), LinkKind::Http)
+        },
+        Link {
+            state: ambiguous(&map),
+            ..link(uri.clone(), other.clone(), LinkKind::Http)
+        },
+        link(orders.clone(), map.clone(), LinkKind::Http),
+    ]);
+    let through_orders = [
+        (&map, How::Changed),
+        (&orders, by(LinkKind::Http)),
+        (&y, How::Reference),
+    ];
+
+    assert_eq!(
+        ask(&projects, &links, "acme/api", "Items.cs", Some("Items.Map")).affected,
+        vec![
+            reached(&through_orders[..2], false),
+            reached(
+                &[
+                    (&map, How::Changed),
+                    (
+                        &uri,
+                        How::Link {
+                            kind: LinkKind::Http,
+                            state: ambiguous(&other)
+                        }
+                    )
+                ],
+                true
+            ),
+            reached(&then(&through_orders, &x, How::Reference), false),
+            reached(&through_orders, false),
+        ]
+    );
+}
+
+#[test]
+fn a_package_is_affected_by_every_place_of_the_project_that_publishes_it() {
+    let ui = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("Button", 1)],
+                ..file("src/button.ts")
+            },
+            File {
+                declarations: vec![export("theme", 1)],
+                ..file("src/theme.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("dark", 3)],
+                ..file("src/dark.ts")
+            },
+            File {
+                declarations: vec![export("View", 2)],
+                ..file("src/view.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/ui", &[], &ui), project("acme/web", &[], &web)];
+    let button = place("acme/ui", "src/button.ts", Some("Button"), 1);
+    let changed = place("acme/ui", "src/button.ts", None, 0);
+    let published = place("acme/ui", "package.json", None, 0);
+    let depends = place("acme/web", "package.json", None, 0);
+    let dark = place("acme/web", "src/dark.ts", Some("dark"), 3);
+    let view = place("acme/web", "src/view.ts", Some("View"), 2);
+    let package = || {
+        by(LinkKind::Package {
+            range: Some("^1.0.0".to_owned()),
+            version: Some("1.2.0".to_owned()),
+        })
+    };
+    let package_link = |from: Place, to: Place| Link {
+        from,
+        to,
+        kind: LinkKind::Package {
+            range: Some("^1.0.0".to_owned()),
+            version: Some("1.2.0".to_owned()),
+        },
+        state: State::Exact,
+    };
+    // The dependency and the reference that lands on the package as a whole link to the publication's
+    // place; the reference that lands on `Button` links to it.
+    let links = Graph {
+        ends: vec![End {
+            place: place("acme/ui", "package.json", None, 2),
+            kind: EndKind::Publication {
+                ecosystem: Ecosystem::Npm,
+                name: "@acme/ui".to_owned(),
+                version: Some("1.2.0".to_owned()),
+            },
+        }],
+        links: vec![
+            package_link(
+                place("acme/web", "package.json", None, 12),
+                place("acme/ui", "package.json", None, 2),
+            ),
+            package_link(
+                place("acme/web", "src/dark.ts", Some("dark"), 4),
+                place("acme/ui", "package.json", None, 2),
+            ),
+            package_link(
+                place("acme/web", "src/view.ts", Some("View"), 4),
+                place("acme/ui", "src/button.ts", Some("Button"), 1),
+            ),
+        ],
+        unmatched: Vec::new(),
+    };
+    let to_package = [(&changed, How::Changed), (&published, How::Published)];
+
+    assert_eq!(
+        ask(&projects, &links, "acme/ui", "src/button.ts", None).affected,
+        vec![
+            reached(&to_package, false),
+            reached(&then(&to_package, &depends, package()), false),
+            reached(&then(&to_package, &dark, package()), false),
+            reached(&[(&button, How::Changed), (&view, package())], false),
+        ]
+    );
+}

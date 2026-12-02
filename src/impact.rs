@@ -6,13 +6,24 @@
 //! declared within it (yak-graph spec IMP-1, IMP-2). A symbol is one place in its project, at its
 //! declaration in the first file that declares it, as the links find it; code outside every symbol is one
 //! place, its whole file, at line 0.
+//!
+//! The answer follows uses backwards: a place depends on what it references; on what it implements,
+//! extends or overrides; on each member that implements an interface or base member it references; and
+//! on the place a link from it reaches. Each place is listed once, at the shortest chain that reaches it,
+//! and a place only an ambiguous link reaches is marked so (yak-graph spec IMP-1, IMP-3, IMP-4).
 
 mod question;
+#[cfg(test)]
+mod tests;
+mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::facts::{Declaration, Facts};
-use crate::linking::Place;
+use walk::Dependents;
+
+use crate::facts::{Declaration, Facts, SymbolKind};
+use crate::linking::{Graph, LinkKind, Place, Project, State};
+use crate::stop::Stop;
 
 /// What is asked: a project, a file in it, and optionally a symbol that file declares (yak-graph spec
 /// IMP-2).
@@ -24,6 +35,96 @@ pub struct Question<'a> {
     /// The symbol, as its language names it: its full name, or the end of it after a `.`, when that
     /// matches one symbol the file declares.
     pub symbol: Option<&'a str>,
+}
+
+/// What a change affects.
+#[derive(Debug, PartialEq)]
+pub struct Answer {
+    /// The places the question changes, in the order of their places.
+    pub changed: Vec<Place>,
+    /// Every other place that depends on them, directly or through other places, each once, in the order
+    /// of their places.
+    pub affected: Vec<Affected>,
+}
+
+/// A place a change affects.
+#[derive(Debug, PartialEq)]
+pub struct Affected {
+    /// The place.
+    pub place: Place,
+    /// The chain that reaches it, from a changed place to this one.
+    pub chain: Vec<Step>,
+    /// Whether only a chain through an ambiguous link reaches it.
+    pub ambiguous: bool,
+}
+
+/// One step of a chain: a place, and how it was reached from the step before.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    /// The place.
+    pub place: Place,
+    /// How it was reached.
+    pub how: How,
+}
+
+/// How a step's place was reached from the place before it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum How {
+    /// It is a place the question changes: a chain's first step.
+    Changed,
+    /// It references the place before.
+    Reference,
+    /// It implements, extends or overrides the place before.
+    Implements,
+    /// It references the interface or base member of this full name, which the place before implements
+    /// or overrides.
+    Through(String),
+    /// A link joins it to the place before.
+    Link {
+        /// What made the link.
+        kind: LinkKind,
+        /// Whether it is the one match, or one of several.
+        state: State,
+    },
+    /// It is the place of the package that the project of the place before publishes.
+    Published,
+}
+
+/// What changing the question's place affects in the projects as the graph links them: every place that
+/// depends on it, each once, in the order of their places, at the shortest chain that reaches it. The
+/// question is refused, with the line that says why, when the graph holds no such project, file or
+/// symbol, or when the symbol's name matches more than one (yak-graph spec IMP-2).
+pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) -> Result<Answer, Stop> {
+    let symbols: BTreeMap<&str, Symbols<'_>> = projects
+        .iter()
+        .map(|project| (project.id, Symbols::new(project.facts)))
+        .collect();
+    let changed = question::changed(projects, &symbols, question)?;
+    let dependents = Dependents::new(projects, &symbols, graph);
+    // A place an exact chain reaches is shown at the shortest such chain, and one that only a chain
+    // through an ambiguous link reaches is marked so (yak-graph spec IMP-4).
+    let exact = dependents.reach(&changed, true);
+    let mut affected: Vec<Affected> = dependents
+        .reach(&changed, false)
+        .into_iter()
+        .filter(|(place, _)| !changed.contains(place))
+        .map(|(place, chain)| match exact.get(&place) {
+            Some(shown) => Affected {
+                place,
+                chain: shown.clone(),
+                ambiguous: false,
+            },
+            None => Affected {
+                place,
+                chain,
+                ambiguous: true,
+            },
+        })
+        .collect();
+
+    affected.sort_by(|one, other| order(&one.place).cmp(&order(&other.place)));
+
+    Ok(Answer { changed, affected })
 }
 
 /// One project's symbols, each by its full name at the first file that declares it.
@@ -46,6 +147,11 @@ impl<'a> Symbols<'a> {
         }
 
         Self { declared }
+    }
+
+    /// The kind of a symbol the project declares.
+    fn kind(&self, symbol: &str) -> Option<SymbolKind> {
+        self.declared.get(symbol).map(|(_, declaration)| declaration.kind)
     }
 
     /// Every symbol declared within the one given, at any depth. Each is found once, and never the one
