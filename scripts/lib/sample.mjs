@@ -14,7 +14,8 @@
  * A group as `yak-analyzer duplication --all` lists it, with its copies sorted by place.
  *
  * @typedef {object} Group
- * @property {string} kind - `statements`, `properties` or `children`; `statements` from a binary that names none.
+ * @property {string} kind - `statements`, `properties`, `children`, `rules` or `markup`; `statements` from a binary
+ *   that names none.
  * @property {number | null} length - The number of statements or pieces in each copy; none from such a binary.
  * @property {number} tokens - Its size in tokens.
  * @property {number} lines - Its size in lines.
@@ -24,13 +25,15 @@
 
 /**
  * What two runs' groups say: the groups of statements removed or changed and those added, each by its identity,
- * the groups of pieces added, and how many groups of pieces match a group of statements.
+ * the groups of pieces added and those removed or changed, and how many groups of pieces match a group of
+ * statements. Every group that is not of statements is one of pieces here, of markup and of rules too.
  *
  * @typedef {object} Comparison
  * @property {string[]} removed - The identity of each group of statements before that is not there after.
  * @property {string[]} added - The identity of each group of statements after that was not there before.
  * @property {number} statements - How many groups of statements there are after.
  * @property {Group[]} pieces - The groups of pieces after that were not there before.
+ * @property {string[]} gone - The identity of each group of pieces before that is not there after.
  * @property {number} beside - How many groups of pieces after match a group of statements (spec NEST-3's risk).
  */
 
@@ -185,6 +188,7 @@ export const compare = (before, after) => {
       })
       .map(identity)
   );
+  const piecesNow = new Set(pieces.map(identity));
 
   return {
     added: [...now].filter((id) => {
@@ -195,6 +199,9 @@ export const compare = (before, after) => {
         return matches(piece, group);
       });
     }).length,
+    gone: [...piecesBefore].filter((id) => {
+      return !piecesNow.has(id);
+    }),
     pieces: pieces.filter((piece) => {
       return !piecesBefore.has(identity(piece));
     }),
