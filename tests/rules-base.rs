@@ -189,3 +189,27 @@ fn compares_groups_of_rules_where_the_branch_left_a_block_the_base_could_not_rea
     );
     assert_eq!(notified(&run, "duplication-not-compared"), []);
 }
+
+#[test]
+fn compares_groups_of_rules_where_only_the_line_endings_of_a_block_the_base_could_not_read_changed() {
+    let project = Project::new("rules-base-unreadable-crlf");
+    let unreadable = component(".a {\n  display: flex;\n");
+
+    project
+        .write("src/Panel.vue", &unreadable)
+        .write("src/kept-1.css", &badge(".a"))
+        .write("src/kept-2.css", &badge(".b"))
+        .commit();
+    project.git(&["switch", "--quiet", "-c", "branch"]);
+    project.write("src/Panel.vue", &unreadable.replace('\n', "\r\n"));
+
+    let run = compared(&project);
+
+    // The base's blob has LF and the working tree CRLF, as git's `core.autocrlf` leaves it: line endings
+    // change nothing, so the block is as it was and groups are compared as ever (spec TELL-4, MARK-3).
+    assert_eq!(
+        results(&run).iter().map(|(_, state)| *state).collect::<Vec<&str>>(),
+        ["unchanged"]
+    );
+    assert_eq!(notified(&run, "duplication-not-compared"), []);
+}

@@ -291,6 +291,24 @@ pub fn digest(bytes: &[u8]) -> [u8; DIGEST] {
     kept(bytes)
 }
 
+/// The digest of a file's text with each line ending read as LF, `\r\n` and a lone `\r` alike, so that
+/// line endings alone never change it (duplication in Vue templates and CSS spec TELL-4, MARK-3).
+pub fn text_digest(bytes: &[u8]) -> [u8; DIGEST] {
+    let mut text = Vec::with_capacity(bytes.len());
+    let mut bytes = bytes.iter().copied().peekable();
+
+    while let Some(byte) = bytes.next() {
+        if byte == b'\r' {
+            bytes.next_if_eq(&b'\n');
+            text.push(b'\n');
+        } else {
+            text.push(byte);
+        }
+    }
+
+    digest(&text)
+}
+
 /// The first bytes of a form's SHA-256 digest.
 fn kept(form: &[u8]) -> [u8; DIGEST] {
     let digest = Sha256::digest(form);

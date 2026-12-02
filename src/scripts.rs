@@ -98,7 +98,7 @@ pub fn read(
         {
             let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
 
-            scripts.texts.insert(file.path.clone(), forms::digest(text));
+            scripts.texts.insert(file.path.clone(), forms::text_digest(text));
         }
 
         match stages.time("scriptsParse", || one(file, bytes, lens)) {

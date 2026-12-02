@@ -121,7 +121,7 @@ pub fn read(
         // A byte-order mark at the start of a file is passed over, as a script's is.
         let bytes = owned.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&owned);
 
-        sheets.texts.insert(path.clone(), forms::digest(bytes));
+        sheets.texts.insert(path.clone(), forms::text_digest(bytes));
 
         let Ok(text) = std::str::from_utf8(bytes) else {
             sheets.unread.push(unread("is not valid UTF-8"));
