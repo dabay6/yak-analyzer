@@ -32,6 +32,7 @@ mod reading;
 mod resolve;
 mod scripts;
 mod stop;
+mod styles;
 mod timings;
 mod tools;
 mod tree;

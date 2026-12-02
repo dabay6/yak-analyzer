@@ -48,6 +48,8 @@ pub enum Kind {
     Mdx,
     /// An HTML page.
     Page,
+    /// A stylesheet, read for duplication only (duplication in Vue templates and CSS spec READ-1).
+    Style,
     /// A `package.json`.
     Manifest,
     /// A tsconfig or a `jsconfig.json`.
@@ -80,6 +82,11 @@ impl Kind {
             reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
         )]
         let json = name.ends_with(".json");
+        #[expect(
+            clippy::case_sensitive_file_extension_comparisons,
+            reason = "the analyzer matches extensions by case on purpose, as TypeScript and the bundlers do"
+        )]
+        let css = name.ends_with(".css");
 
         if DECLARATION_ENDINGS.iter().any(|ending| name.ends_with(ending)) {
             Self::Declaration
@@ -91,6 +98,8 @@ impl Kind {
             Self::Mdx
         } else if html {
             Self::Page
+        } else if css {
+            Self::Style
         } else if name == "package.json" {
             Self::Manifest
         } else if name == "jsconfig.json" || (name.starts_with("tsconfig") && json) {
@@ -108,6 +117,7 @@ impl Kind {
             Self::Vue => "vue",
             Self::Mdx => "mdx",
             Self::Page => "page",
+            Self::Style => "style",
             Self::Manifest => "manifest",
             Self::Tsconfig => "tsconfig",
             Self::Other => "other",

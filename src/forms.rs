@@ -46,6 +46,9 @@ pub enum ListKind {
     Properties,
     /// A JSX element's or fragment's children, but for a JSX text of white space only.
     Children,
+    /// A rule list of plain CSS: a stylesheet's or a style block's top level, or a grouping at-rule's
+    /// block (duplication in Vue templates and CSS spec RULE-1).
+    Rules,
 }
 
 impl ListKind {
@@ -55,6 +58,7 @@ impl ListKind {
             Self::Statements => "statements",
             Self::Properties => "properties",
             Self::Children => "children",
+            Self::Rules => "rules",
         }
     }
 
@@ -64,6 +68,7 @@ impl ListKind {
             Self::Statements => "statement",
             Self::Properties => "property",
             Self::Children => "JSX child",
+            Self::Rules => "CSS rule",
         }
     }
 
@@ -73,6 +78,7 @@ impl ListKind {
             Self::Statements => "statements",
             Self::Properties => "properties",
             Self::Children => "JSX children",
+            Self::Rules => "CSS rules",
         }
     }
 }
@@ -275,7 +281,13 @@ fn piece(form: &mut Vec<u8>, tag: u8, bytes: &[u8]) {
     form.extend_from_slice(bytes);
 }
 
-/// The first bytes of the SHA-256 digest of a form.
+/// The first bytes of the SHA-256 digest of the bytes given: a form's, or a file's text (duplication in
+/// Vue templates and CSS spec TELL-4).
+pub fn digest(bytes: &[u8]) -> [u8; DIGEST] {
+    kept(bytes)
+}
+
+/// The first bytes of a form's SHA-256 digest.
 fn kept(form: &[u8]) -> [u8; DIGEST] {
     let digest = Sha256::digest(form);
     let mut kept = [0; DIGEST];
