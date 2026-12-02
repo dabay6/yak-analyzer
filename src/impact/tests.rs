@@ -611,3 +611,65 @@ fn a_use_of_a_packages_symbol_is_not_followed_to_the_projects_own_symbol_of_its_
         Vec::new()
     );
 }
+
+#[test]
+fn an_implementation_reaches_what_uses_the_interface_from_another_project_through_a_package() {
+    let store = Facts {
+        files: vec![
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "IStore", 3),
+                    declared(SymbolKind::Member, "Acme.Store.IStore", "Save", 5),
+                ],
+                ..file("IStore.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "Store", 4),
+                    declared(SymbolKind::Member, "Acme.Store.Store", "Save", 8),
+                ],
+                relations: vec![
+                    relation("Acme.Store.Store", resolved("IStore", "Acme.Store.IStore")),
+                    relation("Acme.Store.Store.Save", resolved("Save", "Acme.Store.IStore.Save")),
+                ],
+                ..file("Store.cs")
+            },
+        ],
+        ..Facts::default()
+    };
+    let app = Facts {
+        files: vec![File {
+            declarations: vec![
+                top_type("Acme.App", "Saver", 2),
+                declared(SymbolKind::Member, "Acme.App.Saver", "Run", 6),
+            ],
+            ..file("Saver.cs")
+        }],
+        ..Facts::default()
+    };
+    let projects = [project("acme/app", &[], &app), project("acme/store", &[], &store)];
+    let save = place("acme/store", "IStore.cs", Some("Acme.Store.IStore.Save"), 5);
+    let saved = place("acme/store", "Store.cs", Some("Acme.Store.Store.Save"), 8);
+    let run = place("acme/app", "Saver.cs", Some("Acme.App.Saver.Run"), 6);
+    // The consumer's use of the interface's member lands on it through a package link.
+    let links = graph(vec![Link {
+        from: Place { line: 8, ..run.clone() },
+        to: save,
+        kind: LinkKind::Package {
+            range: Some("^1.0.0".to_owned()),
+            version: Some("1.2.0".to_owned()),
+        },
+        state: State::Exact,
+    }]);
+
+    assert_eq!(
+        ask(&projects, &links, "acme/store", "Store.cs", Some("Store.Save")).affected,
+        vec![reached(
+            &[
+                (&saved, How::Changed),
+                (&run, How::Through("Acme.Store.IStore.Save".to_owned()))
+            ],
+            false
+        )]
+    );
+}

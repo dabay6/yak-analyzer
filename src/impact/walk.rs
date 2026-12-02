@@ -28,6 +28,9 @@ impl Dependents {
             on: BTreeMap::new(),
             published: BTreeMap::new(),
         };
+        // Each member that implements or overrides an interface or base member, with that member's place
+        // and full name.
+        let mut implementations: Vec<(Place, Place, &str)> = Vec::new();
 
         for project in projects {
             let own = &symbols[project.id];
@@ -42,9 +45,6 @@ impl Dependents {
                     },
                 )
             };
-            // The places that reference each symbol the project declares.
-            let mut referrers: BTreeMap<&str, Vec<Place>> = BTreeMap::new();
-
             for file in &project.facts.files {
                 for reference in &file.references {
                     // Only a use the reader resolved to a symbol of the project names one; a use of a
@@ -59,8 +59,7 @@ impl Dependents {
                     };
                     let from = place(&file.path, reference.within.as_deref(), reference.line);
 
-                    dependents.add(place(&file.path, Some(full), 0), from.clone(), How::Reference);
-                    referrers.entry(full).or_default().push(from);
+                    dependents.add(place(&file.path, Some(full), 0), from, How::Reference);
                 }
             }
 
@@ -71,16 +70,14 @@ impl Dependents {
                     };
                     let from = place(&file.path, Some(relation.from.as_str()), 0);
 
-                    // A type or member depends on what it implements, extends or overrides.
-                    dependents.add(place(&file.path, Some(full), 0), from.clone(), How::Implements);
+                    let base = place(&file.path, Some(full), 0);
 
-                    // A place that references an interface or base member depends on each member that
-                    // implements or overrides it.
                     if own.kind(&relation.from) == Some(SymbolKind::Member) {
-                        for referrer in referrers.get(full).into_iter().flatten() {
-                            dependents.add(from.clone(), referrer.clone(), How::Through(full.to_owned()));
-                        }
+                        implementations.push((from.clone(), base.clone(), full));
                     }
+
+                    // A type or member depends on what it implements, extends or overrides.
+                    dependents.add(base, from, How::Implements);
                 }
             }
         }
@@ -96,6 +93,24 @@ impl Dependents {
                     state: link.state.clone(),
                 },
             );
+        }
+
+        // A place that uses an interface or base member, in its own project or through a link from
+        // another, depends on each member that implements or overrides it; read once every use and link
+        // is in.
+        for (member, base, full) in implementations {
+            let users: Vec<Place> = dependents
+                .on
+                .get(&base)
+                .into_iter()
+                .flatten()
+                .filter(|(_, how)| matches!(how, How::Reference | How::Link { .. }))
+                .map(|(user, _)| user.clone())
+                .collect();
+
+            for user in users {
+                dependents.add(member.clone(), user, How::Through(full.to_owned()));
+            }
         }
 
         for end in &graph.ends {

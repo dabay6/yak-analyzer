@@ -9,7 +9,7 @@
 //! export's full name is only its name; code outside every symbol is one place, its whole file, at line 0.
 //!
 //! The answer follows uses backwards: a place depends on what it references; on what it implements,
-//! extends or overrides; on each member that implements an interface or base member it references; and
+//! extends or overrides; on each member that implements an interface or base member it uses; and
 //! on the place a link from it reaches. Each place is listed once, at the shortest chain that reaches it,
 //! and a place only an ambiguous link reaches is marked so (yak-graph spec IMP-1, IMP-3, IMP-4). The call
 //! sites that may reach a changed or affected route or procedure are listed apart, and the answer is cut
@@ -105,7 +105,7 @@ pub enum How {
     Reference,
     /// It implements, extends or overrides the place before.
     Implements,
-    /// It references the interface or base member of this full name, which the place before implements
+    /// It uses the interface or base member of this full name, which the place before implements
     /// or overrides.
     Through(String),
     /// A link joins it to the place before.
