@@ -18,7 +18,7 @@ mod paths;
 mod procedures;
 mod routes;
 #[cfg(test)]
-mod sample;
+pub mod sample;
 #[cfg(test)]
 mod tests;
 
@@ -148,7 +148,7 @@ pub enum LinkKind {
 }
 
 /// Whether a link is the one match, or one of several (yak-graph spec LINK-5).
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum State {
     /// Every match is in one target.
     Exact,
