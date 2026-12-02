@@ -25,6 +25,7 @@ mod imports;
 mod inherit;
 mod launcher;
 mod marks;
+mod markup;
 mod notice;
 mod packages;
 mod pages;

@@ -315,6 +315,7 @@ pub fn groups(reading: &Reading) -> Grouped {
                 found(ListKind::Properties),
                 found(ListKind::Children),
                 found(ListKind::Rules),
+                found(ListKind::Markup),
             ]
             .concat(),
         ))

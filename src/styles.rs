@@ -19,7 +19,7 @@ use std::io::ErrorKind;
 
 use crate::duplication::Lens;
 use crate::files::{File, Kind};
-use crate::forms::{self, DIGEST, Held, Item, List, ListKind};
+use crate::forms::{self, DIGEST, Form, Held, Item, List, ListKind};
 use crate::imports::Lines;
 use crate::notice::Notice;
 use crate::tree::Tree;
@@ -48,9 +48,6 @@ const DECLARING: [&str; 9] = [
 
 /// The at-rules that never join a run.
 const ALONE: [&str; 3] = ["import", "charset", "namespace"];
-
-/// What a form holds in place of a free part (spec TELL-3).
-const MARK: u8 = b'*';
 
 /// Why a block was never closed.
 const UNCLOSED: &str = "a block is opened and never closed";
@@ -538,49 +535,6 @@ fn pairs(tokens: &[Token], lines: &Lines<'_>) -> Result<Vec<Option<usize>>, Unre
         }),
         None => Ok(pairs),
     }
-}
-
-/// A form as it is written: with each free part as the mark, and exactly.
-#[derive(Debug, Default)]
-struct Form {
-    /// The form with each free part as the mark, which the digest is made from.
-    loose: Vec<u8>,
-    /// The form with nothing loosened, which the exact digest is made from.
-    exact: Vec<u8>,
-}
-
-impl Form {
-    /// Writes a sign of the form's structure to both.
-    fn sign(&mut self, sign: u8) {
-        self.loose.push(sign);
-        self.exact.push(sign);
-    }
-
-    /// Writes a part that is compared as it is to both.
-    fn part(&mut self, part: &str) {
-        write(&mut self.loose, part);
-        write(&mut self.exact, part);
-    }
-
-    /// Writes a free part: the mark to the loose form, and the part to the exact.
-    fn free(&mut self, part: &str) {
-        self.loose.push(MARK);
-        write(&mut self.exact, part);
-    }
-
-    /// Writes another form after this one.
-    fn append(&mut self, other: &Self) {
-        self.loose.extend_from_slice(&other.loose);
-        self.exact.extend_from_slice(&other.exact);
-    }
-}
-
-/// Writes a part of a form: its length in bytes, `:`, and its text. Signs and the mark are never
-/// digits, so nothing written after a part can be read as part of it.
-fn write(form: &mut Vec<u8>, part: &str) {
-    form.extend_from_slice(part.len().to_string().as_bytes());
-    form.push(b':');
-    form.extend_from_slice(part.as_bytes());
 }
 
 /// A rule as its list holds it: its form, whether it can join a run, and the place of its last token.

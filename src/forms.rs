@@ -53,6 +53,9 @@ pub enum ListKind {
     /// A rule list of plain CSS: a stylesheet's or a style block's top level, or a grouping at-rule's
     /// block (duplication in Vue templates and CSS spec RULE-1).
     Rules,
+    /// A markup list of a Vue template: its top-level nodes, or an element's start tag and its child
+    /// nodes (duplication in Vue templates and CSS spec MARK-1).
+    Markup,
 }
 
 impl ListKind {
@@ -63,6 +66,7 @@ impl ListKind {
             Self::Properties => "properties",
             Self::Children => "children",
             Self::Rules => "rules",
+            Self::Markup => "markup",
         }
     }
 
@@ -73,6 +77,7 @@ impl ListKind {
             Self::Properties => "property",
             Self::Children => "JSX child",
             Self::Rules => "CSS rule",
+            Self::Markup => "markup item",
         }
     }
 
@@ -83,6 +88,7 @@ impl ListKind {
             Self::Properties => "properties",
             Self::Children => "JSX children",
             Self::Rules => "CSS rules",
+            Self::Markup => "markup items",
         }
     }
 }
@@ -221,7 +227,7 @@ fn rendered(text: &str) -> String {
 }
 
 /// A text with every line ending a line feed, so a checkout's line endings change no form (spec DUP-5).
-fn fed(text: &str) -> String {
+pub fn fed(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
@@ -307,6 +313,54 @@ pub fn text_digest(bytes: &[u8]) -> [u8; DIGEST] {
     }
 
     digest(&text)
+}
+
+/// What a form of markup or CSS holds in place of a free part (duplication in Vue templates and CSS spec
+/// TELL-3).
+const MARK: u8 = b'*';
+
+/// A form of markup or CSS as it is written: with each free part as the mark, and exactly (duplication in
+/// Vue templates and CSS spec TELL-2, TELL-3).
+#[derive(Debug, Default)]
+pub struct Form {
+    /// The form with each free part as the mark, which the digest is made from.
+    pub loose: Vec<u8>,
+    /// The form with nothing loosened, which the exact digest is made from.
+    pub exact: Vec<u8>,
+}
+
+impl Form {
+    /// Writes a sign of the form's structure to both.
+    pub fn sign(&mut self, sign: u8) {
+        self.loose.push(sign);
+        self.exact.push(sign);
+    }
+
+    /// Writes a part that is compared as it is to both.
+    pub fn part(&mut self, part: &str) {
+        write(&mut self.loose, part);
+        write(&mut self.exact, part);
+    }
+
+    /// Writes a free part: the mark to the loose form, and the part to the exact.
+    pub fn free(&mut self, part: &str) {
+        self.loose.push(MARK);
+        write(&mut self.exact, part);
+    }
+
+    /// Writes another form after this one.
+    pub fn append(&mut self, other: &Self) {
+        self.loose.extend_from_slice(&other.loose);
+        self.exact.extend_from_slice(&other.exact);
+    }
+}
+
+/// Writes a part of a form: its length in bytes, `:`, and its text. Signs and the mark are never
+/// digits, so nothing written after a part can be read as part of it.
+fn write(form: &mut Vec<u8>, part: &str) {
+    form.extend_from_slice(part.len().to_string().as_bytes());
+    form.push(b':');
+    form.extend_from_slice(part.as_bytes());
 }
 
 /// The first bytes of a form's SHA-256 digest.
