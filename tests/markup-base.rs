@@ -54,6 +54,23 @@ fn results(run: &Value) -> Vec<(&str, &str)> {
         .collect()
 }
 
+/// Every result of a run, in its order: each with its rule, whether it is new or inherited, and its
+/// message.
+fn findings(run: &Value) -> Vec<(&str, &str, &str)> {
+    run["results"]
+        .as_array()
+        .expect("a list of results")
+        .iter()
+        .map(|result| {
+            (
+                result["ruleId"].as_str().expect("a rule"),
+                result["baselineState"].as_str().expect("a state"),
+                result["message"]["text"].as_str().expect("a message"),
+            )
+        })
+        .collect()
+}
+
 /// The notices of a run of a kind given: each one's sentence, and whether the base's reading gave it.
 fn notified<'r>(run: &'r Value, kind: &str) -> Vec<(&'r str, bool)> {
     run["invocations"][0]["toolExecutionNotifications"]
@@ -194,4 +211,55 @@ fn compares_groups_of_markup_where_the_branch_left_a_template_the_base_could_not
         ["unchanged"]
     );
     assert_eq!(notified(&run, "duplication-not-compared"), []);
+}
+
+#[test]
+fn keeps_the_components_script_findings_where_the_base_could_not_read_its_template() {
+    let script = "<script lang=\"ts\">\nexport const unused = 1;\n\nexport function total(items: number[]) {\n  \
+                  const sum = items.reduce((all, item) => all + item, 0);\n  const tax = sum * 0.2;\n  \
+                  console.log(sum, tax);\n  return sum + tax;\n}\n</script>\n";
+    let broken = format!("<template>\n  <div>\n    <span>\n  </div>\n</template>\n\n{script}");
+    let fixed = format!("<template>\n  <div>\n    <span></span>\n  </div>\n</template>\n\n{script}");
+    let run = |name: &str, first: &str| {
+        let project = Project::new(name);
+
+        project
+            .write("package.json", "{ \"name\": \"views\" }\n")
+            .write("src/First.vue", first)
+            .write("src/Second.vue", script)
+            .commit();
+        project.git(&["switch", "--quiet", "-c", "branch"]);
+        project.write("src/Other.vue", &component("  <hr />\n")).commit();
+
+        compared(&project)
+    };
+    let broken_run = run("markup-base-unreadable-script", &broken);
+    let fixed_run = run("markup-base-readable-script", &fixed);
+
+    // The template can't be read on the branch or at the base; the run goes on, and the component's
+    // script duplication and dead-code findings, new or inherited, are what they are with the template
+    // fixed (spec READ-4, TRY-1).
+    assert_eq!(findings(&broken_run), findings(&fixed_run));
+    assert!(
+        findings(&broken_run)
+            .iter()
+            .any(|(rule, state, _)| *rule == "duplication" && *state == "unchanged")
+    );
+    assert!(findings(&broken_run).iter().any(|(rule, ..)| *rule == "unused-file"));
+    assert_eq!(notified(&broken_run, "duplication-not-compared"), []);
+    assert_eq!(
+        notified(&broken_run, "duplication-block-not-read"),
+        [
+            (
+                "The template block on line 1 can't be read from line 3, where an element is opened and never \
+                 closed, so it is not looked at for duplication.",
+                false
+            ),
+            (
+                "The template block on line 1 can't be read from line 3, where an element is opened and never \
+                 closed, so it is not looked at for duplication.",
+                true
+            )
+        ]
+    );
 }
