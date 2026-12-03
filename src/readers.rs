@@ -5,6 +5,7 @@
 //! the project's file list, and reads only the files it takes, from the project's root.
 
 pub mod built_in;
+pub mod protocol;
 
 use crate::facts::Facts;
 use crate::files::Listing;
