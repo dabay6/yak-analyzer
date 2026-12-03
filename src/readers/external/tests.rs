@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use super::{External, Limits, Session, State};
+use super::{External, LONGEST_LINE, Limits, Session, State};
 use crate::facts::Ecosystem;
 use crate::facts::{Declaration, Facts, File, Published, SymbolKind, Unparsed};
 use crate::files::{File as Listed, Kind, Listing};
@@ -329,6 +329,47 @@ fn ends_a_reader_that_stops_reading_its_input_when_the_read_limit_passes() {
         ask(&mut reader, &paths),
         Outcome::Skipped(format!(
             "the reader `csharp` did not finish reading the project `acme/api` within 200 milliseconds; {UPDATE}"
+        ))
+    );
+}
+
+#[test]
+fn ends_a_reader_whose_line_on_standard_output_is_too_long() {
+    let entry = entry(&["csharp-reader"]);
+    let longest = usize::try_from(LONGEST_LINE).expect("the longest line fits in memory");
+    let (session, _) = played(move |reader| {
+        reader.hear();
+        reader.say(HELLO);
+        reader.hear();
+        let _ = reader.output.write_all("x".repeat(longest + 1).as_bytes());
+        reader.hear_to_the_end();
+    });
+    let mut reader = external(&entry, session, Limits::STANDARD);
+
+    assert_eq!(
+        ask(&mut reader, &["src/Items.cs"]),
+        Outcome::Skipped(format!(
+            "the reader `csharp` broke the reader protocol: a line is longer than 16 MiB; {UPDATE}"
+        ))
+    );
+}
+
+#[test]
+fn keeps_only_the_start_of_a_long_line_on_standard_error() {
+    let entry = entry(&["csharp-reader"]);
+    let (session, _) = played(|reader| {
+        reader.hear();
+        reader.complain(&format!("{}{}", "y".repeat(1024), "z".repeat(5000)));
+        reader.complain("the last line");
+    });
+    let mut reader = external(&entry, session, Limits::STANDARD);
+
+    assert_eq!(
+        ask(&mut reader, &["src/Items.cs"]),
+        Outcome::Skipped(format!(
+            "the reader `csharp` exited before it said hello, and its last lines on standard error were: {} | the \
+             last line; {RUNTIME}",
+            "y".repeat(1024)
         ))
     );
 }

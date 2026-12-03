@@ -31,6 +31,13 @@ use crate::hand_off::store::{self, Start};
 /// How many of a reader's last lines on standard error are kept (yak-graph spec PROTO-2).
 const KEPT_LINES: usize = 20;
 
+/// The longest line a reader may write on standard output, in bytes. One file's facts take far less, so a
+/// longer line is a reader gone wrong, ended before it fills the analyzer's memory.
+const LONGEST_LINE: u64 = 16 * 1024 * 1024;
+
+/// How much of each line of a reader's standard error is kept, in bytes; the rest of the line is dropped.
+const LONGEST_KEPT: u64 = 1024;
+
 /// How long the last of a reader's standard error is waited for once it has ended.
 const TAIL_WAIT: Duration = Duration::from_secs(1);
 
@@ -403,7 +410,7 @@ struct Session {
     /// reading never holds the analyzer past a limit (yak-graph spec SKIP-3); none once its input is closed.
     input: Option<Sender<String>>,
     /// Each line of its standard output, as it comes; closed when its output is.
-    lines: Receiver<io::Result<String>>,
+    lines: Receiver<Result<String, String>>,
     /// Its last lines on standard error.
     errors: Tail,
     /// The process, for a program.
@@ -462,7 +469,7 @@ impl Session {
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
         {
             Ok(Ok(line)) => protocol::message(line.trim_end_matches(['\n', '\r'])).map_err(Ending::Broke),
-            Ok(Err(_)) => Err(Ending::Broke("a line is not UTF-8".to_owned())),
+            Ok(Err(problem)) => Err(Ending::Broke(problem)),
             Err(RecvTimeoutError::Timeout) => Err(Ending::TimedOut),
             Err(RecvTimeoutError::Disconnected) => Err(Ending::Exited),
         }
@@ -526,28 +533,28 @@ fn feed(mut stream: impl Write + Send + 'static) -> Sender<String> {
     sender
 }
 
-/// Reads a stream's lines on a thread of its own, each sent as it comes, until the stream closes.
-fn follow(stream: impl Read + Send + 'static) -> Receiver<io::Result<String>> {
+/// Reads a stream's lines on a thread of its own, each sent as it comes, until the stream closes or a line
+/// is not one the protocol takes: then what is wrong is sent, and no more is read.
+fn follow(stream: impl Read + Send + 'static) -> Receiver<Result<String, String>> {
     let (sender, lines) = mpsc::channel();
 
     thread::spawn(move || {
         let mut stream = BufReader::new(stream);
 
         loop {
-            let mut line = String::new();
-
-            match stream.read_line(&mut line) {
+            let mut line = Vec::new();
+            let line = match stream.by_ref().take(LONGEST_LINE + 1).read_until(b'\n', &mut line) {
                 Ok(0) => break,
-                Ok(_) => {
-                    if sender.send(Ok(line)).is_err() {
-                        break;
-                    }
+                Ok(read) if read as u64 > LONGEST_LINE && !line.ends_with(b"\n") => {
+                    Err(format!("a line is longer than {} MiB", LONGEST_LINE / 1024 / 1024))
                 }
-                Err(error) => {
-                    let _ = sender.send(Err(error));
+                Ok(_) => String::from_utf8(line).map_err(|_| "a line is not UTF-8".to_owned()),
+                Err(error) => Err(format!("its standard output could not be read ({error})")),
+            };
+            let wrong = line.is_err();
 
-                    break;
-                }
+            if sender.send(line).is_err() || wrong {
+                break;
             }
         }
     });
@@ -582,9 +589,16 @@ impl Tail {
             loop {
                 line.clear();
 
-                match stream.read_until(b'\n', &mut line) {
+                match stream.by_ref().take(LONGEST_KEPT).read_until(b'\n', &mut line) {
                     Ok(0) | Err(_) => break,
-                    Ok(_) => kept.push(String::from_utf8_lossy(&line).trim_end().to_owned()),
+                    Ok(_) => {
+                        kept.push(String::from_utf8_lossy(&line).trim_end().to_owned());
+
+                        // The rest of a line too long to keep is read and dropped.
+                        if !line.ends_with(b"\n") && stream.skip_until(b'\n').is_err() {
+                            break;
+                        }
+                    }
                 }
             }
 
