@@ -18,7 +18,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::io::{self, BufRead as _, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -399,8 +399,9 @@ enum During<'a> {
 /// A reader's session: its input, the lines of its output, its last lines on standard error and, for a
 /// program, its process.
 struct Session {
-    /// Its standard input.
-    input: Box<dyn Write + Send>,
+    /// Each message for its standard input, written on a thread of its own so that a reader that stops
+    /// reading never holds the analyzer past a limit (yak-graph spec SKIP-3); none once its input is closed.
+    input: Option<Sender<String>>,
     /// Each line of its standard output, as it comes; closed when its output is.
     lines: Receiver<io::Result<String>>,
     /// Its last lines on standard error.
@@ -438,18 +439,20 @@ impl Session {
         process: Option<Child>,
     ) -> Self {
         Self {
-            input: Box::new(input),
+            input: Some(feed(input)),
             lines: follow(output),
             errors: Tail::follow(errors),
             process,
         }
     }
 
-    /// Writes one message on a line of its own.
+    /// Hands one message to be written on a line of its own, or fails once a write failed or the input is
+    /// closed.
     fn send(&mut self, message: &str) -> io::Result<()> {
-        self.input.write_all(message.as_bytes())?;
-        self.input.write_all(b"\n")?;
-        self.input.flush()
+        self.input
+            .as_ref()
+            .and_then(|input| input.send(format!("{message}\n")).ok())
+            .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))
     }
 
     /// The reader's next message, by the deadline given.
@@ -468,7 +471,7 @@ impl Session {
     /// Closes the reader's input, waits for its process to exit for as long as given, and ends it after;
     /// for a process, says how it exited.
     fn end(&mut self, wait: Duration) -> Option<String> {
-        self.input = Box::new(io::sink());
+        self.input = None;
 
         let mut process = self.process.take()?;
         let deadline = Instant::now() + wait;
@@ -501,6 +504,26 @@ impl Drop for Session {
             let _ = process.wait();
         }
     }
+}
+
+/// Writes each message sent to a stream on a thread of its own, until the messages end or a write fails, and
+/// closes the stream then.
+fn feed(mut stream: impl Write + Send + 'static) -> Sender<String> {
+    let (sender, messages) = mpsc::channel::<String>();
+
+    thread::spawn(move || {
+        for message in messages {
+            if stream
+                .write_all(message.as_bytes())
+                .and_then(|()| stream.flush())
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    sender
 }
 
 /// Reads a stream's lines on a thread of its own, each sent as it comes, until the stream closes.

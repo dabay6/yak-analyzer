@@ -310,6 +310,30 @@ fn ends_a_reader_that_says_no_hello_in_time() {
 }
 
 #[test]
+fn ends_a_reader_that_stops_reading_its_input_when_the_read_limit_passes() {
+    let entry = entry(&["csharp-reader"]);
+    let (session, _) = played(|reader| {
+        reader.hear();
+        reader.say(HELLO);
+        thread::sleep(Duration::from_secs(30));
+    });
+    let limits = Limits {
+        read: Duration::from_millis(200),
+        ..Limits::STANDARD
+    };
+    let mut reader = external(&entry, session, limits);
+    let paths: Vec<String> = (0..100_000).map(|number| format!("src/File{number:06}.cs")).collect();
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+
+    assert_eq!(
+        ask(&mut reader, &paths),
+        Outcome::Skipped(format!(
+            "the reader `csharp` did not finish reading the project `acme/api` within 200 milliseconds; {UPDATE}"
+        ))
+    );
+}
+
+#[test]
 fn keeps_the_last_twenty_lines_of_standard_error_of_a_reader_that_exits_before_its_hello() {
     let entry = entry(&["csharp-reader"]);
     let (session, _) = played(|reader| {
