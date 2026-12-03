@@ -355,6 +355,30 @@ fn ends_a_reader_whose_line_on_standard_output_is_too_long() {
 }
 
 #[test]
+fn reads_a_line_of_the_longest_length_whichever_its_ending() {
+    let entry = entry(&["csharp-reader"]);
+    let longest = usize::try_from(LONGEST_LINE).expect("the longest line fits in memory");
+    let (session, _) = played(move |reader| {
+        reader.hear();
+        reader.say(HELLO);
+        reader.hear();
+        let _ = reader
+            .output
+            .write_all(format!("{}\r\n", "x".repeat(longest)).as_bytes());
+        reader.hear_to_the_end();
+    });
+    let mut reader = external(&entry, session, Limits::STANDARD);
+
+    assert_eq!(
+        ask(&mut reader, &["src/Items.cs"]),
+        Outcome::Skipped(format!(
+            "the reader `csharp` broke the reader protocol: a line is not JSON (expected value at line 1 column 1); \
+             {UPDATE}"
+        ))
+    );
+}
+
+#[test]
 fn keeps_only_the_start_of_a_long_line_on_standard_error() {
     let entry = entry(&["csharp-reader"]);
     let (session, _) = played(|reader| {

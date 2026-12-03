@@ -543,7 +543,21 @@ fn follow(stream: impl Read + Send + 'static) -> Receiver<Result<String, String>
 
         loop {
             let mut line = Vec::new();
-            let line = match stream.by_ref().take(LONGEST_LINE + 1).read_until(b'\n', &mut line) {
+            let mut read = stream.by_ref().take(LONGEST_LINE + 1).read_until(b'\n', &mut line);
+
+            if let Ok(count) = read
+                && count as u64 > LONGEST_LINE
+                && line.ends_with(b"\r")
+            {
+                // A line of the longest length that ends in `\r\n` has its `\n` still to read.
+                read = stream
+                    .by_ref()
+                    .take(1)
+                    .read_until(b'\n', &mut line)
+                    .map(|more| count + more);
+            }
+
+            let line = match read {
                 Ok(0) => break,
                 Ok(read) if read as u64 > LONGEST_LINE && !line.ends_with(b"\n") => {
                     Err(format!("a line is longer than {} MiB", LONGEST_LINE / 1024 / 1024))
