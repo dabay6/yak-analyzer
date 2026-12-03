@@ -21,11 +21,21 @@ using System.Linq;
 internal sealed class Uses(string? within, Dictionary<string, string> declared, HashSet<string> expressions, FileFacts file)
     : TSqlFragmentVisitor
 {
+    #region Static Fields and Constants
+
     /// <summary>The tables a trigger's body reads its changed rows from, which are no schema objects.</summary>
     private static readonly HashSet<string> TriggerTables = new(StringComparer.OrdinalIgnoreCase) { "inserted", "deleted" };
 
+    #endregion
+
+    #region Private Fields
+
     /// <summary>The uses already noted, so a name used twice on one line is one use.</summary>
     private readonly HashSet<(string Name, int Line)> seen = [];
+
+    #endregion
+
+    #region Public Methods
 
     /// <inheritdoc />
     public override void Visit(NamedTableReference node)
@@ -106,6 +116,10 @@ internal sealed class Uses(string? within, Dictionary<string, string> declared, 
         Run("EXEC", value, node.StartLine);
     }
 
+    #endregion
+
+    #region Private Methods
+
     /// <summary>A use of a schema object by its name.</summary>
     private void Use(SchemaObjectName name, int line) =>
         Use(name.Identifiers.Select(identifier => identifier.Value).ToList(), line);
@@ -136,4 +150,6 @@ internal sealed class Uses(string? within, Dictionary<string, string> declared, 
             value,
             new ArgumentSite(new Argument(Target.Unresolved(runner, []), Position.At(0), null)),
             line));
+
+    #endregion
 }
