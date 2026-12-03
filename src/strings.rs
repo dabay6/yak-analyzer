@@ -10,6 +10,9 @@
 #[cfg(test)]
 mod tests;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
     Argument as Passed, AssignmentExpression, AssignmentOperator, AssignmentTarget, BinaryExpression, BinaryOperator,
@@ -27,6 +30,11 @@ use crate::imports::{Holders, Lines};
 /// How many names or calls deep a value or a receiver is followed before it is taken as known only at
 /// run time, so that names bound to each other in a circle end.
 const DEPTH: usize = 32;
+
+/// The most a value made of parts, as a template or a `+`, may hold, in bytes of text and pieces, before it
+/// is taken as known only at run time, so that names repeating each other cannot make a value grow
+/// exponentially with the file.
+const LARGEST: usize = 65_536;
 
 /// One string a script uses, and where.
 #[derive(Debug, PartialEq)]
@@ -49,6 +57,7 @@ pub fn find<'a>(program: &Program<'a>, semantic: &Semantic<'a>, lines: &Lines<'_
         holders,
         declared: Vec::new(),
         found: Vec::new(),
+        values: RefCell::default(),
     };
 
     finder.visit_program(program);
@@ -64,6 +73,9 @@ struct Finder<'s, 'a> {
     /// The object literals a declaration's value holds, whose members are declared rather than assigned.
     declared: Vec<Span>,
     found: Vec<Text>,
+    /// Each value worked out, by its expression and the depth it was worked out at, so that an expression
+    /// a file reaches many times, as a name each of many others uses, is worked out once.
+    values: RefCell<HashMap<(NodeId, usize), Option<Value>>>,
 }
 
 impl<'a> Finder<'_, 'a> {
@@ -194,6 +206,21 @@ impl<'a> Finder<'_, 'a> {
     /// The value of an expression that may be a string: a constant, a template, or unknown; none for one
     /// that is never a string, as a number, a function or an object.
     fn value(&self, expression: &Expression<'a>, depth: usize) -> Option<Value> {
+        let key = (expression.node_id(), depth);
+
+        if let Some(value) = self.values.borrow().get(&key) {
+            return value.clone();
+        }
+
+        let value = self.worked_out(expression, depth);
+
+        self.values.borrow_mut().insert(key, value.clone());
+
+        value
+    }
+
+    /// The value of an expression, worked out afresh.
+    fn worked_out(&self, expression: &Expression<'a>, depth: usize) -> Option<Value> {
         if depth > DEPTH {
             return Some(Value::Unknown);
         }
@@ -283,7 +310,7 @@ impl<'a> Finder<'_, 'a> {
             }
         }
 
-        joined(pieces)
+        bounded(joined(pieces))
     }
 
     /// The value of `+` when either side may be a string: its sides joined, each a hole where it is known
@@ -301,7 +328,7 @@ impl<'a> Finder<'_, 'a> {
 
         pieces.extend(parts(right));
 
-        Some(joined(pieces))
+        Some(bounded(joined(pieces)))
     }
 
     /// The pieces an expression in a template stands for.
@@ -521,6 +548,23 @@ fn parts(value: Option<Value>) -> Vec<Piece> {
         Some(Value::Template(pieces)) => pieces,
         Some(Value::Unknown) | None => vec![Piece::Hole],
     }
+}
+
+/// A value made of parts, or unknown when it holds more than [`LARGEST`].
+fn bounded(value: Value) -> Value {
+    let size = match &value {
+        Value::Constant(text) => text.len(),
+        Value::Template(pieces) => pieces
+            .iter()
+            .map(|piece| match piece {
+                Piece::Literal(text) => text.len() + 1,
+                Piece::Hole => 1,
+            })
+            .sum(),
+        Value::Unknown => 0,
+    };
+
+    if size > LARGEST { Value::Unknown } else { value }
 }
 
 /// Pieces joined into a value: their text, when no hole is among them; a template otherwise, with text

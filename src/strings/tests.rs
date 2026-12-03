@@ -1,5 +1,7 @@
 //! The strings a script uses, where, and with what value (yak-graph spec FACT-1, FACT-2, FACT-4, FACT-7).
 
+use std::fmt::Write;
+
 use super::Text;
 use crate::facts::{Argument, Given, Piece, Receiver, Site, Target, Value};
 use crate::hand_off::rules::Position;
@@ -144,6 +146,39 @@ export function load() {
             text(Value::Unknown, argument("fetch", 0), 5, &["load"]),
             text(constant("/x"), argument("client.get", 0), 6, &["load"]),
         ]
+    );
+}
+
+#[test]
+fn works_out_names_that_repeat_each_other_in_time_bounded_by_the_file() {
+    // Each name repeats the one before four times, so following every use afresh takes 4^16 steps.
+    let mut script = "const n0 = 'x';\n".to_owned();
+
+    for level in 1..=30 {
+        let before = level - 1;
+
+        writeln!(
+            script,
+            "const n{level} = `${{n{before}}}${{n{before}}}${{n{before}}}${{n{before}}}`;"
+        )
+        .expect("a string takes text");
+    }
+
+    script.push_str("fetch(n2);\n");
+
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        let _ = sender.send(strings("src/names.ts", &script));
+    });
+
+    let found = receiver
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the strings are found in time");
+
+    assert_eq!(
+        found.last(),
+        Some(&text(constant(&"x".repeat(16)), argument("fetch", 0), 32, &[]))
     );
 }
 
