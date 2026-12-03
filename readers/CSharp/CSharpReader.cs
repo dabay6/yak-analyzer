@@ -89,6 +89,7 @@ internal sealed class CSharpReader : IReader
 
             if (unfollowed.Count > 0)
             {
+                // The loop takes only the projects with a project file, so File is not null here.
                 messages.Note(project.File!.Path, $"not followed, as the reader reads project files as text: {string.Join("; ", unfollowed)}");
             }
 
@@ -204,6 +205,7 @@ internal sealed class CSharpReader : IReader
                 .SelectMany(tree => tree.GetCompilationUnitRoot().Usings)
                 .Where(directive => directive.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword) && directive.Alias is null
                     && directive.StaticKeyword.IsKind(SyntaxKind.None) && directive.Name is not null)
+                // The Where above keeps only the directives with a name, so Name is not null here.
                 .Select(directive => Unqualified(directive.Name!.ToString())))
             .Distinct(StringComparer.Ordinal)];
 
@@ -214,6 +216,7 @@ internal sealed class CSharpReader : IReader
                 or Microsoft.CodeAnalysis.CSharp.Syntax.BaseNamespaceDeclarationSyntax)
             .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.UsingDirectiveSyntax>()
             .Where(directive => directive.Alias is null && directive.StaticKeyword.IsKind(SyntaxKind.None) && directive.Name is not null)
+            // The Where above keeps only the directives with a name, so Name is not null here.
             .Select(directive => Unqualified(directive.Name!.ToString()))
             .Concat(globals)
             .Distinct(StringComparer.Ordinal)];

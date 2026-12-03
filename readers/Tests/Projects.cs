@@ -33,6 +33,7 @@ internal sealed class Project : IDisposable
         {
             var full = Path.Combine(Root, path);
 
+            // The path is under the root, so it has a folder and GetDirectoryName is not null.
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             File.WriteAllText(full, text);
         }
@@ -85,6 +86,7 @@ internal sealed class Project : IDisposable
             var result = Schema.Value.Evaluate(document.RootElement);
 
             Assert.True(result.IsValid, $"the line does not follow the protocol's schema: {line}");
+            // The schema holds every message to be an object, so the line is not JSON's null and Parse is not null.
             messages.Add(JsonNode.Parse(line)!);
         }
 
@@ -96,6 +98,7 @@ internal sealed class Project : IDisposable
     {
         ArgumentNullException.ThrowIfNull(messages);
         ArgumentNullException.ThrowIfNull(expected);
+        // Each line expected is a message, a JSON object, so Parse is not null.
         Assert.Equal(
             expected.Select(line => JsonNode.Parse(line)!.ToJsonString()),
             messages.Select(message => message.ToJsonString()));

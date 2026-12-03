@@ -612,6 +612,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
             return false;
         }
 
+        // A global statement is always in a compilation unit, so its Parent is not null.
         var scope = body is GlobalStatementSyntax ? body.Parent! : body;
 
         return !scope.DescendantNodes().Any(node => node switch

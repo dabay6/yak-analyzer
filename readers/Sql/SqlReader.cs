@@ -57,6 +57,7 @@ internal sealed class SqlReader : IReader
                 if (Declared(statement) is { } declaration)
                 {
                     file.Declarations.Add(declaration);
+                    // Declared always gives a schema object's declaration its schema, dbo when the script names none.
                     declared.TryAdd(Key(declaration.Namespace!, declaration.Name), FullName(declaration));
                 }
             }

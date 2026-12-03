@@ -190,6 +190,7 @@ internal sealed class CSharpProject
         MsBuildFile[] settings = [.. above, file];
         var versions = (packages?.Items("PackageVersion") ?? [])
             .Where(item => item.Attribute("Include") is not null)
+            // The Where above keeps only the items with an Include, so the attribute is not null here.
             .GroupBy(item => item.Attribute("Include")!.Value, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Last().Attribute("Version")?.Value, StringComparer.OrdinalIgnoreCase);
         var implicitUsings = false;
