@@ -743,9 +743,19 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
     /// <summary>The type a record declares, if the model knows it.</summary>
     private INamedTypeSymbol? Declared(RecordDeclarationSyntax node) => model.GetDeclaredSymbol(node);
 
-    /// <summary>The semantic model of the tree a node is in: the file's, or another file's of the compilation, as a property's declaration.</summary>
+    /// <summary>
+    /// The semantic model of the tree a node is in: the file's, or another file's of the compilation or of a
+    /// project it references, as a property's declaration.
+    /// </summary>
     private SemanticModel Model(SyntaxNode node) =>
-        node.SyntaxTree == model.SyntaxTree ? model : compilation.GetSemanticModel(node.SyntaxTree);
+        node.SyntaxTree == model.SyntaxTree ? model : (Owner(compilation, node.SyntaxTree) ?? compilation).GetSemanticModel(node.SyntaxTree);
+
+    /// <summary>The compilation a tree is in: this one, or one it references as a project, as for a property declared in a referenced project.</summary>
+    private static Compilation? Owner(Compilation within, SyntaxTree tree) =>
+        within.ContainsSyntaxTree(tree) ? within
+            : within.References.OfType<CompilationReference>()
+                .Select(reference => Owner(reference.Compilation, tree))
+                .FirstOrDefault(owner => owner is not null);
 
     /// <summary>A node's line, from 1.</summary>
     private static int Line(SyntaxNode node) => node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;

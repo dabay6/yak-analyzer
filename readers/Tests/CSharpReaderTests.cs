@@ -113,6 +113,22 @@ public sealed class CSharpReaderTests
             """{"type":"dependency","ecosystem":"nuget","name":"Dapper","range":"2.1.35","file":"src/Api/Api.csproj","line":11}""");
     }
 
+    // A string given by a property declared in a referenced project, as the constant it returns (CS-2, FACT-4).
+    [Fact]
+    public void FollowsAPropertyDeclaredInAReferencedProjectToTheStringItReturns()
+    {
+        using var project = new Project(
+            ("src/Api/Api.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <IsPackable>false</IsPackable>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\Shared\\Shared.csproj\" />\n  </ItemGroup>\n</Project>\n"),
+            ("src/Api/Endpoints.cs", "using Shop.Shared;\n\nnamespace Shop.Api;\n\npublic static class Endpoints\n{\n    public static void Map(WebApplication app) => app.MapGet(Routes.ById, () => 1);\n}\n"),
+            ("src/Shared/Shared.csproj", Plain),
+            ("src/Shared/Routes.cs", "namespace Shop.Shared;\n\npublic static class Routes\n{\n    public const string Items = \"api/items\";\n\n    public static string ById => Items + \"/{id}\";\n}\n"));
+
+        Project.Expect(
+            project.Read(new CSharpReader()),
+            """{"type":"file","path":"src/Api/Endpoints.cs","declarations":[{"kind":"type","name":"Endpoints","namespace":"Shop.Api","line":5},{"kind":"member","name":"Map","within":"Shop.Api.Endpoints","line":7}],"references":[{"within":"Shop.Api.Endpoints.Map","to":{"name":"WebApplication","namespaces":["Shop.Shared"]},"line":7},{"within":"Shop.Api.Endpoints.Map","to":{"name":"Routes","full":"Shop.Shared.Routes"},"line":7},{"within":"Shop.Api.Endpoints.Map","to":{"name":"Routes.ById","full":"Shop.Shared.Routes.ById"},"call":{"call":{"name":"MapGet","namespaces":["Shop.Shared"]},"position":0},"line":7}],"strings":[{"within":"Shop.Api.Endpoints.Map","value":"api/items/{id}","site":{"argument":{"call":{"name":"MapGet","namespaces":["Shop.Shared"]},"position":0}},"line":7}]}""",
+            """{"type":"file","path":"src/Shared/Routes.cs","declarations":[{"kind":"type","name":"Routes","namespace":"Shop.Shared","line":3},{"kind":"member","name":"Items","within":"Shop.Shared.Routes","line":5},{"kind":"member","name":"ById","within":"Shop.Shared.Routes","line":7}],"references":[{"within":"Shop.Shared.Routes.ById","to":{"name":"Items","full":"Shop.Shared.Routes.Items"},"line":7}],"strings":[{"within":"Shop.Shared.Routes.Items","value":"api/items","site":{"declared":"Items"},"line":5},{"within":"Shop.Shared.Routes.ById","value":"api/items/{id}","site":{"declared":"ById"},"line":7}]}""");
+    }
+
     // A file that does not parse, named with the reason, and the rest read (FACT-5).
     [Fact]
     public void NamesAFileThatDoesNotParseAndReadsTheRest()
