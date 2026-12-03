@@ -31,17 +31,21 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
+- The .NET 10 SDK or later, for the C# and SQL readers in `readers/`. `global.json` runs their
+  tests on Microsoft.Testing.Platform, and their packages are pinned in
+  `readers/Directory.Packages.props`.
 
 Every dependency in `Cargo.toml` is pinned to one exact version, written with `=`, and
 `Cargo.lock` is committed.
 
 ## The gates
 
-Four commands. All four pass before a change is reviewable.
+Five commands. All five pass before a change is reviewable.
 
 ```bash
 cargo fmt --check
 cargo clippy --release --all-targets --locked -- -D warnings
+dotnet test --solution readers/Readers.slnx
 cargo test --release --locked
 node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"
 ```

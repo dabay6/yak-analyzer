@@ -98,3 +98,14 @@ test('only administrators can make, move or delete a release tag (spec PROT-1a)'
     );
   }
 });
+
+test("every target builds and tests the readers, with the .NET SDK, before the Rust tests (yak-graph spec TEST-4, AMD-2)", () => {
+  const sdk = workflow.indexOf('uses: actions/setup-dotnet@');
+  const readers = workflow.indexOf('run: dotnet test --solution readers/Readers.slnx');
+  const target = workflow.indexOf('\n  target:');
+  const after = workflow.indexOf('\n  rehearse:');
+
+  assert.equal(count('uses: actions/setup-dotnet@'), 1);
+  assert.equal(count('run: dotnet test --solution readers/Readers.slnx'), 1);
+  assert.ok(target < sdk && sdk < readers && readers < workflow.indexOf('run: cargo test --release --locked') && readers < after);
+});
