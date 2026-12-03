@@ -204,7 +204,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
         ArgumentNullException.ThrowIfNull(node);
 
         var name = Target(node.Name, model.GetTypeInfo(node).Type is INamedTypeSymbol { TypeKind: not TypeKind.Error } type ? type : null);
-        var within = Within(node);
+        var withins = Withins(node);
         var arguments = node.ArgumentList?.Arguments ?? [];
         var index = 0;
 
@@ -216,14 +216,20 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
 
             if (StringValue(argument.Expression, 0) is { } value)
             {
-                file.Strings.Add(new StringUse(within, value, new AttributeSite(name, position), Line(argument)));
+                foreach (var within in withins)
+                {
+                    file.Strings.Add(new StringUse(within, value, new AttributeSite(name, position), Line(argument)));
+                }
             }
         }
 
         // An attribute given no positional argument gives the empty template (yak-graph spec FACT-7).
         if (index == 0)
         {
-            file.Strings.Add(new StringUse(within, new Constant(string.Empty), new AttributeSite(name, Protocol.Position.At(0)), Line(node)));
+            foreach (var within in withins)
+            {
+                file.Strings.Add(new StringUse(within, new Constant(string.Empty), new AttributeSite(name, Protocol.Position.At(0)), Line(node)));
+            }
         }
 
         base.VisitAttribute(node);
@@ -390,12 +396,14 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
         }
 
         var target = Target(node, symbol);
-        var within = Within(node);
         var line = Line(node);
 
-        if (seen.Add((within, target.Name, target.Full, line)))
+        foreach (var within in Withins(node))
         {
-            file.References.Add(new Reference(within, target, Argument(node), line));
+            if (seen.Add((within, target.Name, target.Full, line)))
+            {
+                file.References.Add(new Reference(within, target, Argument(node), line));
+            }
         }
     }
 
@@ -758,6 +766,15 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
 
         return null;
     }
+
+    /// <summary>
+    /// The full names of the symbols a node is in: for a node in a field declaration's attributes, each field
+    /// it declares; else the one <see cref="Within" /> names.
+    /// </summary>
+    private List<string?> Withins(SyntaxNode node) =>
+        node.FirstAncestorOrSelf<AttributeListSyntax>()?.Parent is BaseFieldDeclarationSyntax field
+            ? [.. field.Declaration.Variables.Select(variable => Within(variable))]
+            : [Within(node)];
 
     /// <summary>The type a record declares, if the model knows it.</summary>
     private INamedTypeSymbol? Declared(RecordDeclarationSyntax node) => model.GetDeclaredSymbol(node);
