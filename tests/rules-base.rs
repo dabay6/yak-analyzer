@@ -291,6 +291,7 @@ fn keeps_the_components_script_findings_where_the_base_could_not_read_its_style_
     // script duplication and dead-code findings, new or inherited, are what they are with the block
     // fixed (spec READ-4, TRY-1).
     assert_eq!(findings(&broken_run), findings(&fixed_run));
+    assert_eq!(notified(&fixed_run, "duplication-block-not-read"), []);
     assert!(
         findings(&broken_run)
             .iter()
