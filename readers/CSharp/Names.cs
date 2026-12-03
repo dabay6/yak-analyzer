@@ -17,7 +17,8 @@ internal static class Names
 
     /// <summary>
     /// A symbol's full name: its namespace, or the full name of the type it is declared in, then its simple
-    /// name, joined by <c>.</c>; a constructor is its type, and a property's accessor its property.
+    /// name, joined by <c>.</c>; a constructor is its type, a property's accessor its property, and an explicit
+    /// implementation its plain name, as declared.
     /// </summary>
     /// <param name="symbol">The symbol.</param>
     /// <returns>Its full name.</returns>
@@ -34,7 +35,11 @@ internal static class Names
                 : type.Name;
         }
 
-        return symbol.ContainingType is { } owner ? $"{Full(owner)}.{symbol.Name}" : symbol.Name;
+        // An explicit implementation's name is qualified by its interface, as System.IDisposable.Dispose; the
+        // file declares it by its plain name, the part after the last dot.
+        var plain = symbol.Name[(symbol.Name.LastIndexOf('.') + 1)..];
+
+        return symbol.ContainingType is { } owner ? $"{Full(owner)}.{plain}" : plain;
     }
 
     /// <summary>A type's namespace, or nothing for the global namespace.</summary>
