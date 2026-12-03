@@ -1,14 +1,18 @@
 // The SQL reader: each schema object a script creates or alters, and what each object's body names
 // (yak-graph spec SQL-1 to SQL-3).
 
+namespace Yak.Readers.Sql;
+
+#region USINGS
+
+using Microsoft.SqlServer.TransactSql.ScriptDom;
+using Protocol;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Microsoft.SqlServer.TransactSql.ScriptDom;
-using Yak.Readers.Protocol;
 
-namespace Yak.Readers.Sql;
+#endregion
 
 /// <summary>Reads T-SQL scripts with Microsoft's parser (yak-graph spec SQL-1).</summary>
 internal sealed class SqlReader : IReader

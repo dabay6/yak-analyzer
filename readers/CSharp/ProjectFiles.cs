@@ -1,15 +1,19 @@
 // A C# project's files read as XML text, never evaluated: its properties, global usings, project and package
 // references, and what it does that the reader does not follow (yak-graph spec CS-1, CS-2, FACT-6).
 
+namespace Yak.Readers.CSharp;
+
+#region USINGS
+
+using Protocol;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
-using Yak.Readers.Protocol;
 
-namespace Yak.Readers.CSharp;
+#endregion
 
 /// <summary>An MSBuild file read as text: a <c>.csproj</c> or a <c>.props</c>.</summary>
 /// <param name="Path">Its path from the project's root, with <c>/</c> between folders.</param>

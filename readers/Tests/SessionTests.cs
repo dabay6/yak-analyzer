@@ -1,12 +1,16 @@
 // A reader's session with the analyzer, on the SQL reader (yak-graph spec PROTO-1 to PROTO-5).
 
+namespace Yak.Readers.Tests;
+
+#region USINGS
+
+using Protocol;
+using Sql;
 using System.IO;
 using System.Text.Json;
 using Xunit;
-using Yak.Readers.Protocol;
-using Yak.Readers.Sql;
 
-namespace Yak.Readers.Tests;
+#endregion
 
 /// <summary>How a reader speaks the protocol.</summary>
 public sealed class SessionTests

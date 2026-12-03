@@ -1,9 +1,13 @@
 // The C# reader on made-up projects (yak-graph spec CS-1 to CS-4, FACT-1 to FACT-7, TEST-6).
 
-using Xunit;
-using Yak.Readers.CSharp;
-
 namespace Yak.Readers.Tests;
+
+#region USINGS
+
+using CSharp;
+using Xunit;
+
+#endregion
 
 /// <summary>What the C# reader reports of made-up projects.</summary>
 public sealed class CSharpReaderTests

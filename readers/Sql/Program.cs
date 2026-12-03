@@ -1,8 +1,12 @@
 // The SQL reader's program: one session with the analyzer on standard input and output.
 
-using Yak.Readers.Protocol;
-
 namespace Yak.Readers.Sql;
+
+#region USINGS
+
+using Protocol;
+
+#endregion
 
 /// <summary>Starts the SQL reader.</summary>
 internal static class Program

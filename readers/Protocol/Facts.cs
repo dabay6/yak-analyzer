@@ -1,9 +1,13 @@
 // The facts a reader reports about one project's files, in the shape the reader protocol's schema states
 // (yak-graph spec FACT-1 to FACT-6, PROTO-6).
 
+namespace Yak.Readers.Protocol;
+
+#region USINGS
+
 using System.Collections.Generic;
 
-namespace Yak.Readers.Protocol;
+#endregion
 
 /// <summary>A kind of symbol, at each language's level of detail (yak-graph spec FACT-2).</summary>
 public enum SymbolKind

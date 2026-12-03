@@ -1,17 +1,21 @@
 // Made-up projects written for a test, read by a reader, and what it printed, each line checked against the
 // protocol's schema (yak-graph spec TEST-6, PROTO-6).
 
+namespace Yak.Readers.Tests;
+
+#region USINGS
+
+using Json.Schema;
+using Protocol;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Json.Schema;
 using Xunit;
-using Yak.Readers.Protocol;
 
-namespace Yak.Readers.Tests;
+#endregion
 
 /// <summary>A made-up project in a folder of its own, removed when the test ends.</summary>
 internal sealed class Project : IDisposable

@@ -1,15 +1,19 @@
 // The C# reader: one compilation per C# project, built from its source files alone, and each file's facts
 // (yak-graph spec CS-1 to CS-4).
 
+namespace Yak.Readers.CSharp;
+
+#region USINGS
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Protocol;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Yak.Readers.Protocol;
 
-namespace Yak.Readers.CSharp;
+#endregion
 
 /// <summary>Reads C# projects with Roslyn, source-only (yak-graph spec CS-1).</summary>
 internal sealed class CSharpReader : IReader

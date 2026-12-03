@@ -1,6 +1,10 @@
 // A reader's session with the analyzer: its hello, each read, and the shutdown (yak-graph spec PROTO-1 to
 // PROTO-5).
 
+namespace Yak.Readers.Protocol;
+
+#region USINGS
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,7 +14,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Yak.Readers.Protocol;
+#endregion
 
 /// <summary>A reader of one language's files (yak-graph spec READ-1).</summary>
 public interface IReader

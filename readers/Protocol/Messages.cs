@@ -1,5 +1,9 @@
 // The reader's messages, each one JSON object on one line (yak-graph spec PROTO-2 to PROTO-4).
 
+namespace Yak.Readers.Protocol;
+
+#region USINGS
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,7 +11,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
-namespace Yak.Readers.Protocol;
+#endregion
 
 /// <summary>Writes a reader's messages to the analyzer, one JSON object to a line.</summary>
 /// <param name="output">Where the lines go: the reader's standard output, or a test's writer.</param>

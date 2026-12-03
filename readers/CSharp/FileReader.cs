@@ -1,15 +1,19 @@
 // One C# file's facts, read from its syntax and its compilation's semantic model (yak-graph spec FACT-1 to
 // FACT-4, FACT-7, CS-3, CS-4).
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
+namespace Yak.Readers.CSharp;
+
+#region USINGS
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Yak.Readers.Protocol;
+using Protocol;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
-namespace Yak.Readers.CSharp;
+#endregion
 
 /// <summary>Walks one C# file and adds its facts.</summary>
 /// <param name="compilation">The file's project's compilation.</param>

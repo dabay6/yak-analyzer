@@ -1,9 +1,13 @@
 // The SQL reader on made-up database projects (yak-graph spec SQL-1 to SQL-3, FACT-5, TEST-6).
 
-using Xunit;
-using Yak.Readers.Sql;
-
 namespace Yak.Readers.Tests;
+
+#region USINGS
+
+using Sql;
+using Xunit;
+
+#endregion
 
 /// <summary>What the SQL reader reports of made-up scripts.</summary>
 public sealed class SqlReaderTests
