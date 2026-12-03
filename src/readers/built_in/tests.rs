@@ -232,6 +232,43 @@ fn reports_each_use_from_the_export_that_holds_it_to_where_it_lands() {
 }
 
 #[test]
+fn lands_a_use_of_a_vue_components_default_export_on_the_components_star() {
+    let outcome = read(
+        "built-in-vue-default",
+        &[
+            (
+                "src/Card.vue",
+                Kind::Vue,
+                "<template><p>card</p></template>\n<script setup lang=\"ts\">\nconst one = 1;\n</script>\n",
+            ),
+            (
+                "src/main.ts",
+                Kind::Script,
+                "import Card from './Card.vue';\nexport const shown = Card;\n",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read");
+    };
+    let main = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/main.ts")
+        .expect("the file was read");
+
+    assert!(
+        main.references.contains(&reference(
+            "src/main.ts.shown",
+            resolved("default", "src/Card.vue.*"),
+            2
+        )),
+        "{:?}",
+        main.references
+    );
+}
+
+#[test]
 fn reports_the_strings_each_export_uses() {
     let facts = front_end("built-in-strings");
     let api = facts

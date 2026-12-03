@@ -181,23 +181,42 @@ fn targets<'s>(
         .and_then(|imports| imports.get(index))
         .map(|resolution| &resolution.outcome)
     {
-        Some(Led::Files(_)) => landing
-            .of(path, index, &read.imports[index], name)
-            .into_iter()
-            .flat_map(|(file, export)| {
-                let Some(target) = reading.scripts.read.get(&file) else {
-                    return Vec::new();
-                };
+        Some(Led::Files(files)) => {
+            let landed: Vec<Target> = landing
+                .of(path, index, &read.imports[index], name)
+                .into_iter()
+                .flat_map(|(file, export)| {
+                    let Some(target) = reading.scripts.read.get(&file) else {
+                        return Vec::new();
+                    };
 
-                match export {
-                    Some(export) => vec![resolved(&file, target, &export)],
-                    None => std::iter::once(EVERY)
-                        .chain(target.exports.iter().map(|each| each.name.as_str()))
-                        .map(|each| resolved(&file, target, each))
-                        .collect(),
-                }
-            })
-            .collect(),
+                    match export {
+                        Some(export) => vec![resolved(&file, target, &export)],
+                        None => std::iter::once(EVERY)
+                            .chain(target.exports.iter().map(|each| each.name.as_str()))
+                            .map(|each| resolved(&file, target, each))
+                            .collect(),
+                    }
+                })
+                .collect();
+
+            if landed.is_empty() {
+                // A name no file declares or passes on, as a Vue component's default export, lands on
+                // the `*` of each file read that the import leads to.
+                files
+                    .iter()
+                    .filter_map(|file| {
+                        reading
+                            .scripts
+                            .read
+                            .get(file)
+                            .map(|target| resolved(file, target, written))
+                    })
+                    .collect()
+            } else {
+                landed
+            }
+        }
         Some(Led::Outside(Place::Builtin)) => Vec::new(),
         Some(Led::Outside(Place::Package { name: package, listed })) => {
             vec![unresolved(written, listed.then(|| package.clone()))]
