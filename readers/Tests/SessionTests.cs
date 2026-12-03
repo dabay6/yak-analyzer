@@ -15,6 +15,7 @@ using Xunit;
 /// <summary>How a reader speaks the protocol.</summary>
 public sealed class SessionTests
 {
+    /// <summary>The reader's <c>hello</c>, each project a <c>read</c> names read, a <c>read</c> with no files failed, and nothing after <c>shutdown</c>.</summary>
     [Fact]
     public void AnswersTheHelloReadsEachProjectAndEndsOnShutdown()
     {
@@ -36,6 +37,7 @@ public sealed class SessionTests
             """{"type":"failed","reason":"the read request has no root or no files"}""");
     }
 
+    /// <summary>A line that is not a message ends the session with exit code 1, a line on standard error and nothing on standard output.</summary>
     [Fact]
     public void EndsOnALineThatIsNotAMessageWithALineOnStandardError()
     {

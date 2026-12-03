@@ -12,6 +12,7 @@ using Xunit;
 /// <summary>What the SQL reader reports of made-up scripts.</summary>
 public sealed class SqlReaderTests
 {
+    /// <summary>Each object a script creates or alters, in <c>dbo</c> when the script names no schema, and each object its body names, by the name it was declared with whatever its brackets and letter case (SQL-2).</summary>
     [Fact]
     public void DeclaresEachObjectAndReferencesWhatItsBodyNamesByTheNameItWasDeclaredWith()
     {
@@ -34,6 +35,7 @@ public sealed class SqlReaderTests
             """{"type":"file","path":"Views/Report.sql","declarations":[{"kind":"object","name":"Report","namespace":"dbo","line":1}],"references":[{"within":"dbo.Report","to":{"name":"dbo.Items","full":"dbo.Items"},"line":3},{"within":"dbo.Report","to":{"name":"Archive.dbo.Items","full":"dbo.Items"},"line":4},{"within":"dbo.Report","to":{"name":"dbo.Label"},"line":4}]}""");
     }
 
+    /// <summary>A statement run by a name that is not constant as a string with no value, and one run from a constant with its value (SQL-3).</summary>
     [Fact]
     public void ReportsAStatementRunByANameThatIsNotConstantAsAStringWithNoValue()
     {
@@ -47,6 +49,7 @@ public sealed class SqlReaderTests
             """{"type":"file","path":"Run.sql","declarations":[{"kind":"procedure","name":"Run","namespace":"dbo","line":1}],"strings":[{"within":"dbo.Run","value":null,"site":{"argument":{"call":{"name":"EXEC"},"position":0}},"line":4},{"within":"dbo.Run","value":null,"site":{"argument":{"call":{"name":"sp_executesql"},"position":0}},"line":5},{"within":"dbo.Run","value":null,"site":{"argument":{"call":{"name":"EXEC"},"position":0}},"line":6},{"within":"dbo.Run","value":"SELECT 1","site":{"argument":{"call":{"name":"EXEC"},"position":0}},"line":7}]}""");
     }
 
+    /// <summary>A script that does not parse, named with the reason, and the rest read (FACT-5).</summary>
     [Fact]
     public void NamesAScriptThatDoesNotParseAndReadsTheRest()
     {
@@ -60,6 +63,7 @@ public sealed class SqlReaderTests
             """{"type":"file","path":"Items.sql","declarations":[{"kind":"object","name":"Items","namespace":"dbo","line":1}]}""");
     }
 
+    /// <summary>The reader changes no file of the project it reads (READ-5).</summary>
     [Fact]
     public void ChangesNoFileOfTheProjectItReads()
     {
