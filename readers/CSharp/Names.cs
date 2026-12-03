@@ -17,6 +17,8 @@ internal static class Names
     /// A symbol's full name: its namespace, or the full name of the type it is declared in, then its simple
     /// name, joined by <c>.</c>; a constructor is its type, and a property's accessor its property.
     /// </summary>
+    /// <param name="symbol">The symbol.</param>
+    /// <returns>Its full name.</returns>
     public static string Full(ISymbol symbol)
     {
         ArgumentNullException.ThrowIfNull(symbol);
@@ -34,6 +36,8 @@ internal static class Names
     }
 
     /// <summary>A type's namespace, or nothing for the global namespace.</summary>
+    /// <param name="symbol">The type.</param>
+    /// <returns>Its namespace, or <c>null</c> for the global namespace.</returns>
     public static string? Namespace(ISymbol symbol)
     {
         ArgumentNullException.ThrowIfNull(symbol);
@@ -42,6 +46,8 @@ internal static class Names
     }
 
     /// <summary>Whether a symbol is one a use is a fact of: a type or a type's member, not a variable, a parameter or a namespace.</summary>
+    /// <param name="symbol">The symbol.</param>
+    /// <returns>Whether a use of it is a fact.</returns>
     public static bool IsSymbol(ISymbol symbol) =>
         Normal(symbol) is INamedTypeSymbol { TypeKind: not TypeKind.Error } or IMethodSymbol { MethodKind: not MethodKind.LocalFunction and not MethodKind.AnonymousFunction }
             or IPropertySymbol or IFieldSymbol or IEventSymbol;

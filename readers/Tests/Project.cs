@@ -30,6 +30,7 @@ internal sealed class Project : IDisposable
     #region Public Constructors
 
     /// <summary>A project of the files given, each path from the root with its text.</summary>
+    /// <param name="files">Each file: its path from the root, and its text.</param>
     public Project(params (string Path, string Text)[] files)
     {
         ArgumentNullException.ThrowIfNull(files);
@@ -62,9 +63,14 @@ internal sealed class Project : IDisposable
     #region Public Methods
 
     /// <summary>What the reader prints for a <c>read</c> of every file of the project, one message to a line, each checked against the schema.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The messages printed.</returns>
     public IReadOnlyList<JsonNode> Read(IReader reader) => Read(reader, Files);
 
     /// <summary>What the reader prints for a <c>read</c> of the files given, one message to a line, each checked against the schema.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="files">The paths of the files to read, from the root.</param>
+    /// <returns>The messages printed.</returns>
     public IReadOnlyList<JsonNode> Read(IReader reader, IReadOnlyList<string> files)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -77,6 +83,7 @@ internal sealed class Project : IDisposable
     }
 
     /// <summary>Each file under the root, with its bytes and when it was last written.</summary>
+    /// <returns>Each file's path, its bytes in base 64, and when it was last written.</returns>
     public IReadOnlyList<(string Path, string Bytes, DateTime Written)> Snapshot() =>
         [.. Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal)
@@ -86,6 +93,8 @@ internal sealed class Project : IDisposable
     public void Dispose() => Directory.Delete(Root, recursive: true);
 
     /// <summary>Each line printed, read as JSON and checked against the protocol's schema.</summary>
+    /// <param name="printed">What the reader printed.</param>
+    /// <returns>The messages, one to a line.</returns>
     public static IReadOnlyList<JsonNode> Lines(string printed)
     {
         ArgumentNullException.ThrowIfNull(printed);
@@ -108,6 +117,8 @@ internal sealed class Project : IDisposable
     }
 
     /// <summary>Asserts that the messages are those expected, each written as JSON.</summary>
+    /// <param name="messages">The messages printed.</param>
+    /// <param name="expected">Each message expected, written as JSON.</param>
     public static void Expect(IReadOnlyList<JsonNode> messages, params string[] expected)
     {
         ArgumentNullException.ThrowIfNull(messages);

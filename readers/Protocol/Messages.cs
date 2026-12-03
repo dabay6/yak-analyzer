@@ -27,6 +27,7 @@ public sealed class Messages(TextWriter output)
     #region Public Methods
 
     /// <summary>The reader's <c>hello</c>: the protocol versions it speaks, its name and version, and its extensions.</summary>
+    /// <param name="reader">The reader.</param>
     public void Hello(IReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -50,6 +51,7 @@ public sealed class Messages(TextWriter output)
     }
 
     /// <summary>The facts of one file read.</summary>
+    /// <param name="file">The file's facts.</param>
     public void File(FileFacts file)
     {
         ArgumentNullException.ThrowIfNull(file);
@@ -65,6 +67,8 @@ public sealed class Messages(TextWriter output)
     }
 
     /// <summary>A file given that could not be read, with why (yak-graph spec FACT-5).</summary>
+    /// <param name="path">The file's path from the project's root.</param>
+    /// <param name="reason">Why it could not be read.</param>
     public void Unparsed(string path, string reason) =>
         Line(json =>
         {
@@ -74,12 +78,16 @@ public sealed class Messages(TextWriter output)
         });
 
     /// <summary>A package the project publishes.</summary>
+    /// <param name="package">The package.</param>
     public void Published(Package package) => PackageLine("published", "version", package);
 
     /// <summary>A package the project depends on.</summary>
+    /// <param name="package">The package.</param>
     public void Dependency(Package package) => PackageLine("dependency", "range", package);
 
     /// <summary>What the reader did not follow in a file, said once (yak-graph spec CS-2).</summary>
+    /// <param name="path">The file's path from the project's root.</param>
+    /// <param name="text">What the reader did not follow.</param>
     public void Note(string path, string text) =>
         Line(json =>
         {
@@ -92,6 +100,7 @@ public sealed class Messages(TextWriter output)
     public void Done() => Line(json => json.WriteString("type", "done"));
 
     /// <summary>The reader could not read the project, with one line saying why.</summary>
+    /// <param name="reason">Why, on one line.</param>
     public void Failed(string reason) =>
         Line(json =>
         {

@@ -28,6 +28,8 @@ public static class Session
     #region Public Methods
 
     /// <summary>The version of the assembly a reader's type is in, as its project file sets it.</summary>
+    /// <param name="type">A type of the reader's assembly.</param>
+    /// <returns>The assembly's informational version, or <c>0.0.0</c> when it has none.</returns>
     public static string VersionOf(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -36,6 +38,8 @@ public static class Session
     }
 
     /// <summary>Runs a session on the process's standard input and output, and gives its exit code.</summary>
+    /// <param name="reader">The reader that reads each project.</param>
+    /// <returns>The exit code: 0 when the session ends well, 1 when it does not.</returns>
     public static int Run(IReader reader)
     {
         var encoding = new UTF8Encoding(false);
@@ -50,6 +54,11 @@ public static class Session
     /// <c>shutdown</c> or when the input closes. A line that is not a message the protocol knows ends the
     /// session with a line on standard error and exit code 1.
     /// </summary>
+    /// <param name="reader">The reader that reads each project.</param>
+    /// <param name="input">Where the analyzer's messages come from.</param>
+    /// <param name="output">Where the reader's messages go.</param>
+    /// <param name="errors">Where the line saying why a session ended badly goes.</param>
+    /// <returns>The exit code: 0 when the session ends well, 1 when it does not.</returns>
     public static int Run(IReader reader, TextReader input, TextWriter output, TextWriter errors)
     {
         ArgumentNullException.ThrowIfNull(reader);
