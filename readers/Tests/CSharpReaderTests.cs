@@ -130,6 +130,19 @@ public sealed class CSharpReaderTests
             """{"type":"dependency","ecosystem":"nuget","name":"Dapper","range":"2.1.35","file":"src/Api/Api.csproj","line":11}""");
     }
 
+    /// <summary>A `Using` item's removal of one of the SDK's implicit usings, applied after the SDK adds them (CS-2).</summary>
+    [Fact]
+    public void RemovesAnImplicitUsingAUsingItemRemoves()
+    {
+        using var project = new Project(
+            ("Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <IsPackable>false</IsPackable>\n    <ImplicitUsings>enable</ImplicitUsings>\n  </PropertyGroup>\n  <ItemGroup>\n    <Using Remove=\"System.Net.Http\" />\n  </ItemGroup>\n</Project>\n"),
+            ("Items.cs", "namespace Shop;\n\npublic sealed class Items(Store store);\n"));
+
+        Project.Expect(
+            project.Read(new CSharpReader()),
+            """{"type":"file","path":"Items.cs","declarations":[{"kind":"type","name":"Items","namespace":"Shop","line":3}],"references":[{"within":"Shop.Items","to":{"name":"Store","namespaces":["System","System.Collections.Generic","System.IO","System.Linq","System.Threading","System.Threading.Tasks"]},"line":3}]}""");
+    }
+
     /// <summary>A string given by a property declared in a referenced project, as the constant it returns (CS-2, FACT-4).</summary>
     [Fact]
     public void FollowsAPropertyDeclaredInAReferencedProjectToTheStringItReturns()

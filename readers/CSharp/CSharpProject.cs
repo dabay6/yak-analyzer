@@ -82,18 +82,6 @@ internal sealed class CSharpProject
                 packageLine = ReferenceEquals(settingsFile, file) ? MsBuildFile.Line(id) : 1;
             }
 
-            foreach (var item in settingsFile.Items("Using"))
-            {
-                if (item.Attribute("Include")?.Value is { } include)
-                {
-                    Usings.Add(Using(include, item));
-                }
-                else if (item.Attribute("Remove")?.Value is { } remove)
-                {
-                    Usings.RemoveAll(written => written.Name == remove.Trim());
-                }
-            }
-
             foreach (var item in settingsFile.Items("PackageReference"))
             {
                 if (item.Attribute("Include")?.Value is { } include)
@@ -117,7 +105,20 @@ internal sealed class CSharpProject
                 ? PlainUsings.Concat(WebUsings)
                 : PlainUsings;
 
-            Usings.InsertRange(0, defaults.Select(name => new GlobalUsing(name, null, false)));
+            Usings.AddRange(defaults.Select(name => new GlobalUsing(name, null, false)));
+        }
+
+        // The SDK adds its implicit usings before the project's own items, so a Using item can remove one.
+        foreach (var item in settings.SelectMany(settingsFile => settingsFile.Items("Using")))
+        {
+            if (item.Attribute("Include")?.Value is { } include)
+            {
+                Usings.Add(Using(include, item));
+            }
+            else if (item.Attribute("Remove")?.Value is { } remove)
+            {
+                Usings.RemoveAll(written => written.Name == remove.Trim());
+            }
         }
 
         foreach (var item in file.Items("ProjectReference"))
