@@ -1,0 +1,304 @@
+//! The built-in reader's facts of a made-up project, through the readers' interface (yak-graph spec
+//! READ-3, FACT-1 to FACT-6).
+
+use std::fs;
+use std::path::PathBuf;
+
+use super::BuiltIn;
+use crate::facts::{Argument, Facts, Reference, Site, StringUse, Target, Unparsed, Value};
+use crate::files::{File, Kind, Listing};
+use crate::hand_off::rules::Position;
+use crate::hand_off::store::Project;
+use crate::readers::{Outcome, Reader, Request};
+
+/// A folder of the test's own under the system's temporary folder, removed when the test ends.
+struct Folder(PathBuf);
+
+impl Folder {
+    /// A new folder named for the test and this process, holding the files given.
+    fn new(name: &str, files: &[(&str, &str)]) -> Self {
+        let path = std::env::temp_dir().join(format!("yak-analyzer-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+
+        for (file, content) in files {
+            let full = path.join(file);
+
+            fs::create_dir_all(full.parent().expect("a file has a folder")).expect("the folders can be made");
+            fs::write(full, content).expect("the file can be written");
+        }
+
+        Self(path)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// What the built-in reader makes of the files given, each listed as git tracks it, as the project
+/// `acme/web`.
+fn read(name: &str, files: &[(&str, Kind, &str)]) -> Outcome {
+    let written: Vec<(&str, &str)> = files.iter().map(|(path, _, content)| (*path, *content)).collect();
+    let folder = Folder::new(name, &written);
+    let mut listed: Vec<File> = files
+        .iter()
+        .map(|(path, kind, _)| File {
+            path: (*path).to_owned(),
+            kind: *kind,
+            tracked: true,
+        })
+        .collect();
+
+    listed.sort_by(|a, b| a.path.cmp(&b.path));
+
+    let project = Project {
+        id: "acme/web".to_owned(),
+        root: folder.0.clone(),
+        folders: vec![".".to_owned()],
+        truncated: false,
+        stacks: Vec::new(),
+        rules: Vec::new(),
+    };
+    let listing = Listing {
+        files: listed,
+        ..Listing::default()
+    };
+
+    BuiltIn.read(&Request {
+        project: &project,
+        listing: &listing,
+    })
+}
+
+/// The facts of a front end, written in a folder of the name given: a file of routes, a file of calls
+/// that uses them, a package and a module built into Node, a file that uses all of the calls' file, and a
+/// file that does not parse.
+fn front_end(name: &str) -> Facts {
+    let manifest = r#"{
+  "name": "@acme/web",
+  "version": "2.0.0",
+  "dependencies": {
+    "@acme/ui": "^1.2.0"
+  }
+}
+"#;
+    let routes = "export const Uri = { items: { byId: 'items/{0}' } };\nexport const BASE = '/api';\n";
+    let api = "\
+import { Uri } from './routes';
+import { Button } from '@acme/ui';
+import { readFile } from 'node:fs';
+import { thing } from 'unlisted';
+export function load() { return get(Uri.items.byId, '/local', readFile, thing); }
+function helper() { return Button; }
+export const other = () => helper();
+";
+    let outcome = read(
+        name,
+        &[
+            ("package.json", Kind::Manifest, manifest),
+            ("src/routes.ts", Kind::Script, routes),
+            ("src/api.ts", Kind::Script, api),
+            (
+                "src/index.ts",
+                Kind::Script,
+                "import * as api from './api';\nconsole.log(api);\n",
+            ),
+            ("src/broken.ts", Kind::Script, "export const = ;\n"),
+        ],
+    );
+
+    match outcome {
+        Outcome::Read(facts) => facts,
+        Outcome::Skipped(why) => panic!("the project is read: {why}"),
+    }
+}
+
+/// A use from a symbol of the file, at a line.
+fn reference(within: &str, to: Target, line: u32) -> Reference {
+    Reference {
+        within: Some(within.to_owned()),
+        to,
+        call: None,
+        line,
+    }
+}
+
+/// A use of a symbol the reader resolved.
+fn resolved(name: &str, full: &str) -> Target {
+    Target {
+        name: name.to_owned(),
+        full: Some(full.to_owned()),
+        namespaces: Vec::new(),
+        arity: 0,
+        package: None,
+    }
+}
+
+/// A use the reader could not resolve, with the package that holds it where one is known.
+fn unresolved(name: &str, package: Option<&str>) -> Target {
+    Target {
+        name: name.to_owned(),
+        full: None,
+        namespaces: Vec::new(),
+        arity: 0,
+        package: package.map(str::to_owned),
+    }
+}
+
+#[test]
+fn reports_each_file_and_its_exports_with_star_for_the_files_own_code() {
+    let facts = front_end("built-in-declarations");
+    let declared: Vec<(&str, Vec<String>)> = facts
+        .files
+        .iter()
+        .map(|file| {
+            (
+                file.path.as_str(),
+                file.declarations
+                    .iter()
+                    .map(|each| format!("{}@{}", each.full_name(), each.line))
+                    .collect(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        declared,
+        vec![
+            (
+                "src/api.ts",
+                vec![
+                    "src/api.ts.*@1".to_owned(),
+                    "src/api.ts.load@5".to_owned(),
+                    "src/api.ts.other@7".to_owned(),
+                ]
+            ),
+            ("src/index.ts", vec!["src/index.ts.*@1".to_owned()]),
+            (
+                "src/routes.ts",
+                vec![
+                    "src/routes.ts.*@1".to_owned(),
+                    "src/routes.ts.Uri@1".to_owned(),
+                    "src/routes.ts.BASE@2".to_owned(),
+                ]
+            ),
+        ]
+    );
+    assert_eq!(
+        facts.unparsed,
+        vec![Unparsed {
+            path: "src/broken.ts".to_owned(),
+            reason: "the file does not parse (line 1: Unexpected token)".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn reports_each_use_from_the_export_that_holds_it_to_where_it_lands() {
+    let facts = front_end("built-in-references");
+    let api = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/api.ts")
+        .expect("the file was read");
+    let index = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/index.ts")
+        .expect("the file was read");
+
+    assert_eq!(
+        api.references,
+        vec![
+            reference("src/api.ts.load", resolved("*", "src/api.ts.*"), 5),
+            reference("src/api.ts.other", resolved("*", "src/api.ts.*"), 7),
+            reference("src/api.ts.load", resolved("Uri", "src/routes.ts.Uri"), 5),
+            reference("src/api.ts.*", unresolved("Button", Some("@acme/ui")), 6),
+            reference("src/api.ts.load", unresolved("thing", None), 5),
+        ]
+    );
+    assert_eq!(
+        index.references,
+        vec![
+            reference("src/index.ts.*", resolved("*", "src/api.ts.*"), 2),
+            reference("src/index.ts.*", resolved("load", "src/api.ts.load"), 2),
+            reference("src/index.ts.*", resolved("other", "src/api.ts.other"), 2),
+        ]
+    );
+}
+
+#[test]
+fn reports_the_strings_each_export_uses() {
+    let facts = front_end("built-in-strings");
+    let api = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/api.ts")
+        .expect("the file was read");
+    let routes = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/routes.ts")
+        .expect("the file was read");
+
+    let get = |position| {
+        Site::Argument(Argument {
+            call: unresolved("get", None),
+            position: Position::Index(position),
+            receiver: None,
+        })
+    };
+    let used = |within: &str, value: Value, site: Site, line: u32| StringUse {
+        within: Some(within.to_owned()),
+        value,
+        site,
+        line,
+    };
+
+    assert_eq!(
+        api.strings,
+        vec![
+            used("src/api.ts.load", Value::Unknown, get(0), 5),
+            used("src/api.ts.load", Value::Constant("/local".to_owned()), get(1), 5),
+            used("src/api.ts.load", Value::Unknown, get(2), 5),
+            used("src/api.ts.load", Value::Unknown, get(3), 5),
+        ]
+    );
+    assert_eq!(
+        routes.strings,
+        vec![
+            used(
+                "src/routes.ts.Uri",
+                Value::Constant("items/{0}".to_owned()),
+                Site::Declared("items.byId".to_owned()),
+                1
+            ),
+            used(
+                "src/routes.ts.BASE",
+                Value::Constant("/api".to_owned()),
+                Site::Declared("BASE".to_owned()),
+                2
+            ),
+        ]
+    );
+}
+
+#[test]
+fn skips_the_files_it_takes_when_a_package_json_cannot_be_read() {
+    assert_eq!(
+        read(
+            "built-in-skipped",
+            &[
+                ("package.json", Kind::Manifest, "{ \"name\": "),
+                ("src/index.ts", Kind::Script, "export const one = 1;\n"),
+            ],
+        ),
+        Outcome::Skipped(
+            "the package.json package.json cannot be read as a JSON object (line 1, column 10); fix it, or declare it \
+             as data if it is broken on purpose"
+                .to_owned()
+        )
+    );
+}

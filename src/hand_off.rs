@@ -53,7 +53,7 @@ pub struct HandOff {
 }
 
 /// One stack and the declarations it carries, the pack's kept apart from the project's.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Stack {
     /// The stack's name.
     pub name: String,

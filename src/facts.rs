@@ -18,6 +18,19 @@ pub struct Facts {
     pub published: Vec<Published>,
     /// The packages the project depends on (yak-graph spec FACT-6).
     pub dependencies: Vec<Dependency>,
+    /// The files given that did not parse or could not be read, which are not among the files read
+    /// (yak-graph spec FACT-5).
+    pub unparsed: Vec<Unparsed>,
+}
+
+/// A file a reader was given and could not read: it does not parse, or cannot be read (yak-graph spec
+/// FACT-5).
+#[derive(Debug, PartialEq)]
+pub struct Unparsed {
+    /// The file's path from the project's root, with `/` between folders.
+    pub path: String,
+    /// Why, as the reader says it.
+    pub reason: String,
 }
 
 /// What one file holds.

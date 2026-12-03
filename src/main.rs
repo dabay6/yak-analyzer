@@ -52,6 +52,14 @@ mod marks;
 mod notice;
 mod packages;
 mod pages;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
+    )
+)]
+mod readers;
 mod reading;
 mod resolve;
 mod scripts;
