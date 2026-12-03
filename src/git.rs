@@ -205,6 +205,36 @@ pub fn older_than(wanted: (u32, u32)) -> Option<String> {
         .map(|(_, written)| written)
 }
 
+/// Stops the run when git cannot be started, or is older than the oldest the analyzer works with: a
+/// store's reading skips a project git cannot read, which only a git that runs can tell (yak-graph spec
+/// FACT-5).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
+    )
+)]
+pub fn usable() -> Result<(), Stop> {
+    Command::new("git")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(not_started)?;
+
+    let (oldest_major, oldest_minor) = OLDEST;
+
+    match older_than(OLDEST) {
+        Some(version) => Err(Stop::new(format!(
+            "git {version} is older than {oldest_major}.{oldest_minor}, the oldest the analyzer works with; \
+             update git"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// The files git stores at a commit under the root, each with its mode, its type, its object and its
 /// path from the root (dead-code spec COMMIT-2).
 pub fn stored(root: &Path, commit: &str) -> Result<Answer, Stop> {

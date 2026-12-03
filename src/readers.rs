@@ -7,6 +7,7 @@
 pub mod built_in;
 pub mod external;
 pub mod protocol;
+pub mod run;
 
 use crate::facts::Facts;
 use crate::files::Listing;
