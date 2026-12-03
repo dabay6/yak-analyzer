@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Yak.Readers.Tests</AssemblyName>
+    <RootNamespace>Yak.Readers.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sql/Sql.csproj" />
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+</Project>

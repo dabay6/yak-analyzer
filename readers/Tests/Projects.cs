@@ -1,0 +1,115 @@
+// Made-up projects written for a test, read by a reader, and what it printed, each line checked against the
+// protocol's schema (yak-graph spec TEST-6, PROTO-6).
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Json.Schema;
+using Xunit;
+using Yak.Readers.Protocol;
+
+namespace Yak.Readers.Tests;
+
+/// <summary>A made-up project in a folder of its own, removed when the test ends.</summary>
+internal sealed class Project : IDisposable
+{
+    /// <summary>The protocol's schema, from the repository's <c>tests/reader/</c>.</summary>
+    private static readonly Lazy<JsonSchema> Schema = new(() => JsonSchema.FromText(File.ReadAllText(SchemaPath())));
+
+    /// <summary>A project of the files given, each path from the root with its text.</summary>
+    public Project(params (string Path, string Text)[] files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        Root = Path.Combine(Path.GetTempPath(), "yak-readers-" + Guid.NewGuid().ToString("N"));
+
+        foreach (var (path, text) in files)
+        {
+            var full = Path.Combine(Root, path);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, text);
+        }
+
+        Files = [.. files.Select(file => file.Path).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The project's root.</summary>
+    public string Root { get; }
+
+    /// <summary>The paths of its files, from the root, sorted.</summary>
+    public IReadOnlyList<string> Files { get; }
+
+    /// <summary>What the reader prints for a <c>read</c> of every file of the project, one message to a line, each checked against the schema.</summary>
+    public IReadOnlyList<JsonNode> Read(IReader reader) => Read(reader, Files);
+
+    /// <summary>What the reader prints for a <c>read</c> of the files given, one message to a line, each checked against the schema.</summary>
+    public IReadOnlyList<JsonNode> Read(IReader reader, IReadOnlyList<string> files)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        using var output = new StringWriter();
+
+        reader.Read(Root, files, new Messages(output));
+
+        return Lines(output.ToString());
+    }
+
+    /// <summary>Each file under the root, with its bytes and when it was last written.</summary>
+    public IReadOnlyList<(string Path, string Bytes, DateTime Written)> Snapshot() =>
+        [.. Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .Select(path => (path, Convert.ToBase64String(File.ReadAllBytes(path)), File.GetLastWriteTimeUtc(path)))];
+
+    /// <inheritdoc />
+    public void Dispose() => Directory.Delete(Root, recursive: true);
+
+    /// <summary>Each line printed, read as JSON and checked against the protocol's schema.</summary>
+    public static IReadOnlyList<JsonNode> Lines(string printed)
+    {
+        ArgumentNullException.ThrowIfNull(printed);
+        Assert.EndsWith("\n", printed, StringComparison.Ordinal);
+
+        var lines = printed[..^1].Split('\n');
+        var messages = new List<JsonNode>();
+
+        foreach (var line in lines)
+        {
+            using var document = JsonDocument.Parse(line);
+            var result = Schema.Value.Evaluate(document.RootElement);
+
+            Assert.True(result.IsValid, $"the line does not follow the protocol's schema: {line}");
+            messages.Add(JsonNode.Parse(line)!);
+        }
+
+        return messages;
+    }
+
+    /// <summary>Asserts that the messages are those expected, each written as JSON.</summary>
+    public static void Expect(IReadOnlyList<JsonNode> messages, params string[] expected)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        ArgumentNullException.ThrowIfNull(expected);
+        Assert.Equal(
+            expected.Select(line => JsonNode.Parse(line)!.ToJsonString()),
+            messages.Select(message => message.ToJsonString()));
+    }
+
+    /// <summary>The schema's path: the repository's <c>tests/reader/protocol.schema.json</c>, found above the tests' folder.</summary>
+    private static string SchemaPath()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            var path = Path.Combine(folder.FullName, "tests", "reader", "protocol.schema.json");
+
+            if (File.Exists(path))
+            {
+                return path;
+            }
+        }
+
+        throw new FileNotFoundException("the protocol's schema is not in tests/reader/ above the tests' folder");
+    }
+}
