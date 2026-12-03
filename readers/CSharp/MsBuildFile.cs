@@ -20,6 +20,15 @@ using System.Xml.Linq;
 /// <param name="Root">Its root element.</param>
 internal sealed record MsBuildFile(string Path, XElement Root)
 {
+    #region Public Properties
+
+    /// <summary>The folder it is in, from the project's root: empty for the root itself.</summary>
+    public string Folder => Folders.Of(Path);
+
+    #endregion
+
+    #region Public Methods
+
     /// <summary>Reads a file, or says why it could not (yak-graph spec FACT-5).</summary>
     /// <param name="root">The project's root, an absolute path.</param>
     /// <param name="path">The file's path from the root.</param>
@@ -42,8 +51,10 @@ internal sealed record MsBuildFile(string Path, XElement Root)
         }
     }
 
-    /// <summary>The folder it is in, from the project's root: empty for the root itself.</summary>
-    public string Folder => Folders.Of(Path);
+    /// <summary>An element's line, from 1.</summary>
+    /// <param name="element">The element.</param>
+    /// <returns>Its line, or 1 when it has none.</returns>
+    public static int Line(XElement element) => element is IXmlLineInfo info && info.HasLineInfo() ? info.LineNumber : 1;
 
     /// <summary>The values a property is set to, in the order the file sets them.</summary>
     /// <param name="name">The property's name.</param>
@@ -79,8 +90,5 @@ internal sealed record MsBuildFile(string Path, XElement Root)
         }
     }
 
-    /// <summary>An element's line, from 1.</summary>
-    /// <param name="element">The element.</param>
-    /// <returns>Its line, or 1 when it has none.</returns>
-    public static int Line(XElement element) => element is IXmlLineInfo info && info.HasLineInfo() ? info.LineNumber : 1;
+    #endregion
 }
