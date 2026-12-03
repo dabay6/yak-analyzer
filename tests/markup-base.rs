@@ -273,4 +273,15 @@ fn keeps_the_components_script_findings_where_the_base_could_not_read_its_templa
             )
         ]
     );
+    // Both notices name the component, the base's as well as the branch's (spec READ-4).
+    assert_eq!(
+        broken_run["invocations"][0]["toolExecutionNotifications"]
+            .as_array()
+            .expect("a list of notifications")
+            .iter()
+            .filter(|notice| notice["descriptor"]["id"] == json!("duplication-block-not-read"))
+            .map(|notice| notice["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].as_str())
+            .collect::<Vec<Option<&str>>>(),
+        [Some("src/First.vue"), Some("src/First.vue")]
+    );
 }
