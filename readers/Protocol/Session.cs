@@ -18,8 +18,14 @@ using System.Text.Json.Nodes;
 /// <summary>Speaks the reader protocol with the analyzer on standard input and output.</summary>
 public static class Session
 {
+    #region Static Fields and Constants
+
     /// <summary>The protocol version this library speaks (yak-graph spec PROTO-3).</summary>
     public const int Protocol = 1;
+
+    #endregion
+
+    #region Public Methods
 
     /// <summary>The version of the assembly a reader's type is in, as its project file sets it.</summary>
     public static string VersionOf(Type type)
@@ -92,6 +98,10 @@ public static class Session
         return 0;
     }
 
+    #endregion
+
+    #region Private Methods
+
     /// <summary>Answers one <c>read</c>: the project's facts and <c>done</c>, or <c>failed</c> with why.</summary>
     private static void Read(IReader reader, JsonObject message, Messages messages, TextWriter errors)
     {
@@ -125,4 +135,6 @@ public static class Session
 
     /// <summary>The first line of a text.</summary>
     private static string FirstLine(string text) => text.Split('\n')[0].TrimEnd('\r');
+
+    #endregion
 }

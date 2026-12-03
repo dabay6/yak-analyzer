@@ -17,8 +17,14 @@ using System.Linq;
 /// <summary>Reads T-SQL scripts with Microsoft's parser (yak-graph spec SQL-1).</summary>
 internal sealed class SqlReader : IReader
 {
+    #region Static Fields and Constants
+
     /// <summary>The schema SQL Server puts an object in when a script names none.</summary>
     internal const string DefaultSchema = "dbo";
+
+    #endregion
+
+    #region Public Properties
 
     /// <inheritdoc />
     public string Name => "sql";
@@ -28,6 +34,10 @@ internal sealed class SqlReader : IReader
 
     /// <inheritdoc />
     public IReadOnlyList<string> Extensions { get; } = [".sql"];
+
+    #endregion
+
+    #region Public Methods
 
     /// <inheritdoc />
     public void Read(string root, IReadOnlyList<string> files, Messages messages)
@@ -82,6 +92,21 @@ internal sealed class SqlReader : IReader
             messages.File(file);
         }
     }
+
+    #endregion
+
+    #region Internal Methods
+
+    /// <summary>
+    /// A schema object's name as SQL Server compares it by default: its schema and its name, without
+    /// brackets and without regard to letter case.
+    /// </summary>
+    internal static string Key(string schema, string name) =>
+        $"{schema.ToUpperInvariant()}.{name.ToUpperInvariant()}";
+
+    #endregion
+
+    #region Private Methods
 
     /// <summary>A script's statements, batch by batch.</summary>
     private static IEnumerable<TSqlStatement> Statements(TSqlScript script) =>
@@ -144,10 +169,5 @@ internal sealed class SqlReader : IReader
     /// <summary>A schema object's full name: its schema, then its name.</summary>
     private static string FullName(Declaration declaration) => $"{declaration.Namespace}.{declaration.Name}";
 
-    /// <summary>
-    /// A schema object's name as SQL Server compares it by default: its schema and its name, without
-    /// brackets and without regard to letter case.
-    /// </summary>
-    internal static string Key(string schema, string name) =>
-        $"{schema.ToUpperInvariant()}.{name.ToUpperInvariant()}";
+    #endregion
 }

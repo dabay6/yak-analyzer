@@ -17,8 +17,14 @@ using System.Text.Json;
 /// <param name="output">Where the lines go: the reader's standard output, or a test's writer.</param>
 public sealed class Messages(TextWriter output)
 {
+    #region Static Fields and Constants
+
     /// <summary>How text is written: as it is, with only what JSON must escape escaped.</summary>
     private static readonly JsonWriterOptions Options = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    #endregion
+
+    #region Public Methods
 
     /// <summary>The reader's <c>hello</c>: the protocol versions it speaks, its name and version, and its extensions.</summary>
     public void Hello(IReader reader)
@@ -92,6 +98,10 @@ public sealed class Messages(TextWriter output)
             json.WriteString("type", "failed");
             json.WriteString("reason", reason);
         });
+
+    #endregion
+
+    #region Private Methods
 
     /// <summary>Writes one message, and sends it on.</summary>
     private void Line(Action<Utf8JsonWriter> write)
@@ -361,4 +371,6 @@ public sealed class Messages(TextWriter output)
             json.WriteNumber(name, count);
         }
     }
+
+    #endregion
 }

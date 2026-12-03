@@ -18,6 +18,8 @@ using System.Linq;
 /// <summary>Reads C# projects with Roslyn, source-only (yak-graph spec CS-1).</summary>
 internal sealed class CSharpReader : IReader
 {
+    #region Static Fields and Constants
+
     /// <summary>
     /// The assemblies of the .NET runtime the reader runs on, its trusted platform assemblies: the only
     /// references a compilation has besides the project's own (yak-graph spec CS-1).
@@ -31,6 +33,10 @@ internal sealed class CSharpReader : IReader
     /// <summary>How each C# file is parsed: the latest language version, as a project of today's SDK builds it.</summary>
     private static readonly CSharpParseOptions Parsing = new(LanguageVersion.Latest, DocumentationMode.None);
 
+    #endregion
+
+    #region Public Properties
+
     /// <inheritdoc />
     public string Name => "csharp";
 
@@ -39,6 +45,10 @@ internal sealed class CSharpReader : IReader
 
     /// <inheritdoc />
     public IReadOnlyList<string> Extensions { get; } = [".cs", ".csproj", ".props"];
+
+    #endregion
+
+    #region Public Methods
 
     /// <inheritdoc />
     public void Read(string root, IReadOnlyList<string> files, Messages messages)
@@ -104,6 +114,10 @@ internal sealed class CSharpReader : IReader
             }
         }
     }
+
+    #endregion
+
+    #region Private Methods
 
     /// <summary>
     /// The C# projects among the files: one for each <c>.csproj</c>, its C# files those under its folder and
@@ -224,6 +238,10 @@ internal sealed class CSharpReader : IReader
     /// <summary>A namespace's name without <c>global::</c>.</summary>
     private static string Unqualified(string name) => name.StartsWith("global::", StringComparison.Ordinal) ? name[8..] : name;
 
+    #endregion
+
+    #region Class Nested Types
+
     /// <summary>The compilation of each project, each built once, with the projects it references built first.</summary>
     /// <param name="projects">The projects.</param>
     /// <param name="trees">Each C# file that parsed, by its path.</param>
@@ -270,4 +288,6 @@ internal sealed class CSharpReader : IReader
             return compilation;
         }
     }
+
+    #endregion
 }

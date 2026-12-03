@@ -19,6 +19,8 @@ using System.Xml.Linq;
 /// </summary>
 internal sealed class CSharpProject
 {
+    #region Static Fields and Constants
+
     /// <summary>The global usings the plain SDK adds when implicit usings are on.</summary>
     private static readonly string[] PlainUsings =
     [
@@ -33,6 +35,10 @@ internal sealed class CSharpProject
         "Microsoft.AspNetCore.Routing", "Microsoft.Extensions.Configuration", "Microsoft.Extensions.DependencyInjection",
         "Microsoft.Extensions.Hosting", "Microsoft.Extensions.Logging",
     ];
+
+    #endregion
+
+    #region Public Constructors
 
     /// <summary>A project with no project file: the C# files under no <c>.csproj</c>.</summary>
     public CSharpProject() => Name = "loose";
@@ -128,6 +134,10 @@ internal sealed class CSharpProject
         }
     }
 
+    #endregion
+
+    #region Public Properties
+
     /// <summary>The project file, or nothing for the C# files under no project file.</summary>
     public MsBuildFile? File { get; }
 
@@ -161,6 +171,10 @@ internal sealed class CSharpProject
     /// <summary>What its files do that the reader does not follow (yak-graph spec CS-2).</summary>
     public SortedSet<string> Unfollowed { get; } = new(StringComparer.Ordinal);
 
+    #endregion
+
+    #region Private Methods
+
     /// <summary>The last value a file gives a property, if it gives one.</summary>
     private static string? Last(MsBuildFile file, string name) => file.Properties(name).LastOrDefault()?.Value.Trim();
 
@@ -170,4 +184,6 @@ internal sealed class CSharpProject
             include.Trim(),
             item.Attribute("Alias")?.Value.Trim(),
             string.Equals(item.Attribute("Static")?.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+
+    #endregion
 }

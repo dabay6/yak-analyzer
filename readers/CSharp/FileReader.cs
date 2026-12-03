@@ -23,8 +23,14 @@ using System.Linq;
 internal sealed class FileReader(CSharpCompilation compilation, SemanticModel model, IReadOnlyList<string> namespaces, FileFacts file)
     : CSharpSyntaxWalker
 {
+    #region Static Fields and Constants
+
     /// <summary>How many steps of a chain of calls, or of constants built from constants, are followed.</summary>
     private const int Deepest = 16;
+
+    #endregion
+
+    #region Private Fields
 
     /// <summary>The members the file declares, by full name, so a method's overloads are one symbol.</summary>
     private readonly HashSet<string> declared = new(StringComparer.Ordinal);
@@ -34,6 +40,10 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
 
     /// <summary>The relations already noted.</summary>
     private readonly HashSet<(string From, string? Full, string Name)> related = [];
+
+    #endregion
+
+    #region Public Methods
 
     /// <inheritdoc />
     public override void VisitClassDeclaration(ClassDeclarationSyntax node)
@@ -241,6 +251,10 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
 
         base.VisitAssignmentExpression(node);
     }
+
+    #endregion
+
+    #region Private Methods
 
     /// <summary>A type the file declares, and what it implements or extends.</summary>
     private void Type(BaseTypeDeclarationSyntax node)
@@ -767,4 +781,6 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
 
     /// <summary>A token's line, from 1.</summary>
     private static int Line(SyntaxToken token) => token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+
+    #endregion
 }

@@ -20,8 +20,14 @@ using Xunit;
 /// <summary>A made-up project in a folder of its own, removed when the test ends.</summary>
 internal sealed class Project : IDisposable
 {
+    #region Static Fields and Constants
+
     /// <summary>The protocol's schema, from the repository's <c>tests/reader/</c>.</summary>
     private static readonly Lazy<JsonSchema> Schema = new(() => JsonSchema.FromText(File.ReadAllText(SchemaPath())));
+
+    #endregion
+
+    #region Public Constructors
 
     /// <summary>A project of the files given, each path from the root with its text.</summary>
     public Project(params (string Path, string Text)[] files)
@@ -41,11 +47,19 @@ internal sealed class Project : IDisposable
         Files = [.. files.Select(file => file.Path).Order(StringComparer.Ordinal)];
     }
 
+    #endregion
+
+    #region Public Properties
+
     /// <summary>The project's root.</summary>
     public string Root { get; }
 
     /// <summary>The paths of its files, from the root, sorted.</summary>
     public IReadOnlyList<string> Files { get; }
+
+    #endregion
+
+    #region Public Methods
 
     /// <summary>What the reader prints for a <c>read</c> of every file of the project, one message to a line, each checked against the schema.</summary>
     public IReadOnlyList<JsonNode> Read(IReader reader) => Read(reader, Files);
@@ -104,6 +118,10 @@ internal sealed class Project : IDisposable
             messages.Select(message => message.ToJsonString()));
     }
 
+    #endregion
+
+    #region Private Methods
+
     /// <summary>The schema's path: the repository's <c>tests/reader/protocol.schema.json</c>, found above the tests' folder.</summary>
     private static string SchemaPath()
     {
@@ -119,4 +137,6 @@ internal sealed class Project : IDisposable
 
         throw new FileNotFoundException("the protocol's schema is not in tests/reader/ above the tests' folder");
     }
+
+    #endregion
 }
