@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use super::{External, LONGEST_LINE, Limits, Session, State};
 use crate::facts::Ecosystem;
-use crate::facts::{Declaration, Facts, File, Published, SymbolKind, Unparsed};
+use crate::facts::{Declaration, Facts, File, Note, Published, SymbolKind, Unparsed};
 use crate::files::{File as Listed, Kind, Listing};
 use crate::hand_off::store::{self, Project, Start, Supply};
 use crate::readers::protocol::{hello, read, shutdown};
@@ -162,6 +162,7 @@ fn reads_each_project_in_one_session_and_shuts_it_down_after_the_last() {
             r#"{"type":"file","path":"src/Items.cs","declarations":[{"kind":"type","name":"Items","namespace":"Api","line":3}]}"#,
         );
         reader.say(r#"{"type":"unparsed","path":"src/Broken.cs","reason":"line 2: } expected"}"#);
+        reader.say(r#"{"type":"note","path":"src/Items.cs","text":"a condition is not followed"}"#);
         reader.say(r#"{"type":"published","ecosystem":"nuget","name":"Acme.Api","file":"Api.csproj","line":4}"#);
         reader.say(r#"{"type":"done"}"#);
         reader.hear();
@@ -203,6 +204,10 @@ fn reads_each_project_in_one_session_and_shuts_it_down_after_the_last() {
             unparsed: vec![Unparsed {
                 path: "src/Broken.cs".to_owned(),
                 reason: "line 2: } expected".to_owned(),
+            }],
+            notes: vec![Note {
+                path: "src/Items.cs".to_owned(),
+                text: "a condition is not followed".to_owned(),
             }],
         })
     );

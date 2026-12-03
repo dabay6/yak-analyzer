@@ -228,6 +228,12 @@ impl<'e> External<'e> {
                     facts.unparsed.push(unparsed);
                     path
                 }
+                Ok(Message::Note(note)) => {
+                    let path = note.path.clone();
+
+                    facts.notes.push(note);
+                    path
+                }
                 Ok(Message::Published(published)) => {
                     facts.published.push(published);
 

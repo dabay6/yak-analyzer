@@ -84,3 +84,12 @@ test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC
 test("the gates it names run the scripts' tests as well as the launcher's (spec GATE-2)", () => {
   assert.ok(guide.includes('node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"'));
 });
+
+test('the gates build and test the readers before the Rust tests, and the toolchain names the .NET SDK (yak-graph spec AMD-2)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+  const readers = text.indexOf('dotnet test --solution readers/Readers.slnx\n');
+
+  assert.ok(text.includes('- The .NET 10 SDK or later, for the C# and SQL readers in `readers/`.'));
+  assert.ok(readers > 0);
+  assert.ok(readers < text.indexOf('cargo test --release --locked\n'));
+});

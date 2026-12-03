@@ -14,8 +14,8 @@ use std::path::Path;
 use serde_json::{Map, Value as Json, json};
 
 use crate::facts::{
-    Argument, Declaration, Dependency, Ecosystem, File, Given, Piece, Published, Receiver, Reference, Relation, Site,
-    StringUse, SymbolKind, Target, Unparsed, Value,
+    Argument, Declaration, Dependency, Ecosystem, File, Given, Note, Piece, Published, Receiver, Reference, Relation,
+    Site, StringUse, SymbolKind, Target, Unparsed, Value,
 };
 use crate::hand_off::rules::Position;
 
@@ -35,6 +35,8 @@ pub enum Message {
     Published(Published),
     /// A package the project depends on (yak-graph spec FACT-6).
     Dependency(Dependency),
+    /// What the reader did not follow in a file it was given (yak-graph spec CS-2).
+    Note(Note),
     /// The end of the facts of a `read`.
     Done,
     /// The reader could not read the project, with its one line saying why.
@@ -87,6 +89,7 @@ pub fn message(line: &str) -> Result<Message, String> {
         "unparsed" => unparsed(fields).map(Message::Unparsed).map_err(within),
         "published" => published(fields).map(Message::Published).map_err(within),
         "dependency" => dependency(fields).map(Message::Dependency).map_err(within),
+        "note" => note(fields).map(Message::Note).map_err(within),
         "done" => Ok(Message::Done),
         "failed" => text(fields, "reason").map(Message::Failed).map_err(within),
         other => Err(format!("`{other}` is not a message of protocol version {VERSION}")),
@@ -126,6 +129,14 @@ fn unparsed(fields: &Map<String, Json>) -> Result<Unparsed, String> {
     Ok(Unparsed {
         path: text(fields, "path")?,
         reason: text(fields, "reason")?,
+    })
+}
+
+/// What the reader did not follow in a file.
+fn note(fields: &Map<String, Json>) -> Result<Note, String> {
+    Ok(Note {
+        path: text(fields, "path")?,
+        text: text(fields, "text")?,
     })
 }
 

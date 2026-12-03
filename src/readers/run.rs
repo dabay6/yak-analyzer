@@ -233,6 +233,7 @@ impl Read {
                 self.facts.published.extend(facts.published);
                 self.facts.dependencies.extend(facts.dependencies);
                 self.facts.unparsed.extend(facts.unparsed);
+                self.facts.notes.extend(facts.notes);
             }
             Outcome::Skipped(line) => {
                 self.skips.push(Skip::Part {

@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup>
+    <PackageVersion Include="JsonSchema.Net" Version="[9.7.1]" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="[5.12.0]" />
+    <PackageVersion Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="[180.154.0]" />
+    <PackageVersion Include="xunit.v3" Version="[4.0.3]" />
+  </ItemGroup>
+</Project>
