@@ -7,10 +7,11 @@
 //! groups of statements, which they never change (inside statements spec EXACT-2, EXACT-3, BIG-1,
 //! BIG-2, NEST-1 to NEST-3, TELL-1 to TELL-4).
 //!
-//! A copy is a run of statements, a run of pieces of one item list, or a run of rules of one CSS rule
-//! list, which `styles` reads and whose groups are chosen with the groups of pieces;
-//! `duplicationIgnore` loosens runs of statements only (inside statements spec EXACT-1; duplication in
-//! Vue templates and CSS spec BIG-4, TELL-6).
+//! A copy is a run of statements, a run of pieces of one item list, a run of rules of one CSS rule list,
+//! which `styles` reads, or a run of markup of one markup list of a Vue template, which `markup` reads;
+//! the groups of rules and of markup are chosen with the groups of pieces. `duplicationIgnore` loosens
+//! runs of statements only (inside statements spec EXACT-1; duplication in Vue templates and CSS spec
+//! BIG-4, TELL-6).
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -315,6 +316,7 @@ pub fn groups(reading: &Reading) -> Grouped {
                 found(ListKind::Properties),
                 found(ListKind::Children),
                 found(ListKind::Rules),
+                found(ListKind::Markup),
             ]
             .concat(),
         ))

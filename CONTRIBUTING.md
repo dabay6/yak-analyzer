@@ -151,9 +151,10 @@ unit of `duplicationMinimum`, tokens, which no pack declared before; the keys
 `duplicationAccepted`; and a `duplication` finding's property bag, `duplication`: `tokens`, `lines`,
 `kind`, `length` and `copies`, each copy's `path`, `startLine` and `endLine`, in the order of the
 finding's locations. A copy is a run of statements, a run of pieces, an object literal's properties
-or a JSX element's children, or a run of CSS rules, in a stylesheet or a Vue component's plain-CSS
-style block, and `kind` says which: `statements`, `properties`, `children` or `rules`, a set a later
-release may add words to; `length` counts the statements, pieces or rules in each copy.
+or a JSX element's children, a run of markup in a Vue component's template, or a run of CSS rules,
+in a stylesheet or a Vue component's plain-CSS style block, and `kind` says which: `statements`,
+`properties`, `children`, `markup` or `rules`, a set a later release may add words to; `length`
+counts the statements, pieces, markup items or rules in each copy.
 `duplicationIgnore` loosens runs of statements only.
 The property bag's names, and the form of a run that a group's fingerprint is made from, which is part
 of the fingerprint scheme, are a draft until the swap: from then, a change that breaks either raises

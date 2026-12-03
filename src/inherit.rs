@@ -321,7 +321,7 @@ fn duplicated(
             continue;
         };
 
-        if !blind.is_empty() && group.kind == ListKind::Rules {
+        if !blind.is_empty() && matches!(group.kind, ListKind::Rules | ListKind::Markup) {
             finding.baseline = Some(Baseline::New);
 
             continue;

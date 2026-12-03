@@ -8,9 +8,10 @@
  *
  *   handoffs <set>...         copy the comparison's hand-off files of each set, `siblings` pointed at the copy
  *   run <binary> <set> <out>  run `duplication --all` with each hand-off file of the set, into `runs/<out>/`
- *   diff [<before> <after>]   compare each root's groups: groups of statements removed, changed or added, and the
- *                             groups of pieces added (`diff.json`, and `added.json` for the repository roots);
- *                             it refuses when a judged key would name another group
+ *   diff [<before> <after>]   compare each root's groups: groups of statements removed, changed or added, groups
+ *                             of pieces removed or changed, and the groups of every other kind added, counted by
+ *                             kind (`diff.json`, and `added.json` for the repository roots); it refuses when a
+ *                             judged key would name another group
  *   owner                     match each group of the owner's sample against the groups added (`owner.json`)
  *   found <run> <S>...        the groups of one run that match the sample groups named (SAMPLE-2a)
  *   evidence <n>              write the groups added and not yet judged, with their code, in n chunks in `judge/`
@@ -291,8 +292,11 @@ const diff = (before, after) => {
       before: old.length,
       'beside a group of statements': compared.beside,
       children: count('children'),
+      markup: count('markup'),
+      'pieces removed or changed': compared.gone,
       properties: count('properties'),
       'removed or changed': compared.removed,
+      rules: count('rules'),
       statements: compared.statements,
     };
 
@@ -305,6 +309,7 @@ const diff = (before, after) => {
     const counts = {
       ...report[name],
       'added statements': compared.added.length,
+      'pieces removed or changed': compared.gone.length,
       'removed or changed': compared.removed.length,
     };
 

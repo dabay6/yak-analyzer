@@ -142,7 +142,51 @@ test('the same groups before and after give nothing removed or added', () => {
     ['src/b.ts', 1, 9],
   ]);
 
-  assert.deepEqual(compare([kept], [kept]), { added: [], beside: 0, pieces: [], removed: [], statements: 1 });
+  assert.deepEqual(compare([kept], [kept]), {
+    added: [],
+    beside: 0,
+    gone: [],
+    pieces: [],
+    removed: [],
+    statements: 1,
+  });
+});
+
+test('a group of pieces before that is gone or changed after is named, and groups of markup and rules are added (SAMPLE-3)', () => {
+  const kept = group('properties', [
+    ['src/a.ts', 2, 4],
+    ['src/b.ts', 2, 4],
+  ]);
+  const gone = group('children', [
+    ['src/c.tsx', 2, 4],
+    ['src/d.tsx', 2, 4],
+  ]);
+  const grown = group('properties', [
+    ['src/e.ts', 2, 4],
+    ['src/f.ts', 2, 4],
+  ]);
+  const regrown = group(
+    'properties',
+    [
+      ['src/e.ts', 2, 4],
+      ['src/f.ts', 2, 4],
+    ],
+    70
+  );
+  const markup = group('markup', [
+    ['src/A.vue', 2, 8],
+    ['src/B.vue', 2, 8],
+  ]);
+  const rules = group('rules', [
+    ['src/a.css', 1, 9],
+    ['src/b.css', 1, 9],
+  ]);
+
+  const compared = compare([kept, gone, grown], [kept, regrown, markup, rules]);
+
+  assert.deepEqual(compared.gone, [identity(gone), identity(grown)]);
+  assert.deepEqual(compared.pieces, [regrown, markup, rules]);
+  assert.deepEqual(compared.removed, []);
 });
 
 test('a judged key whose place now holds another group, or no group it was judged on, is named', () => {

@@ -65,8 +65,10 @@ test('the guide says what interface version 1 covers, and that a change that bre
     'each copy\'s `path`, `startLine` and `endLine`',
     '`kind`, `length` and `copies`',
     'A copy is a run of statements, a run of pieces',
-    'or a run of CSS rules, in a stylesheet or a Vue component\'s plain-CSS',
-    '`kind` says which: `statements`, `properties`, `children` or `rules`',
+    'a run of markup in a Vue component\'s template, or a run of CSS rules,',
+    'in a stylesheet or a Vue component\'s plain-CSS style block, and `kind` says which: `statements`,',
+    '`properties`, `children`, `markup` or `rules`, a set a later release may add words to',
+    'counts the statements, pieces, markup items or rules in each copy.',
     '`duplicationIgnore` loosens runs of statements only.',
     'the form of a run that a group\'s fingerprint is made from, which is part',
   ]) {
