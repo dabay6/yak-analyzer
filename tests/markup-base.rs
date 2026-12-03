@@ -245,7 +245,17 @@ fn keeps_the_components_script_findings_where_the_base_could_not_read_its_templa
             .iter()
             .any(|(rule, state, _)| *rule == "duplication" && *state == "unchanged")
     );
-    assert!(findings(&broken_run).iter().any(|(rule, ..)| *rule == "unused-file"));
+    assert!(
+        broken_run["results"]
+            .as_array()
+            .expect("a list of results")
+            .iter()
+            .any(|result| {
+                result["ruleId"] == json!("unused-file")
+                    && result["baselineState"] == json!("unchanged")
+                    && result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == json!("src/First.vue")
+            })
+    );
     assert_eq!(notified(&broken_run, "duplication-not-compared"), []);
     assert_eq!(
         notified(&broken_run, "duplication-block-not-read"),
