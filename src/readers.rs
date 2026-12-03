@@ -5,6 +5,9 @@
 //! the project's file list, and reads only the files it takes, from the project's root.
 
 pub mod built_in;
+pub mod external;
+pub mod protocol;
+pub mod run;
 
 use crate::facts::Facts;
 use crate::files::Listing;
@@ -33,4 +36,8 @@ pub enum Outcome {
 pub trait Reader {
     /// Reads the files of the project asked for that the reader takes.
     fn read(&mut self, request: &Request<'_>) -> Outcome;
+
+    /// Ends the reader once it has read every project it takes (yak-graph spec PROTO-5); a reader with no
+    /// process has nothing to end.
+    fn finish(&mut self) {}
 }

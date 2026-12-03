@@ -18,7 +18,7 @@ use crate::tree::Tree;
 use crate::yaml::{self, Node, Unread};
 
 /// The workspace's list that pnpm reads, at the root.
-const PNPM_LIST: &str = "pnpm-workspace.yaml";
+pub const PNPM_LIST: &str = "pnpm-workspace.yaml";
 
 /// One package.
 #[derive(Debug)]
