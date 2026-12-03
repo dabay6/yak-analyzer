@@ -77,6 +77,7 @@ fn facts(reading: &Reading) -> Facts {
                 reason: reason.clone(),
             })
             .collect(),
+        notes: Vec::new(),
     }
 }
 

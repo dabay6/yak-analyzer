@@ -7,8 +7,8 @@ use serde_json::{Value as Json, json};
 
 use super::{Hello, Message, hello, message, read, shutdown};
 use crate::facts::{
-    Argument, Declaration, Dependency, Ecosystem, File, Given, Piece, Published, Receiver, Reference, Relation, Site,
-    StringUse, SymbolKind, Target, Unparsed, Value,
+    Argument, Declaration, Dependency, Ecosystem, File, Given, Note, Piece, Published, Receiver, Reference, Relation,
+    Site, StringUse, SymbolKind, Target, Unparsed, Value,
 };
 use crate::hand_off::rules::Position;
 
@@ -179,6 +179,7 @@ fn reads_the_readers_other_messages() {
         r#"{"type":"unparsed","path":"src/Broken.cs","reason":"line 3: ; expected"}"#,
         r#"{"type":"published","ecosystem":"nuget","name":"Acme.Api","version":"2.1.0","file":"Api.csproj","line":4}"#,
         r#"{"type":"dependency","ecosystem":"npm","name":"left-pad","range":null,"file":"package.json","line":9}"#,
+        r#"{"type":"note","path":"Api.csproj","text":"not followed: a condition"}"#,
         r#"{"type":"done"}"#,
         r#"{"type":"failed","reason":"the project file cannot be read"}"#,
     ];
@@ -213,6 +214,10 @@ fn reads_the_readers_other_messages() {
                 range: None,
                 file: "package.json".to_owned(),
                 line: 9,
+            })),
+            Ok(Message::Note(Note {
+                path: "Api.csproj".to_owned(),
+                text: "not followed: a condition".to_owned(),
             })),
             Ok(Message::Done),
             Ok(Message::Failed("the project file cannot be read".to_owned())),

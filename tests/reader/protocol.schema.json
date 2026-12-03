@@ -11,6 +11,7 @@
     { "$ref": "#/$defs/unparsed" },
     { "$ref": "#/$defs/published" },
     { "$ref": "#/$defs/dependency" },
+    { "$ref": "#/$defs/note" },
     { "$ref": "#/$defs/done" },
     { "$ref": "#/$defs/failed" }
   ],
@@ -127,6 +128,17 @@
         "line": { "$ref": "#/$defs/line" }
       },
       "required": ["type", "ecosystem", "name", "file", "line"],
+      "additionalProperties": false
+    },
+    "note": {
+      "type": "object",
+      "description": "What the reader did not follow in a file it was given, said once for the file (yak-graph spec CS-2).",
+      "properties": {
+        "type": { "const": "note" },
+        "path": { "$ref": "#/$defs/text" },
+        "text": { "$ref": "#/$defs/text" }
+      },
+      "required": ["type", "path", "text"],
       "additionalProperties": false
     },
     "done": {

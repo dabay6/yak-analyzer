@@ -21,6 +21,18 @@ pub struct Facts {
     /// The files given that did not parse or could not be read, which are not among the files read
     /// (yak-graph spec FACT-5).
     pub unparsed: Vec<Unparsed>,
+    /// What a reader did not follow in the files it was given, each file's said once (yak-graph spec CS-2).
+    pub notes: Vec<Note>,
+}
+
+/// What a reader did not follow in a file it was given, as a project file's condition or import, said once
+/// for the file (yak-graph spec CS-2).
+#[derive(Debug, PartialEq)]
+pub struct Note {
+    /// The file's path from the project's root, with `/` between folders.
+    pub path: String,
+    /// What was not followed, as the reader says it.
+    pub text: String,
 }
 
 /// A file a reader was given and could not read: it does not parse, or cannot be read (yak-graph spec
