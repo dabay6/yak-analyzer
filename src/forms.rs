@@ -10,6 +10,10 @@
 //! the lens loosens is written as a placeholder. Where it loosens anything, the exact form, with nothing
 //! loosened, is written beside it (duplication spec FRESH-1). A piece is compared by its exact form
 //! only: the lens loosens statements alone (inside statements spec EXACT-1).
+//!
+//! A run of CSS rules is a copy too: `styles` reads a stylesheet's or a style block's rule lists into
+//! lists of the kind `Rules`, with items of the same shape (duplication in Vue templates and CSS spec
+//! TELL-6).
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -46,6 +50,9 @@ pub enum ListKind {
     Properties,
     /// A JSX element's or fragment's children, but for a JSX text of white space only.
     Children,
+    /// A rule list of plain CSS: a stylesheet's or a style block's top level, or a grouping at-rule's
+    /// block (duplication in Vue templates and CSS spec RULE-1).
+    Rules,
 }
 
 impl ListKind {
@@ -55,6 +62,7 @@ impl ListKind {
             Self::Statements => "statements",
             Self::Properties => "properties",
             Self::Children => "children",
+            Self::Rules => "rules",
         }
     }
 
@@ -64,6 +72,7 @@ impl ListKind {
             Self::Statements => "statement",
             Self::Properties => "property",
             Self::Children => "JSX child",
+            Self::Rules => "CSS rule",
         }
     }
 
@@ -73,6 +82,7 @@ impl ListKind {
             Self::Statements => "statements",
             Self::Properties => "properties",
             Self::Children => "JSX children",
+            Self::Rules => "CSS rules",
         }
     }
 }
@@ -275,7 +285,31 @@ fn piece(form: &mut Vec<u8>, tag: u8, bytes: &[u8]) {
     form.extend_from_slice(bytes);
 }
 
-/// The first bytes of the SHA-256 digest of a form.
+/// The first bytes of the SHA-256 digest of the bytes given: a form's, or a file's text (duplication in
+/// Vue templates and CSS spec TELL-4).
+pub fn digest(bytes: &[u8]) -> [u8; DIGEST] {
+    kept(bytes)
+}
+
+/// The digest of a file's text with each line ending read as LF, `\r\n` and a lone `\r` alike, so that
+/// line endings alone never change it (duplication in Vue templates and CSS spec TELL-4, MARK-3).
+pub fn text_digest(bytes: &[u8]) -> [u8; DIGEST] {
+    let mut text = Vec::with_capacity(bytes.len());
+    let mut bytes = bytes.iter().copied().peekable();
+
+    while let Some(byte) = bytes.next() {
+        if byte == b'\r' {
+            bytes.next_if_eq(&b'\n');
+            text.push(b'\n');
+        } else {
+            text.push(byte);
+        }
+    }
+
+    digest(&text)
+}
+
+/// The first bytes of a form's SHA-256 digest.
 fn kept(form: &[u8]) -> [u8; DIGEST] {
     let digest = Sha256::digest(form);
     let mut kept = [0; DIGEST];

@@ -28,6 +28,7 @@ pub fn printed(reading: Reading) -> String {
         marks,
         packages,
         scripts,
+        sheets: _,
         resolved,
         entries,
         uses,

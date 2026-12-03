@@ -124,9 +124,16 @@ pub fn printed(mut reading: Reading, base: Option<Base>) -> String {
         let compared = inherit::mark(&reading, &mut found, &base);
 
         reading.notices.extend(compared);
-        reading
-            .notices
-            .extend(base.reading.notices.into_iter().map(Notice::of_base));
+        // The base's notices for a template, style block or stylesheet passed over are its duplication's
+        // (duplication in Vue templates and CSS spec READ-3, READ-4).
+        reading.notices.extend(
+            base.reading
+                .notices
+                .into_iter()
+                .chain(base.reading.scripts.blocks)
+                .chain(base.reading.sheets.unread)
+                .map(Notice::of_base),
+        );
     }
 
     let mut document = json!({

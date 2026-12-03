@@ -7,8 +7,10 @@
 //! groups of statements, which they never change (inside statements spec EXACT-2, EXACT-3, BIG-1,
 //! BIG-2, NEST-1 to NEST-3, TELL-1 to TELL-4).
 //!
-//! A copy is a run of statements or a run of pieces of one item list; `duplicationIgnore` loosens runs
-//! of statements only (inside statements spec EXACT-1).
+//! A copy is a run of statements, a run of pieces of one item list, or a run of rules of one CSS rule
+//! list, which `styles` reads and whose groups are chosen with the groups of pieces;
+//! `duplicationIgnore` loosens runs of statements only (inside statements spec EXACT-1; duplication in
+//! Vue templates and CSS spec BIG-4, TELL-6).
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -267,13 +269,17 @@ pub fn groups(reading: &Reading) -> Grouped {
     let files: Vec<(&str, &[List])> = reading
         .files
         .iter()
-        .filter(|file| matches!(file.kind, Kind::Script | Kind::Vue) && !reading.marks.generated.contains(&file.path))
+        .filter(|file| {
+            matches!(file.kind, Kind::Script | Kind::Vue | Kind::Style) && !reading.marks.generated.contains(&file.path)
+        })
         .filter_map(|file| {
-            reading
-                .scripts
-                .read
-                .get(&file.path)
-                .map(|read| (file.path.as_str(), read.lists.as_slice()))
+            let lists = if matches!(file.kind, Kind::Style) {
+                reading.sheets.lists.get(&file.path)
+            } else {
+                reading.scripts.read.get(&file.path).map(|read| &read.lists)
+            };
+
+            lists.map(|lists| (file.path.as_str(), lists.as_slice()))
         })
         .collect();
     let found = |kind: ListKind| -> Vec<Group> {
@@ -305,7 +311,12 @@ pub fn groups(reading: &Reading) -> Grouped {
     // groups of statements (step 3), and behind one another again (step 4).
     let pieces: Vec<(Group, String)> = unreported
         .removed(widest(
-            [found(ListKind::Properties), found(ListKind::Children)].concat(),
+            [
+                found(ListKind::Properties),
+                found(ListKind::Children),
+                found(ListKind::Rules),
+            ]
+            .concat(),
         ))
         .into_iter()
         .filter(|(group, _)| {
@@ -327,7 +338,7 @@ pub fn groups(reading: &Reading) -> Grouped {
     }
 
     let mut named = BTreeSet::new();
-    let notices = settings
+    let mut notices: Vec<Notice> = settings
         .accepted
         .iter()
         .filter(|accepted| !entries.contains(&accepted.entry))
@@ -344,6 +355,11 @@ pub fn groups(reading: &Reading) -> Grouped {
             )
         })
         .collect();
+
+    // A template, style block or stylesheet passed over is named only where duplication is looked for
+    // (duplication in Vue templates and CSS spec READ-3, READ-4).
+    notices.extend(reading.scripts.blocks.iter().cloned());
+    notices.extend(reading.sheets.unread.iter().cloned());
 
     for group in &mut groups {
         group
