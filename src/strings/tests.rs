@@ -121,6 +121,33 @@ export const load = () => {
 }
 
 #[test]
+fn takes_a_name_destructured_from_a_value_as_known_only_at_run_time() {
+    let script = "\
+const config = { base: '/api' };
+const { base } = config;
+const { client } = makeApi('/v1');
+export function load() {
+  fetch(base);
+  client.get('/x');
+}
+";
+
+    let found: Vec<Text> = strings("src/load.ts", script)
+        .into_iter()
+        .filter(|found| matches!(&found.site, Site::Argument(_)))
+        .collect();
+
+    assert_eq!(
+        found,
+        vec![
+            text(constant("/v1"), argument("makeApi", 0), 3, &[]),
+            text(Value::Unknown, argument("fetch", 0), 5, &["load"]),
+            text(constant("/x"), argument("client.get", 0), 6, &["load"]),
+        ]
+    );
+}
+
+#[test]
 fn reports_declared_values_and_an_objects_members_by_their_path() {
     let script = "\
 export const Uri = {

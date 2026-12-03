@@ -173,7 +173,8 @@ impl<'a> Finder<'_, 'a> {
         given
     }
 
-    /// The declarator that binds a name, when the name is bound by one and never assigned again.
+    /// The declarator that binds a name, when the name is bound by one, as the whole of its pattern rather
+    /// than a part destructured from its value, and never assigned again.
     fn bound_once(&self, identifier: &IdentifierReference<'a>) -> Option<&'a VariableDeclarator<'a>> {
         let scoping = self.semantic.scoping();
         let symbol: SymbolId = scoping.get_reference(identifier.reference_id()).symbol_id()?;
@@ -183,7 +184,9 @@ impl<'a> Finder<'_, 'a> {
         }
 
         match self.semantic.nodes().kind(scoping.symbol_declaration(symbol)) {
-            AstKind::VariableDeclarator(declarator) => Some(declarator),
+            AstKind::VariableDeclarator(declarator) if declarator.id.get_binding_identifier().is_some() => {
+                Some(declarator)
+            }
             _ => None,
         }
     }
