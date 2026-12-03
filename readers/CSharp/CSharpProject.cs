@@ -98,6 +98,13 @@ internal sealed class CSharpProject
             Unfollowed.UnionWith(settingsFile.Unfollowed());
         }
 
+        foreach (var item in above.SelectMany(settingsFile => settingsFile.Items("Using")))
+        {
+            ApplyUsing(item);
+        }
+
+        // MSBuild imports the Directory.Build.props files before the SDK adds its implicit usings, and the project
+        // file after, so only a Using item in the project file can remove one. They are listed first, as the SDK's.
         if (implicitUsings)
         {
             var sdk = file.Root.Attribute("Sdk")?.Value ?? string.Empty;
@@ -105,20 +112,12 @@ internal sealed class CSharpProject
                 ? PlainUsings.Concat(WebUsings)
                 : PlainUsings;
 
-            Usings.AddRange(defaults.Select(name => new GlobalUsing(name, null, false)));
+            Usings.InsertRange(0, defaults.Select(name => new GlobalUsing(name, null, false)));
         }
 
-        // The SDK adds its implicit usings before the project's own items, so a Using item can remove one.
-        foreach (var item in settings.SelectMany(settingsFile => settingsFile.Items("Using")))
+        foreach (var item in file.Items("Using"))
         {
-            if (item.Attribute("Include")?.Value is { } include)
-            {
-                Usings.Add(Using(include, item));
-            }
-            else if (item.Attribute("Remove")?.Value is { } remove)
-            {
-                Usings.RemoveAll(written => written.Name == remove.Trim());
-            }
+            ApplyUsing(item);
         }
 
         foreach (var item in file.Items("ProjectReference"))
@@ -178,6 +177,19 @@ internal sealed class CSharpProject
 
     /// <summary>The last value a file gives a property, if it gives one.</summary>
     private static string? Last(MsBuildFile file, string name) => file.Properties(name).LastOrDefault()?.Value.Trim();
+
+    /// <summary>A <c>Using</c> item applied to the usings so far: the one it includes added, or the one it removes taken out.</summary>
+    private void ApplyUsing(XElement item)
+    {
+        if (item.Attribute("Include")?.Value is { } include)
+        {
+            Usings.Add(Using(include, item));
+        }
+        else if (item.Attribute("Remove")?.Value is { } remove)
+        {
+            Usings.RemoveAll(written => written.Name == remove.Trim());
+        }
+    }
 
     /// <summary>A <c>Using</c> item as a global using.</summary>
     private static GlobalUsing Using(string include, XElement item) =>

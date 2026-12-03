@@ -156,6 +156,20 @@ public sealed class CSharpReaderTests
             """{"type":"file","path":"Items.cs","declarations":[{"kind":"type","name":"Items","namespace":"Shop","line":3}],"references":[{"within":"Shop.Items","to":{"name":"Store","namespaces":["System","System.Collections.Generic","System.IO","System.Linq","System.Threading","System.Threading.Tasks"]},"line":3}]}""");
     }
 
+    /// <summary>An implicit using a `Using` item in a `Directory.Build.props` file removes, kept, as MSBuild takes that file before the SDK adds it (CS-2).</summary>
+    [Fact]
+    public void KeepsAnImplicitUsingADirectoryBuildPropsUsingItemRemoves()
+    {
+        using var project = new Project(
+            ("Directory.Build.props", "<Project>\n  <ItemGroup>\n    <Using Remove=\"System.Net.Http\" />\n  </ItemGroup>\n</Project>\n"),
+            ("Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <IsPackable>false</IsPackable>\n    <ImplicitUsings>enable</ImplicitUsings>\n  </PropertyGroup>\n</Project>\n"),
+            ("Items.cs", "namespace Shop;\n\npublic sealed class Items(Store store);\n"));
+
+        Project.Expect(
+            project.Read(new CSharpReader()),
+            """{"type":"file","path":"Items.cs","declarations":[{"kind":"type","name":"Items","namespace":"Shop","line":3}],"references":[{"within":"Shop.Items","to":{"name":"Store","namespaces":["System","System.Collections.Generic","System.IO","System.Linq","System.Net.Http","System.Threading","System.Threading.Tasks"]},"line":3}]}""");
+    }
+
     /// <summary>A string given by a property declared in a referenced project, as the constant it returns (CS-2, FACT-4).</summary>
     [Fact]
     public void FollowsAPropertyDeclaredInAReferencedProjectToTheStringItReturns()
