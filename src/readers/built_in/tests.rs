@@ -5,7 +5,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::BuiltIn;
-use crate::facts::{Argument, Facts, Reference, Site, StringUse, Target, Unparsed, Value};
+use crate::facts::{
+    Argument, Dependency, Ecosystem, Facts, Published, Reference, Site, StringUse, Target, Unparsed, Value,
+};
 use crate::files::{File, Kind, Listing};
 use crate::hand_off::rules::Position;
 use crate::hand_off::store::Project;
@@ -282,6 +284,32 @@ fn reports_the_strings_each_export_uses() {
                 2
             ),
         ]
+    );
+}
+
+#[test]
+fn reports_the_packages_published_and_those_depended_on() {
+    let facts = front_end("built-in-packages");
+
+    assert_eq!(
+        facts.published,
+        vec![Published {
+            ecosystem: Ecosystem::Npm,
+            name: "@acme/web".to_owned(),
+            version: Some("2.0.0".to_owned()),
+            file: "package.json".to_owned(),
+            line: 2,
+        }]
+    );
+    assert_eq!(
+        facts.dependencies,
+        vec![Dependency {
+            ecosystem: Ecosystem::Npm,
+            name: "@acme/ui".to_owned(),
+            range: Some("^1.2.0".to_owned()),
+            file: "package.json".to_owned(),
+            line: 5,
+        }]
     );
 }
 

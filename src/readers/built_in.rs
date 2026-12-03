@@ -16,9 +16,12 @@ mod tests;
 use std::collections::BTreeSet;
 
 use super::{Outcome, Reader, Request};
-use crate::facts::{Declaration, Facts, File, Reference, StringUse, SymbolKind, Target, Unparsed};
+use crate::facts::{
+    Declaration, Dependency, Ecosystem, Facts, File, Published, Reference, StringUse, SymbolKind, Target, Unparsed,
+};
 use crate::hand_off::HandOff;
 use crate::imports::{EVERY, Named, Read};
+use crate::packages::{self, Packages};
 use crate::reading::{self, Reading};
 use crate::resolve::{Outcome as Led, Place};
 use crate::uses::Landing;
@@ -56,11 +59,12 @@ fn facts(reading: &Reading) -> Facts {
         .iter()
         .map(|(path, read)| file(reading, &landing, path, read))
         .collect();
+    let (published, dependencies) = packaged(&reading.packages);
 
     Facts {
         files,
-        published: Vec::new(),
-        dependencies: Vec::new(),
+        published,
+        dependencies,
         unparsed: reading
             .scripts
             .unparsed
@@ -265,4 +269,36 @@ fn export(path: &str, name: &str, line: u32) -> Declaration {
 /// A line counted from one, as the facts hold it.
 fn line(line: usize) -> u32 {
     u32::try_from(line).unwrap_or(u32::MAX)
+}
+
+/// The packages the project's `package.json` files publish, each that has a name and is not private, and
+/// those they depend on, with the range each asks for (yak-graph spec FACT-6).
+fn packaged(packages: &Packages) -> (Vec<Published>, Vec<Dependency>) {
+    let mut published = Vec::new();
+    let mut dependencies = Vec::new();
+
+    for package in &packages.list {
+        let file = packages::manifest_path(&package.folder);
+        let at = |key: &str| package.lines.get(key).copied().unwrap_or(1);
+
+        if let Some(name) = package.name.as_ref().filter(|_| !package.private) {
+            published.push(Published {
+                ecosystem: Ecosystem::Npm,
+                name: name.clone(),
+                version: package.version.clone(),
+                file: file.clone(),
+                line: at("name"),
+            });
+        }
+
+        dependencies.extend(package.dependencies.iter().map(|(name, range)| Dependency {
+            ecosystem: Ecosystem::Npm,
+            name: name.clone(),
+            range: Some(range.clone()),
+            file: file.clone(),
+            line: at(name),
+        }));
+    }
+
+    (published, dependencies)
 }
