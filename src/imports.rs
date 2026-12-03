@@ -23,6 +23,7 @@ use oxc_semantic::{NodeId, Semantic, SemanticBuilder, SymbolId};
 use oxc_span::{GetSpan, SourceType, Span};
 
 use crate::duplication::Lens;
+use crate::facts::Argument as Call;
 use crate::forms::{self, List};
 use crate::functions::{self, Unit};
 use crate::strings::{self, Text};
@@ -164,7 +165,7 @@ pub struct Read {
 
 /// One place a script's code names an import's binding, or one of the script's own exports (yak-graph
 /// spec FACT-1).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub struct Refer {
     /// What it names.
     pub to: Named,
@@ -172,6 +173,8 @@ pub struct Refer {
     pub line: usize,
     /// The script's own exports whose declaration holds it; none when it lies outside every one.
     pub within: Vec<String>,
+    /// When it is an argument of a call, that call.
+    pub call: Option<Call>,
 }
 
 /// What a place in a script's code names.
@@ -257,6 +260,7 @@ pub fn outside(imports: &[Import]) -> Vec<Refer> {
                     to: Named::Import { import: index, name },
                     line,
                     within: Vec::new(),
+                    call: None,
                 }),
         );
     }
@@ -375,10 +379,11 @@ fn parse(
     let (refers, strings) = if facts {
         let refers = std::mem::take(&mut finder.named)
             .into_iter()
-            .map(|(to, offset)| Refer {
+            .map(|(to, offset, call)| Refer {
                 to,
                 line: lines.at(offset),
                 within: holders.of(offset),
+                call,
             })
             .collect();
 
@@ -461,16 +466,16 @@ struct Finder<'s, 'a> {
     /// The code of each of the script's own exports' declarations, with the export's name (yak-graph spec
     /// FACT-1).
     holders: Vec<(Span, String)>,
-    /// Each place the code names an import's binding or an own export, by its offset (yak-graph spec
-    /// FACT-1).
-    named: Vec<(Named, u32)>,
+    /// Each place the code names an import's binding or an own export, by its offset, with the call it
+    /// is an argument of (yak-graph spec FACT-1).
+    named: Vec<(Named, u32, Option<Call>)>,
 }
 
 /// What the uses of what an `import()` or a `require()` loads read off it (spec DYN-1, DYN-2).
 #[derive(Default)]
 struct Reads {
-    /// Each export read by its name, with the offset of the read.
-    names: Vec<(String, u32)>,
+    /// Each export read by its name, with the offset of the read and the call it is an argument of.
+    names: Vec<(String, u32, Option<Call>)>,
     /// Whether a use passes the result on, or reads it in a way that can't be followed, so that it
     /// uses every export.
     every: bool,
@@ -720,8 +725,11 @@ impl<'a> Finder<'_, 'a> {
             .flat_map(|symbol| scoping.get_resolved_references(symbol))
         {
             if !self.exporting(reference.node_id()) {
-                self.named
-                    .push((Named::Own(name.clone()), nodes.kind(reference.node_id()).span().start));
+                self.named.push((
+                    Named::Own(name.clone()),
+                    nodes.kind(reference.node_id()).span().start,
+                    strings::argument_of(nodes, reference.node_id()),
+                ));
             }
         }
 
@@ -772,6 +780,7 @@ impl<'a> Finder<'_, 'a> {
                         name: used_name.clone(),
                     },
                     nodes.kind(node).span().start,
+                    strings::argument_of(nodes, node),
                 ));
 
                 if uses.iter().all(|earlier| earlier.name != used_name) {
@@ -814,11 +823,12 @@ impl<'a> Finder<'_, 'a> {
                 self.named.push((
                     Named::Import { import, name: None },
                     self.semantic.nodes().kind(node).span().start,
+                    strings::argument_of(self.semantic.nodes(), node),
                 ));
                 continue;
             }
 
-            for (name, offset) in reads.names {
+            for (name, offset, call) in reads.names {
                 let line = self.lines.at(offset);
 
                 self.named.push((
@@ -827,6 +837,7 @@ impl<'a> Finder<'_, 'a> {
                         name: Some(name.clone()),
                     },
                     offset,
+                    call,
                 ));
 
                 let uses = &mut self.imports[import].uses;
@@ -899,13 +910,19 @@ impl<'a> Finder<'_, 'a> {
     fn module_at(&self, node: NodeId, reads: &mut Reads) {
         match self.user(node) {
             (span, _, AstKind::StaticMemberExpression(member)) if member.object.span() == span => {
-                reads
-                    .names
-                    .push((member.property.name.to_string(), member.property.span.start));
+                reads.names.push((
+                    member.property.name.to_string(),
+                    member.property.span.start,
+                    strings::argument_of(self.semantic.nodes(), node),
+                ));
             }
             (span, _, AstKind::ComputedMemberExpression(member)) if member.object.span() == span => {
                 match Self::literal(&member.expression) {
-                    Some(name) => reads.names.push((name, member.expression.span().start)),
+                    Some(name) => reads.names.push((
+                        name,
+                        member.expression.span().start,
+                        strings::argument_of(self.semantic.nodes(), node),
+                    )),
                     None => reads.every = true,
                 }
             }
@@ -954,7 +971,9 @@ impl<'a> Finder<'_, 'a> {
             } else {
                 match member(nodes.parent_kind(node), node) {
                     Some(name) => {
-                        reads.names.push((name, nodes.kind(node).span().start));
+                        reads
+                            .names
+                            .push((name, nodes.kind(node).span().start, strings::argument_of(nodes, node)));
                         true
                     }
                     None => false,
@@ -1004,7 +1023,7 @@ impl<'a> Finder<'_, 'a> {
             match property.key.static_name() {
                 Some(name) => reads
                     .names
-                    .push((name.display().to_string(), property.key.span().start)),
+                    .push((name.display().to_string(), property.key.span().start, None)),
                 None => reads.every = true,
             }
         }
@@ -1075,7 +1094,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
         // An import that brings in no name loads its target for what running it does, which uses all of it.
         if declaration.specifiers.is_none() {
             self.named
-                .push((Named::Import { import, name: None }, declaration.span.start));
+                .push((Named::Import { import, name: None }, declaration.span.start, None));
         }
 
         for specifier in declaration.specifiers.iter().flatten() {
@@ -1207,6 +1226,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
                 name: read,
             },
             import.span.start,
+            None,
         ));
 
         match qualifier {

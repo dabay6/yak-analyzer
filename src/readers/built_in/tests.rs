@@ -127,6 +127,18 @@ fn reference(within: &str, to: Target, line: u32) -> Reference {
     }
 }
 
+/// A use as given, as the argument at the position given of a call of the name given.
+fn passed(reference: Reference, call: &str, position: u32) -> Reference {
+    Reference {
+        call: Some(Argument {
+            call: unresolved(call, None),
+            position: Position::Index(position),
+            receiver: None,
+        }),
+        ..reference
+    }
+}
+
 /// A use of a symbol the reader resolved.
 fn resolved(name: &str, full: &str) -> Target {
     Target {
@@ -216,17 +228,33 @@ fn reports_each_use_from_the_export_that_holds_it_to_where_it_lands() {
         vec![
             reference("src/api.ts.load", resolved("*", "src/api.ts.*"), 5),
             reference("src/api.ts.other", resolved("*", "src/api.ts.*"), 7),
-            reference("src/api.ts.load", resolved("Uri", "src/routes.ts.Uri"), 5),
+            passed(
+                reference("src/api.ts.load", resolved("Uri", "src/routes.ts.Uri"), 5),
+                "get",
+                0
+            ),
             reference("src/api.ts.*", unresolved("Button", Some("@acme/ui")), 6),
-            reference("src/api.ts.load", unresolved("thing", None), 5),
+            passed(reference("src/api.ts.load", unresolved("thing", None), 5), "get", 3),
         ]
     );
     assert_eq!(
         index.references,
         vec![
-            reference("src/index.ts.*", resolved("*", "src/api.ts.*"), 2),
-            reference("src/index.ts.*", resolved("load", "src/api.ts.load"), 2),
-            reference("src/index.ts.*", resolved("other", "src/api.ts.other"), 2),
+            passed(
+                reference("src/index.ts.*", resolved("*", "src/api.ts.*"), 2),
+                "console.log",
+                0
+            ),
+            passed(
+                reference("src/index.ts.*", resolved("load", "src/api.ts.load"), 2),
+                "console.log",
+                0
+            ),
+            passed(
+                reference("src/index.ts.*", resolved("other", "src/api.ts.other"), 2),
+                "console.log",
+                0
+            ),
         ]
     );
 }
@@ -303,6 +331,41 @@ fn lands_a_use_on_the_star_of_a_commonjs_script_beside_its_type_declaration_twin
             main.references
         );
     }
+}
+
+#[test]
+fn reports_the_call_a_use_is_an_argument_of() {
+    let outcome = read(
+        "built-in-call",
+        &[
+            ("src/queries.ts", Kind::Script, "export class GetItem {}\n"),
+            (
+                "src/items.ts",
+                Kind::Script,
+                "import { GetItem } from './queries';\nexport const load = (bus, id) => bus.execute(new GetItem(id));\n",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read");
+    };
+    let items = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/items.ts")
+        .expect("the file was read");
+
+    assert_eq!(
+        items.references,
+        vec![
+            reference("src/items.ts.load", resolved("*", "src/items.ts.*"), 2),
+            passed(
+                reference("src/items.ts.load", resolved("GetItem", "src/queries.ts.GetItem"), 2),
+                "bus.execute",
+                0
+            ),
+        ]
+    );
 }
 
 #[test]

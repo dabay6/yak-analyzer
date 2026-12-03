@@ -20,7 +20,7 @@ use oxc_ast::ast::{
     Program, PropertyDefinition, PropertyKind, StaticMemberExpression, TemplateLiteral, VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
-use oxc_semantic::{AstNode, NodeId, Reference, Semantic, SymbolId};
+use oxc_semantic::{AstNode, AstNodes, NodeId, Reference, Semantic, SymbolId};
 use oxc_span::{GetSpan, Span};
 
 use crate::facts::{Argument, Given, Piece, Receiver, Site, Target, Value};
@@ -493,6 +493,57 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
 
         walk::walk_assignment_expression(self, assignment);
     }
+}
+
+/// The call a use at the node given is an argument of, named as a string argument's call is, with the
+/// argument's position up to the first spread: when the argument is the use itself, a member read off
+/// it, or a `new` of it, as `Send(new GetItem(id))`; none otherwise (yak-graph spec FACT-1).
+pub fn argument_of(nodes: &AstNodes<'_>, node: NodeId) -> Option<Argument> {
+    let mut at = nodes.kind(node).span();
+
+    for ancestor in nodes.ancestors(node) {
+        let (callee, arguments) = match ancestor.kind() {
+            AstKind::ParenthesizedExpression(_)
+            | AstKind::TSAsExpression(_)
+            | AstKind::TSSatisfiesExpression(_)
+            | AstKind::TSTypeAssertion(_)
+            | AstKind::TSNonNullExpression(_) => {
+                at = ancestor.kind().span();
+                continue;
+            }
+            AstKind::StaticMemberExpression(member) if member.object.span() == at => {
+                at = member.span;
+                continue;
+            }
+            AstKind::ComputedMemberExpression(member) if member.object.span() == at => {
+                at = member.span;
+                continue;
+            }
+            AstKind::NewExpression(new) if new.callee.span() == at => {
+                at = new.span;
+                continue;
+            }
+            AstKind::CallExpression(call) => (&call.callee, &call.arguments),
+            AstKind::NewExpression(new) => (&new.callee, &new.arguments),
+            _ => return None,
+        };
+
+        for (position, argument) in (0..).zip(arguments) {
+            let expression = argument.as_expression()?;
+
+            if expression.span() == at {
+                return Some(Argument {
+                    call: target(written(callee)?),
+                    position: Position::Index(position),
+                    receiver: None,
+                });
+            }
+        }
+
+        return None;
+    }
+
+    None
 }
 
 /// The name a callee is written as: a name, or members read by name off one, as `api.items.get`; only

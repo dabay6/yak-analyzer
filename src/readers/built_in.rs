@@ -8,7 +8,8 @@
 //! since that code may run for any of them; a use inside an export's declaration is that export's, and
 //! one outside every export's is `*`'s. A use of an import lands where the existing reading passes it on
 //! to, the declaring file's export, or all of that file for a use of every export; a use of a package
-//! names the package where a `package.json` above the file lists it (yak-graph spec FACT-3).
+//! names the package where a `package.json` above the file lists it (yak-graph spec FACT-3). A use that
+//! is a call's argument carries that call, named as the code writes it, and the argument's position.
 
 #[cfg(test)]
 mod tests;
@@ -17,9 +18,11 @@ use std::collections::BTreeSet;
 
 use super::{Outcome, Reader, Request};
 use crate::facts::{
-    Declaration, Dependency, Ecosystem, Facts, File, Published, Reference, StringUse, SymbolKind, Target, Unparsed,
+    Argument, Declaration, Dependency, Ecosystem, Facts, File, Published, Reference, StringUse, SymbolKind, Target,
+    Unparsed,
 };
 use crate::hand_off::HandOff;
+use crate::hand_off::rules::Position;
 use crate::imports::{EVERY, Named, Read};
 use crate::packages::{self, Packages};
 use crate::reading::{self, Reading};
@@ -85,7 +88,12 @@ fn file<'s>(reading: &'s Reading, landing: &Landing<'s>, path: &'s str, read: &'
     for each in &read.exports {
         declarations.push(export(path, &each.name, line(each.line)));
         // An export depends on the file's own code outside every export.
-        references.add(&full(path, &each.name), resolved(path, read, EVERY), line(each.line));
+        references.add(
+            &full(path, &each.name),
+            resolved(path, read, EVERY),
+            None,
+            line(each.line),
+        );
     }
 
     for refer in &read.refers {
@@ -96,7 +104,7 @@ fn file<'s>(reading: &'s Reading, landing: &Landing<'s>, path: &'s str, read: &'
 
         for within in holders(path, read, &refer.within) {
             for target in &targets {
-                references.add(&within, target.clone(), line(refer.line));
+                references.add(&within, target.clone(), refer.call.as_ref(), line(refer.line));
             }
         }
     }
@@ -123,9 +131,16 @@ fn file<'s>(reading: &'s Reading, landing: &Landing<'s>, path: &'s str, read: &'
     }
 }
 
-/// What tells two references apart: the symbol each is in, the name and full name it names, its package
-/// and its line.
-type Seen = (String, String, Option<String>, Option<String>, u32);
+/// What tells two references apart: the symbol each is in, the name and full name it names, its package,
+/// the call it is an argument of, by its name and the argument's position, and its line.
+type Seen = (
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<(String, Position)>,
+    u32,
+);
 
 /// The references of one file, each once.
 #[derive(Default)]
@@ -135,9 +150,9 @@ struct References {
 }
 
 impl References {
-    /// Adds a use, from the symbol of the full name given, unless it names that symbol itself or was added
-    /// already.
-    fn add(&mut self, within: &str, to: Target, line: u32) {
+    /// Adds a use, from the symbol of the full name given, with the call it is an argument of, unless it
+    /// names that symbol itself or was added already.
+    fn add(&mut self, within: &str, to: Target, call: Option<&Argument>, line: u32) {
         if to.full.as_deref() == Some(within) {
             return;
         }
@@ -147,6 +162,7 @@ impl References {
             to.name.clone(),
             to.full.clone(),
             to.package.clone(),
+            call.map(|argument| (argument.call.name.clone(), argument.position.clone())),
             line,
         );
 
@@ -154,7 +170,7 @@ impl References {
             self.list.push(Reference {
                 within: Some(within.to_owned()),
                 to,
-                call: None,
+                call: call.cloned(),
                 line,
             });
         }

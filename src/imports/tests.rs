@@ -2,6 +2,8 @@
 //! declaration holds it (yak-graph spec FACT-1).
 
 use super::{Named, Refer, read};
+use crate::facts::{Argument, Target};
+use crate::hand_off::rules::Position;
 use crate::pages;
 
 /// The places a script names things, read as the graph reads it.
@@ -18,6 +20,7 @@ fn import(import: usize, name: Option<&str>, line: usize, within: &[&str]) -> Re
         },
         line,
         within: within.iter().map(|name| (*name).to_owned()).collect(),
+        call: None,
     }
 }
 
@@ -27,6 +30,25 @@ fn own(name: &str, line: usize, within: &[&str]) -> Refer {
         to: Named::Own(name.to_owned()),
         line,
         within: within.iter().map(|name| (*name).to_owned()).collect(),
+        call: None,
+    }
+}
+
+/// A place as given, as the argument at the position given of a call of the name given.
+fn argument(refer: Refer, call: &str, position: u32) -> Refer {
+    Refer {
+        call: Some(Argument {
+            call: Target {
+                name: call.to_owned(),
+                full: None,
+                namespaces: Vec::new(),
+                arity: 0,
+                package: None,
+            },
+            position: Position::Index(position),
+            receiver: None,
+        }),
+        ..refer
     }
 }
 
@@ -52,9 +74,34 @@ export { helper as four };
             import(0, Some("get"), 4, &["one"]),
             import(0, Some("get"), 5, &["two"]),
             import(0, Some("get"), 6, &["four"]),
-            import(1, Some("item"), 4, &["one"]),
-            import(1, Some("list"), 5, &["two"]),
-            import(1, None, 6, &["four"]),
+            argument(import(1, Some("item"), 4, &["one"]), "get", 0),
+            argument(import(1, Some("list"), 5, &["two"]), "get", 0),
+            argument(import(1, None, 6, &["four"]), "get", 0),
+        ]
+    );
+}
+
+#[test]
+fn records_the_call_a_place_is_an_argument_of_with_its_position() {
+    let script = "\
+import { GetItem, bus } from './commands';
+import * as all from './all';
+const log = require('./log');
+export function one(id) { return bus.execute(id, new GetItem(id)); }
+export function two() { return send((GetItem as any), ...rest, GetItem); }
+export function three() { return GetItem(all.ListItems, log.write); }
+";
+
+    assert_eq!(
+        refers("src/api.ts", script),
+        vec![
+            argument(import(2, Some("write"), 6, &["three"]), "GetItem", 1),
+            argument(import(0, Some("GetItem"), 4, &["one"]), "bus.execute", 1),
+            argument(import(0, Some("GetItem"), 5, &["two"]), "send", 0),
+            import(0, Some("GetItem"), 5, &["two"]),
+            import(0, Some("GetItem"), 6, &["three"]),
+            import(0, Some("bus"), 4, &["one"]),
+            argument(import(1, Some("ListItems"), 6, &["three"]), "GetItem", 0),
         ]
     );
 }

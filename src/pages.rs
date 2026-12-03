@@ -66,6 +66,7 @@ pub fn vue(text: &str, lens: Option<&Lens>, facts: bool) -> Result<(Read, Vec<Sk
                 },
                 line,
                 within: Vec::new(),
+                call: None,
             });
         }
 
@@ -145,6 +146,7 @@ pub fn vue(text: &str, lens: Option<&Lens>, facts: bool) -> Result<(Read, Vec<Sk
             to: Named::Own(name),
             line: used.line,
             within: Vec::new(),
+            call: None,
         })
     }));
 
@@ -165,6 +167,7 @@ fn placed(read: &mut Read, refers: Vec<Refer>, strings: Vec<Text>, before: usize
         },
         line: refer.line + above,
         within: refer.within,
+        call: refer.call,
     }));
     read.strings.extend(strings.into_iter().map(|mut string| {
         string.line += above;
@@ -188,6 +191,7 @@ fn templated(import: &Import, index: usize, named: &BTreeMap<String, usize>) -> 
                 },
                 line: *line,
                 within: Vec::new(),
+                call: None,
             })
         })
         .collect()
