@@ -18,6 +18,19 @@ pub struct Facts {
     pub published: Vec<Published>,
     /// The packages the project depends on (yak-graph spec FACT-6).
     pub dependencies: Vec<Dependency>,
+    /// The files given that did not parse or could not be read, which are not among the files read
+    /// (yak-graph spec FACT-5).
+    pub unparsed: Vec<Unparsed>,
+}
+
+/// A file a reader was given and could not read: it does not parse, or cannot be read (yak-graph spec
+/// FACT-5).
+#[derive(Debug, PartialEq)]
+pub struct Unparsed {
+    /// The file's path from the project's root, with `/` between folders.
+    pub path: String,
+    /// Why, as the reader says it.
+    pub reason: String,
 }
 
 /// What one file holds.
@@ -92,7 +105,7 @@ pub struct Reference {
 }
 
 /// A symbol as a use names it, resolved where the reader could resolve it (yak-graph spec FACT-3).
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Target {
     /// The name as the code writes it, with the names before it that the code writes, as
     /// `CommandType.StoredProcedure`.
@@ -110,7 +123,7 @@ pub struct Target {
 }
 
 /// The call a string or a reference is an argument of.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Argument {
     /// The method or function called.
     pub call: Target,
@@ -123,7 +136,7 @@ pub struct Argument {
 
 /// A call whose result another call is made on: a step of a chain such as
 /// `app.MapGroup("/v1").MapGroup("/items")`.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Receiver {
     /// The method or function called.
     pub call: Target,
@@ -134,7 +147,7 @@ pub struct Receiver {
 }
 
 /// A string argument of a receiver's call.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Given {
     /// Which argument.
     pub position: Position,
@@ -156,7 +169,7 @@ pub struct StringUse {
 }
 
 /// A string's value (yak-graph spec FACT-4).
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     /// A constant, with its value worked out where it is built from other constants.
     Constant(String),
@@ -167,7 +180,7 @@ pub enum Value {
 }
 
 /// A part of a template.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
     /// Constant text.
     Literal(String),
@@ -176,7 +189,7 @@ pub enum Piece {
 }
 
 /// How a string is used (yak-graph spec FACT-1).
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Site {
     /// As an argument of a call, by position or by name.
     Argument(Argument),

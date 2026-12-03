@@ -30,6 +30,21 @@ pub struct Scripts {
     pub read: BTreeMap<String, Read>,
     /// The listed files that were gone by the time they were read, which leave the list (spec LIST-3).
     pub gone: BTreeSet<String>,
+    /// Under a store's reading, each file that could not be read or does not parse, by its path, with
+    /// why (yak-graph spec FACT-5).
+    pub unparsed: BTreeMap<String, String>,
+}
+
+/// What a reading is for, which decides what a file that does not parse does and whether the facts the
+/// graph needs are read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// One checkout's reading, for `graph`, `audit`, `complexity` and `duplication`: a tracked file
+    /// that cannot be read or does not parse stops the run (spec PARSE-2).
+    Checkout,
+    /// A store's reading, for the graph: such a file is kept apart with why, the rest of the project
+    /// is read, and each script's references and strings are read too (yak-graph spec FACT-1, FACT-5).
+    Store,
 }
 
 /// Why a file was not read.
@@ -52,12 +67,14 @@ enum Unread {
 /// the files (spec TIME-2, TIME-2b; parallel reading spec CLOCK-1).
 ///
 /// With a lens, each script's and Vue block's statement lists are read through it (duplication spec
-/// COPY-4, COPY-5).
+/// COPY-4, COPY-5). Under a store's reading, a file that cannot be read or does not parse is kept apart
+/// instead (yak-graph spec FACT-5).
 pub fn read(
     tree: &Tree,
     files: &[File],
     data: &BTreeSet<String>,
     lens: Option<&Lens>,
+    mode: Mode,
     notices: &mut Vec<Notice>,
     stages: &mut Stages,
 ) -> Result<Scripts, Stop> {
@@ -82,7 +99,7 @@ pub fn read(
             None => stages.time("scriptsRead", || tree.read(&file.path)),
         };
 
-        match stages.time("scriptsParse", || one(file, bytes, lens)) {
+        match stages.time("scriptsParse", || one(file, bytes, lens, mode == Mode::Store)) {
             Ok((read, skipped)) => {
                 notices.extend(skipped.into_iter().map(|each| passed_over(&file.path, each)));
                 scripts.read.insert(file.path.clone(), read);
@@ -94,6 +111,9 @@ pub fn read(
                     "The file was gone by the time it was read, so it is left out of the file list.".to_owned(),
                 ));
                 scripts.gone.insert(file.path.clone());
+            }
+            Err(Unread::Broken(why)) if mode == Mode::Store => {
+                scripts.unparsed.insert(file.path.clone(), format!("the file {why}"));
             }
             Err(Unread::Broken(why)) if file.tracked => {
                 let stop = Stop::new(format!(
@@ -212,8 +232,14 @@ fn passed_over(path: &str, skipped: Skipped) -> Notice {
 
 /// Finds the imports of one file from what reading it from its tree gave, with what its reader passed
 /// over. A script's and a Vue component's statement lists are read through the lens, and no other
-/// file's (duplication spec COPY-4).
-fn one(file: &File, bytes: io::Result<Vec<u8>>, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Unread> {
+/// file's (duplication spec COPY-4); with `facts`, the places its code names things and the strings it
+/// uses (yak-graph spec FACT-1).
+fn one(
+    file: &File,
+    bytes: io::Result<Vec<u8>>,
+    lens: Option<&Lens>,
+    facts: bool,
+) -> Result<(Read, Vec<Skipped>), Unread> {
     let path = file.path.as_str();
     let bytes = bytes.map_err(|error| match error.kind() {
         ErrorKind::NotFound => Unread::Gone,
@@ -232,10 +258,10 @@ fn one(file: &File, bytes: io::Result<Vec<u8>>, lens: Option<&Lens>) -> Result<(
 
     // An MDX document and an HTML page hold nothing that fails to parse (spec PARSE-2).
     match file.kind {
-        Kind::Vue => pages::vue(text, lens).map_err(broken),
+        Kind::Vue => pages::vue(text, lens, facts).map_err(broken),
         Kind::Mdx => Ok(pages::mdx(text)),
         Kind::Page => Ok((pages::html(text), Vec::new())),
-        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)))
+        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)), facts)
             .map(|read| (read, Vec::new()))
             .map_err(broken),
     }

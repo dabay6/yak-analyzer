@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::entries::{Entries, Source};
-use crate::imports::{DEFAULT, EVERY, Form, Read};
+use crate::imports::{DEFAULT, EVERY, Form, Import, Read};
 use crate::resolve::{Outcome, Resolution};
 use crate::scripts::Scripts;
 
@@ -213,12 +213,86 @@ fn begun<'s>(
 
 /// Every use, passed on to the file that declares the name (spec USE-2, USE-2a, USE-3).
 fn uses(scripts: &Scripts, resolved: &BTreeMap<String, Vec<Resolution>>, entries: &Entries) -> BTreeSet<Use> {
-    let offers: BTreeMap<&str, Offer<'_>> = scripts
+    let offers = offers(scripts);
+    let (origins, work) = begun(scripts, resolved, entries);
+
+    passed(&offers, resolved, work)
+        .into_iter()
+        .map(|(file, name, origin)| Use {
+            file: file.to_owned(),
+            name: name.map(str::to_owned),
+            origin: origins[origin].clone(),
+        })
+        .collect()
+}
+
+/// What each file that was read offers.
+fn offers(scripts: &Scripts) -> BTreeMap<&str, Offer<'_>> {
+    scripts
         .read
         .iter()
         .map(|(path, read)| (path.as_str(), Offer::of(read)))
-        .collect();
-    let (origins, mut work) = begun(scripts, resolved, entries);
+        .collect()
+}
+
+/// A file a use reaches, with the export it uses there, or none for every export.
+pub type Landed = (String, Option<String>);
+
+/// Where each place in a script's code that names an import's target lands: the files, and the export
+/// of each, that the use is passed on to (yak-graph spec FACT-1).
+pub struct Landing<'s> {
+    /// What each file that was read offers.
+    offers: BTreeMap<&'s str, Offer<'s>>,
+    /// Where each import of each file leads.
+    resolved: &'s BTreeMap<String, Vec<Resolution>>,
+}
+
+impl<'s> Landing<'s> {
+    /// The landing of the uses in the scripts read, whose imports lead where they were resolved to.
+    pub fn new(scripts: &'s Scripts, resolved: &'s BTreeMap<String, Vec<Resolution>>) -> Self {
+        Self {
+            offers: offers(scripts),
+            resolved,
+        }
+    }
+
+    /// For each file an import of the file given leads to, each file a use of it reaches from there, with
+    /// the export it uses there, or none for every export, passed on as a use is (spec USE-2, USE-2a,
+    /// USE-6). `index` is the import's place in its file's list, and `name` the export used, or none for
+    /// every export.
+    pub fn of(&self, file: &str, index: usize, import: &Import, name: Option<&'s str>) -> Vec<(&'s str, Vec<Landed>)> {
+        // A file imported with a query is read as text, which uses all of it and passes nothing on (spec
+        // USE-6).
+        let text = import.has_query();
+        let wanted = if text { Wanted::Every } else { Wanted::through(name) };
+
+        targets(self.resolved, file, index)
+            .iter()
+            .map(|target| {
+                let work = vec![Pending {
+                    file: target,
+                    wanted,
+                    origin: 0,
+                    text,
+                }];
+                let reached = passed(&self.offers, self.resolved, work)
+                    .into_iter()
+                    .map(|(file, name, _)| (file.to_owned(), name.map(str::to_owned)))
+                    .collect();
+
+                (target.as_str(), reached)
+            })
+            .collect()
+    }
+}
+
+/// Follows each use given, passing it on to the file that declares the name, and gives each file and
+/// name it counted, with where the use counts from by its place in the list of origins.
+fn passed<'s>(
+    offers: &BTreeMap<&'s str, Offer<'s>>,
+    resolved: &'s BTreeMap<String, Vec<Resolution>>,
+    mut work: Vec<Pending<'s>>,
+) -> BTreeSet<(&'s str, Option<&'s str>, usize)> {
     // What was counted, and what was only looked through on the way to the names behind an `export *`.
     let mut counted: BTreeSet<(&str, Option<&str>, usize)> = BTreeSet::new();
     let mut looked: BTreeSet<(&str, &str, usize)> = BTreeSet::new();
@@ -294,13 +368,6 @@ fn uses(scripts: &Scripts, resolved: &BTreeMap<String, Vec<Resolution>>, entries
     }
 
     counted
-        .into_iter()
-        .map(|(file, name, origin)| Use {
-            file: file.to_owned(),
-            name: name.map(str::to_owned),
-            origin: origins[origin].clone(),
-        })
-        .collect()
 }
 
 /// The files the entry points reach, through every import that leads to files, of every form. A file

@@ -19,7 +19,7 @@ use crate::marks::{self, Marks};
 use crate::notice::Notice;
 use crate::packages::{self, Packages};
 use crate::resolve::{Resolution, Resolver};
-use crate::scripts::{self, Scripts};
+use crate::scripts::{self, Mode, Scripts};
 use crate::stop::Stop;
 use crate::timings::Stages;
 use crate::tree::Tree;
@@ -129,8 +129,35 @@ pub fn read(
     handed: Option<&HandOff>,
     tree: &Tree,
     listing: Listing,
+    notices: Vec<Notice>,
+    stages: &mut Stages,
+) -> Result<Reading, Stop> {
+    read_as(handed, tree, listing, notices, stages, Mode::Checkout)
+}
+
+/// Reads one project of a store's hand-off file from its working tree and its file list, for the graph:
+/// a file that cannot be read or does not parse is kept apart, the places each script's code names
+/// things and the strings it uses are read, and no statement list is (yak-graph spec FACT-1, FACT-5).
+/// The faults that stop an audit's reading stop this one too, and a store's reading skips with them.
+pub fn store(handed: &HandOff, listing: Listing) -> Result<Reading, Stop> {
+    read_as(
+        Some(handed),
+        &Tree::working(handed.root.clone()),
+        listing,
+        Vec::new(),
+        &mut Stages::new(false),
+        Mode::Store,
+    )
+}
+
+/// Reads a project for what the mode given says.
+fn read_as(
+    handed: Option<&HandOff>,
+    tree: &Tree,
+    listing: Listing,
     mut notices: Vec<Notice>,
     stages: &mut Stages,
+    mode: Mode,
 ) -> Result<Reading, Stop> {
     let files = listing.files.as_slice();
     let marks = stages.time("marks", || marks::apply(files, handed, &mut notices))?;
@@ -155,7 +182,9 @@ pub fn read(
     };
     // The base is read with the same settings as the working tree (duplication spec TUNE-7).
     let duplication = Settings::of(handed);
-    let scripts = scripts::read(tree, files, &marks.data, duplication.lens(), &mut notices, stages)?;
+    // A store's reading looks for no duplication (yak-graph spec HO-2).
+    let lens = duplication.lens().filter(|_| mode == Mode::Checkout);
+    let scripts = scripts::read(tree, files, &marks.data, lens, mode, &mut notices, stages)?;
     let resolver = stages.time("resolve", || Resolver::new(&listing, &packages, &configs));
     let resolutions = stages.time("resolve", || resolver.resolve(tree.root(), &scripts))?;
     let mut entries = stages.time("entries", || {

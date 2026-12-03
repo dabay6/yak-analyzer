@@ -29,6 +29,12 @@ impl Stop {
         line(&self.0)
     }
 
+    /// What failed and what fixes it, without the program's name: where a store's reading skips a
+    /// project's files rather than stopping (yak-graph spec FACT-5, SKIP-1).
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+
     /// What failed, without the fix after the last `;`: at the base, where a file is skipped rather than
     /// fixed (dead-code spec COMMIT-4).
     pub fn reason(&self) -> &str {
