@@ -269,6 +269,43 @@ fn lands_a_use_of_a_vue_components_default_export_on_the_components_star() {
 }
 
 #[test]
+fn lands_a_use_on_the_star_of_a_commonjs_script_beside_its_type_declaration_twin() {
+    let outcome = read(
+        "built-in-twin-star",
+        &[
+            ("src/legacy.js", Kind::Script, "module.exports = function () {};\n"),
+            (
+                "src/legacy.d.ts",
+                Kind::Script,
+                "declare function legacy(): void;\nexport default legacy;\n",
+            ),
+            (
+                "src/main.ts",
+                Kind::Script,
+                "import legacy from './legacy';\nexport const run = legacy;\n",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read");
+    };
+    let main = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/main.ts")
+        .expect("the file was read");
+
+    for landed in ["src/legacy.d.ts.default", "src/legacy.js.*"] {
+        assert!(
+            main.references
+                .contains(&reference("src/main.ts.run", resolved("default", landed), 2)),
+            "{landed}: {:?}",
+            main.references
+        );
+    }
+}
+
+#[test]
 fn reports_the_strings_each_export_uses() {
     let facts = front_end("built-in-strings");
     let api = facts

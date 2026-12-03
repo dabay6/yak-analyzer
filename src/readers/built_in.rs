@@ -181,42 +181,43 @@ fn targets<'s>(
         .and_then(|imports| imports.get(index))
         .map(|resolution| &resolution.outcome)
     {
-        Some(Led::Files(files)) => {
-            let landed: Vec<Target> = landing
-                .of(path, index, &read.imports[index], name)
-                .into_iter()
-                .flat_map(|(file, export)| {
-                    let Some(target) = reading.scripts.read.get(&file) else {
-                        return Vec::new();
-                    };
+        Some(Led::Files(_)) => landing
+            .of(path, index, &read.imports[index], name)
+            .into_iter()
+            .flat_map(|(start, reached)| {
+                let landed: Vec<Target> = reached
+                    .into_iter()
+                    .flat_map(|(file, export)| {
+                        let Some(target) = reading.scripts.read.get(&file) else {
+                            return Vec::new();
+                        };
 
-                    match export {
-                        Some(export) => vec![resolved(&file, target, &export)],
-                        None => std::iter::once(EVERY)
-                            .chain(target.exports.iter().map(|each| each.name.as_str()))
-                            .map(|each| resolved(&file, target, each))
-                            .collect(),
-                    }
-                })
-                .collect();
-
-            if landed.is_empty() {
-                // A name no file declares or passes on, as a Vue component's default export, lands on
-                // the `*` of each file read that the import leads to.
-                files
-                    .iter()
-                    .filter_map(|file| {
-                        reading
-                            .scripts
-                            .read
-                            .get(file)
-                            .map(|target| resolved(file, target, written))
+                        match export {
+                            Some(export) => vec![resolved(&file, target, &export)],
+                            None => std::iter::once(EVERY)
+                                .chain(target.exports.iter().map(|each| each.name.as_str()))
+                                .map(|each| resolved(&file, target, each))
+                                .collect(),
+                        }
                     })
-                    .collect()
-            } else {
-                landed
-            }
-        }
+                    .collect();
+
+                if landed.is_empty() {
+                    // A name a file the import leads to neither declares nor passes on, as a Vue
+                    // component's default export or a CommonJS script's beside its type declaration
+                    // twin, lands on that file's `*` where it was read.
+                    reading
+                        .scripts
+                        .read
+                        .get(start)
+                        .map(|target| resolved(start, target, written))
+                        .into_iter()
+                        .collect()
+                } else {
+                    landed
+                }
+            })
+            .collect(),
         Some(Led::Outside(Place::Builtin)) => Vec::new(),
         Some(Led::Outside(Place::Package { name: package, listed })) => {
             vec![unresolved(written, listed.then(|| package.clone()))]

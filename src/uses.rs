@@ -235,6 +235,9 @@ fn offers(scripts: &Scripts) -> BTreeMap<&str, Offer<'_>> {
         .collect()
 }
 
+/// A file a use reaches, with the export it uses there, or none for every export.
+pub type Landed = (String, Option<String>);
+
 /// Where each place in a script's code that names an import's target lands: the files, and the export
 /// of each, that the use is passed on to (yak-graph spec FACT-1).
 pub struct Landing<'s> {
@@ -253,33 +256,32 @@ impl<'s> Landing<'s> {
         }
     }
 
-    /// Each file a use of an import of the file given reaches, with the export it uses there, or none for
-    /// every export, passed on as a use is (spec USE-2, USE-2a, USE-6). `index` is the import's place in
-    /// its file's list, and `name` the export used, or none for every export.
-    pub fn of(
-        &self,
-        file: &str,
-        index: usize,
-        import: &Import,
-        name: Option<&'s str>,
-    ) -> Vec<(String, Option<String>)> {
+    /// For each file an import of the file given leads to, each file a use of it reaches from there, with
+    /// the export it uses there, or none for every export, passed on as a use is (spec USE-2, USE-2a,
+    /// USE-6). `index` is the import's place in its file's list, and `name` the export used, or none for
+    /// every export.
+    pub fn of(&self, file: &str, index: usize, import: &Import, name: Option<&'s str>) -> Vec<(&'s str, Vec<Landed>)> {
         // A file imported with a query is read as text, which uses all of it and passes nothing on (spec
         // USE-6).
         let text = import.has_query();
         let wanted = if text { Wanted::Every } else { Wanted::through(name) };
-        let work = targets(self.resolved, file, index)
-            .iter()
-            .map(|target| Pending {
-                file: target,
-                wanted,
-                origin: 0,
-                text,
-            })
-            .collect();
 
-        passed(&self.offers, self.resolved, work)
-            .into_iter()
-            .map(|(file, name, _)| (file.to_owned(), name.map(str::to_owned)))
+        targets(self.resolved, file, index)
+            .iter()
+            .map(|target| {
+                let work = vec![Pending {
+                    file: target,
+                    wanted,
+                    origin: 0,
+                    text,
+                }];
+                let reached = passed(&self.offers, self.resolved, work)
+                    .into_iter()
+                    .map(|(file, name, _)| (file.to_owned(), name.map(str::to_owned)))
+                    .collect();
+
+                (target.as_str(), reached)
+            })
             .collect()
     }
 }
