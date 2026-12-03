@@ -179,7 +179,7 @@ pub enum Method {
 }
 
 /// Which argument of a call or attribute.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Position {
     /// The argument at this position, from 0.
     Index(u32),

@@ -56,6 +56,7 @@ mod reading;
 mod resolve;
 mod scripts;
 mod stop;
+mod strings;
 mod timings;
 mod tools;
 mod tree;

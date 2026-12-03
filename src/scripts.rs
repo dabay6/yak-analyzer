@@ -82,7 +82,7 @@ pub fn read(
             None => stages.time("scriptsRead", || tree.read(&file.path)),
         };
 
-        match stages.time("scriptsParse", || one(file, bytes, lens)) {
+        match stages.time("scriptsParse", || one(file, bytes, lens, false)) {
             Ok((read, skipped)) => {
                 notices.extend(skipped.into_iter().map(|each| passed_over(&file.path, each)));
                 scripts.read.insert(file.path.clone(), read);
@@ -212,8 +212,14 @@ fn passed_over(path: &str, skipped: Skipped) -> Notice {
 
 /// Finds the imports of one file from what reading it from its tree gave, with what its reader passed
 /// over. A script's and a Vue component's statement lists are read through the lens, and no other
-/// file's (duplication spec COPY-4).
-fn one(file: &File, bytes: io::Result<Vec<u8>>, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Unread> {
+/// file's (duplication spec COPY-4); with `facts`, the places its code names things and the strings it
+/// uses (yak-graph spec FACT-1).
+fn one(
+    file: &File,
+    bytes: io::Result<Vec<u8>>,
+    lens: Option<&Lens>,
+    facts: bool,
+) -> Result<(Read, Vec<Skipped>), Unread> {
     let path = file.path.as_str();
     let bytes = bytes.map_err(|error| match error.kind() {
         ErrorKind::NotFound => Unread::Gone,
@@ -232,10 +238,10 @@ fn one(file: &File, bytes: io::Result<Vec<u8>>, lens: Option<&Lens>) -> Result<(
 
     // An MDX document and an HTML page hold nothing that fails to parse (spec PARSE-2).
     match file.kind {
-        Kind::Vue => pages::vue(text, lens).map_err(broken),
+        Kind::Vue => pages::vue(text, lens, facts).map_err(broken),
         Kind::Mdx => Ok(pages::mdx(text)),
         Kind::Page => Ok((pages::html(text), Vec::new())),
-        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)))
+        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)), facts)
             .map(|read| (read, Vec::new()))
             .map_err(broken),
     }

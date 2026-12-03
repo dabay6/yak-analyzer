@@ -1,0 +1,549 @@
+//! The string constants a script uses, and where: as a call's argument, as a decorator's, as the value
+//! assigned to a member, or as the value of a declared constant, local, property or object member; each
+//! with its value worked out from the file's own constants where it can be, as a template where it holds
+//! parts known only at run time, and as unknown otherwise (yak-graph spec FACT-1, FACT-2, FACT-4, FACT-7).
+//!
+//! A value is worked out within its file only: a name bound once in the file to a value that can be
+//! worked out stands for that value, and a name imported from another file, a parameter or anything
+//! else is known only at run time.
+
+#[cfg(test)]
+mod tests;
+
+use oxc_ast::AstKind;
+use oxc_ast::ast::{
+    Argument as Passed, AssignmentExpression, AssignmentOperator, AssignmentTarget, BinaryExpression, BinaryOperator,
+    CallExpression, Decorator, Expression, IdentifierReference, NewExpression, ObjectExpression, ObjectPropertyKind,
+    Program, PropertyDefinition, PropertyKind, StaticMemberExpression, TemplateLiteral, VariableDeclarator,
+};
+use oxc_ast_visit::{Visit, walk};
+use oxc_semantic::{AstNode, NodeId, Reference, Semantic, SymbolId};
+use oxc_span::{GetSpan, Span};
+
+use crate::facts::{Argument, Given, Piece, Receiver, Site, Target, Value};
+use crate::hand_off::rules::Position;
+use crate::imports::{Holders, Lines};
+
+/// How many names or calls deep a value or a receiver is followed before it is taken as known only at
+/// run time, so that names bound to each other in a circle end.
+const DEPTH: usize = 32;
+
+/// One string a script uses, and where.
+#[derive(Debug, PartialEq)]
+pub struct Text {
+    /// Its value.
+    pub value: Value,
+    /// How it is used.
+    pub site: Site,
+    /// The line it is on, counted from one.
+    pub line: usize,
+    /// The file's own exports whose declaration holds it; none when it lies outside every one.
+    pub within: Vec<String>,
+}
+
+/// The strings a parsed script uses, in the order of the code.
+pub fn find<'a>(program: &Program<'a>, semantic: &Semantic<'a>, lines: &Lines<'_>, holders: &Holders) -> Vec<Text> {
+    let mut finder = Finder {
+        semantic,
+        lines,
+        holders,
+        declared: Vec::new(),
+        found: Vec::new(),
+    };
+
+    finder.visit_program(program);
+
+    finder.found
+}
+
+/// Walks a program and collects its strings.
+struct Finder<'s, 'a> {
+    semantic: &'s Semantic<'a>,
+    lines: &'s Lines<'s>,
+    holders: &'s Holders,
+    /// The object literals a declaration's value holds, whose members are declared rather than assigned.
+    declared: Vec<Span>,
+    found: Vec<Text>,
+}
+
+impl<'a> Finder<'_, 'a> {
+    /// Records a string at the offset given.
+    fn found(&mut self, value: Value, site: Site, offset: u32) {
+        self.found.push(Text {
+            value,
+            site,
+            line: self.lines.at(offset),
+            within: self.holders.of(offset),
+        });
+    }
+
+    /// Records each argument of a call that may be a string, up to the first spread, which leaves the
+    /// positions after it unknown.
+    fn called(&mut self, callee: &Expression<'a>, arguments: &[Passed<'a>]) {
+        let Some(name) = written(callee) else {
+            return;
+        };
+        let receiver = self.receiver(callee, 0);
+
+        for (position, argument) in (0..).zip(arguments) {
+            let Some(expression) = argument.as_expression() else {
+                break;
+            };
+
+            if let Some(value) = self.value(expression, 0) {
+                let site = Site::Argument(Argument {
+                    call: target(name.clone()),
+                    position: Position::Index(position),
+                    receiver: receiver.clone(),
+                });
+
+                self.found(value, site, expression.span().start);
+            }
+        }
+    }
+
+    /// The call whose result a call is made on, in turn, when its callee is a member of one: directly, or
+    /// through a name bound once, in the same function, to its result.
+    fn receiver(&self, callee: &Expression<'a>, depth: usize) -> Option<Box<Receiver>> {
+        let Expression::StaticMemberExpression(member) = callee.get_inner_expression() else {
+            return None;
+        };
+        let call = self.made_by(&member.object, depth)?;
+
+        Some(Box::new(Receiver {
+            call: target(written(&call.callee)?),
+            strings: self.given(&call.arguments),
+            outer: self.receiver(&call.callee, depth + 1),
+        }))
+    }
+
+    /// The call an expression is the result of: the call itself, or the call a name is bound to once, in
+    /// the same function as the expression.
+    fn made_by(&self, object: &'a Expression<'a>, depth: usize) -> Option<&'a CallExpression<'a>> {
+        if depth > DEPTH {
+            return None;
+        }
+
+        match object.get_inner_expression() {
+            Expression::CallExpression(call) => Some(call),
+            Expression::Identifier(identifier) => {
+                let declarator = self.bound_once(identifier)?;
+                let same = self.function_of(identifier.node_id.get()) == self.function_of(declarator.node_id.get());
+
+                match declarator.init.as_ref().map(Expression::get_inner_expression) {
+                    Some(Expression::CallExpression(call)) if same => Some(call),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The node of the function or arrow function that holds a node, or none at the top of the script.
+    fn function_of(&self, node: NodeId) -> Option<NodeId> {
+        self.semantic
+            .nodes()
+            .ancestors(node)
+            .find(|ancestor| {
+                matches!(
+                    ancestor.kind(),
+                    AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+                )
+            })
+            .map(AstNode::id)
+    }
+
+    /// The arguments of a receiver's call that may be strings, each with its position.
+    fn given(&self, arguments: &[Passed<'a>]) -> Vec<Given> {
+        let mut given = Vec::new();
+
+        for (position, argument) in (0..).zip(arguments) {
+            let Some(expression) = argument.as_expression() else {
+                break;
+            };
+
+            if let Some(value) = self.value(expression, 0) {
+                given.push(Given {
+                    position: Position::Index(position),
+                    value,
+                });
+            }
+        }
+
+        given
+    }
+
+    /// The declarator that binds a name, when the name is bound by one and never assigned again.
+    fn bound_once(&self, identifier: &IdentifierReference<'a>) -> Option<&'a VariableDeclarator<'a>> {
+        let scoping = self.semantic.scoping();
+        let symbol: SymbolId = scoping.get_reference(identifier.reference_id()).symbol_id()?;
+
+        if scoping.get_resolved_references(symbol).any(Reference::is_write) {
+            return None;
+        }
+
+        match self.semantic.nodes().kind(scoping.symbol_declaration(symbol)) {
+            AstKind::VariableDeclarator(declarator) => Some(declarator),
+            _ => None,
+        }
+    }
+
+    /// The value of an expression that may be a string: a constant, a template, or unknown; none for one
+    /// that is never a string, as a number, a function or an object.
+    fn value(&self, expression: &Expression<'a>, depth: usize) -> Option<Value> {
+        if depth > DEPTH {
+            return Some(Value::Unknown);
+        }
+
+        match expression.get_inner_expression() {
+            Expression::StringLiteral(literal) => Some(Value::Constant(literal.value.display().to_string())),
+            Expression::TemplateLiteral(template) => Some(self.template(template, depth)),
+            Expression::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => self.sum(sum, depth),
+            Expression::Identifier(identifier) => self.named(identifier, depth),
+            Expression::StaticMemberExpression(member) => Some(self.member(member, depth).unwrap_or(Value::Unknown)),
+            Expression::NumericLiteral(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::BigIntLiteral(_)
+            | Expression::RegExpLiteral(_)
+            | Expression::ObjectExpression(_)
+            | Expression::ArrayExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::FunctionExpression(_)
+            | Expression::ClassExpression(_)
+            | Expression::JSXElement(_)
+            | Expression::JSXFragment(_) => None,
+            _ => Some(Value::Unknown),
+        }
+    }
+
+    /// The value of a name: the value it is bound to once, where it is bound to one in the file; none for
+    /// `undefined`; unknown otherwise.
+    fn named(&self, identifier: &IdentifierReference<'a>, depth: usize) -> Option<Value> {
+        let scoping = self.semantic.scoping();
+
+        if scoping.get_reference(identifier.reference_id()).symbol_id().is_none() && identifier.name == "undefined" {
+            return None;
+        }
+
+        match self
+            .bound_once(identifier)
+            .and_then(|declarator| declarator.init.as_ref())
+        {
+            Some(init) => self.value(init, depth + 1),
+            None => Some(Value::Unknown),
+        }
+    }
+
+    /// The value of a member read by its name off an object literal a name is bound to once.
+    fn member(&self, member: &StaticMemberExpression<'a>, depth: usize) -> Option<Value> {
+        let object = self.object_of(&member.object, depth + 1)?;
+
+        self.value(property(object, &member.property.name)?, depth + 1)
+    }
+
+    /// The object literal an expression stands for: one a name is bound to once, or a member of one.
+    fn object_of(&self, expression: &Expression<'a>, depth: usize) -> Option<&'a ObjectExpression<'a>> {
+        if depth > DEPTH {
+            return None;
+        }
+
+        let value = match expression.get_inner_expression() {
+            Expression::Identifier(identifier) => self.bound_once(identifier)?.init.as_ref()?,
+            Expression::StaticMemberExpression(member) => {
+                property(self.object_of(&member.object, depth + 1)?, &member.property.name)?
+            }
+            _ => return None,
+        };
+
+        match value.get_inner_expression() {
+            Expression::ObjectExpression(object) => Some(object),
+            _ => None,
+        }
+    }
+
+    /// A template literal's value: its text, with each part worked out where it can be and a hole where
+    /// it cannot.
+    fn template(&self, template: &TemplateLiteral<'a>, depth: usize) -> Value {
+        let mut pieces = Vec::new();
+
+        for (index, quasi) in template.quasis.iter().enumerate() {
+            let text = quasi
+                .value
+                .cooked
+                .map_or_else(|| quasi.value.raw.to_string(), |cooked| cooked.display().to_string());
+
+            pieces.push(Piece::Literal(text));
+
+            if let Some(expression) = template.expressions.get(index) {
+                pieces.extend(self.pieces(expression, depth));
+            }
+        }
+
+        joined(pieces)
+    }
+
+    /// The value of `+` when either side may be a string: its sides joined, each a hole where it is known
+    /// only at run time; none when neither side is ever a string.
+    fn sum(&self, sum: &BinaryExpression<'a>, depth: usize) -> Option<Value> {
+        let left = self.value(&sum.left, depth + 1);
+        let right = self.value(&sum.right, depth + 1);
+        let text = |value: &Option<Value>| matches!(value, Some(Value::Constant(_) | Value::Template(_)));
+
+        if !text(&left) && !text(&right) {
+            return left.or(right).map(|_| Value::Unknown);
+        }
+
+        let mut pieces = parts(left);
+
+        pieces.extend(parts(right));
+
+        Some(joined(pieces))
+    }
+
+    /// The pieces an expression in a template stands for.
+    fn pieces(&self, expression: &Expression<'a>, depth: usize) -> Vec<Piece> {
+        parts(self.value(expression, depth + 1))
+    }
+
+    /// Records the members of an object literal a declaration's value holds, each named by its path from
+    /// the object, as `items.byId`; an object it holds is followed in turn.
+    fn members(&mut self, object: &ObjectExpression<'a>, path: &str) {
+        self.declared.push(object.span);
+
+        for property in &object.properties {
+            let ObjectPropertyKind::ObjectProperty(property) = property else {
+                continue;
+            };
+            let Some(key) = property
+                .key
+                .static_name()
+                .filter(|_| property.kind == PropertyKind::Init)
+            else {
+                continue;
+            };
+            let named = if path.is_empty() {
+                key.display().to_string()
+            } else {
+                format!("{path}.{}", key.display())
+            };
+
+            match property.value.get_inner_expression() {
+                Expression::ObjectExpression(inner) => self.members(inner, &named),
+                value => {
+                    if let Some(value) = textual(self.value(value, 0)) {
+                        self.found(value, Site::Declared(named), property.value.span().start);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Records the value a declaration gives a name: an object literal's members, or a string.
+    fn declares(&mut self, name: String, value: &Expression<'a>) {
+        match value.get_inner_expression() {
+            Expression::ObjectExpression(object) => self.members(object, ""),
+            inner => {
+                if let Some(value) = textual(self.value(inner, 0)) {
+                    self.found(value, Site::Declared(name), inner.span().start);
+                }
+            }
+        }
+    }
+}
+
+impl<'a> Visit<'a> for Finder<'_, 'a> {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        self.called(&call.callee, &call.arguments);
+
+        walk::walk_call_expression(self, call);
+    }
+
+    fn visit_new_expression(&mut self, call: &NewExpression<'a>) {
+        self.called(&call.callee, &call.arguments);
+
+        walk::walk_new_expression(self, call);
+    }
+
+    fn visit_decorator(&mut self, decorator: &Decorator<'a>) {
+        let (callee, arguments) = match decorator.expression.get_inner_expression() {
+            Expression::CallExpression(call) => (&call.callee, Some(&call.arguments)),
+            callee => (callee, None),
+        };
+        let Some(name) = written(callee) else {
+            walk::walk_decorator(self, decorator);
+            return;
+        };
+        let attribute = |position| Site::Attribute {
+            name: target(name.clone()),
+            position: Position::Index(position),
+        };
+
+        match arguments {
+            // A decorator given no argument is a use of the empty string as its first (yak-graph spec
+            // FACT-7).
+            None => self.found(Value::Constant(String::new()), attribute(0), decorator.span.start),
+            Some(arguments) if arguments.is_empty() => {
+                self.found(Value::Constant(String::new()), attribute(0), decorator.span.start);
+            }
+            Some(arguments) => {
+                for (position, argument) in (0..).zip(arguments.iter()) {
+                    let Some(expression) = argument.as_expression() else {
+                        break;
+                    };
+
+                    if let Some(value) = self.value(expression, 0) {
+                        self.found(value, attribute(position), expression.span().start);
+                    }
+                }
+
+                for argument in arguments {
+                    self.visit_argument(argument);
+                }
+            }
+        }
+    }
+
+    fn visit_variable_declarator(&mut self, declarator: &VariableDeclarator<'a>) {
+        if let (Some(identifier), Some(init)) = (declarator.id.get_binding_identifier(), &declarator.init) {
+            let once = !self
+                .semantic
+                .scoping()
+                .get_resolved_references(identifier.symbol_id())
+                .any(Reference::is_write);
+
+            if once {
+                self.declares(identifier.name.to_string(), init);
+            }
+        }
+
+        walk::walk_variable_declarator(self, declarator);
+    }
+
+    fn visit_property_definition(&mut self, property: &PropertyDefinition<'a>) {
+        if let (Some(name), Some(value)) = (property.key.static_name(), &property.value) {
+            self.declares(name.display().to_string(), value);
+        }
+
+        walk::walk_property_definition(self, property);
+    }
+
+    fn visit_object_expression(&mut self, object: &ObjectExpression<'a>) {
+        // The members of an object a declaration holds are declared, and found with it.
+        if !self.declared.contains(&object.span) {
+            for property in &object.properties {
+                if let ObjectPropertyKind::ObjectProperty(property) = property
+                    && property.kind == PropertyKind::Init
+                    && let Some(key) = property.key.static_name()
+                    && let Some(value) = textual(self.value(&property.value, 0))
+                {
+                    self.found(
+                        value,
+                        Site::Assigned(key.display().to_string()),
+                        property.value.span().start,
+                    );
+                }
+            }
+        }
+
+        walk::walk_object_expression(self, object);
+    }
+
+    fn visit_assignment_expression(&mut self, assignment: &AssignmentExpression<'a>) {
+        if assignment.operator == AssignmentOperator::Assign
+            && let AssignmentTarget::StaticMemberExpression(member) = &assignment.left
+            && let Some(value) = textual(self.value(&assignment.right, 0))
+        {
+            self.found(
+                value,
+                Site::Assigned(member.property.name.to_string()),
+                assignment.right.span().start,
+            );
+        }
+
+        walk::walk_assignment_expression(self, assignment);
+    }
+}
+
+/// The name a callee is written as: a name, or members read by name off one, as `api.items.get`; only
+/// the names after anything else, as `get` in `client().get`; none for any other callee.
+fn written(callee: &Expression<'_>) -> Option<String> {
+    match callee.get_inner_expression() {
+        Expression::Identifier(identifier) => Some(identifier.name.to_string()),
+        Expression::StaticMemberExpression(member) => Some(match written(&member.object) {
+            Some(before) => format!("{before}.{}", member.property.name),
+            None => member.property.name.to_string(),
+        }),
+        _ => None,
+    }
+}
+
+/// The value an object literal gives the member of the name given: the last it writes, as JavaScript
+/// keeps it.
+fn property<'a>(object: &'a ObjectExpression<'a>, name: &str) -> Option<&'a Expression<'a>> {
+    object.properties.iter().rev().find_map(|property| match property {
+        ObjectPropertyKind::ObjectProperty(property)
+            if property.kind == PropertyKind::Init
+                && property
+                    .key
+                    .static_name()
+                    .is_some_and(|key| key.display().to_string() == name) =>
+        {
+            Some(&property.value)
+        }
+        _ => None,
+    })
+}
+
+/// A call's name as the script writes it, which the reader does not resolve.
+fn target(name: String) -> Target {
+    Target {
+        name,
+        full: None,
+        namespaces: Vec::new(),
+        arity: 0,
+        package: None,
+    }
+}
+
+/// A value that is a constant or a template; none for one known only at run time, or never a string.
+fn textual(value: Option<Value>) -> Option<Value> {
+    value.filter(|value| !matches!(value, Value::Unknown))
+}
+
+/// The pieces a value stands for in a template: its text, its own pieces, or a hole.
+fn parts(value: Option<Value>) -> Vec<Piece> {
+    match value {
+        Some(Value::Constant(text)) => vec![Piece::Literal(text)],
+        Some(Value::Template(pieces)) => pieces,
+        Some(Value::Unknown) | None => vec![Piece::Hole],
+    }
+}
+
+/// Pieces joined into a value: their text, when no hole is among them; a template otherwise, with text
+/// that is side by side joined and empty text left out.
+fn joined(pieces: Vec<Piece>) -> Value {
+    let mut joined: Vec<Piece> = Vec::new();
+
+    for piece in pieces {
+        match (joined.last_mut(), piece) {
+            (_, Piece::Literal(text)) if text.is_empty() => {}
+            (Some(Piece::Literal(before)), Piece::Literal(text)) => before.push_str(&text),
+            (_, piece) => joined.push(piece),
+        }
+    }
+
+    if joined.iter().any(|piece| matches!(piece, Piece::Hole)) {
+        Value::Template(joined)
+    } else {
+        Value::Constant(
+            joined
+                .into_iter()
+                .map(|piece| match piece {
+                    Piece::Literal(text) => text,
+                    Piece::Hole => String::new(),
+                })
+                .collect(),
+        )
+    }
+}
