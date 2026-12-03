@@ -169,10 +169,7 @@ internal sealed class CSharpProject
     ];
 
     /// <summary>A project with no project file: the C# files under no <c>.csproj</c>.</summary>
-    public CSharpProject()
-    {
-        Name = "loose";
-    }
+    public CSharpProject() => Name = "loose";
 
     /// <summary>A project from its project file and the files above it that it takes settings from.</summary>
     /// <param name="file">The <c>.csproj</c>.</param>
