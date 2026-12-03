@@ -504,6 +504,7 @@ pub fn argument_of(nodes: &AstNodes<'_>, node: NodeId) -> Option<Argument> {
     for ancestor in nodes.ancestors(node) {
         let (callee, arguments) = match ancestor.kind() {
             AstKind::ParenthesizedExpression(_)
+            | AstKind::ChainExpression(_)
             | AstKind::TSAsExpression(_)
             | AstKind::TSSatisfiesExpression(_)
             | AstKind::TSTypeAssertion(_)

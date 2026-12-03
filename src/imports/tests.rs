@@ -107,6 +107,19 @@ export function three() { return GetItem(all.ListItems, log.write); }
 }
 
 #[test]
+fn records_the_call_a_member_read_through_optional_chaining_is_an_argument_of() {
+    let script = "\
+import * as routes from './routes';
+export function one() { return send(routes?.item); }
+";
+
+    assert_eq!(
+        refers("src/api.ts", script),
+        vec![argument(import(0, Some("item"), 2, &["one"]), "send", 0)]
+    );
+}
+
+#[test]
 fn records_the_places_of_a_vue_components_blocks_and_template_counted_in_the_file() {
     let component = "\
 <template>
