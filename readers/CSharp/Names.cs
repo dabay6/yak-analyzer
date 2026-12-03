@@ -13,6 +13,8 @@ using System;
 /// <summary>How the facts name a symbol.</summary>
 internal static class Names
 {
+    #region Public Methods
+
     /// <summary>
     /// A symbol's full name: its namespace, or the full name of the type it is declared in, then its simple
     /// name, joined by <c>.</c>; a constructor is its type, and a property's accessor its property.
@@ -52,6 +54,10 @@ internal static class Names
         Normal(symbol) is INamedTypeSymbol { TypeKind: not TypeKind.Error } or IMethodSymbol { MethodKind: not MethodKind.LocalFunction and not MethodKind.AnonymousFunction }
             or IPropertySymbol or IFieldSymbol or IEventSymbol;
 
+    #endregion
+
+    #region Private Methods
+
     /// <summary>The symbol a use names, as the facts name it: a generic's definition, a constructor's type, an accessor's property, an extension method as declared.</summary>
     private static ISymbol Normal(ISymbol symbol) =>
         symbol switch
@@ -62,4 +68,6 @@ internal static class Names
             IMethodSymbol { ReducedFrom: { } reduced } => reduced.OriginalDefinition,
             _ => symbol.OriginalDefinition,
         };
+
+    #endregion
 }
