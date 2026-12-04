@@ -165,12 +165,7 @@ pub fn unresolved(facts: &Facts) -> usize {
 /// How many call ends of the graph matched nothing, of each kind.
 pub fn unmatched(graph: &Graph) -> Unmatched {
     let mut counted = Unmatched::default();
-    let at_run_time = graph.ends.iter().filter(|end| {
-        matches!(
-            end.kind,
-            EndKind::Call { path: None, .. } | EndKind::ProcedureCall { name: None }
-        )
-    });
+    let at_run_time = graph.ends.iter().filter(|end| end.made_at_run_time());
 
     for kind in at_run_time
         .map(|end| &end.kind)
