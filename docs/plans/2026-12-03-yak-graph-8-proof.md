@@ -355,8 +355,8 @@ fn skips_the_files_it_takes_when_a_package_json_cannot_be_read() {
 #[test]
 fn reports_the_source_each_entry_point_of_a_published_package_leads_to_and_the_one_an_import_names() {
     // `.` and each subpath `exports` names without a `*` lead to their source, build output mapped back to
-    // it; a pattern and an entry point that leads to no file are left out. An import of a listed package keeps the entry point it
-    // names after the package's name (yak-graph spec LINK-4).
+    // it; a pattern and an entry point that leads to no file are left out. An import of a listed package
+    // keeps the entry point it names after the package's name (yak-graph spec LINK-4).
     let manifest = r#"{
   "name": "@acme/ui",
   "version": "1.2.3",
@@ -1022,6 +1022,8 @@ pub fn ends(index: &Index<'_>) -> Vec<End> {
 /// ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range of the dependency given, the
 /// project's first entry for the package.
 fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>, &Published)]) -> Vec<Link> {
+    let mut links = Vec::new();
+
 =======
     (links, unmatched)
 }
@@ -1030,10 +1032,11 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
 /// point the publisher's source serves, the export of the name it uses in that source, or all of the
 /// file; otherwise the symbol of the name it is written as, in full, under each namespace it may be in,
 /// or as written, in each publisher's source; or each publisher's package as a whole when none declares
-/// one. One landing is exact, several
-/// ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range of the dependency given, the
-/// project's first entry for the package.
+/// one. One landing is exact, several ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range
+/// of the dependency given, the project's first entry for the package.
 fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>, &Published)]) -> Vec<Link> {
+    let mut links = Vec::new();
+
 >>>>>>> replace
 <<<<<<< find
             let mut targets: Vec<(Place, LinkKind)> = publishers
@@ -1391,6 +1394,27 @@ use stores::{csharp, member, places, run, sql, store, text};
 
 /// A store of one TypeScript project, `acme/web`, whose `src/app.ts` calls `greet` from `src/greet.ts`,
 /// in the test's folder of the name given.
+>>>>>>> replace
+<<<<<<< find
+    (web, hand_off)
+}
+
+/// A store of a C# project, `acme/api`, which publishes a package and whose method `Acme.Items.Get` runs the procedure `dbo.GetItem`
+/// that a SQL project, `acme/db`, declares, with the readers this repository builds, in the test's folders
+/// whose names begin with the name given.
+fn procedures(name: &str) -> (Project, Project, String) {
+    let api = Project::new(&format!("{name}-api"));
+    let db = Project::new(&format!("{name}-db"));
+=======
+    (web, hand_off)
+}
+
+/// A store of a C# project, `acme/api`, which publishes a package and whose method `Acme.Items.Get` runs
+/// the procedure `dbo.GetItem` that a SQL project, `acme/db`, declares, with the readers this repository
+/// builds, in the test's folders whose names begin with the name given.
+fn procedures(name: &str) -> (Project, Project, String) {
+    let api = Project::new(&format!("{name}-api"));
+    let db = Project::new(&format!("{name}-db"));
 >>>>>>> replace
 <<<<<<< find
     (api, db, hand_off)
@@ -1910,12 +1934,7 @@ fn a_front_end_that_uses_a_package_another_project_publishes_is_reached_through_
         .commit();
 
     let hand_off = proof.hand_off(&[member("acme/ui", &ui, &json!([]))], csharp());
-    let answer = printed(&run(
-        &proof.web,
-        "impact",
-        &hand_off,
-        &["--project", "acme/ui", "--path", "src/button.ts", "--json"],
-    ));
+    let answer = proof.impact(&hand_off, "acme/ui", "src/button.ts");
     let package = json!({
         "kind": "link",
         "link": { "kind": "package", "range": "^1.2.0", "version": "1.2.3" },
