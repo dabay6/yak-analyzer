@@ -99,6 +99,11 @@ jobs:
         with:
           node-version: 22.18.0
           package-manager-cache: false
+      # The container's user does not own the checkout, so git refuses it unless told it is safe; the scripts'
+      # tests read the readers' commits with git.
+      - name: Trust the checkout where a container runs the job
+        if: matrix.image != ''
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install rustup where the image has none
         if: matrix.image != ''
         run: |
