@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
-import { MAIN_DIR, PACKAGE_DIRS, PUBLISHER, REGISTRY, ROOT, TARGETS } from './lib/run.mjs';
+import { MAIN_DIR, npm, PACKAGE_DIRS, PUBLISHER, REGISTRY, ROOT, TARGETS } from './lib/run.mjs';
 
 /** The script that publishes, and tries the publishing. */
 const SCRIPT = join(ROOT, 'scripts', 'dry-run-publish.mjs');
@@ -45,6 +45,22 @@ test('the packages are published platform packages first and the main package la
   assert.equal(PACKAGE_DIRS.length, 6);
   assert.equal(PACKAGE_DIRS.at(-1), MAIN_DIR);
   assert.deepEqual(PACKAGE_DIRS.slice(0, 5).map((dir) => basename(dir)), TARGETS);
+});
+
+test('no package ships a brand file: no image, nothing from docs/brand and no brand notice (yak-brand LIC-3)', () => {
+  for (const dir of PACKAGE_DIRS) {
+    const packed = npm('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: dir });
+
+    assert.equal(packed.status, 0, `${basename(dir)}: ${packed.stderr}`);
+
+    const paths = JSON.parse(packed.stdout)[0].files.map(({ path }) => path);
+
+    assert.ok(paths.includes('package.json'), basename(dir));
+
+    for (const path of paths) {
+      assert.doesNotMatch(path, /(?:^|\/)(?:docs|brand)\/|\.(?:svg|png|ico)$|NOTICE/iu, `${basename(dir)} ships ${path}`);
+    }
+  }
 });
 
 test('the targets are the folders under npm/platforms', () => {
