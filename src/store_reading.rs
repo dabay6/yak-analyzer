@@ -90,8 +90,7 @@ pub fn read(hand_off: &Path) -> Result<StoreReading, Stop> {
                 .projects
                 .iter()
                 .find(|project| project.id == read.id)
-                .map(|project| project.root.clone())
-                .unwrap_or_default();
+                .map_or_default(|project| project.root.clone());
             // A project git cannot list is skipped whole, and its answer says git could not tell its
             // commit.
             let state = git::state(&folder).ok();
