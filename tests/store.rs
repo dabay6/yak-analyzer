@@ -1,6 +1,6 @@
 //! Runs `impact` and `links` on stores of made-up projects, each a git repository of its own, read by the
 //! built-in reader and by the C# and SQL readers this repository builds (yak-graph spec CMD-1 to CMD-4,
-//! IMP-1 to IMP-5, SCOPE-1 to SCOPE-3, HO-4, AMD-2).
+//! IMP-1 to IMP-5, IMP-7, SCOPE-1 to SCOPE-3, HO-4, AMD-2, TEST-7).
 
 #[expect(
     dead_code,
@@ -307,4 +307,237 @@ fn impact_writes_the_time_each_reader_took_when_the_timings_are_asked_for() {
 
     assert!(line["timings"]["print"].is_u64(), "{line}");
     assert!(line["timings"]["total"].is_u64(), "{line}");
+}
+
+/// The files of an answer's places in the project given that a package publishes: each place reached
+/// last as the package the step before is part of.
+fn packages_reached(document: &Value, project: &str) -> Vec<String> {
+    document["affected"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter(|affected| {
+            affected["place"]["project"] == project
+                && affected["chain"]
+                    .as_array()
+                    .and_then(|chain| chain.last())
+                    .is_some_and(|step| step["how"] == json!({ "kind": "published" }))
+        })
+        .map(|affected| affected["place"]["file"].as_str().expect("a file").to_owned())
+        .collect()
+}
+
+#[test]
+fn a_change_in_one_workspace_package_reaches_its_package_and_not_the_other_one() {
+    let shop = Project::new("store-workspace-packages");
+
+    shop.write(
+        "package.json",
+        "{ \"name\": \"shop\", \"private\": true, \"version\": \"0.0.0\" }\n",
+    )
+    .write("pnpm-workspace.yaml", "packages:\n  - \"packages/*\"\n")
+    .write(
+        "packages/a/package.json",
+        "{ \"name\": \"@x/a\", \"version\": \"1.0.0\", \"main\": \"src/a.ts\" }\n",
+    )
+    .write("packages/a/src/a.ts", "export const a = 1;\n")
+    .write(
+        "packages/b/package.json",
+        "{ \"name\": \"@x/b\", \"version\": \"1.0.0\", \"main\": \"src/b.ts\" }\n",
+    )
+    .write("packages/b/src/b.ts", "export const b = 2;\n")
+    .commit();
+
+    let hand_off = store(&shop.home, &[member("acme/shop", &shop, &json!([]))], &[]);
+    let document = printed(&run(
+        &shop,
+        "impact",
+        &hand_off,
+        &["--project", "acme/shop", "--path", "packages/a/src/a.ts", "--json"],
+    ));
+
+    assert_eq!(
+        packages_reached(&document, "acme/shop"),
+        ["packages/a/package.json"],
+        "{document}"
+    );
+}
+
+#[test]
+fn a_change_in_one_csharp_project_reaches_its_package_and_not_another_projects() {
+    let services = Project::new("store-csharp-packages");
+    let csproj = |id: &str| {
+        format!(
+            "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    \
+             <TargetFramework>net10.0</TargetFramework>\n    <PackageId>{id}</PackageId>\n  \
+             </PropertyGroup>\n</Project>\n"
+        )
+    };
+
+    services
+        .write("Orders/Orders.csproj", &csproj("Acme.Orders"))
+        .write(
+            "Orders/Place.cs",
+            "namespace Acme.Orders;\n\npublic class Place\n{\n    public int Run() => 1;\n}\n",
+        )
+        .write("Billing/Billing.csproj", &csproj("Acme.Billing"))
+        .write(
+            "Billing/Charge.cs",
+            "namespace Acme.Billing;\n\npublic class Charge\n{\n    public int Run() => 2;\n}\n",
+        )
+        .commit();
+
+    let hand_off = store(
+        &services.home,
+        &[member("acme/services", &services, &json!([]))],
+        &[csharp()],
+    );
+    let document = printed(&run(
+        &services,
+        "impact",
+        &hand_off,
+        &["--project", "acme/services", "--path", "Orders/Place.cs", "--json"],
+    ));
+
+    assert_eq!(
+        packages_reached(&document, "acme/services"),
+        ["Orders/Orders.csproj"],
+        "{document}"
+    );
+}
+
+/// A store of one front end in a pnpm workspace, `acme/web`, whose app's tsconfig extends a shared config
+/// a workspace package serves through its `exports`, and whose route constants are members of an exported
+/// object, read by files that call, read and destructure them (yak-graph spec TEST-7).
+fn members(name: &str) -> (Project, String) {
+    let web = Project::new(name);
+
+    web.write("package.json", r#"{ "name": "root", "private": true }"#)
+        .write("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - packages/*\n")
+        .write(
+            "packages/cfg/package.json",
+            r#"{ "name": "@acme/cfg", "private": true, "exports": { "./lib": "./src/lib.json" } }"#,
+        )
+        .write("packages/cfg/src/lib.json", r#"{ "extends": "./base.json" }"#)
+        .write(
+            "packages/cfg/src/base.json",
+            r#"{ "compilerOptions": { "strict": true } }"#,
+        )
+        .write("apps/web/package.json", r#"{ "name": "web", "private": true }"#)
+        .write(
+            "apps/web/tsconfig.json",
+            r#"{ "extends": "@acme/cfg/lib", "include": ["src"] }"#,
+        )
+        .write(
+            "apps/web/src/uri.ts",
+            "export const Uri = {\n  billing: { run: 'billing/run/report' },\n  other: { x: 'x/y' },\n};\n",
+        )
+        .write(
+            "apps/web/src/pay.ts",
+            "import { Uri } from './uri';\n\nexport const pay = (instance) => instance.post(Uri.billing.run, {});\n",
+        )
+        .write(
+            "apps/web/src/page.ts",
+            "import { pay } from './pay';\n\nexport const page = (client) => pay(client);\n",
+        )
+        .write(
+            "apps/web/src/other.ts",
+            "import { Uri } from './uri';\n\nexport const other = () => fetch(Uri.other.x);\n",
+        )
+        .write(
+            "apps/web/src/pick.ts",
+            "import { Uri } from './uri';\n\nexport const pick = () => {\n  const { billing } = Uri;\n\n  \
+             return billing;\n};\n",
+        )
+        .commit();
+
+    let rules = json!([{
+        "pack": "generic",
+        "kind": "httpCall",
+        "calls": [{ "name": "post", "method": "POST", "argument": 0 }]
+    }]);
+    let hand_off = store(&web.home, &[member("acme/web", &web, &rules)], &[]);
+
+    (web, hand_off)
+}
+
+#[test]
+fn a_call_given_an_exported_objects_member_is_a_call_end_of_its_value() {
+    let (web, hand_off) = members("store-member-call");
+    let document = printed(&run(&web, "links", &hand_off, &[]));
+    let ends: Vec<&Value> = document["ends"]
+        .as_array()
+        .expect("a list of ends")
+        .iter()
+        .filter(|end| end["kind"] == "call")
+        .collect();
+
+    // The call passes `Uri.billing.run`, whose value the reader works out through the import, and the
+    // app's TypeScript is read through the shared config the workspace package serves (yak-graph spec
+    // FACT-9, FACT-10, EXT-1).
+    assert_eq!(
+        ends,
+        [&json!({
+            "place": {
+                "project": "acme/web",
+                "file": "apps/web/src/pay.ts",
+                "symbol": "apps/web/src/pay.ts.pay",
+                "line": 3
+            },
+            "kind": "call",
+            "method": "POST",
+            "path": "billing/run/report"
+        })],
+        "{document}"
+    );
+}
+
+#[test]
+fn a_change_to_an_exported_objects_member_reaches_only_the_places_that_read_it_or_its_objects() {
+    let (web, hand_off) = members("store-member-impact");
+    let document = printed(&run(
+        &web,
+        "impact",
+        &hand_off,
+        &[
+            "--project",
+            "acme/web",
+            "--path",
+            "apps/web/src/uri.ts",
+            "--symbol",
+            "Uri.billing.run",
+            "--json",
+        ],
+    ));
+    let symbols = |list: &Value| -> Vec<String> {
+        places(list)
+            .into_iter()
+            .filter_map(|(_, _, symbol)| symbol.as_str().map(str::to_owned))
+            .collect()
+    };
+
+    // Nothing of the project is skipped: its tsconfig's `extends` is found (yak-graph spec EXT-1).
+    assert_eq!(document["projects"][0]["skips"], json!([]), "{document}");
+    assert_eq!(symbols(&document["changed"]), ["apps/web/src/uri.ts.Uri.billing.run"]);
+
+    // The call that passes the member and its user, and the objects that hold the member with the
+    // destructuring of one of them; never the reader of the other member (yak-graph spec IMP-8).
+    let affected = symbols(&document["affected"]);
+
+    for reached in [
+        "apps/web/src/uri.ts.Uri",
+        "apps/web/src/uri.ts.Uri.billing",
+        "apps/web/src/pay.ts.pay",
+        "apps/web/src/page.ts.page",
+        "apps/web/src/pick.ts.pick",
+    ] {
+        assert!(affected.iter().any(|symbol| symbol == reached), "{reached}: {document}");
+    }
+
+    assert!(
+        !affected
+            .iter()
+            .any(|symbol| symbol.starts_with("apps/web/src/other.ts")),
+        "{document}"
+    );
 }

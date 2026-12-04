@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use super::BuiltIn;
 use crate::facts::{
-    Argument, Dependency, Ecosystem, Entry, Facts, Published, Reference, Site, StringUse, Target, Unparsed, Value,
+    Argument, Dependency, Ecosystem, Entry, Facts, Piece, Published, Reference, Site, StringUse, Target, Unparsed,
+    Value,
 };
 use crate::files::{File, Kind, Listing};
 use crate::hand_off::rules::Position;
@@ -198,6 +199,9 @@ fn reports_each_file_and_its_exports_with_star_for_the_files_own_code() {
                     "src/routes.ts.*@1".to_owned(),
                     "src/routes.ts.Uri@1".to_owned(),
                     "src/routes.ts.BASE@2".to_owned(),
+                    // Each member of an exported object is a symbol of its own (yak-graph spec FACT-9).
+                    "src/routes.ts.Uri.items@1".to_owned(),
+                    "src/routes.ts.Uri.items.byId@1".to_owned(),
                 ]
             ),
         ]
@@ -230,8 +234,13 @@ fn reports_each_use_from_the_export_that_holds_it_to_where_it_lands() {
         vec![
             reference("src/api.ts.load", resolved("*", "src/api.ts.*"), 5),
             reference("src/api.ts.other", resolved("*", "src/api.ts.*"), 7),
+            // A read of an exported object's member by its path names that member (yak-graph spec FACT-9).
             passed(
-                reference("src/api.ts.load", resolved("Uri", "src/routes.ts.Uri"), 5),
+                reference(
+                    "src/api.ts.load",
+                    resolved("Uri.items.byId", "src/routes.ts.Uri.items.byId"),
+                    5
+                ),
                 "get",
                 0
             ),
@@ -408,7 +417,9 @@ fn reports_the_strings_each_export_uses() {
     assert_eq!(
         api.strings,
         vec![
-            used("src/api.ts.load", Value::Unknown, get(0), 5),
+            // The member a call is given is worked out from the file it is imported from (yak-graph spec
+            // FACT-10).
+            used("src/api.ts.load", Value::Constant("items/{0}".to_owned()), get(0), 5),
             used("src/api.ts.load", Value::Constant("/local".to_owned()), get(1), 5),
             used("src/api.ts.load", Value::Unknown, get(2), 5),
             used("src/api.ts.load", Value::Unknown, get(3), 5),
@@ -418,7 +429,7 @@ fn reports_the_strings_each_export_uses() {
         routes.strings,
         vec![
             used(
-                "src/routes.ts.Uri",
+                "src/routes.ts.Uri.items.byId",
                 Value::Constant("items/{0}".to_owned()),
                 Site::Declared("items.byId".to_owned()),
                 1
@@ -655,5 +666,192 @@ fn skips_the_files_it_takes_when_a_package_json_cannot_be_read() {
              as data if it is broken on purpose"
                 .to_owned()
         )
+    );
+}
+
+/// The facts of a front end whose route constants are members of an exported object, re-exported under
+/// another name, and read by a call, a namespace, a destructuring and a computed key (yak-graph spec
+/// FACT-9, FACT-10, IMP-8).
+fn members_front_end(name: &str) -> Facts {
+    let outcome = read(
+        name,
+        &[
+            (
+                "src/uri.ts",
+                Kind::Script,
+                "import { Base } from './base';
+export const Uri = {
+  billing: { run: `${Base}/run/report` },
+                   other: { x: 'x/y' },
+};
+",
+            ),
+            (
+                "src/base.ts",
+                Kind::Script,
+                "export const Base = 'billing';
+",
+            ),
+            (
+                "src/index.ts",
+                Kind::Script,
+                "export { Uri as Routes } from './uri';
+",
+            ),
+            (
+                "src/pay.ts",
+                Kind::Script,
+                "import { Routes } from './index';
+import * as all from './uri';
+export const pay = () =>                  instance.post(Routes.billing.run, {});
+export const peek = () => all.Uri.other.x;
+export                  const pick = () => { const { billing } = all.Uri; return billing; };
+export const keyed = (key)                  => send(all.Uri.billing[key]);
+",
+            ),
+        ],
+    );
+
+    match outcome {
+        Outcome::Read(facts) => facts,
+        Outcome::Skipped(why) => panic!("the project is read: {why}"),
+    }
+}
+
+/// The facts of a file that was read.
+fn file_of<'f>(facts: &'f Facts, path: &str) -> &'f crate::facts::File {
+    facts
+        .files
+        .iter()
+        .find(|file| file.path == path)
+        .expect("the file was read")
+}
+
+#[test]
+fn makes_each_member_of_an_exported_object_a_symbol_its_object_depends_on_and_its_readers_reference() {
+    let facts = members_front_end("built-in-members");
+    let uri = file_of(&facts, "src/uri.ts");
+    let pay = file_of(&facts, "src/pay.ts");
+
+    assert_eq!(
+        uri.declarations
+            .iter()
+            .map(|each| format!("{}@{}", each.full_name(), each.line))
+            .collect::<Vec<_>>(),
+        [
+            "src/uri.ts.*@1",
+            "src/uri.ts.Uri@2",
+            "src/uri.ts.Uri.billing@3",
+            "src/uri.ts.Uri.billing.run@3",
+            "src/uri.ts.Uri.other@4",
+            "src/uri.ts.Uri.other.x@4",
+        ]
+    );
+
+    // The object depends on each member it holds (yak-graph spec IMP-8).
+    for (within, member, line) in [
+        ("src/uri.ts.Uri", "Uri.billing", 3),
+        ("src/uri.ts.Uri.billing", "Uri.billing.run", 3),
+        ("src/uri.ts.Uri", "Uri.other", 4),
+        ("src/uri.ts.Uri.other", "Uri.other.x", 4),
+    ] {
+        assert!(
+            uri.references.contains(&reference(
+                within,
+                resolved(member, &format!("src/uri.ts.{member}")),
+                line
+            )),
+            "{member}: {:?}",
+            uri.references
+        );
+    }
+
+    // A read by the full path, through a renamed re-export or a namespace, names the member; a read of an
+    // inner object, destructured or read with a computed key, names that object (yak-graph spec FACT-9).
+    let named: Vec<(&str, &str)> = pay
+        .references
+        .iter()
+        .filter_map(|each| Some((each.within.as_deref()?, each.to.full.as_deref()?)))
+        .filter(|(_, full)| full.starts_with("src/uri.ts."))
+        .collect();
+
+    assert_eq!(
+        named,
+        [
+            ("src/pay.ts.pay", "src/uri.ts.Uri.billing.run"),
+            ("src/pay.ts.peek", "src/uri.ts.Uri.other.x"),
+            ("src/pay.ts.pick", "src/uri.ts.Uri"),
+            ("src/pay.ts.keyed", "src/uri.ts.Uri.billing"),
+        ]
+    );
+}
+
+#[test]
+fn works_out_a_members_value_and_a_calls_argument_that_reads_it_through_imports() {
+    let facts = members_front_end("built-in-member-values");
+    let uri = file_of(&facts, "src/uri.ts");
+    let pay = file_of(&facts, "src/pay.ts");
+    let values = |within: &str| -> Vec<&Value> {
+        pay.strings
+            .iter()
+            .filter(|used| used.within.as_deref() == Some(within))
+            .map(|used| &used.value)
+            .collect()
+    };
+
+    // A member's string is its own, its template's import worked out (yak-graph spec FACT-9, FACT-10).
+    assert!(
+        uri.strings
+            .iter()
+            .any(|used| used.within.as_deref() == Some("src/uri.ts.Uri.billing.run")
+                && used.value == Value::Constant("billing/run/report".to_owned())),
+        "{:?}",
+        uri.strings
+    );
+
+    // The path the call is given is the member's value, worked out through the re-export; the reference
+    // stays beside it. A member read with a computed key has no value to work out (yak-graph spec FACT-10).
+    assert_eq!(
+        values("src/pay.ts.pay"),
+        [&Value::Constant("billing/run/report".to_owned())]
+    );
+    assert_eq!(values("src/pay.ts.keyed"), [&Value::Unknown]);
+}
+
+#[test]
+fn leaves_a_value_to_run_time_where_the_files_an_import_leads_to_give_it_none() {
+    let outcome = read(
+        "built-in-no-value",
+        &[
+            (
+                "src/uri.ts",
+                Kind::Script,
+                "export const Uri = { run: compute() };\nexport let Moved = 'a';\nMoved = 'b';\n",
+            ),
+            (
+                "src/pay.ts",
+                Kind::Script,
+                "import { Uri, Moved } from './uri';\nimport { Gone } from 'unlisted';\nexport const pay = () => \
+                 [post(Uri.run), post(Moved), post(Gone), post(`${Uri.missing}/x`)];\n",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+    let pay = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/pay.ts")
+        .expect("the file was read");
+
+    assert_eq!(
+        pay.strings.iter().map(|used| &used.value).collect::<Vec<_>>(),
+        [
+            &Value::Unknown,
+            &Value::Unknown,
+            &Value::Unknown,
+            &Value::Template(vec![Piece::Hole, Piece::Literal("/x".to_owned())]),
+        ]
     );
 }

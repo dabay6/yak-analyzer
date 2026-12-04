@@ -169,3 +169,41 @@ fn takes_a_calls_argument_and_marks_one_that_is_not_a_constant_unknown() {
         ]
     );
 }
+
+#[test]
+fn takes_the_string_values_of_every_member_under_an_export_and_of_no_other_object() {
+    let facts = Facts {
+        files: vec![File {
+            declarations: vec![
+                export("Uri", 1),
+                declared(SymbolKind::Member, "Uri", "billing", 2),
+                declared(SymbolKind::Member, "Uri.billing", "run", 2),
+                export("Labels", 4),
+                declared(SymbolKind::Member, "Labels", "save", 5),
+            ],
+            strings: vec![
+                value("Uri.billing.run", "billing.run", constant("billing/run/report"), 2),
+                value("Uri", "count", constant("/count"), 3),
+                value("Labels.save", "save", constant("Save"), 5),
+            ],
+            ..file("src/api/uri.ts")
+        }],
+        ..Facts::default()
+    };
+
+    // The member's string is the export's at any depth; another export's member is not (yak-graph spec
+    // RULE-3a).
+    assert_eq!(
+        read(&facts, &json!({ "kind": "httpCall", "exports": [{ "name": "Uri" }] })),
+        vec![
+            call(
+                "src/api/uri.ts",
+                "Uri.billing.run",
+                2,
+                Method::Any,
+                Some("billing/run/report")
+            ),
+            call("src/api/uri.ts", "Uri", 3, Method::Any, Some("/count")),
+        ]
+    );
+}

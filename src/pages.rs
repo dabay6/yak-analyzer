@@ -67,6 +67,7 @@ pub fn vue(text: &str, lens: Option<&Lens>, facts: bool) -> Result<(Read, Vec<Sk
                 line,
                 within: Vec::new(),
                 call: None,
+                members: Vec::new(),
             });
         }
 
@@ -120,6 +121,8 @@ pub fn vue(text: &str, lens: Option<&Lens>, facts: bool) -> Result<(Read, Vec<Sk
                         });
                     }
                 }
+
+                members(&mut read, found.members, above);
             }
             Some(Err(broken)) => {
                 return Err(Broken {
@@ -147,10 +150,24 @@ pub fn vue(text: &str, lens: Option<&Lens>, facts: bool) -> Result<(Read, Vec<Sk
             line: used.line,
             within: Vec::new(),
             call: None,
+            members: Vec::new(),
         })
     }));
 
     Ok((read, skipped))
+}
+
+/// Adds a block's members of exported objects to the component's, each once, with their lines counted in
+/// the file: `above` lines come before the block's (yak-graph spec FACT-9).
+fn members(read: &mut Read, members: Vec<imports::Member>, above: usize) {
+    for member in members {
+        if read.members.iter().all(|earlier| earlier.name != member.name) {
+            read.members.push(imports::Member {
+                line: member.line + above,
+                ..member
+            });
+        }
+    }
 }
 
 /// Adds a block's places that name things and its strings to the component's, with their lines and their
@@ -168,9 +185,11 @@ fn placed(read: &mut Read, refers: Vec<Refer>, strings: Vec<Text>, before: usize
         line: refer.line + above,
         within: refer.within,
         call: refer.call,
+        members: refer.members,
     }));
     read.strings.extend(strings.into_iter().map(|mut string| {
         string.line += above;
+        string.imported = string.imported.map(|worked| worked.moved(before));
         string
     }));
 }
@@ -192,6 +211,7 @@ fn templated(import: &Import, index: usize, named: &BTreeMap<String, usize>) -> 
                 line: *line,
                 within: Vec::new(),
                 call: None,
+                members: Vec::new(),
             })
         })
         .collect()

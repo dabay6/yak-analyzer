@@ -3,9 +3,10 @@
 //! with its value worked out from the file's own constants where it can be, as a template where it holds
 //! parts known only at run time, and as unknown otherwise (yak-graph spec FACT-1, FACT-2, FACT-4, FACT-7).
 //!
-//! A value is worked out within its file only: a name bound once in the file to a value that can be
-//! worked out stands for that value, and a name imported from another file, a parameter or anything
-//! else is known only at run time.
+//! A value is worked out within its file: a name bound once in the file to a value that can be worked
+//! out stands for that value, and a parameter or anything else is known only at run time. A name imported
+//! from another file, or a member read off one by name, is marked with the read, so that the reader can
+//! work it out from the file the import leads to (yak-graph spec FACT-10).
 
 #[cfg(test)]
 mod tests;
@@ -25,7 +26,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::facts::{Argument, Given, Piece, Receiver, Site, Target, Value};
 use crate::hand_off::rules::Position;
-use crate::imports::{Holders, Lines};
+use crate::imports::{EVERY, Holders, Lines};
 
 /// How many names or calls deep a value or a receiver is followed before it is taken as known only at
 /// run time, so that names bound to each other in a circle end.
@@ -39,22 +40,151 @@ const LARGEST: usize = 65_536;
 /// One string a script uses, and where.
 #[derive(Debug, PartialEq)]
 pub struct Text {
-    /// Its value.
+    /// Its value as the file alone works it out, each read of an import known only at run time.
     pub value: Value,
     /// How it is used.
     pub site: Site,
     /// The line it is on, counted from one.
     pub line: usize,
-    /// The file's own exports whose declaration holds it; none when it lies outside every one.
+    /// The file's own exports whose declaration holds it, each as the innermost member of an exported
+    /// object that holds it where one does; none when it lies outside every one (yak-graph spec FACT-9).
     pub within: Vec<String>,
+    /// Where a part of it reads an import, its value with each such part marked with the read (yak-graph
+    /// spec FACT-10).
+    pub imported: Option<Worked>,
 }
 
-/// The strings a parsed script uses, in the order of the code.
-pub fn find<'a>(program: &Program<'a>, semantic: &Semantic<'a>, lines: &Lines<'_>, holders: &Holders) -> Vec<Text> {
+/// A value as its file works it out: as the facts hold one, with each part known only at run time that
+/// reads an import marked with the read (yak-graph spec FACT-10).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Worked {
+    /// A constant.
+    Constant(String),
+    /// Constant text and parts known only at run time.
+    Template(Vec<Part>),
+    /// A value known only at run time, with the read of an import it is, where it is one.
+    Unknown(Option<Imported>),
+}
+
+/// A part of a template as its file works it out.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Part {
+    /// Constant text.
+    Literal(String),
+    /// A part known only at run time, with the read of an import it is, where it is one.
+    Hole(Option<Imported>),
+}
+
+/// A read of an import's binding, and of the members read off it by name (yak-graph spec FACT-10).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Imported {
+    /// The import's place in the file's list of imports.
+    pub import: usize,
+    /// The export read: the binding's, or for a namespace's binding, the first member read off it.
+    pub name: String,
+    /// The members read off the export by name, one after another.
+    pub members: Vec<String>,
+}
+
+impl Worked {
+    /// Whether a part of it reads an import.
+    fn reads(&self) -> bool {
+        match self {
+            Self::Constant(_) => false,
+            Self::Template(parts) => parts.iter().any(|part| matches!(part, Part::Hole(Some(_)))),
+            Self::Unknown(read) => read.is_some(),
+        }
+    }
+
+    /// Its value, each read of an import given the value `known` finds for it, where it finds one, and
+    /// known only at run time where it does not.
+    pub fn settled(&self, known: &mut impl FnMut(&Imported) -> Option<Value>) -> Value {
+        match self {
+            Self::Constant(text) => Value::Constant(text.clone()),
+            Self::Unknown(read) => read.as_ref().and_then(&mut *known).unwrap_or(Value::Unknown),
+            Self::Template(parts) => {
+                let mut settled = Vec::new();
+
+                for part in parts {
+                    match part {
+                        Part::Literal(text) => settled.push(Part::Literal(text.clone())),
+                        Part::Hole(None) => settled.push(Part::Hole(None)),
+                        Part::Hole(Some(read)) => match known(read) {
+                            Some(Value::Constant(text)) => settled.push(Part::Literal(text)),
+                            Some(Value::Template(pieces)) => {
+                                settled.extend(pieces.into_iter().map(|piece| match piece {
+                                    Piece::Literal(text) => Part::Literal(text),
+                                    Piece::Hole => Part::Hole(None),
+                                }));
+                            }
+                            Some(Value::Unknown) | None => settled.push(Part::Hole(None)),
+                        },
+                    }
+                }
+
+                match bounded(joined(settled)) {
+                    Self::Constant(text) => Value::Constant(text),
+                    Self::Template(parts) => Value::Template(
+                        parts
+                            .into_iter()
+                            .map(|part| match part {
+                                Part::Literal(text) => Piece::Literal(text),
+                                Part::Hole(_) => Piece::Hole,
+                            })
+                            .collect(),
+                    ),
+                    Self::Unknown(_) => Value::Unknown,
+                }
+            }
+        }
+    }
+
+    /// Its value as the file alone works it out: each read of an import known only at run time.
+    fn value(&self) -> Value {
+        self.settled(&mut |_| None)
+    }
+
+    /// The same value, with each read's import moved down the list by the number given, as a Vue
+    /// component's block's imports are counted in the component.
+    #[must_use]
+    pub fn moved(self, before: usize) -> Self {
+        let moved = |read: Option<Imported>| {
+            read.map(|read| Imported {
+                import: read.import + before,
+                ..read
+            })
+        };
+
+        match self {
+            Self::Constant(_) => self,
+            Self::Template(parts) => Self::Template(
+                parts
+                    .into_iter()
+                    .map(|part| match part {
+                        Part::Hole(read) => Part::Hole(moved(read)),
+                        literal @ Part::Literal(_) => literal,
+                    })
+                    .collect(),
+            ),
+            Self::Unknown(read) => Self::Unknown(moved(read)),
+        }
+    }
+}
+
+/// The strings a parsed script uses, in the order of the code. `imported` gives the binding each import
+/// makes, by its symbol, with the import's place in the list and the name it brings in.
+pub fn find<'a>(
+    program: &Program<'a>,
+    semantic: &Semantic<'a>,
+    lines: &Lines<'_>,
+    holders: &Holders,
+    imported: &HashMap<SymbolId, (usize, String)>,
+) -> Vec<Text> {
     let mut finder = Finder {
         semantic,
         lines,
         holders,
+        imported,
         declared: Vec::new(),
         found: Vec::new(),
         values: RefCell::default(),
@@ -70,22 +200,25 @@ struct Finder<'s, 'a> {
     semantic: &'s Semantic<'a>,
     lines: &'s Lines<'s>,
     holders: &'s Holders,
+    /// The binding each import makes, by its symbol, with the import's place and the name it brings in.
+    imported: &'s HashMap<SymbolId, (usize, String)>,
     /// The object literals a declaration's value holds, whose members are declared rather than assigned.
     declared: Vec<Span>,
     found: Vec<Text>,
     /// Each value worked out, by its expression and the depth it was worked out at, so that an expression
     /// a file reaches many times, as a name each of many others uses, is worked out once.
-    values: RefCell<HashMap<(NodeId, usize), Option<Value>>>,
+    values: RefCell<HashMap<(NodeId, usize), Option<Worked>>>,
 }
 
 impl<'a> Finder<'_, 'a> {
     /// Records a string at the offset given.
-    fn found(&mut self, value: Value, site: Site, offset: u32) {
+    fn found(&mut self, value: Worked, site: Site, offset: u32) {
         self.found.push(Text {
-            value,
+            value: value.value(),
             site,
             line: self.lines.at(offset),
             within: self.holders.of(offset),
+            imported: value.reads().then_some(value),
         });
     }
 
@@ -177,7 +310,7 @@ impl<'a> Finder<'_, 'a> {
             if let Some(value) = self.value(expression, 0) {
                 given.push(Given {
                     position: Position::Index(position),
-                    value,
+                    value: value.value(),
                 });
             }
         }
@@ -205,7 +338,7 @@ impl<'a> Finder<'_, 'a> {
 
     /// The value of an expression that may be a string: a constant, a template, or unknown; none for one
     /// that is never a string, as a number, a function or an object.
-    fn value(&self, expression: &Expression<'a>, depth: usize) -> Option<Value> {
+    fn value(&self, expression: &Expression<'a>, depth: usize) -> Option<Worked> {
         let key = (expression.node_id(), depth);
 
         if let Some(value) = self.values.borrow().get(&key) {
@@ -220,17 +353,20 @@ impl<'a> Finder<'_, 'a> {
     }
 
     /// The value of an expression, worked out afresh.
-    fn worked_out(&self, expression: &Expression<'a>, depth: usize) -> Option<Value> {
+    fn worked_out(&self, expression: &Expression<'a>, depth: usize) -> Option<Worked> {
         if depth > DEPTH {
-            return Some(Value::Unknown);
+            return Some(Worked::Unknown(None));
         }
 
         match expression.get_inner_expression() {
-            Expression::StringLiteral(literal) => Some(Value::Constant(literal.value.display().to_string())),
+            Expression::StringLiteral(literal) => Some(Worked::Constant(literal.value.display().to_string())),
             Expression::TemplateLiteral(template) => Some(self.template(template, depth)),
             Expression::BinaryExpression(sum) if sum.operator == BinaryOperator::Addition => self.sum(sum, depth),
             Expression::Identifier(identifier) => self.named(identifier, depth),
-            Expression::StaticMemberExpression(member) => Some(self.member(member, depth).unwrap_or(Value::Unknown)),
+            Expression::StaticMemberExpression(member) => Some(
+                self.member(member, depth)
+                    .unwrap_or_else(|| Worked::Unknown(self.read_of(expression))),
+            ),
             Expression::NumericLiteral(_)
             | Expression::BooleanLiteral(_)
             | Expression::NullLiteral(_)
@@ -243,13 +379,13 @@ impl<'a> Finder<'_, 'a> {
             | Expression::ClassExpression(_)
             | Expression::JSXElement(_)
             | Expression::JSXFragment(_) => None,
-            _ => Some(Value::Unknown),
+            _ => Some(Worked::Unknown(None)),
         }
     }
 
     /// The value of a name: the value it is bound to once, where it is bound to one in the file; none for
-    /// `undefined`; unknown otherwise.
-    fn named(&self, identifier: &IdentifierReference<'a>, depth: usize) -> Option<Value> {
+    /// `undefined`; unknown otherwise, marked with the read where it is an import's binding.
+    fn named(&self, identifier: &IdentifierReference<'a>, depth: usize) -> Option<Worked> {
         let scoping = self.semantic.scoping();
 
         if scoping.get_reference(identifier.reference_id()).symbol_id().is_none() && identifier.name == "undefined" {
@@ -261,12 +397,61 @@ impl<'a> Finder<'_, 'a> {
             .and_then(|declarator| declarator.init.as_ref())
         {
             Some(init) => self.value(init, depth + 1),
-            None => Some(Value::Unknown),
+            None => Some(Worked::Unknown(self.read(identifier, Vec::new()))),
         }
     }
 
+    /// The read of an import an expression is: the import's binding, or members read off it by name one
+    /// after another, as `Uri.billing.run`; for a namespace's binding, the first member read off it is the
+    /// export (yak-graph spec FACT-10).
+    fn read_of(&self, expression: &Expression<'a>) -> Option<Imported> {
+        let mut members = Vec::new();
+        let mut at = expression.get_inner_expression();
+
+        loop {
+            match at {
+                Expression::StaticMemberExpression(member) => {
+                    members.push(member.property.name.to_string());
+                    at = member.object.get_inner_expression();
+                }
+                Expression::Identifier(identifier) => {
+                    members.reverse();
+
+                    return self.read(identifier, members);
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    /// The read of an import a name and the members read off it are, where the name is an import's
+    /// binding.
+    fn read(&self, identifier: &IdentifierReference<'a>, mut members: Vec<String>) -> Option<Imported> {
+        let symbol = self
+            .semantic
+            .scoping()
+            .get_reference(identifier.reference_id())
+            .symbol_id()?;
+        let (import, name) = self.imported.get(&symbol)?;
+        let name = if name == EVERY {
+            if members.is_empty() {
+                return None;
+            }
+
+            members.remove(0)
+        } else {
+            name.clone()
+        };
+
+        Some(Imported {
+            import: *import,
+            name,
+            members,
+        })
+    }
+
     /// The value of a member read by its name off an object literal a name is bound to once.
-    fn member(&self, member: &StaticMemberExpression<'a>, depth: usize) -> Option<Value> {
+    fn member(&self, member: &StaticMemberExpression<'a>, depth: usize) -> Option<Worked> {
         let object = self.object_of(&member.object, depth + 1)?;
 
         self.value(property(object, &member.property.name)?, depth + 1)
@@ -294,7 +479,7 @@ impl<'a> Finder<'_, 'a> {
 
     /// A template literal's value: its text, with each part worked out where it can be and a hole where
     /// it cannot.
-    fn template(&self, template: &TemplateLiteral<'a>, depth: usize) -> Value {
+    fn template(&self, template: &TemplateLiteral<'a>, depth: usize) -> Worked {
         let mut pieces = Vec::new();
 
         for (index, quasi) in template.quasis.iter().enumerate() {
@@ -303,7 +488,7 @@ impl<'a> Finder<'_, 'a> {
                 .cooked
                 .map_or_else(|| quasi.value.raw.to_string(), |cooked| cooked.display().to_string());
 
-            pieces.push(Piece::Literal(text));
+            pieces.push(Part::Literal(text));
 
             if let Some(expression) = template.expressions.get(index) {
                 pieces.extend(self.pieces(expression, depth));
@@ -315,13 +500,13 @@ impl<'a> Finder<'_, 'a> {
 
     /// The value of `+` when either side may be a string: its sides joined, each a hole where it is known
     /// only at run time; none when neither side is ever a string.
-    fn sum(&self, sum: &BinaryExpression<'a>, depth: usize) -> Option<Value> {
+    fn sum(&self, sum: &BinaryExpression<'a>, depth: usize) -> Option<Worked> {
         let left = self.value(&sum.left, depth + 1);
         let right = self.value(&sum.right, depth + 1);
-        let text = |value: &Option<Value>| matches!(value, Some(Value::Constant(_) | Value::Template(_)));
+        let text = |value: &Option<Worked>| matches!(value, Some(Worked::Constant(_) | Worked::Template(_)));
 
         if !text(&left) && !text(&right) {
-            return left.or(right).map(|_| Value::Unknown);
+            return left.or(right).map(|_| Worked::Unknown(None));
         }
 
         let mut pieces = parts(left);
@@ -332,7 +517,7 @@ impl<'a> Finder<'_, 'a> {
     }
 
     /// The pieces an expression in a template stands for.
-    fn pieces(&self, expression: &Expression<'a>, depth: usize) -> Vec<Piece> {
+    fn pieces(&self, expression: &Expression<'a>, depth: usize) -> Vec<Part> {
         parts(self.value(expression, depth + 1))
     }
 
@@ -412,9 +597,9 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
         match arguments {
             // A decorator given no argument is a use of the empty string as its first (yak-graph spec
             // FACT-7).
-            None => self.found(Value::Constant(String::new()), attribute(0), decorator.span.start),
+            None => self.found(Worked::Constant(String::new()), attribute(0), decorator.span.start),
             Some(arguments) if arguments.is_empty() => {
-                self.found(Value::Constant(String::new()), attribute(0), decorator.span.start);
+                self.found(Worked::Constant(String::new()), attribute(0), decorator.span.start);
             }
             Some(arguments) => {
                 for (position, argument) in (0..).zip(arguments.iter()) {
@@ -590,58 +775,59 @@ fn target(name: String) -> Target {
 }
 
 /// A value that is a constant or a template; none for one known only at run time, or never a string.
-fn textual(value: Option<Value>) -> Option<Value> {
-    value.filter(|value| !matches!(value, Value::Unknown))
+fn textual(value: Option<Worked>) -> Option<Worked> {
+    value.filter(|value| !matches!(value, Worked::Unknown(_)))
 }
 
 /// The pieces a value stands for in a template: its text, its own pieces, or a hole.
-fn parts(value: Option<Value>) -> Vec<Piece> {
+fn parts(value: Option<Worked>) -> Vec<Part> {
     match value {
-        Some(Value::Constant(text)) => vec![Piece::Literal(text)],
-        Some(Value::Template(pieces)) => pieces,
-        Some(Value::Unknown) | None => vec![Piece::Hole],
+        Some(Worked::Constant(text)) => vec![Part::Literal(text)],
+        Some(Worked::Template(pieces)) => pieces,
+        Some(Worked::Unknown(read)) => vec![Part::Hole(read)],
+        None => vec![Part::Hole(None)],
     }
 }
 
 /// A value made of parts, or unknown when it holds more than [`LARGEST`].
-fn bounded(value: Value) -> Value {
+fn bounded(value: Worked) -> Worked {
     let size = match &value {
-        Value::Constant(text) => text.len(),
-        Value::Template(pieces) => pieces
+        Worked::Constant(text) => text.len(),
+        Worked::Template(pieces) => pieces
             .iter()
             .map(|piece| match piece {
-                Piece::Literal(text) => text.len() + 1,
-                Piece::Hole => 1,
+                Part::Literal(text) => text.len() + 1,
+                Part::Hole(_) => 1,
             })
             .sum(),
-        Value::Unknown => 0,
+        Worked::Unknown(_) => 0,
     };
 
-    if size > LARGEST { Value::Unknown } else { value }
+    if size > LARGEST { Worked::Unknown(None) } else { value }
 }
 
 /// Pieces joined into a value: their text, when no hole is among them; a template otherwise, with text
 /// that is side by side joined and empty text left out.
-fn joined(pieces: Vec<Piece>) -> Value {
-    let mut joined: Vec<Piece> = Vec::new();
+fn joined(pieces: Vec<Part>) -> Worked {
+    let mut joined: Vec<Part> = Vec::new();
 
     for piece in pieces {
         match (joined.last_mut(), piece) {
-            (_, Piece::Literal(text)) if text.is_empty() => {}
-            (Some(Piece::Literal(before)), Piece::Literal(text)) => before.push_str(&text),
+            (_, Part::Literal(text)) if text.is_empty() => {}
+            (Some(Part::Literal(before)), Part::Literal(text)) => before.push_str(&text),
             (_, piece) => joined.push(piece),
         }
     }
 
-    if joined.iter().any(|piece| matches!(piece, Piece::Hole)) {
-        Value::Template(joined)
+    if joined.iter().any(|piece| matches!(piece, Part::Hole(_))) {
+        Worked::Template(joined)
     } else {
-        Value::Constant(
+        Worked::Constant(
             joined
                 .into_iter()
                 .map(|piece| match piece {
-                    Piece::Literal(text) => text,
-                    Piece::Hole => String::new(),
+                    Part::Literal(text) => text,
+                    Part::Hole(_) => String::new(),
                 })
                 .collect(),
         )
