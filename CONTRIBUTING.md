@@ -249,6 +249,34 @@ A package's setup stands once that package has been published by trusted publish
 that is new, a later platform's for one, cannot start this way, since a setup needs a package
 that exists: it is first published with a token, as the first six were.
 
+### The readers' releases
+
+The C# and SQL readers are released on their own, apart from the analyzer and from each other, as
+the npm packages `@dabay6/yak-reader-csharp` and `@dabay6/yak-reader-sql`. Each holds the reader's
+framework-dependent build, which runs on the .NET runtime of any platform, started as
+`dotnet <package>/reader/<assembly>.dll`. Each reader's folder, `readers/CSharp` and `readers/Sql`,
+is a release component of its own: release-please gives it its own version, written into its
+project file and its package under `npm/readers/`, its own notes, its own entry in the release pull
+request, and its own tag, `yak-reader-csharp-v0.1.0` for one. The analyzer's release leaves out
+`readers/` and `npm/readers/`, so a reader's release never moves the analyzer's version.
+
+release-please releases a reader only for the commits that touch its folder. A commit that changes
+what a reader is built from, the protocol library in `readers/Protocol`, the readers' shared
+`Directory.Build.props` and `Directory.Packages.props`, or the reader's package under
+`npm/readers/`, touches the reader's folder too, such as a line in its `README.md` on what the
+change brings. A pull request with a commit that does not is stopped by the job that packs the
+readers.
+
+A reader's release is made as the analyzer's is: the merge of the release pull request and the
+approval of the publishing job, which publishes each release whose tag is on the merged commit,
+and nothing else. Five jobs then install each reader published, start it with the .NET runtime and
+read its `hello` back. A reader's first release is the first publish of a new package, so it is made
+with a token, before npm stops publishing with tokens in January 2027: make an access token that can
+write to `@dabay6`, with "Bypass 2FA" chosen and a life of days, and store it as the secret
+`NPM_TOKEN` of the environment `npm` before approving the job. Afterwards delete the token, on
+GitHub and on npmjs.com, set up trusted publishing for the new package as step 3 says, and set it
+to refuse tokens.
+
 ### When a release fails
 
 - **A target's job fails after the merge.** Nothing is published. Run the failed job again. If

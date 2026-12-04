@@ -1,0 +1,26 @@
+{
+  "name": "@dabay6/yak-reader-csharp",
+  "version": "0.1.0",
+  "description": "yak-analyzer's reader of C# and MSBuild project files, run on the .NET runtime",
+  "keywords": [
+    "yak-analyzer",
+    "yakshaver",
+    "csharp"
+  ],
+  "homepage": "https://github.com/dabay6/yak-analyzer/tree/main/readers/CSharp#readme",
+  "bugs": {
+    "url": "https://github.com/dabay6/yak-analyzer/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dabay6/yak-analyzer.git",
+    "directory": "npm/readers/csharp"
+  },
+  "license": "MIT",
+  "files": [
+    "reader"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

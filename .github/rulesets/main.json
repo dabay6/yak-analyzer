@@ -17,6 +17,7 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           { "context": "Pack the main package", "integration_id": 15368 },
+          { "context": "Pack the readers", "integration_id": 15368 },
           { "context": "win32-x64", "integration_id": 15368 },
           { "context": "darwin-arm64", "integration_id": 15368 },
           { "context": "darwin-x64", "integration_id": 15368 },

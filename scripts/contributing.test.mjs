@@ -68,6 +68,24 @@ test('the guide says what interface version 1 covers, and that a change that bre
   }
 });
 
+test("the guide says how a reader is released on its own, and how its first release is made (yak-graph spec VERS-2)", () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '### The readers\' releases',
+    '`@dabay6/yak-reader-csharp` and `@dabay6/yak-reader-sql`',
+    '`dotnet <package>/reader/<assembly>.dll`',
+    '`yak-reader-csharp-v0.1.0`',
+    'The analyzer\'s release leaves out\n`readers/` and `npm/readers/`',
+    'touches the reader\'s folder too',
+    'before npm stops publishing with tokens in January 2027',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+
+  assert.ok(text.indexOf('### The readers\' releases') < text.indexOf('### When a release fails'));
+});
+
 test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC-2, LINT-5)', () => {
   for (const said of [
     "turns on clippy's pedantic group",

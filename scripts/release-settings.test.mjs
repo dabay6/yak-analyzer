@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 
+import { READERS } from './lib/readers.mjs';
 import { MAIN_DIR, manifest, PACKAGE_DIRS, ROOT } from './lib/run.mjs';
 
 /**
@@ -38,8 +39,46 @@ test('the tag of a release is `v` and the version, with no name before it (spec 
   assert.equal(settings['include-v-in-tag'], true);
 });
 
-test("release-please's own record of the version is the version in the tree", () => {
-  assert.deepEqual(JSON.parse(read('.release-please-manifest.json')), { '.': manifest(MAIN_DIR).version });
+test("release-please's own record of each version is the version in the tree, a reader's once it is released", () => {
+  const recorded = JSON.parse(read('.release-please-manifest.json'));
+
+  assert.equal(recorded['.'], manifest(MAIN_DIR).version);
+
+  for (const reader of READERS) {
+    assert.ok([undefined, manifest(reader.dir).version].includes(recorded[reader.folder]), reader.folder);
+  }
+
+  assert.deepEqual(
+    Object.keys(recorded).filter((path) => path !== '.' && !READERS.some(({ folder }) => folder === path)),
+    []
+  );
+});
+
+test("the analyzer's release leaves out the readers' folders, which are released on their own (yak-graph spec VERS-2)", () => {
+  assert.deepEqual(settings['exclude-paths'], ['readers', 'npm/readers']);
+  assert.deepEqual(
+    Object.keys(JSON.parse(read('release-please-config.json')).packages).sort(),
+    ['.', ...READERS.map(({ folder }) => folder)].sort()
+  );
+});
+
+test("each reader is a release component of its own folder: its tag is its assembly's name and the version, and it bumps the project file and the npm package", () => {
+  for (const reader of READERS) {
+    const component = JSON.parse(read('release-please-config.json')).packages[reader.folder];
+
+    assert.equal(component['release-type'], 'simple');
+    assert.equal(component.component, reader.assembly);
+    assert.equal(component['package-name'], reader.assembly);
+    assert.equal(component['include-component-in-tag'], true);
+    assert.equal(component['include-v-in-tag'], true);
+    assert.equal(component['bump-minor-pre-major'], true);
+    // A component release-please has never released starts at 1.0.0 unless it is told otherwise.
+    assert.equal(component['initial-version'], '0.1.0');
+    assert.deepEqual(component['extra-files'], [
+      { path: reader.project.slice(reader.folder.length + 1), type: 'xml', xpath: '//Project/PropertyGroup/Version' },
+      { jsonpath: '$.version', path: `/${reader.package}/package.json`, type: 'json' },
+    ]);
+  }
 });
 
 test('pull requests move the Cargo pins, the actions and the Rust version (spec PUB-7)', () => {
