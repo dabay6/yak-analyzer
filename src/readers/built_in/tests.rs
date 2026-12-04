@@ -527,6 +527,47 @@ fn reports_the_source_each_entry_point_of_a_published_package_leads_to_and_the_o
 }
 
 #[test]
+fn keeps_apart_uses_of_one_name_through_two_entry_points_of_a_package() {
+    // Two uses of one export, in one symbol on one line, imported through two entry points of a package,
+    // are two references: each lands where its own entry point leads (yak-graph spec LINK-4).
+    let manifest = r#"{
+  "name": "@acme/web",
+  "dependencies": {
+    "@acme/ui": "^1.0.0"
+  }
+}
+"#;
+    let outcome = read(
+        "built-in-two-entries",
+        &[
+            ("package.json", Kind::Manifest, manifest),
+            (
+                "src/app.ts",
+                Kind::Script,
+                "import { Button } from '@acme/ui';
+import { Button as B } from '@acme/ui/button';
+export const app = [Button, B];
+",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+
+    assert_eq!(
+        facts
+            .files
+            .iter()
+            .flat_map(|file| &file.references)
+            .filter(|reference| reference.to.package.is_some())
+            .map(|reference| reference.to.subpath.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("."), Some("./button")]
+    );
+}
+
+#[test]
 fn skips_the_files_it_takes_when_a_package_json_cannot_be_read() {
     assert_eq!(
         read(

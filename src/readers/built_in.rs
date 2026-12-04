@@ -132,11 +132,13 @@ fn file<'s>(reading: &'s Reading, landing: &Landing<'s>, path: &'s str, read: &'
     }
 }
 
-/// What tells two references apart: the symbol each is in, the name and full name it names, its package,
-/// the call it is an argument of, by its name and the argument's position, and its line.
+/// What tells two references apart: the symbol each is in, the name and full name it names, its package
+/// and the entry point of it, the call it is an argument of, by its name and the argument's position, and
+/// its line.
 type Seen = (
     String,
     String,
+    Option<String>,
     Option<String>,
     Option<String>,
     Option<(String, Position)>,
@@ -163,6 +165,7 @@ impl References {
             to.name.clone(),
             to.full.clone(),
             to.package.clone(),
+            to.subpath.clone(),
             call.map(|argument| (argument.call.name.clone(), argument.position.clone())),
             line,
         );
