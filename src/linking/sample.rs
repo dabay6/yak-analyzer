@@ -24,6 +24,7 @@ pub fn unresolved(name: &str, namespaces: &[&str]) -> Target {
         namespaces: namespaces.iter().map(|namespace| (*namespace).to_owned()).collect(),
         arity: 0,
         package: None,
+        subpath: None,
     }
 }
 

@@ -34,6 +34,7 @@ pub fn printed(reading: Reading) -> String {
         notices,
         limits: _,
         duplication: _,
+        served: _,
     } = reading;
     let mut document = json!({
         "entries": entry_points(&entries),

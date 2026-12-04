@@ -1,7 +1,9 @@
 //! The package links: a project that depends on a package another project of the graph publishes links
 //! to it, with the range it asks for and the version the publisher's source states, and each of its
 //! references into the package lands on the symbol of that name in the publisher's source, or on the
-//! package as a whole (yak-graph spec RULE-6, LINK-4).
+//! package as a whole (yak-graph spec RULE-6, LINK-4). An import of a TypeScript or JavaScript package
+//! lands on the source file its entry point leads to in the publisher, by the existing reading's mapping
+//! of build output back to source.
 //!
 //! Two projects that publish one name make the link ambiguous, both listed. A package's name compares
 //! as its ecosystem compares it: npm's exactly, `NuGet`'s without regard to letter case. A project's
@@ -13,6 +15,7 @@ mod tests;
 
 use super::{End, EndKind, Index, Link, LinkKind, Place, linked, projects};
 use crate::facts::{Dependency, Ecosystem, Published};
+use crate::imports::EVERY;
 
 /// The packages the project depends on and those it publishes, as link ends.
 pub fn ends(index: &Index<'_>) -> Vec<End> {
@@ -102,11 +105,12 @@ pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
     (links, unmatched)
 }
 
-/// Where each of the depending project's references into the package lands: the symbol of the name it
-/// is written as, in full, under each namespace it may be in, or as written, in each publisher's
-/// source; or each publisher's package as a whole when none declares one. One landing is exact, several
-/// ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range of the dependency given, the
-/// project's first entry for the package.
+/// Where each of the depending project's references into the package lands: for an import of an entry
+/// point the publisher's source serves, the export of the name it uses in that source, or all of the
+/// file; otherwise the symbol of the name it is written as, in full, under each namespace it may be in,
+/// or as written, in each publisher's source; or each publisher's package as a whole when none declares
+/// one. One landing is exact, several ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range
+/// of the dependency given, the project's first entry for the package.
 fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>, &Published)]) -> Vec<Link> {
     let mut links = Vec::new();
 
@@ -131,12 +135,26 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
             let mut targets: Vec<(Place, LinkKind)> = publishers
                 .iter()
                 .flat_map(|(other, published)| {
-                    written
-                        .iter()
+                    // An import of an entry point the publisher's source serves lands on that source:
+                    // the export of the name it uses, else all of the file (yak-graph spec LINK-4).
+                    let names = match served(published, to.subpath.as_deref()) {
+                        Some(files) => files
+                            .iter()
+                            .filter_map(|file| {
+                                [format!("{file}.{}", to.name), format!("{file}.{EVERY}")]
+                                    .into_iter()
+                                    .find(|name| other.find(name).is_some())
+                            })
+                            .collect(),
+                        None => written.clone(),
+                    };
+
+                    names
+                        .into_iter()
                         .filter_map(|name| {
-                            other.find(name).map(|(path, declaration)| {
+                            other.find(&name).map(|(path, declaration)| {
                                 (
-                                    other.place(path, Some(name), declaration.line),
+                                    other.place(path, Some(&name), declaration.line),
                                     package(dependency, published),
                                 )
                             })
@@ -171,6 +189,18 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
     }
 
     links
+}
+
+/// The source files the entry point of a package an import names leads to in its publisher's source,
+/// where the import names one and the publisher's reader could tell (yak-graph spec LINK-4).
+fn served<'p>(published: &'p Published, subpath: Option<&str>) -> Option<&'p [String]> {
+    let subpath = subpath?;
+
+    published
+        .entries
+        .iter()
+        .find(|entry| entry.subpath == subpath)
+        .map(|entry| entry.files.as_slice())
 }
 
 /// The package link from a dependency to one of its publishers, with the range asked for and the

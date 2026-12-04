@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use crate::files::Listing;
 use crate::git;
 use crate::imports::{Form, Import};
-use crate::packages::{Package, Packages};
+use crate::packages::{self, Package, Packages};
 use crate::scripts::Scripts;
 use crate::stop::Stop;
 use crate::tsconfig::Configs;
@@ -653,6 +653,30 @@ impl<'p> Resolver<'p> {
         }
     }
 
+    /// The source files each entry point of a package leads to, by the subpath an import names after the
+    /// package's name, as `exports` writes it: `.` for the package itself, and each subpath its `exports`
+    /// names without a `*`. An entry point that leads to no file is left out (yak-graph spec LINK-4).
+    pub fn served(&self, package: &'p Package) -> Vec<(String, Vec<String>)> {
+        let importing = packages::manifest_path(&package.folder);
+        let mut subpaths = vec![".".to_owned()];
+
+        if let Some(map) = package.exports.as_ref().and_then(Value::as_object) {
+            subpaths.extend(
+                map.keys()
+                    .filter(|key| key.starts_with("./") && !key.contains('*'))
+                    .cloned(),
+            );
+        }
+
+        subpaths
+            .into_iter()
+            .filter_map(|subpath| match self.through(&importing, package, &subpath[1..]) {
+                Found::Done(Outcome::Files(files)) => Some((subpath, files)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The files a word of a command names, from the folder, from the root, the command runs in: the
     /// path itself, or the source of build output, mapped back by the package the path lies in (spec
     /// ENTRY-7, ENTRY-7a; comparison spec CI-2).
@@ -1029,6 +1053,14 @@ fn is_url(specifier: &str) -> bool {
                 .chars()
                 .all(|character| character.is_ascii_alphanumeric() || "+-.".contains(character))
     })
+}
+
+/// The entry point of a package a bare specifier names, as a `package.json`'s `exports` writes it: `.`
+/// for the package itself, `./utils` for `name/utils` (yak-graph spec LINK-4).
+pub fn subpath(specifier: &str) -> String {
+    let specifier = written_path(specifier);
+
+    format!(".{}", &specifier[package_name(specifier).len().min(specifier.len())..])
 }
 
 /// The name of the package a bare specifier names: its first segment, or its first two when it begins

@@ -18,15 +18,15 @@ use std::collections::BTreeSet;
 
 use super::{Outcome, Reader, Request};
 use crate::facts::{
-    Argument, Declaration, Dependency, Ecosystem, Facts, File, Published, Reference, StringUse, SymbolKind, Target,
-    Unparsed,
+    Argument, Declaration, Dependency, Ecosystem, Entry, Facts, File, Published, Reference, StringUse, SymbolKind,
+    Target, Unparsed,
 };
 use crate::hand_off::HandOff;
 use crate::hand_off::rules::Position;
 use crate::imports::{EVERY, Named, Read};
-use crate::packages::{self, Packages};
+use crate::packages;
 use crate::reading::{self, Reading};
-use crate::resolve::{Outcome as Led, Place};
+use crate::resolve::{self, Outcome as Led, Place};
 use crate::uses::Landing;
 
 /// The analyzer's own reader of TypeScript and JavaScript.
@@ -62,7 +62,7 @@ fn facts(reading: &Reading) -> Facts {
         .iter()
         .map(|(path, read)| file(reading, &landing, path, read))
         .collect();
-    let (published, dependencies) = packaged(&reading.packages);
+    let (published, dependencies) = packaged(reading);
 
     Facts {
         files,
@@ -237,7 +237,15 @@ fn targets<'s>(
             .collect(),
         Some(Led::Outside(Place::Builtin)) => Vec::new(),
         Some(Led::Outside(Place::Package { name: package, listed })) => {
-            vec![unresolved(written, listed.then(|| package.clone()))]
+            let mut target = unresolved(written, listed.then(|| package.clone()));
+
+            // The entry point of the package the import names, where its import lands in the publisher's
+            // source (yak-graph spec LINK-4).
+            if *listed {
+                target.subpath = Some(resolve::subpath(&read.imports[index].specifier));
+            }
+
+            vec![target]
         }
         _ => vec![unresolved(written, None)],
     }
@@ -252,6 +260,7 @@ fn resolved(path: &str, read: &Read, name: &str) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package: None,
+        subpath: None,
     }
 }
 
@@ -263,6 +272,7 @@ fn unresolved(name: &str, package: Option<String>) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package,
+        subpath: None,
     }
 }
 
@@ -308,13 +318,14 @@ fn line(line: usize) -> u32 {
     u32::try_from(line).unwrap_or(u32::MAX)
 }
 
-/// The packages the project's `package.json` files publish, each that has a name and is not private, and
-/// those they depend on, with the range each asks for (yak-graph spec FACT-6).
-fn packaged(packages: &Packages) -> (Vec<Published>, Vec<Dependency>) {
+/// The packages the project's `package.json` files publish, each that has a name and is not private, with
+/// the source each entry point leads to, and those they depend on, with the range each asks for
+/// (yak-graph spec FACT-6, LINK-4).
+fn packaged(reading: &Reading) -> (Vec<Published>, Vec<Dependency>) {
     let mut published = Vec::new();
     let mut dependencies = Vec::new();
 
-    for package in &packages.list {
+    for package in &reading.packages.list {
         let file = packages::manifest_path(&package.folder);
         let at = |key: &str| package.lines.get(key).copied().unwrap_or(1);
 
@@ -325,6 +336,16 @@ fn packaged(packages: &Packages) -> (Vec<Published>, Vec<Dependency>) {
                 version: package.version.clone(),
                 file: file.clone(),
                 line: at("name"),
+                entries: reading
+                    .served
+                    .get(&package.folder)
+                    .into_iter()
+                    .flatten()
+                    .map(|(subpath, files)| Entry {
+                        subpath: subpath.clone(),
+                        files: files.clone(),
+                    })
+                    .collect(),
             });
         }
 

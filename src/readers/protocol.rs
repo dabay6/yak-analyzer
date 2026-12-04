@@ -148,6 +148,7 @@ fn published(fields: &Map<String, Json>) -> Result<Published, String> {
         version: optional_text(fields, "version")?,
         file: text(fields, "file")?,
         line: line(fields)?,
+        entries: Vec::new(),
     })
 }
 
@@ -201,6 +202,7 @@ fn target(fields: &Map<String, Json>) -> Result<Target, String> {
         namespaces: texts(fields, "namespaces")?,
         arity: count(fields, "arity")?,
         package: optional_text(fields, "package")?,
+        subpath: None,
     })
 }
 

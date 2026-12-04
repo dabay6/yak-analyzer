@@ -132,6 +132,9 @@ pub struct Target {
     /// The package that holds it, when it is nothing in the project and the project's files say which
     /// package it is in.
     pub package: Option<String>,
+    /// With a package, the entry point of it the use's import names, as a `package.json`'s `exports`
+    /// writes it: `.` for the package itself, `./utils` for its subpath `utils` (yak-graph spec LINK-4).
+    pub subpath: Option<String>,
 }
 
 /// The call a string or a reference is an argument of.
@@ -245,6 +248,18 @@ pub struct Published {
     pub file: String,
     /// The line that names it.
     pub line: u32,
+    /// The source files each of its entry points leads to, where the reader can tell (yak-graph spec
+    /// LINK-4).
+    pub entries: Vec<Entry>,
+}
+
+/// An entry point of a published package, and the source files it leads to (yak-graph spec LINK-4).
+#[derive(Debug, PartialEq)]
+pub struct Entry {
+    /// The entry point, as a `package.json`'s `exports` writes it: `.` for the package itself.
+    pub subpath: String,
+    /// The source files it leads to, by their paths from the root, sorted.
+    pub files: Vec<String>,
 }
 
 /// A package the project depends on.

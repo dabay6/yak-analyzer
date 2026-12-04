@@ -1,7 +1,7 @@
 //! The package links between the projects of one store, and where a reference into a package lands
 //! (yak-graph spec RULE-6, LINK-4, LINK-5, LINK-6, TEST-3).
 
-use crate::facts::{Dependency, Ecosystem, Facts, File, Published, Reference, Target};
+use crate::facts::{Declaration, Dependency, Ecosystem, Entry, Facts, File, Published, Reference, SymbolKind, Target};
 use crate::hand_off::store::Supply;
 use crate::linking::sample::{file, place, project, top_type, unresolved};
 use crate::linking::{End, EndKind, Link, LinkKind, Place, Project, State, Unmatched, link};
@@ -14,6 +14,7 @@ fn published(ecosystem: Ecosystem, name: &str, version: &str, file: &str, line: 
         version: Some(version.to_owned()),
         file: file.to_owned(),
         line,
+        entries: Vec::new(),
     }
 }
 
@@ -198,6 +199,86 @@ fn lands_a_reference_into_a_package_on_the_symbol_of_its_name_or_on_the_package(
                 place("acme/sdk", "Sdk/ItemClient.cs", Some("Acme.Sdk.ItemClient"), 6)
             ),
             exact(load(15), place("acme/sdk", "Sdk/Sdk.csproj", None, 4)),
+        ]
+    );
+}
+
+#[test]
+fn lands_an_import_of_an_entry_point_on_the_export_of_its_source_file_or_on_all_of_the_file() {
+    // The publisher serves `.` from its index and `./button` from the button's file; an import of an
+    // entry point it does not serve lands as any other reference does (yak-graph spec LINK-4).
+    let import = |name: &str, subpath: &str, line: u32| Reference {
+        within: None,
+        to: Target {
+            package: Some("@acme/ui".to_owned()),
+            subpath: Some(subpath.to_owned()),
+            ..unresolved(name, &[])
+        },
+        call: None,
+        line,
+    };
+    let export = |path: &str, name: &str, line: u32| Declaration {
+        kind: SymbolKind::Export,
+        name: name.to_owned(),
+        namespace: Some(path.to_owned()),
+        within: None,
+        arity: 0,
+        line,
+    };
+    let entry = |subpath: &str, file: &str| Entry {
+        subpath: subpath.to_owned(),
+        files: vec![file.to_owned()],
+    };
+    let app = Facts {
+        files: vec![File {
+            references: vec![
+                import("Button", "./button", 3),
+                import("Card", ".", 4),
+                import("Missing", ".", 5),
+                import("Dialog", "./dialog", 6),
+            ],
+            ..file("src/app.ts")
+        }],
+        ..web()
+    };
+    let ui = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("src/index.ts", "*", 1), export("src/index.ts", "Card", 2)],
+                ..file("src/index.ts")
+            },
+            File {
+                declarations: vec![export("src/button.ts", "*", 1), export("src/button.ts", "Button", 4)],
+                ..file("src/button.ts")
+            },
+        ],
+        published: vec![Published {
+            entries: vec![entry(".", "src/index.ts"), entry("./button", "src/button.ts")],
+            ..published(Ecosystem::Npm, "@acme/ui", "1.2.3", "package.json", 2)
+        }],
+        ..Facts::default()
+    };
+    let graph = link(&[project("acme/web", &[], &app), project("acme/ui", &[], &ui)]);
+    let exact = |line: u32, to: Place| Link {
+        from: place("acme/web", "src/app.ts", None, line),
+        to,
+        kind: package("^1.2.0", "1.2.3"),
+        state: State::Exact,
+    };
+
+    assert_eq!(
+        graph.links,
+        vec![
+            Link {
+                from: manifest("acme/web", 12),
+                to: manifest("acme/ui", 2),
+                kind: package("^1.2.0", "1.2.3"),
+                state: State::Exact,
+            },
+            exact(3, place("acme/ui", "src/button.ts", Some("src/button.ts.Button"), 4)),
+            exact(4, place("acme/ui", "src/index.ts", Some("src/index.ts.Card"), 2)),
+            exact(5, place("acme/ui", "src/index.ts", Some("src/index.ts.*"), 1)),
+            exact(6, manifest("acme/ui", 2)),
         ]
     );
 }
