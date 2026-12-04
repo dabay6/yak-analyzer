@@ -1,0 +1,19 @@
+{
+  "about": "What npm answered an install of a version of @dabay6/yak-analyzer that does not exist, through the check's own arguments and the npm() helper of scripts/lib/run.mjs (spec WAIT-13). The path of npm's debug log under the recording machine's home folder is written as <home>. Record it again when INSTALL_ARGS in scripts/lib/published.mjs changes.",
+  "npm": "10.9.3",
+  "node": "v22.19.0",
+  "platform": "win32",
+  "args": [
+    "install",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "--no-update-notifier",
+    "--prefer-online",
+    "--@dabay6:registry=https://registry.npmjs.org/",
+    "@dabay6/yak-analyzer@0.0.0-missing"
+  ],
+  "status": 1,
+  "stdout": "",
+  "stderr": "npm error code ETARGET\nnpm error notarget No matching version found for @dabay6/yak-analyzer@0.0.0-missing.\nnpm error notarget In most cases you or one of your dependencies are requesting\nnpm error notarget a package version that doesn't exist.\nnpm error A complete log of this run can be found in: <home>\\AppData\\Local\\npm-cache\\_logs\\2026-12-04T17_32_38_690Z-debug-0.log\n"
+}

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/yak-mark-dark.svg">
+    <img src="docs/brand/logo/yak-mark-light.svg" alt="yak-analyzer logo: a yak's head with a magnifying glass over its face" width="160">
+  </picture>
+</p>
+
 # yak-analyzer
 
 A static analyzer for TypeScript and JavaScript, built for
@@ -92,4 +99,5 @@ repository, which is not public yet. Until it is, this README is the public summ
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The logo and the other images in `docs/brand/` are not covered by it: the terms
+for them are in [docs/brand/NOTICE.md](docs/brand/NOTICE.md).
