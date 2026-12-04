@@ -147,7 +147,7 @@ fn how(how: &How) -> String {
             if *ambiguous { ", one of several matches" } else { "" }
         ),
         How::Link { kind, state } => format!("{} to the step before, {}", link(kind), linked(state)),
-        How::Published => "the package the step before's project publishes".to_owned(),
+        How::Published => "the package the step before is part of".to_owned(),
     }
 }
 

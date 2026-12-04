@@ -54,7 +54,7 @@ fn step(step: &Step) -> Value {
 }
 
 /// How a step's place was reached: `changed`, `reference`, `implements`, `through` an interface or base
-/// member, a `link` of a kind and state, or `published` as the package a project publishes.
+/// member, a `link` of a kind and state, or `published` as the package the step before is part of.
 fn how(how: &How) -> Value {
     match how {
         How::Changed => json!({ "kind": "changed" }),

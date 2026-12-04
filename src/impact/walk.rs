@@ -6,18 +6,22 @@
 //! chain to reach a place is one of the shortest; each step takes its places in the order of the chains
 //! that reach them, so of those it is the one whose places sort first.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{How, Step, Symbols, at, order};
-use crate::facts::SymbolKind;
+use crate::facts::{Ecosystem, SymbolKind};
 use crate::linking::{EndKind, Graph, Place, Project, State};
 
 /// Each place, with the places that depend on it directly and how.
 pub struct Dependents {
     /// The places that depend on each place, and how.
     on: BTreeMap<Place, Vec<(Place, How)>>,
-    /// The places of the packages each project publishes, by the project's id.
-    published: BTreeMap<String, Vec<Place>>,
+    /// The places of the packages each project publishes, by the project's id, then by the file that
+    /// publishes them.
+    published: BTreeMap<String, BTreeMap<String, Vec<Place>>>,
+    /// The package files each project's facts show, publishing or not, each with its ecosystem, by the
+    /// project's id: a file that publishes or depends on a package.
+    manifests: BTreeMap<String, BTreeSet<(Ecosystem, String)>>,
 }
 
 impl Dependents {
@@ -27,6 +31,7 @@ impl Dependents {
         let mut dependents = Self {
             on: BTreeMap::new(),
             published: BTreeMap::new(),
+            manifests: BTreeMap::new(),
         };
         // Each member that implements or overrides an interface or base member, with that member's place
         // and full name.
@@ -125,17 +130,44 @@ impl Dependents {
             }
         }
 
-        for end in &graph.ends {
-            if matches!(end.kind, EndKind::Publication { .. }) {
-                dependents
+        dependents.packages(projects, symbols, graph);
+        dependents
+    }
+
+    /// Reads each project's package files, publishing or not, from its facts, and the places of the
+    /// packages each publishes, from the graph's publications.
+    fn packages(&mut self, projects: &[Project<'_>], symbols: &BTreeMap<&str, Symbols<'_>>, graph: &Graph) {
+        for project in projects {
+            let facts = project.facts;
+
+            self.manifests.entry(project.id.to_owned()).or_default().extend(
+                facts
                     .published
-                    .entry(end.place.project.clone())
-                    .or_default()
-                    .push(at(symbols, &end.place));
-            }
+                    .iter()
+                    .map(|published| (published.ecosystem, published.file.clone()))
+                    .chain(
+                        facts
+                            .dependencies
+                            .iter()
+                            .map(|dependency| (dependency.ecosystem, dependency.file.clone())),
+                    ),
+            );
         }
 
-        dependents
+        for end in &graph.ends {
+            if let EndKind::Publication { ecosystem, .. } = end.kind {
+                self.published
+                    .entry(end.place.project.clone())
+                    .or_default()
+                    .entry(end.place.file.clone())
+                    .or_default()
+                    .push(at(symbols, &end.place));
+                self.manifests
+                    .entry(end.place.project.clone())
+                    .or_default()
+                    .insert((ecosystem, end.place.file.clone()));
+            }
+        }
     }
 
     /// The chain that reaches each place from the changed places: the shortest, and of those the one
@@ -194,14 +226,12 @@ impl Dependents {
     }
 
     /// The places that depend on a place directly, with how, in the order of their places, then of how:
-    /// through its references, implementations and links, and the packages its project publishes, of
-    /// which every place of the project is a part.
+    /// through its references, implementations and links, and the packages that the one package it is
+    /// part of publishes (yak-graph spec IMP-7).
     fn of(&self, place: &Place) -> Vec<(Place, How)> {
         let packages = self
-            .published
-            .get(&place.project)
+            .packages_of(place)
             .into_iter()
-            .flatten()
             .filter(|package| *package != place)
             .map(|package| (package.clone(), How::Published));
         let mut found: Vec<(Place, How)> = self
@@ -217,6 +247,31 @@ impl Dependents {
         found
     }
 
+    /// The places of the packages that the one package a place is part of publishes: the package file
+    /// of its file's ecosystem whose folder is the deepest that holds the file, as `package.json` for npm
+    /// (the reading spec's PACK-1) and a `.csproj` for C# (yak-graph spec CS-2); none when that package
+    /// publishes nothing, and never another package of the project (yak-graph spec IMP-7).
+    fn packages_of(&self, place: &Place) -> Vec<&Place> {
+        let ecosystem = ecosystem_of(&place.file);
+        let holding: Vec<&str> = self
+            .manifests
+            .get(&place.project)
+            .into_iter()
+            .flatten()
+            .filter(|(of, file)| *of == ecosystem && holds(folder(file), &place.file))
+            .map(|(_, file)| file.as_str())
+            .collect();
+        let deepest = holding.iter().map(|file| folder(file).len()).max();
+        let published = self.published.get(&place.project);
+
+        holding
+            .into_iter()
+            .filter(|file| Some(folder(file).len()) == deepest)
+            .filter_map(|file| published?.get(file))
+            .flatten()
+            .collect()
+    }
+
     /// Records that a place depends on another, and how; never on itself.
     fn add(&mut self, to: Place, from: Place, how: How) {
         if to != from {
@@ -229,4 +284,28 @@ impl Dependents {
 /// reached.
 fn keys(chain: &[Step]) -> impl Iterator<Item = ((&str, &str, u32, Option<&str>), &How)> {
     chain.iter().map(|step| (order(&step.place), &step.how))
+}
+
+/// The ecosystem whose package a file is part of: `NuGet`'s for C#'s files, npm's for every other.
+fn ecosystem_of(file: &str) -> Ecosystem {
+    let extension = file
+        .rsplit_once('/')
+        .map_or(file, |(_, name)| name)
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase());
+
+    match extension.as_deref() {
+        Some("cs" | "csproj" | "props") => Ecosystem::NuGet,
+        _ => Ecosystem::Npm,
+    }
+}
+
+/// The folder a file is in, from the project's root: the empty path for the root itself.
+fn folder(file: &str) -> &str {
+    file.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+/// Whether a folder holds a file, at any depth.
+fn holds(folder: &str, file: &str) -> bool {
+    folder.is_empty() || file.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
 }
