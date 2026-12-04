@@ -382,6 +382,59 @@ fn lands_an_import_of_a_namespace_an_entry_point_passes_on_on_all_of_its_file() 
 }
 
 #[test]
+fn marks_a_reference_into_a_package_ambiguous_between_two_symbols_of_one_file() {
+    // A use of `Widget` that may be in either of two namespaces finds a `Widget` of each in one file of the
+    // publisher: two symbols, so a choice, though in one file (yak-graph spec LINK-4, CS-3).
+    let client = Facts {
+        files: vec![File {
+            references: vec![Reference {
+                within: None,
+                to: Target {
+                    package: Some("acme.sdk".to_owned()),
+                    ..unresolved("Widget", &["Acme.A", "Acme.B"])
+                },
+                call: None,
+                line: 14,
+            }],
+            ..file("Client/Loader.cs")
+        }],
+        dependencies: vec![dependency(
+            Ecosystem::NuGet,
+            "acme.sdk",
+            "2.0.0",
+            "Client/Client.csproj",
+            9,
+        )],
+        ..Facts::default()
+    };
+    let sdk = Facts {
+        files: vec![File {
+            declarations: vec![top_type("Acme.A", "Widget", 3), top_type("Acme.B", "Widget", 8)],
+            ..file("Sdk/Widgets.cs")
+        }],
+        published: vec![published(Ecosystem::NuGet, "Acme.Sdk", "2.1.0", "Sdk/Sdk.csproj", 4)],
+        ..Facts::default()
+    };
+    let graph = link(&[project("acme/client", &[], &client), project("acme/sdk", &[], &sdk)]);
+    let widget =
+        |namespace: &str, line: u32| place("acme/sdk", "Sdk/Widgets.cs", Some(&format!("{namespace}.Widget")), line);
+    let ambiguous = |to: Place, other: Place| Link {
+        from: place("acme/client", "Client/Loader.cs", None, 14),
+        to,
+        kind: package("2.0.0", "2.1.0"),
+        state: State::Ambiguous { others: vec![other] },
+    };
+
+    assert_eq!(
+        graph.links[1..],
+        [
+            ambiguous(widget("Acme.A", 3), widget("Acme.B", 8)),
+            ambiguous(widget("Acme.B", 8), widget("Acme.A", 3)),
+        ]
+    );
+}
+
+#[test]
 fn marks_a_dependency_that_matched_nothing_unknown_when_another_projects_packages_went_unread() {
     let web = Facts {
         dependencies: vec![

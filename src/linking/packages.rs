@@ -111,8 +111,10 @@ pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
 /// point the publisher's source serves, the export that declares the name it uses in that source, through
 /// the entry's re-exports, or all of the file where it passes nothing on; otherwise the symbol of the name
 /// it is written as, in full, under each namespace it may be in, or as written, in each publisher's
-/// source; or each publisher's package as a whole when none declares one. One landing is exact, several ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range
-/// of the dependency given, the project's first entry for the package.
+/// source; or each publisher's package as a whole when none declares one. One landing is exact, several
+/// ambiguous, save that the places an entry's names lead to in one file are one landing (yak-graph spec
+/// LINK-4, CS-3). Each link carries the range of the dependency given, the project's first entry for the
+/// package.
 fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>, &Published)]) -> Vec<Link> {
     let mut links = Vec::new();
 
@@ -134,13 +136,16 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
                 .chain(to.namespaces.iter().map(|namespace| format!("{namespace}.{}", to.name)))
                 .chain([to.name.clone()])
                 .collect();
-            let mut targets: Vec<(Place, LinkKind)> = publishers
+            // Each place, with whether an entry point's names led to it.
+            let mut found: Vec<(Place, LinkKind, bool)> = publishers
                 .iter()
                 .flat_map(|(other, published)| {
+                    let entry = served(published, to.subpath.as_deref());
+
                     // An import of an entry point the publisher's source serves lands on that source: the
                     // export that declares the name it uses, through the entry's re-exports, else all of
                     // each file of the entry where none passes a name on (yak-graph spec LINK-4).
-                    let names = match served(published, to.subpath.as_deref()) {
+                    let names = match entry {
                         Some(entry) => {
                             let declared: Vec<String> = entry
                                 .exports
@@ -165,6 +170,7 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
                                 (
                                     other.place(path, Some(&name), declaration.line),
                                     package(dependency, published),
+                                    entry.is_some(),
                                 )
                             })
                         })
@@ -172,28 +178,31 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
                 })
                 .collect();
 
-            if targets.is_empty() {
-                targets = publishers
+            if found.is_empty() {
+                found = publishers
                     .iter()
                     .map(|(other, published)| {
                         (
                             other.place(&published.file, None, published.line),
                             package(dependency, published),
+                            false,
                         )
                     })
                     .collect();
             }
 
-            targets.sort();
-            targets.dedup();
-
-            // Several places in one file are a namespace's whole file, not a choice between sources.
-            let ambiguous = targets
+            // The places an entry point's names lead to in one file are one choice, as all of a namespace
+            // the entry passes on is; any other place is a choice of its own.
+            let ambiguous = found
                 .iter()
-                .map(|(place, _)| (&place.project, &place.file))
+                .map(|(place, _, entry)| (&place.project, &place.file, (!entry).then_some(place)))
                 .collect::<BTreeSet<_>>()
                 .len()
                 > 1;
+            let mut targets: Vec<(Place, LinkKind)> = found.into_iter().map(|(place, kind, _)| (place, kind)).collect();
+
+            targets.sort();
+            targets.dedup();
 
             links.extend(linked(
                 &index.place(&file.path, reference.within.as_deref(), reference.line),
