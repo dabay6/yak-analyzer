@@ -293,12 +293,19 @@ export function unreleased(commits) {
   const found = [];
 
   for (const { files, sha } of commits) {
+    /**
+     * Whether the commit touches a path: a file under it, for a folder's path.
+     *
+     * @param {string} path - The path, a folder's ending in `/`.
+     * @returns {boolean} True when it does.
+     */
+    const touches = (path) => {
+      return files.some((file) => {
+        return path.endsWith('/') ? file.startsWith(path) : file === path;
+      });
+    };
+
     for (const reader of READERS) {
-      const touches = (path) => {
-        return files.some((file) => {
-          return path.endsWith('/') ? file.startsWith(path) : file === path;
-        });
-      };
       const path = sources(reader).find(touches);
 
       if (path !== undefined && !touches(`${reader.folder}/`)) {
@@ -321,10 +328,8 @@ export function unreleased(commits) {
  * `node scripts/check-reader-commits.mjs <base> <head>` reads the commits after `base` up to `head`, merges left
  * out, as release-please reads them.
  */
-import { spawnSync } from 'node:child_process';
-
 import { unreleased } from './lib/readers.mjs';
-import { fail } from './lib/run.mjs';
+import { fail, git } from './lib/run.mjs';
 
 /** The commits' range. */
 const [base, head] = process.argv.slice(2);
@@ -334,16 +339,10 @@ if (base === undefined || head === undefined) {
 }
 
 /** Each commit's hash on a line of its own that starts with `@`, then the files it touches. */
-const logged = spawnSync('git', ['log', '--no-merges', '--format=@%H', '--name-only', `${base}..${head}`], {
-  encoding: 'utf8',
-});
-
-if (logged.status !== 0) {
-  fail(`git log ${base}..${head} failed: ${logged.error?.message ?? logged.stderr}`);
-}
+const logged = git(['log', '--no-merges', '--format=@%H', '--name-only', `${base}..${head}`]);
 
 /** The commits, each with the files it touches. */
-const commits = logged.stdout
+const commits = logged
   .split(/^@/mu)
   .filter((entry) => {
     return entry.trim().length > 0;
@@ -372,7 +371,7 @@ if (found.length > 0) {
   process.exit(1);
 }
 
-console.log(`each of the ${commits.length} commits that changes what a reader is built from touches the reader's own folder`);
+console.log(`none of the ${commits.length} commits changes what a reader is built from without touching the reader's own folder`);
 ```
 
 ```js path=scripts/pack-readers.mjs
@@ -1034,10 +1033,13 @@ if ((publishing || given.includes('--all')) && packed.length !== packages.length
   fail(`${DIST} must hold all ${packages.length} packed files; missing: ${missing.map(({ name }) => name).join(', ')}`);
 }
 
+/** The commit this run built. Asked only when publishing. */
+const commit = publishing ? thisCommit() : undefined;
+
 /** The releases whose tag is on this commit: only theirs are published. Asked only when publishing. */
 const here = publishing
   ? RELEASES.filter(({ tag }) => {
-      return taggedCommit(tag) === thisCommit();
+      return taggedCommit(tag) === commit;
     })
   : [];
 
@@ -1071,8 +1073,10 @@ const platformsArePublished = (release, version) => {
   }
 };
 
-/** The packages this run published, and the tags of their releases. */
+/** The packages this run published. */
 const published = [];
+
+/** The tags of the releases it published a package of. */
 const tags = new Set();
 
 for (const { file, isMain, name, release, version } of packed) {
@@ -1227,18 +1231,19 @@ const carriesProvenance = (name, version) => {
   console.log(`${name}@${version} carries provenance`);
 };
 
-/** The tags on this commit. */
-const here = new Set(
-  RELEASES.filter(({ tag }) => {
-    return taggedCommit(tag) === thisCommit();
-  }).map(({ tag }) => tag)
-);
+/** The commit this run built. */
+const commit = thisCommit();
 
-if (here.size === 0) {
+/** The releases whose tag is on this commit. */
+const here = RELEASES.filter(({ tag }) => {
+  return taggedCommit(tag) === commit;
+});
+
+if (here.length === 0) {
   fail('no release is tagged on this commit, so there is nothing published to check');
 }
 
-if (here.has(RELEASES[0].tag)) {
+if (here.includes(RELEASES[0])) {
   /** The main package's name, version and `bin` map. */
   const { bin, name, version } = manifest(MAIN_DIR);
 
@@ -1275,7 +1280,7 @@ if (here.has(RELEASES[0].tag)) {
 for (const { assembly, dir } of READERS) {
   const { name, version } = manifest(dir);
 
-  if (!here.has(`${assembly}-v${version}`)) {
+  if (!here.some(({ dirs }) => dirs.includes(dir))) {
     continue;
   }
 
