@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use super::{Read, Skip, read, read_with};
+use super::{BUILT_IN, Read, Reading, Skip, read, read_with};
 use crate::facts::{Facts, File};
 use crate::hand_off::store::{self, Project, Start, Store, Supply};
 use crate::readers::{Outcome, Reader, Request};
@@ -294,9 +294,14 @@ fn reads_with_the_built_in_reader_and_passes_on_why_a_reader_cannot_be_started()
         ..entry("python", &[".py"], &[])
     };
     let store = store(vec![project("acme/web", web.0.clone())], vec![python]);
-    let reads = read(&store, &std::env::temp_dir()).expect("git can be started");
+    let Reading { reads, spent } = read(&store, &std::env::temp_dir()).expect("git can be started");
 
     assert_eq!(reads.len(), 1);
+    // The time each reader took, the built-in reader's first (yak-graph spec SPEED-1).
+    assert_eq!(
+        spent.iter().map(|spent| spent.reader.as_str()).collect::<Vec<_>>(),
+        [BUILT_IN, "python"]
+    );
     assert_eq!(
         reads[0]
             .facts

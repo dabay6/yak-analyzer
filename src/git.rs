@@ -205,16 +205,35 @@ pub fn older_than(wanted: (u32, u32)) -> Option<String> {
         .map(|(_, written)| written)
 }
 
+/// The commit a checkout has checked out, and whether its files have changes not committed (yak-graph
+/// spec SCOPE-3).
+pub struct State {
+    /// The full name of the commit checked out, or nothing in a repository with no commit yet.
+    pub commit: Option<String>,
+    /// Whether a file git lists differs from that commit, or is not tracked and not ignored.
+    pub changed: bool,
+}
+
+/// What the root has checked out, and whether it has changes not committed: a file under the root that
+/// differs from the commit, or one git does not track and does not ignore, since the file list takes it
+/// too. A change elsewhere in the root's repository, outside the root, is not the project's.
+pub fn state(root: &Path) -> Result<State, Stop> {
+    let named = output(root, &["rev-parse", "--verify", "--quiet", "HEAD"], None)?;
+    let commit = String::from_utf8_lossy(&named.stdout).trim().to_owned();
+    let status = read(
+        root,
+        &["status", "--porcelain", "-z", "--untracked-files=all", "--", "."],
+    )?;
+
+    Ok(State {
+        commit: (named.status.success() && !commit.is_empty()).then_some(commit),
+        changed: !status.output.is_empty(),
+    })
+}
+
 /// Stops the run when git cannot be started, or is older than the oldest the analyzer works with: a
 /// store's reading skips a project git cannot read, which only a git that runs can tell (yak-graph spec
 /// FACT-5).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
-    )
-)]
 pub fn usable() -> Result<(), Stop> {
     Command::new("git")
         .arg("--version")

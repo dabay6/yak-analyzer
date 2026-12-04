@@ -93,3 +93,26 @@ test('the gates build and test the readers before the Rust tests, and the toolch
   assert.ok(readers > 0);
   assert.ok(readers < text.indexOf('cargo test --release --locked\n'));
 });
+
+test('the guide names the store commands and what a store adds to interface version 1 (yak-graph spec CMD-1, CMD-2, VERS-1)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '`yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json]`',
+    '`yak-analyzer links --hand-off <file>` reads the store as `impact` does',
+    'the reader protocol versions it speaks, and the\n  kinds of link rule it knows',
+    'A store adds to interface version 1 and breaks nothing in it',
+    '`httpRoute`, `httpCall`, `dispatch` and `procedure`',
+    "`impact`'s JSON document is part of the interface from the release that yak first reads it in",
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
+test('the rule that the analyzer only reads names the readers it starts, and holds them to it (yak-graph spec AMD-1, AMD-2)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  assert.ok(text.includes('The programs it may start are `git` and the reader\n  programs a store\'s hand-off file names.'));
+  assert.ok(text.includes('A reader is held to the same rule'));
+  assert.ok(text.includes('fails with one line naming that command; it never skips.'));
+});

@@ -75,13 +75,16 @@ pub struct External<'e> {
     limits: Limits,
     /// Where its session stands.
     state: State,
+    /// The time spent starting it and reading its `hello` (yak-graph spec SPEED-1).
+    starting: Duration,
 }
 
 /// Where a reader's session stands.
 enum State {
     /// Not started.
     Waiting,
-    /// Started, its `hello` not yet read.
+    /// Started, its `hello` not yet read: only a test starts a session this way, over pipes of its own.
+    #[cfg(test)]
     Started(Session),
     /// Started, with a `hello` that matches its entry.
     Open(Session),
@@ -98,7 +101,19 @@ impl<'e> External<'e> {
             home: home.to_path_buf(),
             limits,
             state: State::Waiting,
+            starting: Duration::ZERO,
         }
+    }
+
+    /// The entry's name.
+    pub fn name(&self) -> &str {
+        &self.entry.name
+    }
+
+    /// The time spent starting the reader and reading its `hello`, over every project it was asked to read
+    /// (yak-graph spec SPEED-1).
+    pub const fn starting(&self) -> Duration {
+        self.starting
     }
 
     /// The session, started and greeted, or the line every project is skipped with when it cannot be.
@@ -109,6 +124,7 @@ impl<'e> External<'e> {
 
                 self.greet(session)
             }
+            #[cfg(test)]
             State::Started(session) => self.greet(session),
             State::Open(session) => Ok(session),
             State::Ended(line) => Err(line),
@@ -337,7 +353,12 @@ impl<'e> External<'e> {
 impl Reader for External<'_> {
     /// Reads the project's files the reader takes, starting it first when it is not started.
     fn read(&mut self, request: &Request<'_>) -> Outcome {
-        let mut session = match self.session() {
+        let began = Instant::now();
+        let session = self.session();
+
+        self.starting += began.elapsed();
+
+        let mut session = match session {
             Ok(session) => session,
             Err(line) => {
                 self.state = State::Ended(line.clone());

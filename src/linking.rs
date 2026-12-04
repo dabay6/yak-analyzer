@@ -12,6 +12,7 @@
 
 mod calls;
 mod dispatch;
+pub mod json;
 mod names;
 mod packages;
 mod paths;
@@ -65,6 +66,17 @@ pub struct End {
     pub place: Place,
     /// What it means.
     pub kind: EndKind,
+}
+
+impl End {
+    /// Whether it is a call made at run time: an HTTP call with no constant path, or a procedure call
+    /// with no constant name. Such a call has nothing to match, so it matches nothing.
+    pub const fn made_at_run_time(&self) -> bool {
+        matches!(
+            self.kind,
+            EndKind::Call { path: None, .. } | EndKind::ProcedureCall { name: None }
+        )
+    }
 }
 
 /// What a link end means.
