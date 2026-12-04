@@ -230,26 +230,16 @@ const ROOT = join(import.meta.dirname, '..', '..');
 
 /**
  * The readers released as npm packages of their own, each a framework-dependent .NET build (yak-graph spec
- * VERS-2). `folder` is its release-please component's path, `project` its project file, `dir` its npm package's
- * folder, and `assembly` the file the hand-off file's reader entry starts with `dotnet`; a release's tag is the
- * assembly's name, `-v` and the version.
+ * VERS-2). `folder` is its release-please component's path, `project` its project file, `package` its npm
+ * package's folder from the root and `dir` that folder on this machine, and `assembly` the file the hand-off
+ * file's reader entry starts with `dotnet`; a release's tag is the assembly's name, `-v` and the version.
  */
 export const READERS = [
-  {
-    assembly: 'yak-reader-csharp',
-    dir: join(ROOT, 'npm', 'readers', 'csharp'),
-    folder: 'readers/CSharp',
-    package: 'npm/readers/csharp',
-    project: 'readers/CSharp/CSharp.csproj',
-  },
-  {
-    assembly: 'yak-reader-sql',
-    dir: join(ROOT, 'npm', 'readers', 'sql'),
-    folder: 'readers/Sql',
-    package: 'npm/readers/sql',
-    project: 'readers/Sql/Sql.csproj',
-  },
-];
+  { assembly: 'yak-reader-csharp', folder: 'readers/CSharp', package: 'npm/readers/csharp', project: 'readers/CSharp/CSharp.csproj' },
+  { assembly: 'yak-reader-sql', folder: 'readers/Sql', package: 'npm/readers/sql', project: 'readers/Sql/Sql.csproj' },
+].map((reader) => {
+  return { ...reader, dir: join(ROOT, reader.package) };
+});
 
 /** Where a packed reader's build lies inside its package. */
 export const BUILD = 'reader';
@@ -1243,7 +1233,7 @@ if (here.length === 0) {
   fail('no release is tagged on this commit, so there is nothing published to check');
 }
 
-if (here.includes(RELEASES[0])) {
+if (here.some(({ dirs }) => dirs.includes(MAIN_DIR))) {
   /** The main package's name, version and `bin` map. */
   const { bin, name, version } = manifest(MAIN_DIR);
 
