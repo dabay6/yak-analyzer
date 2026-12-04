@@ -1,5 +1,5 @@
 //! The links the core makes between ends, and what it says of an end that matched nothing (yak-graph
-//! spec LINK-2, LINK-3, LINK-5, LINK-6, RULE-7, TEST-3).
+//! spec LINK-2, LINK-3, LINK-5, LINK-6, RULE-7, RULE-9, TEST-3, TEST-7).
 
 use serde_json::json;
 
@@ -9,8 +9,8 @@ use super::sample::{
     argument, constant, declared, file, place, procedure, project, rule, string, top_type, unresolved,
 };
 use super::{End, EndKind, Graph, Link, LinkKind, Place, Project, State, Unmatched, link};
-use crate::facts::{Facts, File, SymbolKind, Value};
-use crate::hand_off::rules::{Method, Rule};
+use crate::facts::{Argument, Facts, File, Given, Receiver, Relation, Site, SymbolKind, Value};
+use crate::hand_off::rules::{Method, Position, Rule};
 use crate::hand_off::store::Supply;
 
 /// The rule of an API that maps GET and DELETE routes.
@@ -321,6 +321,144 @@ fn applies_a_rule_only_to_the_projects_it_is_listed_under() {
                 path: path("items/{id}"),
             },
         }]
+    );
+}
+
+/// The rule written, as the pack of the name given states it.
+fn stated(pack: &str, written: &serde_json::Value) -> Rule {
+    Rule {
+        pack: pack.to_owned(),
+        ..rule(written)
+    }
+}
+
+/// An API whose orders group type supplies the prefix `orders` to the routes mapped in its namespace,
+/// and whose one endpoint maps `place` with `MapPost`, on the value a group call `MapGroup("v1")`
+/// returns when `grouped` is set.
+fn orders(grouped: bool) -> Facts {
+    let receiver = grouped.then(|| {
+        Box::new(Receiver {
+            call: unresolved("MapGroup", &[]),
+            strings: vec![Given {
+                position: Position::Index(0),
+                value: constant("v1"),
+            }],
+            outer: None,
+        })
+    });
+
+    Facts {
+        files: vec![
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Orders", "OrdersGroup", 3),
+                    declared(SymbolKind::Member, "Acme.Api.Orders.OrdersGroup", "Prefix", 5),
+                ],
+                relations: vec![Relation {
+                    from: "Acme.Api.Orders.OrdersGroup".to_owned(),
+                    to: unresolved("IEndpointGroup", &["Acme.Web"]),
+                    arguments: Vec::new(),
+                }],
+                strings: vec![string(
+                    "Acme.Api.Orders.OrdersGroup.Prefix",
+                    constant("orders"),
+                    Site::Declared("Prefix".to_owned()),
+                    5,
+                )],
+                ..file("Orders/OrdersGroup.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Api.Orders", "PlaceOrder", 4),
+                    declared(SymbolKind::Member, "Acme.Api.Orders.PlaceOrder", "Map", 6),
+                ],
+                strings: vec![string(
+                    "Acme.Api.Orders.PlaceOrder.Map",
+                    constant("place"),
+                    Site::Argument(Argument {
+                        call: unresolved("MapPost", &[]),
+                        position: Position::Index(0),
+                        receiver,
+                    }),
+                    8,
+                )],
+                ..file("Orders/PlaceOrder.cs")
+            },
+        ],
+        ..Facts::default()
+    }
+}
+
+/// The route the orders endpoint maps, with its path as written.
+fn placed(written: &str) -> End {
+    End {
+        place: place(
+            "acme/api",
+            "Orders/PlaceOrder.cs",
+            Some("Acme.Api.Orders.PlaceOrder.Map"),
+            8,
+        ),
+        kind: EndKind::Route {
+            method: method("POST"),
+            path: path(written),
+        },
+    }
+}
+
+#[test]
+fn joins_a_group_type_one_pack_names_to_the_routes_another_packs_calls_map() {
+    let rules = [
+        stated(
+            "generic",
+            &json!({
+                "kind": "httpRoute",
+                "calls": [{ "name": "MapPost", "method": "POST", "argument": 0 }]
+            }),
+        ),
+        stated(
+            "acme",
+            &json!({
+                "kind": "httpRoute",
+                "groupTypes": [{ "implements": "IEndpointGroup", "member": "Prefix", "joins": "namespace" }]
+            }),
+        ),
+    ];
+    let facts = orders(false);
+
+    assert_eq!(
+        link(&[project("acme/api", &rules, &facts)]).ends,
+        vec![placed("orders/place")]
+    );
+}
+
+#[test]
+fn joins_a_prefix_two_packs_both_name_once_and_maps_a_call_both_name_as_one_route() {
+    let group_call = json!([{ "name": "MapGroup", "argument": 0 }]);
+    let group_type = json!([{ "implements": "IEndpointGroup", "member": "Prefix", "joins": "namespace" }]);
+    let rules = [
+        stated(
+            "generic",
+            &json!({
+                "kind": "httpRoute",
+                "calls": [{ "name": "MapPost", "method": "POST", "argument": 0 }],
+                "groupCalls": group_call
+            }),
+        ),
+        stated(
+            "acme",
+            &json!({
+                "kind": "httpRoute",
+                "calls": [{ "name": "MapPost", "method": "POST", "argument": 0 }],
+                "groupCalls": group_call,
+                "groupTypes": group_type
+            }),
+        ),
+    ];
+    let facts = orders(true);
+
+    assert_eq!(
+        link(&[project("acme/api", &rules, &facts)]).ends,
+        vec![placed("orders/v1/place")]
     );
 }
 

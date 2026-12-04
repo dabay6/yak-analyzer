@@ -10,16 +10,22 @@
 //! to, the declaring file's export, or all of that file for a use of every export; a use of a package
 //! names the package where a `package.json` above the file lists it (yak-graph spec FACT-3). A use that
 //! is a call's argument carries that call, named as the code writes it, and the argument's position.
+//!
+//! Each member of an exported object literal, at any depth, is a symbol of its own, named by its path from
+//! the export, as `Uri.billing.run`, declared within the object that holds it; a use inside it is its, a
+//! read of it by that path names it, and the object depends on each of its members (yak-graph spec FACT-9,
+//! IMP-8). A string a call is given, or a template's part, that reads an import is worked out from the
+//! file the import leads to, where that file's own code gives it a value (yak-graph spec FACT-10).
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Outcome, Reader, Request};
 use crate::facts::{
-    Argument, Declaration, Dependency, Ecosystem, Entry, Facts, File, Published, Reference, StringUse, SymbolKind,
-    Target, Unparsed,
+    Argument, Declaration, Dependency, Ecosystem, Entry, Facts, File, Published, Reference, Site, StringUse,
+    SymbolKind, Target, Unparsed, Value,
 };
 use crate::hand_off::HandOff;
 use crate::hand_off::rules::Position;
@@ -27,7 +33,17 @@ use crate::imports::{EVERY, Named, Read};
 use crate::packages;
 use crate::reading::{self, Reading};
 use crate::resolve::{self, Outcome as Led, Place};
+use crate::strings::{Imported, Text};
 use crate::uses::Landing;
+
+/// How many imports deep a string's value is followed from file to file before it is taken as known only
+/// at run time, so that files whose values read each other in a circle end (yak-graph spec FACT-10).
+const DEPTH: usize = 32;
+
+/// The strings that give a file's own symbols their values, each by its file's path and the symbol's name
+/// there: an export's, as `ROUTE`, or an exported object's member's, as `Uri.billing.run` (yak-graph spec
+/// FACT-10).
+type Constants<'s> = BTreeMap<(&'s str, &'s str), &'s Text>;
 
 /// The analyzer's own reader of TypeScript and JavaScript.
 pub struct BuiltIn;
@@ -56,11 +72,12 @@ impl Reader for BuiltIn {
 /// The facts of a store's reading of one project.
 fn facts(reading: &Reading) -> Facts {
     let landing = Landing::new(&reading.scripts, &reading.resolved);
+    let constants = constants(reading);
     let files = reading
         .scripts
         .read
         .iter()
-        .map(|(path, read)| file(reading, &landing, path, read))
+        .map(|(path, read)| file(reading, &landing, &constants, path, read))
         .collect();
     let (published, dependencies) = packaged(reading, &landing);
 
@@ -82,7 +99,13 @@ fn facts(reading: &Reading) -> Facts {
 }
 
 /// The facts of one file that was read.
-fn file<'s>(reading: &'s Reading, landing: &Landing<'s>, path: &'s str, read: &'s Read) -> File {
+fn file<'s>(
+    reading: &'s Reading,
+    landing: &Landing<'s>,
+    constants: &Constants<'s>,
+    path: &'s str,
+    read: &'s Read,
+) -> File {
     let mut declarations = vec![export(path, EVERY, 1)];
     let mut references = References::default();
 
@@ -97,10 +120,32 @@ fn file<'s>(reading: &'s Reading, landing: &Landing<'s>, path: &'s str, read: &'
         );
     }
 
+    for each in &read.members {
+        let Some((object, name)) = each.name.rsplit_once('.') else {
+            continue;
+        };
+        let at = line(each.line);
+
+        declarations.push(Declaration {
+            kind: SymbolKind::Member,
+            name: name.to_owned(),
+            namespace: None,
+            within: Some(full(path, object)),
+            arity: 0,
+            line: at,
+        });
+        // A member depends on the file's own code outside every export, as its export does; and the object
+        // that holds it depends on it (yak-graph spec IMP-8).
+        references.add(&full(path, &each.name), resolved(path, read, EVERY), None, at);
+        references.add(&full(path, object), resolved(path, read, &each.name), None, at);
+    }
+
     for refer in &read.refers {
         let targets = match &refer.to {
-            Named::Own(name) => vec![resolved(path, read, name)],
-            Named::Import { import, name } => targets(reading, landing, path, read, *import, name.as_deref()),
+            Named::Own(name) => vec![refined(path, read, name, &refer.members)],
+            Named::Import { import, name } => {
+                targets(reading, landing, path, read, *import, name.as_deref(), &refer.members)
+            }
         };
 
         for within in holders(path, read, &refer.within) {
@@ -114,12 +159,16 @@ fn file<'s>(reading: &'s Reading, landing: &Landing<'s>, path: &'s str, read: &'
         .strings
         .iter()
         .flat_map(|text| {
-            holders(path, read, &text.within).into_iter().map(|within| StringUse {
-                within: Some(within),
-                value: text.value.clone(),
-                site: text.site.clone(),
-                line: line(text.line),
-            })
+            let value = valued(reading, landing, constants, path, read, text, 0);
+
+            holders(path, read, &text.within)
+                .into_iter()
+                .map(move |within| StringUse {
+                    within: Some(within),
+                    value: value.clone(),
+                    site: text.site.clone(),
+                    line: line(text.line),
+                })
         })
         .collect();
 
@@ -181,10 +230,102 @@ impl References {
     }
 }
 
+/// The strings that give each file's own symbols their values: a constant declared as an export, or a
+/// member of an exported object, each held by that symbol alone (yak-graph spec FACT-10).
+fn constants(reading: &Reading) -> Constants<'_> {
+    let mut constants = BTreeMap::new();
+
+    for (path, read) in &reading.scripts.read {
+        for text in &read.strings {
+            let (Site::Declared(declared), [holder]) = (&text.site, text.within.as_slice()) else {
+                continue;
+            };
+            let gives = holder == declared || holder.split_once('.').is_some_and(|(_, member)| member == declared);
+
+            if gives {
+                constants.entry((path.as_str(), holder.as_str())).or_insert(text);
+            }
+        }
+    }
+
+    constants
+}
+
+/// A string's value: as its file works it out, with each read of an import given the value the file the
+/// import leads to gives it, followed no more than [`DEPTH`] imports deep (yak-graph spec FACT-10).
+fn valued<'s>(
+    reading: &'s Reading,
+    landing: &Landing<'s>,
+    constants: &Constants<'s>,
+    path: &'s str,
+    read: &'s Read,
+    text: &'s Text,
+    depth: usize,
+) -> Value {
+    match &text.imported {
+        Some(worked) if depth < DEPTH => {
+            worked.settled(&mut |imported| known(reading, landing, constants, path, read, imported, depth))
+        }
+        Some(worked) => worked.settled(&mut |_| None),
+        None => text.value.clone(),
+    }
+}
+
+/// The value a read of an import stands for: the one value the symbol it lands on is given in each file
+/// that declares it, where that value is a constant or a template; nothing otherwise, as where a file
+/// that declares it gives it none.
+fn known<'s>(
+    reading: &'s Reading,
+    landing: &Landing<'s>,
+    constants: &Constants<'s>,
+    path: &'s str,
+    read: &'s Read,
+    imported: &'s Imported,
+    depth: usize,
+) -> Option<Value> {
+    let mut values: Vec<Value> = Vec::new();
+
+    for (_, reached) in landing.of(
+        path,
+        imported.import,
+        read.imports.get(imported.import)?,
+        Some(&imported.name),
+    ) {
+        for (file, export) in reached {
+            let export = export?;
+            // A file that only passes the name on gives it no value of its own.
+            let Some((file, target)) = reading
+                .scripts
+                .read
+                .get_key_value(&file)
+                .filter(|(_, target)| target.exports.iter().any(|each| each.name == export))
+            else {
+                continue;
+            };
+            let symbol = std::iter::once(export)
+                .chain(imported.members.iter().cloned())
+                .collect::<Vec<_>>()
+                .join(".");
+            let text = constants.get(&(file.as_str(), symbol.as_str()))?;
+            let value = valued(reading, landing, constants, file, target, text, depth + 1);
+
+            if !values.contains(&value) {
+                values.push(value);
+            }
+        }
+    }
+
+    match values.as_slice() {
+        [value @ (Value::Constant(_) | Value::Template(_))] => Some(value.clone()),
+        _ => None,
+    }
+}
+
 /// What a use of an import of a file names: the export it lands on in each file it is passed on to, or
-/// all of a file for a use of every export; a package's export by its name, with the package where a
-/// `package.json` lists it; nothing for a module built into Node; and otherwise the name as written,
-/// unresolved (yak-graph spec FACT-3).
+/// all of a file for a use of every export, the member of it read off it where it is an object whose
+/// members are symbols; a package's export by its name, with the package where a `package.json` lists
+/// it; nothing for a module built into Node; and otherwise the name as written, unresolved (yak-graph
+/// spec FACT-3, FACT-9).
 fn targets<'s>(
     reading: &'s Reading,
     landing: &Landing<'s>,
@@ -192,6 +333,7 @@ fn targets<'s>(
     read: &'s Read,
     index: usize,
     name: Option<&'s str>,
+    members: &[String],
 ) -> Vec<Target> {
     let written = name.unwrap_or(EVERY);
 
@@ -213,7 +355,7 @@ fn targets<'s>(
                         };
 
                         match export {
-                            Some(export) => vec![resolved(&file, target, &export)],
+                            Some(export) => vec![refined(&file, target, &export, members)],
                             None => std::iter::once(EVERY)
                                 .chain(target.exports.iter().map(|each| each.name.as_str()))
                                 .map(|each| resolved(&file, target, each))
@@ -267,6 +409,31 @@ fn resolved(path: &str, read: &Read, name: &str) -> Target {
     }
 }
 
+/// A use of a file's export with the members read off it by name: the deepest member of an exported
+/// object those reads name, or else the export itself (yak-graph spec FACT-9).
+fn refined(path: &str, read: &Read, name: &str, members: &[String]) -> Target {
+    (1..=members.len())
+        .rev()
+        .map(|count| {
+            std::iter::once(name)
+                .chain(members[..count].iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(".")
+        })
+        .find(|member| read.members.iter().any(|each| each.name == *member))
+        .map_or_else(
+            || resolved(path, read, name),
+            |member| Target {
+                name: member.clone(),
+                full: Some(full(path, &member)),
+                namespaces: Vec::new(),
+                arity: 0,
+                package: None,
+                subpath: None,
+            },
+        )
+}
+
 /// A use the reader could not resolve, by the name it is written as.
 fn unresolved(name: &str, package: Option<String>) -> Target {
     Target {
@@ -279,8 +446,8 @@ fn unresolved(name: &str, package: Option<String>) -> Target {
     }
 }
 
-/// The full names of the symbols a use is in: each export whose declaration holds it, or `*` outside
-/// every one.
+/// The full names of the symbols a use is in: each export whose declaration holds it, or the innermost
+/// member of an exported object that does, or `*` outside every one.
 fn holders(path: &str, read: &Read, within: &[String]) -> Vec<String> {
     if within.is_empty() {
         vec![full(path, EVERY)]
@@ -289,10 +456,10 @@ fn holders(path: &str, read: &Read, within: &[String]) -> Vec<String> {
     }
 }
 
-/// The full name of a file's export: the file's path, then its name, or `*` when the file declares no
-/// export of that name.
+/// The full name of a file's export, or of a member of an exported object: the file's path, then its
+/// name, or `*` when the file declares no export or member of that name.
 fn symbol(path: &str, read: &Read, name: &str) -> String {
-    if read.exports.iter().any(|each| each.name == name) {
+    if read.exports.iter().any(|each| each.name == name) || read.members.iter().any(|each| each.name == name) {
         full(path, name)
     } else {
         full(path, EVERY)

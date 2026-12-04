@@ -1,5 +1,5 @@
 // The C# reader: one compilation per C# project, built from its source files alone, and each file's facts
-// (yak-graph spec CS-1 to CS-4).
+// (yak-graph spec CS-1 to CS-5).
 
 namespace Yak.Readers.CSharp;
 
@@ -265,13 +265,11 @@ internal sealed class CSharpReader : IReader
 
             var references = new List<MetadataReference>(Runtime.Value);
 
-            // A project reference adds the referenced project's declarations (yak-graph spec CS-2).
-            foreach (var (_, path) in project.References)
+            // A project reference adds the referenced project's declarations, and those of each project it
+            // references in turn, each once, as MSBuild does by default (yak-graph spec CS-2, CS-5).
+            foreach (var other in Referenced(project).Where(other => !building.Contains(other)))
             {
-                if (projects.FirstOrDefault(other => other.File?.Path == path) is { } other && !building.Contains(other))
-                {
-                    references.Add(Of(other).ToMetadataReference());
-                }
+                references.Add(Of(other).ToMetadataReference());
             }
 
             var usings = string.Concat(project.Usings.Select(written => written.Code + "\n"));
@@ -286,6 +284,31 @@ internal sealed class CSharpReader : IReader
             built[project] = compilation;
 
             return compilation;
+        }
+
+        /// <summary>
+        /// The projects a project references, and each one those reference in turn, each once, nearest first; not
+        /// the project itself, when a cycle of references comes back to it (yak-graph spec CS-5).
+        /// </summary>
+        private List<CSharpProject> Referenced(CSharpProject project)
+        {
+            var found = new List<CSharpProject>();
+            var visited = new HashSet<CSharpProject> { project };
+            var next = new Queue<CSharpProject>([project]);
+
+            while (next.TryDequeue(out var from))
+            {
+                foreach (var (_, path) in from.References)
+                {
+                    if (projects.FirstOrDefault(other => other.File?.Path == path) is { } other && visited.Add(other))
+                    {
+                        found.Add(other);
+                        next.Enqueue(other);
+                    }
+                }
+            }
+
+            return found;
         }
     }
 

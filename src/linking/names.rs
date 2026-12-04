@@ -1,7 +1,9 @@
 //! How a name in a rule matches a symbol: one a file declares, or one a use names, resolved or not
-//! (yak-graph spec RULE-1).
+//! (yak-graph spec RULE-1, RULE-10).
 //!
-//! A name with no namespace matches a symbol's simple name, and one with a namespace its full name; a
+//! A name with no namespace matches a symbol's simple name, and one with a qualifier a full name that is
+//! the name or ends with a dot and the name, so `CommandType.StoredProcedure` matches
+//! `System.Data.CommandType.StoredProcedure` and `Acme.Data.Run` does not match `Acme.DataRun`; a
 //! name with an arity matches only a symbol with that many type parameters or arguments. A use the
 //! reader could not resolve matches a name with a namespace when it is written as the name, or is the
 //! name once one of the namespaces its file brings in is put before it (yak-graph spec CS-3).
@@ -17,7 +19,7 @@ pub fn declares(name: &Name, declaration: &Declaration) -> bool {
     arity_fits(name, declaration.arity)
         && match &name.qualifier {
             None => declaration.name == name.simple,
-            Some(_) => declaration.full_name() == written(name),
+            Some(_) => ends_with(&declaration.full_name(), &written(name)),
         }
 }
 
@@ -29,7 +31,7 @@ pub fn names(name: &Name, target: &Target) -> bool {
 
     match (&name.qualifier, &target.full) {
         (None, full) => last_part(full.as_deref().unwrap_or(target.name.as_str())) == name.simple,
-        (Some(_), Some(full)) => *full == written(name),
+        (Some(_), Some(full)) => ends_with(full, &written(name)),
         (Some(_), None) => {
             let wanted = written(name);
 
@@ -40,6 +42,12 @@ pub fn names(name: &Name, target: &Target) -> bool {
                     .any(|namespace| format!("{namespace}.{}", target.name) == wanted)
         }
     }
+}
+
+/// Whether a full name is the name wanted, or ends with a dot and the name wanted.
+fn ends_with(full: &str, wanted: &str) -> bool {
+    full.strip_suffix(wanted)
+        .is_some_and(|before| before.is_empty() || before.ends_with('.'))
 }
 
 /// Whether a symbol's arity is the one the rule's name gives, when it gives one.

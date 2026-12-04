@@ -12,14 +12,14 @@ use oxc_ast::AstKind;
 use oxc_ast::ast::{
     Argument, BindingIdentifier, BindingPattern, CallExpression, Declaration, ExportAllDeclaration,
     ExportDefaultDeclarationKind, ExportFromDeclaration, Expression, ImportDeclaration, ImportDeclarationSpecifier,
-    ImportExpression, JSXMemberExpressionObject, ModuleExportName, ObjectPattern, Program, Statement, StringLiteral,
-    TSImportEqualsDeclaration, TSImportType, TSImportTypeQualifier, TSModuleReference, TSTypeName, UnaryOperator,
-    VariableDeclarator,
+    ImportExpression, JSXMemberExpressionObject, ModuleExportName, ObjectExpression, ObjectPattern, ObjectPropertyKind,
+    Program, PropertyKey, PropertyKind, Statement, StringLiteral, TSImportEqualsDeclaration, TSImportType,
+    TSImportTypeQualifier, TSModuleReference, TSTypeName, UnaryOperator, VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
 use oxc_parser::config::RuntimeParserConfig;
-use oxc_semantic::{NodeId, Semantic, SemanticBuilder, SymbolId};
+use oxc_semantic::{AstNodes, NodeId, Semantic, SemanticBuilder, SymbolId};
 use oxc_span::{GetSpan, SourceType, Span};
 
 use crate::duplication::Lens;
@@ -161,6 +161,18 @@ pub struct Read {
     pub refers: Vec<Refer>,
     /// The strings its code uses, and where, where its facts are read (yak-graph spec FACT-1, FACT-4).
     pub strings: Vec<Text>,
+    /// The members of its exported object literals, at any depth, each once, where its facts are read
+    /// (yak-graph spec FACT-9).
+    pub members: Vec<Member>,
+}
+
+/// A member of an exported object literal, a symbol of its own (yak-graph spec FACT-9).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Member {
+    /// Its path from the export, the export's name first, as `Uri.billing.run`.
+    pub name: String,
+    /// The line its key is on, counted from one.
+    pub line: usize,
 }
 
 /// One place a script's code names an import's binding, or one of the script's own exports (yak-graph
@@ -171,10 +183,14 @@ pub struct Refer {
     pub to: Named,
     /// The line it is on, counted from one.
     pub line: usize,
-    /// The script's own exports whose declaration holds it; none when it lies outside every one.
+    /// The script's own exports whose declaration holds it, each as the innermost member of an exported
+    /// object that holds it where one does; none when it lies outside every one (yak-graph spec FACT-9).
     pub within: Vec<String>,
     /// When it is an argument of a call, that call.
     pub call: Option<Call>,
+    /// The members read off it by name, one after another, as `billing` and `run` in `Uri.billing.run`;
+    /// for a namespace, those after the export read off it (yak-graph spec FACT-9).
+    pub members: Vec<String>,
 }
 
 /// What a place in a script's code names.
@@ -198,7 +214,8 @@ pub struct Holders(Vec<(Span, String)>);
 
 impl Holders {
     /// The names of the exports whose declaration holds the offset given, each once, in the order of the
-    /// exports.
+    /// exports; where a member of an exported object holds it, the innermost such member in place of its
+    /// export (yak-graph spec FACT-9).
     pub fn of(&self, offset: u32) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
 
@@ -209,6 +226,16 @@ impl Holders {
         }
 
         names
+            .iter()
+            .filter(|name| {
+                !names.iter().any(|other| {
+                    other
+                        .strip_prefix(name.as_str())
+                        .is_some_and(|rest| rest.starts_with('.'))
+                })
+            })
+            .cloned()
+            .collect()
     }
 }
 
@@ -261,6 +288,7 @@ pub fn outside(imports: &[Import]) -> Vec<Refer> {
                     line,
                     within: Vec::new(),
                     call: None,
+                    members: Vec::new(),
                 }),
         );
     }
@@ -366,6 +394,7 @@ fn parse(
         loads: Vec::new(),
         holders: Vec::new(),
         named: Vec::new(),
+        members: Vec::new(),
     };
 
     finder.visit_program(&parsed.program);
@@ -376,20 +405,30 @@ fn parse(
     finder.used();
 
     let holders = Holders(std::mem::take(&mut finder.holders));
-    let (refers, strings) = if facts {
+    let (refers, strings, members) = if facts {
         let refers = std::mem::take(&mut finder.named)
             .into_iter()
-            .map(|(to, offset, call)| Refer {
+            .map(|(to, offset, call, members)| Refer {
                 to,
                 line: lines.at(offset),
                 within: holders.of(offset),
                 call,
+                members,
             })
             .collect();
+        let imported = finder
+            .bound
+            .iter()
+            .map(|(symbol, import, name)| (*symbol, (*import, finder.imports[*import].names[*name].name.clone())))
+            .collect();
 
-        (refers, strings::find(&parsed.program, &semantic, &lines, &holders))
+        (
+            refers,
+            strings::find(&parsed.program, &semantic, &lines, &holders, &imported),
+            std::mem::take(&mut finder.members),
+        )
     } else {
-        (Vec::new(), Vec::new())
+        (Vec::new(), Vec::new(), Vec::new())
     };
 
     // The functions are found and scored in the same parse (complexity spec FN-3), and the statements
@@ -406,6 +445,7 @@ fn parse(
         lists,
         refers,
         strings,
+        members,
     })
 }
 
@@ -467,8 +507,10 @@ struct Finder<'s, 'a> {
     /// FACT-1).
     holders: Vec<(Span, String)>,
     /// Each place the code names an import's binding or an own export, by its offset, with the call it
-    /// is an argument of (yak-graph spec FACT-1).
-    named: Vec<(Named, u32, Option<Call>)>,
+    /// is an argument of and the members read off it by name (yak-graph spec FACT-1, FACT-9).
+    named: Vec<(Named, u32, Option<Call>, Vec<String>)>,
+    /// The members of the exported object literals (yak-graph spec FACT-9).
+    members: Vec<Member>,
 }
 
 /// What the uses of what an `import()` or a `require()` loads read off it (spec DYN-1, DYN-2).
@@ -729,8 +771,19 @@ impl<'a> Finder<'_, 'a> {
                     Named::Own(name.clone()),
                     nodes.kind(reference.node_id()).span().start,
                     strings::argument_of(nodes, reference.node_id()),
+                    read_off(nodes, reference.node_id(), 0),
                 ));
             }
+        }
+
+        // Each member of an exported object literal is a symbol of its own (yak-graph spec FACT-9).
+        if let Some(symbol) = symbol
+            && let AstKind::VariableDeclarator(declarator) = nodes.kind(scoping.symbol_declaration(symbol))
+            && declarator.id.get_binding_identifier().is_some()
+            && let Some(Expression::ObjectExpression(object)) =
+                declarator.init.as_ref().map(Expression::get_inner_expression)
+        {
+            self.object_members(object, &name);
         }
 
         if let Some(export) = found.iter_mut().find(|export| export.name == name) {
@@ -746,6 +799,41 @@ impl<'a> Finder<'_, 'a> {
                 column,
                 used_in_file,
             });
+        }
+    }
+
+    /// Records the members of an object literal an export holds, each named by its path from the export, and
+    /// the code of each as its holder; an object a member holds is followed in turn. A member whose key is
+    /// computed, or is not a name or a string, is not one (yak-graph spec FACT-9).
+    fn object_members(&mut self, object: &ObjectExpression<'a>, path: &str) {
+        for property in &object.properties {
+            let ObjectPropertyKind::ObjectProperty(property) = property else {
+                continue;
+            };
+
+            if property.computed || property.kind != PropertyKind::Init {
+                continue;
+            }
+
+            let key = match &property.key {
+                PropertyKey::StaticIdentifier(identifier) => identifier.name.to_string(),
+                PropertyKey::StringLiteral(literal) => Self::text(literal),
+                _ => continue,
+            };
+            let named = format!("{path}.{key}");
+
+            if self.members.iter().all(|earlier| earlier.name != named) {
+                self.members.push(Member {
+                    name: named.clone(),
+                    line: self.lines.at(property.span.start),
+                });
+            }
+
+            self.holders.push((property.span, named.clone()));
+
+            if let Expression::ObjectExpression(inner) = property.value.get_inner_expression() {
+                self.object_members(inner, &named);
+            }
         }
     }
 
@@ -773,6 +861,8 @@ impl<'a> Finder<'_, 'a> {
                 } else {
                     Some(imported.clone())
                 };
+                // A namespace's first member is the export it reads.
+                let skip = usize::from(imported == EVERY && used_name.is_some());
 
                 self.named.push((
                     Named::Import {
@@ -781,6 +871,7 @@ impl<'a> Finder<'_, 'a> {
                     },
                     nodes.kind(node).span().start,
                     strings::argument_of(nodes, node),
+                    read_off(nodes, node, skip),
                 ));
 
                 if uses.iter().all(|earlier| earlier.name != used_name) {
@@ -824,6 +915,7 @@ impl<'a> Finder<'_, 'a> {
                     Named::Import { import, name: None },
                     self.semantic.nodes().kind(node).span().start,
                     strings::argument_of(self.semantic.nodes(), node),
+                    Vec::new(),
                 ));
                 continue;
             }
@@ -838,6 +930,7 @@ impl<'a> Finder<'_, 'a> {
                     },
                     offset,
                     call,
+                    Vec::new(),
                 ));
 
                 let uses = &mut self.imports[import].uses;
@@ -1066,6 +1159,27 @@ fn member(parent: AstKind<'_>, reference: NodeId) -> Option<String> {
     }
 }
 
+/// The members read off a use by name, one after another, as `billing` and `run` in `Uri.billing.run`, all
+/// but the first `skip`: a member read with a computed key, or anything else done with the value, ends
+/// them (yak-graph spec FACT-9).
+fn read_off(nodes: &AstNodes<'_>, node: NodeId, skip: usize) -> Vec<String> {
+    let mut at = nodes.kind(node).span();
+    let mut names = Vec::new();
+
+    for ancestor in nodes.ancestors(node) {
+        match ancestor.kind() {
+            AstKind::ParenthesizedExpression(_) | AstKind::TSNonNullExpression(_) => at = ancestor.kind().span(),
+            AstKind::StaticMemberExpression(member) if member.object.span() == at => {
+                names.push(member.property.name.to_string());
+                at = member.span;
+            }
+            _ => break,
+        }
+    }
+
+    names.split_off(skip.min(names.len()))
+}
+
 /// Whether an expression is the reference with the node given.
 fn is_reference(expression: &Expression<'_>, reference: NodeId) -> bool {
     matches!(expression, Expression::Identifier(identifier) if identifier.node_id.get() == reference)
@@ -1093,8 +1207,12 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
 
         // An import that brings in no name loads its target for what running it does, which uses all of it.
         if declaration.specifiers.is_none() {
-            self.named
-                .push((Named::Import { import, name: None }, declaration.span.start, None));
+            self.named.push((
+                Named::Import { import, name: None },
+                declaration.span.start,
+                None,
+                Vec::new(),
+            ));
         }
 
         for specifier in declaration.specifiers.iter().flatten() {
@@ -1227,6 +1345,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
             },
             import.span.start,
             None,
+            Vec::new(),
         ));
 
         match qualifier {

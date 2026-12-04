@@ -1,5 +1,5 @@
 // One C# file's facts, read from its syntax and its compilation's semantic model (yak-graph spec FACT-1 to
-// FACT-4, FACT-7, CS-3, CS-4).
+// FACT-4, FACT-7, FACT-8, CS-3, CS-4, CS-6).
 
 namespace Yak.Readers.CSharp;
 
@@ -37,6 +37,9 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
 
     /// <summary>The uses already noted, so a name used twice on one line is one use.</summary>
     private readonly HashSet<(string? Within, string Name, string? Full, int Line)> seen = [];
+
+    /// <summary>The values given to calls already noted, so a value given twice on one line to one call's argument is one use.</summary>
+    private readonly HashSet<(string? Within, string Name, string? Full, int Line, string Call, Position Position)> given = [];
 
     /// <summary>The relations already noted.</summary>
     private readonly HashSet<(string From, string? Full, string Name)> related = [];
@@ -195,6 +198,20 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
             file.Strings.Add(new StringUse(Within(node), value, site, Line(node)));
         }
 
+        // A value given to a call, as a reference to its type, with the call (yak-graph spec FACT-8).
+        if (node.Parent is ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } arguments
+            && Called(invocation) is { } called && ValueType(node.Expression) is { } type)
+        {
+            var within = Within(node);
+            var position = Position(node, arguments);
+            var line = Line(node);
+
+            if (given.Add((within, type.Name, type.Full, line, called.Name, position)))
+            {
+                file.References.Add(new Reference(within, type, new Argument(called, position, Receiver(invocation)), line));
+            }
+        }
+
         base.VisitArgument(node);
     }
 
@@ -326,8 +343,14 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
             Protocol.SymbolKind.Type, symbol.Name, outer is null ? Names.Namespace(symbol) : null, outer, symbol.Arity, Line(identifier)));
     }
 
-    /// <summary>The members a member implements or overrides: an interface's, or a base type's.</summary>
-    private static IEnumerable<ISymbol> Implemented(ISymbol symbol)
+    /// <summary>
+    /// The members a member implements or overrides: an interface's, or a base type's, as the compiler says; and
+    /// the interface members it matches where the compiler found no implementation (yak-graph spec CS-6).
+    /// </summary>
+    private IEnumerable<ISymbol> Implemented(ISymbol symbol) => Compiled(symbol).Concat(Matched(symbol));
+
+    /// <summary>The members a member implements or overrides, as the compiler says: an interface's, or a base type's.</summary>
+    private static IEnumerable<ISymbol> Compiled(ISymbol symbol)
     {
         var overridden = symbol switch
         {
@@ -366,6 +389,173 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
             }
         }
     }
+
+    /// <summary>
+    /// The interface members of a member's type that the compiler found no implementation for and whose signature
+    /// holds a type the reader cannot resolve, that the member matches: of its name and kind, with its signature
+    /// once the interface's type arguments are put in, compared as written; for an explicit implementation, only
+    /// those of the interface it names (yak-graph spec CS-6).
+    /// </summary>
+    private IEnumerable<ISymbol> Matched(ISymbol symbol)
+    {
+        var specifier = symbol.DeclaringSyntaxReferences
+            .Select(reference => reference.GetSyntax() switch
+            {
+                MethodDeclarationSyntax method => method.ExplicitInterfaceSpecifier,
+                BasePropertyDeclarationSyntax property => property.ExplicitInterfaceSpecifier,
+                _ => null,
+            })
+            .FirstOrDefault(found => found is not null);
+        var named = specifier is null ? null : Model(specifier).GetSymbolInfo(specifier.Name).Symbol;
+
+        // An explicit implementation's name is qualified by its interface; the interface member has the plain name.
+        var name = symbol.Name[(symbol.Name.LastIndexOf('.') + 1)..];
+
+        if (Signature(symbol) is not { } signature)
+        {
+            yield break;
+        }
+
+        foreach (var @interface in symbol.ContainingType.AllInterfaces)
+        {
+            if (specifier is not null && !SymbolEqualityComparer.Default.Equals(named, @interface))
+            {
+                continue;
+            }
+
+            foreach (var member in @interface.GetMembers(name))
+            {
+                if (symbol.ContainingType.FindImplementationForInterfaceMember(member) is null
+                    && Signature(member) is { } wanted && wanted.Types.Any(HoldsUnresolved) && Alike(signature, wanted))
+                {
+                    yield return member;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A member's signature, as an interface member is matched by (yak-graph spec CS-6): its kind, its number of
+    /// type parameters, each parameter's modifier, and its parameter types then its return type; nothing for a
+    /// member that is not a method, a property, an indexer or an event.
+    /// </summary>
+    private static (string Kind, int Arity, List<RefKind> Modifiers, List<ITypeSymbol> Types)? Signature(ISymbol symbol) =>
+        symbol switch
+        {
+            IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } method =>
+                ("method", method.Arity, [.. method.Parameters.Select(parameter => parameter.RefKind)],
+                    [.. method.Parameters.Select(parameter => parameter.Type), method.ReturnType]),
+            IPropertySymbol property => (property.IsIndexer ? "indexer" : "property", 0, [.. property.Parameters.Select(parameter => parameter.RefKind)],
+                [.. property.Parameters.Select(parameter => parameter.Type), property.Type]),
+            IEventSymbol @event => ("event", 0, [], [@event.Type]),
+            _ => null,
+        };
+
+    /// <summary>Whether two signatures are alike: the same kind, type parameters, modifiers and types as written.</summary>
+    private static bool Alike(
+        (string Kind, int Arity, List<RefKind> Modifiers, List<ITypeSymbol> Types) member,
+        (string Kind, int Arity, List<RefKind> Modifiers, List<ITypeSymbol> Types) wanted) =>
+        member.Kind == wanted.Kind && member.Arity == wanted.Arity && member.Modifiers.SequenceEqual(wanted.Modifiers)
+            && member.Types.Select(AsWritten).SequenceEqual(wanted.Types.Select(AsWritten), StringComparer.Ordinal);
+
+    /// <summary>Whether a type is one the reader cannot resolve, or is built from one, as <c>Task&lt;Outcome&gt;</c>.</summary>
+    private static bool HoldsUnresolved(ITypeSymbol type) =>
+        type switch
+        {
+            { TypeKind: TypeKind.Error } => true,
+            IArrayTypeSymbol array => HoldsUnresolved(array.ElementType),
+            IPointerTypeSymbol pointer => HoldsUnresolved(pointer.PointedAtType),
+            INamedTypeSymbol named => named.TypeArguments.Any(HoldsUnresolved),
+            _ => false,
+        };
+
+    /// <summary>
+    /// A type as a signature is compared by (yak-graph spec CS-6): a resolved type by its full name, an unresolved
+    /// one by its written name without a namespace, each with its type arguments; a method's type parameter by its
+    /// position, a type's by its name.
+    /// </summary>
+    private static string AsWritten(ITypeSymbol type) =>
+        type switch
+        {
+            INamedTypeSymbol { TypeKind: TypeKind.Error } unresolved => unresolved.Name + Arguments(unresolved),
+            IArrayTypeSymbol array => $"{AsWritten(array.ElementType)}[{new string(',', array.Rank - 1)}]",
+            IPointerTypeSymbol pointer => $"{AsWritten(pointer.PointedAtType)}*",
+            ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Method } parameter => $"!!{parameter.Ordinal}",
+            ITypeParameterSymbol parameter => $"!{parameter.Name}",
+            INamedTypeSymbol named => Names.Full(named) + Arguments(named),
+            _ => type.ToDisplayString(),
+        };
+
+    /// <summary>A generic type's type arguments as a signature is compared by, or nothing for a type with none.</summary>
+    private static string Arguments(INamedTypeSymbol type) =>
+        type.TypeArguments.Length == 0 ? string.Empty : $"<{string.Join(",", type.TypeArguments.Select(AsWritten))}>";
+
+    /// <summary>
+    /// The type of a value given to a call, as a reference names it (yak-graph spec FACT-8): a type the reader's
+    /// projects declare, by its full name; one not resolved, as written where the value is declared; nothing for a
+    /// type's name, an object created by a type written there (its name's own use is the reference), a type
+    /// parameter, or a type of the framework or a package that resolves.
+    /// </summary>
+    private Target? ValueType(ExpressionSyntax expression)
+    {
+        var value = Unwrapped(expression);
+
+        if (value is ObjectCreationExpressionSyntax || Bound(value) is ITypeSymbol or INamespaceSymbol or IAliasSymbol)
+        {
+            return null;
+        }
+
+        return Model(value).GetTypeInfo(value).Type switch
+        {
+            { TypeKind: TypeKind.Error } => WrittenType(value, 0),
+            INamedTypeSymbol { IsAnonymousType: false } named when named.Locations.Any(location => location.IsInSource) =>
+                Protocol.Target.Resolved(named.Name, Names.Full(named), named.Arity),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// The type written where a value of a type not resolved is declared: a parameter's or a local's declared type,
+    /// a <c>var</c> local's <c>new</c> expression's type, a <c>with</c> expression's operand's, followed until a
+    /// type is written; nothing for a type parameter or a value with no written type (yak-graph spec FACT-8).
+    /// </summary>
+    private Target? WrittenType(ExpressionSyntax expression, int depth)
+    {
+        if (depth == Deepest)
+        {
+            return null;
+        }
+
+        switch (Unwrapped(expression))
+        {
+            case WithExpressionSyntax with:
+                return WrittenType(with.Expression, depth + 1);
+            case ObjectCreationExpressionSyntax creation:
+                return UnresolvedType(creation.Type);
+            case IdentifierNameSyntax name:
+                var declaration = Model(name).GetSymbolInfo(name).Symbol switch
+                {
+                    { } symbol when symbol is IParameterSymbol or ILocalSymbol => symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(),
+                    _ => null,
+                };
+
+                return declaration switch
+                {
+                    ParameterSyntax { Type: { } type } => UnresolvedType(type),
+                    VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type.IsVar: true } } declarator =>
+                        declarator.Initializer?.Value is { } initial ? WrittenType(initial, depth + 1) : null,
+                    VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type: { } type } } => UnresolvedType(type),
+                    ForEachStatementSyntax { Type.IsVar: false } loop => UnresolvedType(loop.Type),
+                    _ => null,
+                };
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>A written type the reader cannot resolve, as a use names it; nothing for a type parameter or one that resolves.</summary>
+    private Target? UnresolvedType(TypeSyntax type) =>
+        Model(type).GetTypeInfo(type).Type is { TypeKind: TypeKind.Error } ? Target(type, null) : null;
 
     /// <summary>A relation, noted once.</summary>
     private void Relate(string from, Target to, List<Target> arguments)

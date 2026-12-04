@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use super::Text;
+use super::{Imported, Part, Text, Worked};
 use crate::facts::{Argument, Given, Piece, Receiver, Site, Target, Value};
 use crate::hand_off::rules::Position;
 use crate::imports;
@@ -42,6 +42,16 @@ fn text(value: Value, site: Site, line: usize, within: &[&str]) -> Text {
         site,
         line,
         within: within.iter().map(|name| (*name).to_owned()).collect(),
+        imported: None,
+    }
+}
+
+/// A read of an import's export, and of the members read off it.
+fn read(import: usize, name: &str, members: &[&str]) -> Imported {
+    Imported {
+        import,
+        name: name.to_owned(),
+        members: members.iter().map(|member| (*member).to_owned()).collect(),
     }
 }
 
@@ -117,7 +127,11 @@ export const load = () => {
             ),
             text(constant("api/items?all"), argument("fetch", 0), 9, &["load"]),
             text(Value::Unknown, argument("fetch", 0), 10, &["load"]),
-            text(Value::Unknown, argument("fetch", 0), 11, &["load"]),
+            // The import's binding is marked, for the reader to work out (yak-graph spec FACT-10).
+            Text {
+                imported: Some(Worked::Unknown(Some(read(0, "remote", &[])))),
+                ..text(Value::Unknown, argument("fetch", 0), 11, &["load"])
+            },
             text(Value::Unknown, argument("fetch", 0), 12, &["load"]),
         ]
     );
@@ -204,9 +218,14 @@ export class Client {
                 constant("items/{0}"),
                 Site::Declared("items.byId".to_owned()),
                 2,
-                &["Uri"]
+                &["Uri.items.byId"]
             ),
-            text(constant("/items"), Site::Declared("items.list".to_owned()), 2, &["Uri"]),
+            text(
+                constant("/items"),
+                Site::Declared("items.list".to_owned()),
+                2,
+                &["Uri.items.list"]
+            ),
             text(constant("/orders"), Site::Declared("ORDERS".to_owned()), 5, &["ORDERS"]),
             text(constant("kept"), Site::Declared("once".to_owned()), 6, &[]),
             text(constant("api/v1"), Site::Declared("base".to_owned()), 8, &["Client"]),
@@ -331,5 +350,83 @@ export function routes(app: App) {
                 &["routes"]
             ),
         ]
+    );
+}
+
+#[test]
+fn marks_each_part_that_reads_an_import_with_the_read() {
+    let script = "import { Uri, count } from './uri';
+import * as api from './uri';
+const run = Uri.billing.run;
+export const load = () => {
+  post(run);
+  post(`${api.Base}/items/${id}`);
+  post(api.Uri.other.x + '?all');
+  post(count + 1);
+  post(api);
+};
+";
+
+    assert_eq!(
+        strings("src/load.ts", script)
+            .into_iter()
+            .map(|found| (found.line, found.value, found.imported))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                5,
+                Value::Unknown,
+                Some(Worked::Unknown(Some(read(0, "Uri", &["billing", "run"]))))
+            ),
+            (
+                6,
+                template(&[None, Some("/items/"), None]),
+                Some(Worked::Template(vec![
+                    Part::Hole(Some(read(1, "Base", &[]))),
+                    Part::Literal("/items/".to_owned()),
+                    Part::Hole(None),
+                ]))
+            ),
+            (
+                7,
+                template(&[None, Some("?all")]),
+                Some(Worked::Template(vec![
+                    Part::Hole(Some(read(1, "Uri", &["other", "x"]))),
+                    Part::Literal("?all".to_owned()),
+                ]))
+            ),
+            // A sum with no text in it, and a namespace passed whole, are known only at run time.
+            (8, Value::Unknown, None),
+            (9, Value::Unknown, None),
+        ]
+    );
+}
+
+#[test]
+fn settles_each_read_with_the_value_found_for_it_and_leaves_the_rest_to_run_time() {
+    let worked = Worked::Template(vec![
+        Part::Hole(Some(read(0, "Base", &[]))),
+        Part::Literal("/".to_owned()),
+        Part::Hole(Some(read(0, "Uri", &["run"]))),
+    ]);
+
+    assert_eq!(
+        worked.settled(&mut |imported| (imported.name == "Base").then(|| constant("api"))),
+        template(&[Some("api/"), None])
+    );
+    assert_eq!(
+        worked.settled(&mut |imported| Some(match imported.name.as_str() {
+            "Base" => constant("api"),
+            _ => template(&[Some("run/"), None]),
+        })),
+        template(&[Some("api/run/"), None])
+    );
+    assert_eq!(
+        Worked::Unknown(Some(read(0, "Uri", &[]))).settled(&mut |_| Some(constant("x"))),
+        constant("x")
+    );
+    assert_eq!(
+        Worked::Unknown(Some(read(0, "Uri", &[]))).moved(2),
+        Worked::Unknown(Some(read(2, "Uri", &[])))
     );
 }

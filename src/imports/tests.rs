@@ -1,7 +1,7 @@
 //! Each place a script's code names an import's binding or one of its own exports, and the exports whose
 //! declaration holds it (yak-graph spec FACT-1).
 
-use super::{Named, Refer, read};
+use super::{Member, Named, Refer, read};
 use crate::facts::{Argument, Target};
 use crate::hand_off::rules::Position;
 use crate::pages;
@@ -21,6 +21,7 @@ fn import(import: usize, name: Option<&str>, line: usize, within: &[&str]) -> Re
         line,
         within: within.iter().map(|name| (*name).to_owned()).collect(),
         call: None,
+        members: Vec::new(),
     }
 }
 
@@ -31,6 +32,23 @@ fn own(name: &str, line: usize, within: &[&str]) -> Refer {
         line,
         within: within.iter().map(|name| (*name).to_owned()).collect(),
         call: None,
+        members: Vec::new(),
+    }
+}
+
+/// A place as given, with the members read off it by name.
+fn reading(refer: Refer, members: &[&str]) -> Refer {
+    Refer {
+        members: members.iter().map(|name| (*name).to_owned()).collect(),
+        ..refer
+    }
+}
+
+/// A member of an exported object, by its path from the export, on its line.
+fn member(name: &str, line: usize) -> Member {
+    Member {
+        name: name.to_owned(),
+        line,
     }
 }
 
@@ -101,7 +119,7 @@ export function three() { return GetItem(all.ListItems, log.write); }
             argument(import(0, Some("GetItem"), 5, &["two"]), "send", 0),
             import(0, Some("GetItem"), 5, &["two"]),
             import(0, Some("GetItem"), 6, &["three"]),
-            import(0, Some("bus"), 4, &["one"]),
+            reading(import(0, Some("bus"), 4, &["one"]), &["execute"]),
             argument(import(1, Some("ListItems"), 6, &["three"]), "GetItem", 0),
         ]
     );
@@ -156,5 +174,55 @@ import './styles.css';
     assert_eq!(
         pages::mdx(document).0.refers,
         vec![import(0, Some("Chart"), 4, &[]), import(1, None, 2, &[])]
+    );
+}
+
+#[test]
+fn records_each_member_of_an_exported_object_and_the_members_a_place_reads_off_a_binding() {
+    let script = "import { Uri } from './uri';
+import * as api from './uri';
+export const Local = {
+  a: { b: 'x' },
+  'c-d': 'y',
+  [key]: { e: 'z' },
+  ...rest,
+};
+export function one() { return post(Uri.billing.run, Local.a.b); }
+export function two() { const { billing } = Uri; return api.Uri.billing[key] + Uri!.other.x; }
+";
+    let read = read("src/api.ts", script, None, true).expect("the script parses");
+
+    // A member whose key is computed, and a spread, are not split out (yak-graph spec FACT-9).
+    assert_eq!(
+        read.members,
+        vec![member("Local.a", 4), member("Local.a.b", 4), member("Local.c-d", 5)]
+    );
+    assert_eq!(
+        read.refers,
+        vec![
+            argument(reading(own("Local", 9, &["one"]), &["a", "b"]), "post", 1),
+            argument(
+                reading(import(0, Some("Uri"), 9, &["one"]), &["billing", "run"]),
+                "post",
+                0
+            ),
+            import(0, Some("Uri"), 10, &["two"]),
+            reading(import(0, Some("Uri"), 10, &["two"]), &["other", "x"]),
+            reading(import(1, Some("Uri"), 10, &["two"]), &["billing"]),
+        ]
+    );
+}
+
+#[test]
+fn holds_a_place_in_a_member_by_the_innermost_member_of_an_exported_object() {
+    let script = "import { base } from './base';
+export const Uri = {
+  billing: { run: `${base}/run`, other: 'x' },
+};
+";
+
+    assert_eq!(
+        refers("src/uri.ts", script),
+        vec![import(0, Some("base"), 3, &["Uri.billing.run"])]
     );
 }
