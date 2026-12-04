@@ -263,7 +263,7 @@ pub struct Entry {
     pub files: Vec<String>,
     /// Each name an import of it may use, with the export that declares it, by its full name: in one of
     /// its files, or in the file an `export … from` or `export *` of theirs passes it on from, renames
-    /// followed; sorted.
+    /// followed; a namespace passed on, with that file's `*` and each of its exports; sorted.
     pub exports: Vec<(String, String)>,
     /// Whether one of its files passes on a name from another file: an import of a name its exports do
     /// not list then lands on no file of it.

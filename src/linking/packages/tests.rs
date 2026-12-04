@@ -311,6 +311,77 @@ fn lands_an_import_of_an_entry_point_on_the_export_that_declares_its_name_or_on_
 }
 
 #[test]
+fn lands_an_import_of_a_namespace_an_entry_point_passes_on_on_all_of_its_file() {
+    // The index passes the icons' file on as the namespace `Icons`, which offers that file's `*` and each
+    // of its exports; an import of it lands on all of them, in one file and so not ambiguous (yak-graph
+    // spec LINK-4).
+    let export = |name: &str, line: u32| Declaration {
+        kind: SymbolKind::Export,
+        name: name.to_owned(),
+        namespace: Some("src/icons.ts".to_owned()),
+        within: None,
+        arity: 0,
+        line,
+    };
+    let app = Facts {
+        files: vec![File {
+            references: vec![Reference {
+                within: None,
+                to: Target {
+                    package: Some("@acme/ui".to_owned()),
+                    subpath: Some(".".to_owned()),
+                    ..unresolved("Icons", &[])
+                },
+                call: None,
+                line: 3,
+            }],
+            ..file("src/app.ts")
+        }],
+        ..web()
+    };
+    let ui = Facts {
+        files: vec![File {
+            declarations: vec![export("*", 1), export("Star", 2)],
+            ..file("src/icons.ts")
+        }],
+        published: vec![Published {
+            entries: vec![Entry {
+                subpath: ".".to_owned(),
+                files: vec!["src/index.ts".to_owned()],
+                exports: vec![
+                    ("Icons".to_owned(), "src/icons.ts.*".to_owned()),
+                    ("Icons".to_owned(), "src/icons.ts.Star".to_owned()),
+                ],
+                passes: true,
+            }],
+            ..published(Ecosystem::Npm, "@acme/ui", "1.2.3", "package.json", 2)
+        }],
+        ..Facts::default()
+    };
+    let graph = link(&[project("acme/web", &[], &app), project("acme/ui", &[], &ui)]);
+    let exact = |symbol: &str, line: u32| Link {
+        from: place("acme/web", "src/app.ts", None, 3),
+        to: place("acme/ui", "src/icons.ts", Some(symbol), line),
+        kind: package("^1.2.0", "1.2.3"),
+        state: State::Exact,
+    };
+
+    assert_eq!(
+        graph.links,
+        vec![
+            Link {
+                from: manifest("acme/web", 12),
+                to: manifest("acme/ui", 2),
+                kind: package("^1.2.0", "1.2.3"),
+                state: State::Exact,
+            },
+            exact("src/icons.ts.*", 1),
+            exact("src/icons.ts.Star", 2),
+        ]
+    );
+}
+
+#[test]
 fn marks_a_dependency_that_matched_nothing_unknown_when_another_projects_packages_went_unread() {
     let web = Facts {
         dependencies: vec![

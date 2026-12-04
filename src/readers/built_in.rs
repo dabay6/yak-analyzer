@@ -344,7 +344,7 @@ fn packaged<'s>(reading: &'s Reading, landing: &Landing<'s>) -> (Vec<Published>,
                     .get(&package.folder)
                     .into_iter()
                     .flatten()
-                    .map(|(subpath, files)| entry(landing, subpath, files))
+                    .map(|(subpath, files)| entry(reading, landing, subpath, files))
                     .collect(),
             });
         }
@@ -362,8 +362,9 @@ fn packaged<'s>(reading: &'s Reading, landing: &Landing<'s>) -> (Vec<Published>,
 }
 
 /// An entry point of a published package, with the export that declares each name it offers, followed
-/// through its files' re-exports to the file that declares it (yak-graph spec LINK-4).
-fn entry<'s>(landing: &Landing<'s>, subpath: &str, files: &'s [String]) -> Entry {
+/// through its files' re-exports to the file that declares it; a namespace passed on names that file's `*`
+/// and each of its exports, as a use of it inside the project does (yak-graph spec LINK-4).
+fn entry<'s>(reading: &'s Reading, landing: &Landing<'s>, subpath: &str, files: &'s [String]) -> Entry {
     let mut exports = BTreeSet::new();
     let mut passes = false;
 
@@ -371,11 +372,26 @@ fn entry<'s>(landing: &Landing<'s>, subpath: &str, files: &'s [String]) -> Entry
         let (declared, passing) = landing.declared(file);
 
         passes |= passing;
-        exports.extend(
-            declared
-                .into_iter()
-                .map(|(name, path, export)| (name.to_owned(), full(path, export.unwrap_or(EVERY)))),
-        );
+
+        for (name, path, export) in declared {
+            match export {
+                Some(export) => {
+                    exports.insert((name.to_owned(), full(path, export)));
+                }
+                None => exports.extend(
+                    std::iter::once(EVERY)
+                        .chain(
+                            reading
+                                .scripts
+                                .read
+                                .get(path)
+                                .into_iter()
+                                .flat_map(|target| target.exports.iter().map(|each| each.name.as_str())),
+                        )
+                        .map(|each| (name.to_owned(), full(path, each))),
+                ),
+            }
+        }
     }
 
     Entry {

@@ -13,6 +13,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
+
 use super::{End, EndKind, Index, Link, LinkKind, Place, linked, projects};
 use crate::facts::{Dependency, Ecosystem, Entry, Published};
 use crate::imports::EVERY;
@@ -185,7 +187,13 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
             targets.sort();
             targets.dedup();
 
-            let ambiguous = targets.len() > 1;
+            // Several places in one file are a namespace's whole file, not a choice between sources.
+            let ambiguous = targets
+                .iter()
+                .map(|(place, _)| (&place.project, &place.file))
+                .collect::<BTreeSet<_>>()
+                .len()
+                > 1;
 
             links.extend(linked(
                 &index.place(&file.path, reference.within.as_deref(), reference.line),

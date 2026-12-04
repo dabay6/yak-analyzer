@@ -531,8 +531,9 @@ fn reports_the_source_each_entry_point_of_a_published_package_leads_to_and_the_o
 #[test]
 fn follows_an_entry_points_re_exports_to_the_file_that_declares_each_name_it_offers() {
     // The index declares `Own` and its default, passes the card's `Card` on renamed `Tile`, and passes on
-    // every name the widgets offer, which pass on the button's and, in a cycle, the index's own; an
-    // `export *` passes no default on (yak-graph spec LINK-4).
+    // every name the widgets offer, which pass on the button's and, in a cycle, the index's own, and the
+    // icons' file as a namespace, which offers all of it; an `export *` passes no default on (yak-graph
+    // spec LINK-4).
     let manifest = r#"{
   "name": "@acme/ui",
   "exports": {
@@ -548,6 +549,7 @@ fn follows_an_entry_points_re_exports_to_the_file_that_declares_each_name_it_off
                 "src/index.ts",
                 Kind::Script,
                 "export * from './widgets';
+export * as Icons from './icons';
 export { Card as Tile } from './card';
 export const Own = 1;
 export default Own;
@@ -560,6 +562,11 @@ export default Own;
             ),
             ("src/button.ts", Kind::Script, "export const Button = 1;\n"),
             ("src/card.ts", Kind::Script, "export const Card = 1;\n"),
+            (
+                "src/icons.ts",
+                Kind::Script,
+                "export const Star = 1;\nexport const Moon = 2;\n",
+            ),
         ],
     );
     let Outcome::Read(facts) = outcome else {
@@ -577,6 +584,9 @@ export default Own;
             files: vec!["src/index.ts".to_owned()],
             exports: [
                 ("Button", "src/button.ts.Button"),
+                ("Icons", "src/icons.ts.*"),
+                ("Icons", "src/icons.ts.Moon"),
+                ("Icons", "src/icons.ts.Star"),
                 ("Own", "src/index.ts.Own"),
                 ("Tile", "src/card.ts.Card"),
                 ("default", "src/index.ts.default"),
