@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/dabay6/yak-analyzer/compare/v0.16.0...v0.16.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **tsconfig:** skip a broken base jsconfig without a crash ([c96080b](https://github.com/dabay6/yak-analyzer/commit/c96080bd4ac1563fb6ad525208eab15bac49ee8b))
+* **tsconfig:** skip a broken base jsconfig without a crash ([4892f17](https://github.com/dabay6/yak-analyzer/commit/4892f1775d3588e8ce9db6b3de76dc36784bdaf3))
+
 ## [0.16.0](https://github.com/dabay6/yak-analyzer/compare/v0.15.0...v0.16.0) (2026-12-03)
 
 
