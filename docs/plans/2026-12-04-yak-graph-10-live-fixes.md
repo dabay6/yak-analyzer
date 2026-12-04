@@ -194,6 +194,7 @@ using Xunit;
             ("src/Store/Store.csproj", Referencing("..\\Contracts\\Contracts.csproj")),
             ("src/Store/Ledger.cs", "using System.Threading.Tasks;\nusing Outside.Results;\nusing Shop.Contracts;\n\nnamespace Shop.Store;\n\npublic sealed record Item(int Id);\n\npublic sealed class Ledger : ILedger, IRepo<Item>, IAudit\n{\n    public Task<Outcome> Post(int amount) => null!;\n\n    public Task<Outcome> Record(int amount) => null!;\n\n    public Task<Outcome> Save(Item item) => null!;\n\n    Outcome IAudit.Last => null!;\n}\n"));
 
+        // The file declares a type that implements interfaces, so its message has relations.
         var relations = project.Read(new CSharpReader())
             .Single(message => (string?)message["path"] == "src/Store/Ledger.cs")["relations"]!.ToJsonString();
 
@@ -210,6 +211,7 @@ using Xunit;
             ("Shop.csproj", Plain),
             ("Orders.cs", "using System.Threading;\nusing System.Threading.Tasks;\n\nnamespace Shop;\n\npublic sealed record PlaceOrder(int Id)\n{\n    public int UserId { get; init; }\n}\n\npublic sealed class Orders\n{\n    public Task Handle(PlaceOrder item, IBus bus, CancellationToken token) => bus.SendAsync(item with { UserId = 1 }, token);\n\n    public Task Name(IBus bus, string name) => bus.SendAsync(name);\n}\n"));
 
+        // The file makes calls, so its message has references, and the Where keeps only the ones that are not null.
         var references = project.Read(new CSharpReader()).Single()["references"]!.AsArray()
             .Where(reference => reference?["call"] is not null)
             .Select(reference => reference!.ToJsonString());
@@ -230,6 +232,7 @@ using Xunit;
             ("Shop.csproj", Plain),
             ("Relay.cs", "using Acme.Messages;\n\nnamespace Shop;\n\npublic sealed class Relay(IBus bus)\n{\n    public void Forward(PlaceOrder item) => bus.Send(item with { UserId = 1 });\n\n    public void Create()\n    {\n        var order = new PlaceOrder(1);\n        bus.Send(order);\n    }\n\n    public void Pass<TMessage>(TMessage message) => bus.Send(message);\n}\n"));
 
+        // The file makes calls, so its message has references, and the Where keeps only the ones that are not null.
         var references = project.Read(new CSharpReader()).Single()["references"]!.AsArray()
             .Where(reference => reference?["call"] is not null)
             .Select(reference => reference!.ToJsonString());
