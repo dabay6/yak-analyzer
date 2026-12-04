@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use super::BuiltIn;
 use crate::facts::{
-    Argument, Dependency, Ecosystem, Facts, Published, Reference, Site, StringUse, Target, Unparsed, Value,
+    Argument, Dependency, Ecosystem, Entry, Facts, Published, Reference, Site, StringUse, Target, Unparsed, Value,
 };
 use crate::files::{File, Kind, Listing};
 use crate::hand_off::rules::Position;
@@ -147,6 +147,7 @@ fn resolved(name: &str, full: &str) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package: None,
+        subpath: None,
     }
 }
 
@@ -158,6 +159,7 @@ fn unresolved(name: &str, package: Option<&str>) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package: package.map(str::to_owned),
+        subpath: None,
     }
 }
 
@@ -233,7 +235,14 @@ fn reports_each_use_from_the_export_that_holds_it_to_where_it_lands() {
                 "get",
                 0
             ),
-            reference("src/api.ts.*", unresolved("Button", Some("@acme/ui")), 6),
+            reference(
+                "src/api.ts.*",
+                Target {
+                    subpath: Some(".".to_owned()),
+                    ..unresolved("Button", Some("@acme/ui"))
+                },
+                6,
+            ),
             passed(reference("src/api.ts.load", unresolved("thing", None), 5), "get", 3),
         ]
     );
@@ -436,6 +445,7 @@ fn reports_the_packages_published_and_those_depended_on() {
             version: Some("2.0.0".to_owned()),
             file: "package.json".to_owned(),
             line: 2,
+            entries: Vec::new(),
         }]
     );
     assert_eq!(
@@ -447,6 +457,186 @@ fn reports_the_packages_published_and_those_depended_on() {
             file: "package.json".to_owned(),
             line: 5,
         }]
+    );
+}
+
+#[test]
+fn reports_the_source_each_entry_point_of_a_published_package_leads_to_and_the_one_an_import_names() {
+    // `.` and each subpath `exports` names without a `*` lead to their source, build output mapped back to
+    // it; a pattern and an entry point that leads to no file are left out. An import of a listed package
+    // keeps the entry point it names after the package's name (yak-graph spec LINK-4).
+    let manifest = r#"{
+  "name": "@acme/ui",
+  "version": "1.2.3",
+  "exports": {
+    ".": "./src/index.ts",
+    "./button": "./src/button.ts",
+    "./icons/*": "./src/icons/*.ts",
+    "./gone": "./src/gone.ts",
+    "./card": "./dist/card.js"
+  },
+  "dependencies": {
+    "@acme/icons": "^1.0.0"
+  }
+}
+"#;
+    let outcome = read(
+        "built-in-entries",
+        &[
+            ("package.json", Kind::Manifest, manifest),
+            ("src/index.ts", Kind::Script, "export * from './button';\n"),
+            (
+                "src/button.ts",
+                Kind::Script,
+                "import { Star } from '@acme/icons/star';\nexport const Button = Star;\n",
+            ),
+            ("src/card.ts", Kind::Script, "export const Card = 1;\n"),
+            ("src/icons/star.ts", Kind::Script, "export const Star = 1;\n"),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+    let entry = |subpath: &str, file: &str, export: (&str, &str), passes: bool| Entry {
+        subpath: subpath.to_owned(),
+        files: vec![file.to_owned()],
+        exports: vec![(export.0.to_owned(), export.1.to_owned())],
+        passes,
+    };
+
+    assert_eq!(
+        facts
+            .published
+            .iter()
+            .map(|published| &published.entries)
+            .collect::<Vec<_>>(),
+        vec![&vec![
+            entry(".", "src/index.ts", ("Button", "src/button.ts.Button"), true),
+            entry("./button", "src/button.ts", ("Button", "src/button.ts.Button"), false),
+            entry("./card", "src/card.ts", ("Card", "src/card.ts.Card"), false),
+        ]]
+    );
+    assert_eq!(
+        facts
+            .files
+            .iter()
+            .flat_map(|file| &file.references)
+            .filter(|reference| reference.to.package.is_some())
+            .map(|reference| reference.to.subpath.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("./star")]
+    );
+}
+
+#[test]
+fn follows_an_entry_points_re_exports_to_the_file_that_declares_each_name_it_offers() {
+    // The index declares `Own` and its default, passes the card's `Card` on renamed `Tile`, and passes on
+    // every name the widgets offer, which pass on the button's and, in a cycle, the index's own, and the
+    // icons' file as a namespace, which offers all of it; an `export *` passes no default on (yak-graph
+    // spec LINK-4).
+    let manifest = r#"{
+  "name": "@acme/ui",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
+"#;
+    let outcome = read(
+        "built-in-re-exports",
+        &[
+            ("package.json", Kind::Manifest, manifest),
+            (
+                "src/index.ts",
+                Kind::Script,
+                "export * from './widgets';
+export * as Icons from './icons';
+export { Card as Tile } from './card';
+export const Own = 1;
+export default Own;
+",
+            ),
+            (
+                "src/widgets.ts",
+                Kind::Script,
+                "export * from './button';\nexport * from './index';\nexport default 2;\n",
+            ),
+            ("src/button.ts", Kind::Script, "export const Button = 1;\n"),
+            ("src/card.ts", Kind::Script, "export const Card = 1;\n"),
+            (
+                "src/icons.ts",
+                Kind::Script,
+                "export const Star = 1;\nexport const Moon = 2;\n",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+
+    assert_eq!(
+        facts
+            .published
+            .iter()
+            .map(|published| &published.entries)
+            .collect::<Vec<_>>(),
+        vec![&vec![Entry {
+            subpath: ".".to_owned(),
+            files: vec!["src/index.ts".to_owned()],
+            exports: [
+                ("Button", "src/button.ts.Button"),
+                ("Icons", "src/icons.ts.*"),
+                ("Icons", "src/icons.ts.Moon"),
+                ("Icons", "src/icons.ts.Star"),
+                ("Own", "src/index.ts.Own"),
+                ("Tile", "src/card.ts.Card"),
+                ("default", "src/index.ts.default"),
+            ]
+            .iter()
+            .map(|(name, full)| ((*name).to_owned(), (*full).to_owned()))
+            .collect(),
+            passes: true,
+        }]]
+    );
+}
+
+#[test]
+fn keeps_apart_uses_of_one_name_through_two_entry_points_of_a_package() {
+    // Two uses of one export, in one symbol on one line, imported through two entry points of a package,
+    // are two references: each lands where its own entry point leads (yak-graph spec LINK-4).
+    let manifest = r#"{
+  "name": "@acme/web",
+  "dependencies": {
+    "@acme/ui": "^1.0.0"
+  }
+}
+"#;
+    let outcome = read(
+        "built-in-two-entries",
+        &[
+            ("package.json", Kind::Manifest, manifest),
+            (
+                "src/app.ts",
+                Kind::Script,
+                "import { Button } from '@acme/ui';
+import { Button as B } from '@acme/ui/button';
+export const app = [Button, B];
+",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+
+    assert_eq!(
+        facts
+            .files
+            .iter()
+            .flat_map(|file| &file.references)
+            .filter(|reference| reference.to.package.is_some())
+            .map(|reference| reference.to.subpath.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("."), Some("./button")]
     );
 }
 

@@ -33,6 +33,7 @@ fn named(name: &str) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package: None,
+        subpath: None,
     }
 }
 
@@ -207,6 +208,7 @@ fn reads_the_readers_other_messages() {
                 version: Some("2.1.0".to_owned()),
                 file: "Api.csproj".to_owned(),
                 line: 4,
+                entries: Vec::new(),
             })),
             Ok(Message::Dependency(Dependency {
                 ecosystem: Ecosystem::Npm,

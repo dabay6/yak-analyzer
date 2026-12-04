@@ -132,6 +132,9 @@ pub struct Target {
     /// The package that holds it, when it is nothing in the project and the project's files say which
     /// package it is in.
     pub package: Option<String>,
+    /// With a package, the entry point of it the use's import names, as a `package.json`'s `exports`
+    /// writes it: `.` for the package itself, `./utils` for its subpath `utils` (yak-graph spec LINK-4).
+    pub subpath: Option<String>,
 }
 
 /// The call a string or a reference is an argument of.
@@ -245,6 +248,26 @@ pub struct Published {
     pub file: String,
     /// The line that names it.
     pub line: u32,
+    /// The source files each of its entry points leads to, where the reader can tell (yak-graph spec
+    /// LINK-4).
+    pub entries: Vec<Entry>,
+}
+
+/// An entry point of a published package, the source files it leads to, and the export that declares
+/// each name it offers (yak-graph spec LINK-4).
+#[derive(Debug, PartialEq)]
+pub struct Entry {
+    /// The entry point, as a `package.json`'s `exports` writes it: `.` for the package itself.
+    pub subpath: String,
+    /// The source files it leads to, by their paths from the root, sorted.
+    pub files: Vec<String>,
+    /// Each name an import of it may use, with the export that declares it, by its full name: in one of
+    /// its files, or in the file an `export … from` or `export *` of theirs passes it on from, renames
+    /// followed; a namespace passed on, with that file's `*` and each of its exports; sorted.
+    pub exports: Vec<(String, String)>,
+    /// Whether one of its files passes on a name from another file: an import of a name its exports do
+    /// not list then lands on no file of it.
+    pub passes: bool,
 }
 
 /// A package the project depends on.

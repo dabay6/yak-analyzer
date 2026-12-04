@@ -200,6 +200,7 @@ fn reads_each_project_in_one_session_and_shuts_it_down_after_the_last() {
                 version: None,
                 file: "Api.csproj".to_owned(),
                 line: 4,
+                entries: Vec::new(),
             }],
             dependencies: Vec::new(),
             unparsed: vec![Unparsed {

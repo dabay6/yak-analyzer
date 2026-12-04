@@ -22,6 +22,7 @@ fn named(name: &str) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package: None,
+        subpath: None,
     }
 }
 

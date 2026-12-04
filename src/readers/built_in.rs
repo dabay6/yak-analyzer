@@ -18,15 +18,15 @@ use std::collections::BTreeSet;
 
 use super::{Outcome, Reader, Request};
 use crate::facts::{
-    Argument, Declaration, Dependency, Ecosystem, Facts, File, Published, Reference, StringUse, SymbolKind, Target,
-    Unparsed,
+    Argument, Declaration, Dependency, Ecosystem, Entry, Facts, File, Published, Reference, StringUse, SymbolKind,
+    Target, Unparsed,
 };
 use crate::hand_off::HandOff;
 use crate::hand_off::rules::Position;
 use crate::imports::{EVERY, Named, Read};
-use crate::packages::{self, Packages};
+use crate::packages;
 use crate::reading::{self, Reading};
-use crate::resolve::{Outcome as Led, Place};
+use crate::resolve::{self, Outcome as Led, Place};
 use crate::uses::Landing;
 
 /// The analyzer's own reader of TypeScript and JavaScript.
@@ -62,7 +62,7 @@ fn facts(reading: &Reading) -> Facts {
         .iter()
         .map(|(path, read)| file(reading, &landing, path, read))
         .collect();
-    let (published, dependencies) = packaged(&reading.packages);
+    let (published, dependencies) = packaged(reading, &landing);
 
     Facts {
         files,
@@ -132,11 +132,13 @@ fn file<'s>(reading: &'s Reading, landing: &Landing<'s>, path: &'s str, read: &'
     }
 }
 
-/// What tells two references apart: the symbol each is in, the name and full name it names, its package,
-/// the call it is an argument of, by its name and the argument's position, and its line.
+/// What tells two references apart: the symbol each is in, the name and full name it names, its package
+/// and the entry point of it, the call it is an argument of, by its name and the argument's position, and
+/// its line.
 type Seen = (
     String,
     String,
+    Option<String>,
     Option<String>,
     Option<String>,
     Option<(String, Position)>,
@@ -163,6 +165,7 @@ impl References {
             to.name.clone(),
             to.full.clone(),
             to.package.clone(),
+            to.subpath.clone(),
             call.map(|argument| (argument.call.name.clone(), argument.position.clone())),
             line,
         );
@@ -237,7 +240,15 @@ fn targets<'s>(
             .collect(),
         Some(Led::Outside(Place::Builtin)) => Vec::new(),
         Some(Led::Outside(Place::Package { name: package, listed })) => {
-            vec![unresolved(written, listed.then(|| package.clone()))]
+            let mut target = unresolved(written, listed.then(|| package.clone()));
+
+            // The entry point of the package the import names, where its import lands in the publisher's
+            // source (yak-graph spec LINK-4).
+            if *listed {
+                target.subpath = Some(resolve::subpath(&read.imports[index].specifier));
+            }
+
+            vec![target]
         }
         _ => vec![unresolved(written, None)],
     }
@@ -252,6 +263,7 @@ fn resolved(path: &str, read: &Read, name: &str) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package: None,
+        subpath: None,
     }
 }
 
@@ -263,6 +275,7 @@ fn unresolved(name: &str, package: Option<String>) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package,
+        subpath: None,
     }
 }
 
@@ -308,13 +321,14 @@ fn line(line: usize) -> u32 {
     u32::try_from(line).unwrap_or(u32::MAX)
 }
 
-/// The packages the project's `package.json` files publish, each that has a name and is not private, and
-/// those they depend on, with the range each asks for (yak-graph spec FACT-6).
-fn packaged(packages: &Packages) -> (Vec<Published>, Vec<Dependency>) {
+/// The packages the project's `package.json` files publish, each that has a name and is not private, with
+/// the source each entry point leads to, and those they depend on, with the range each asks for
+/// (yak-graph spec FACT-6, LINK-4).
+fn packaged<'s>(reading: &'s Reading, landing: &Landing<'s>) -> (Vec<Published>, Vec<Dependency>) {
     let mut published = Vec::new();
     let mut dependencies = Vec::new();
 
-    for package in &packages.list {
+    for package in &reading.packages.list {
         let file = packages::manifest_path(&package.folder);
         let at = |key: &str| package.lines.get(key).copied().unwrap_or(1);
 
@@ -325,6 +339,13 @@ fn packaged(packages: &Packages) -> (Vec<Published>, Vec<Dependency>) {
                 version: package.version.clone(),
                 file: file.clone(),
                 line: at("name"),
+                entries: reading
+                    .served
+                    .get(&package.folder)
+                    .into_iter()
+                    .flatten()
+                    .map(|(subpath, files)| entry(reading, landing, subpath, files))
+                    .collect(),
             });
         }
 
@@ -338,4 +359,45 @@ fn packaged(packages: &Packages) -> (Vec<Published>, Vec<Dependency>) {
     }
 
     (published, dependencies)
+}
+
+/// An entry point of a published package, with the export that declares each name it offers, followed
+/// through its files' re-exports to the file that declares it; a namespace passed on names that file's `*`
+/// and each of its exports, as a use of it inside the project does (yak-graph spec LINK-4).
+fn entry<'s>(reading: &'s Reading, landing: &Landing<'s>, subpath: &str, files: &'s [String]) -> Entry {
+    let mut exports = BTreeSet::new();
+    let mut passes = false;
+
+    for file in files {
+        let (declared, passing) = landing.declared(file);
+
+        passes |= passing;
+
+        for (name, path, export) in declared {
+            match export {
+                Some(export) => {
+                    exports.insert((name.to_owned(), full(path, export)));
+                }
+                None => exports.extend(
+                    std::iter::once(EVERY)
+                        .chain(
+                            reading
+                                .scripts
+                                .read
+                                .get(path)
+                                .into_iter()
+                                .flat_map(|target| target.exports.iter().map(|each| each.name.as_str())),
+                        )
+                        .map(|each| (name.to_owned(), full(path, each))),
+                ),
+            }
+        }
+    }
+
+    Entry {
+        subpath: subpath.to_owned(),
+        files: files.to_vec(),
+        exports: exports.into_iter().collect(),
+        passes,
+    }
 }

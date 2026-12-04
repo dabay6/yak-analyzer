@@ -52,6 +52,9 @@ pub struct Reading {
     /// The settings of duplication the declarations give, one of each for the whole run (duplication
     /// spec TUNE-7).
     pub duplication: Settings,
+    /// In a store's reading, the source files each entry point of each package the project publishes
+    /// leads to, by the package's folder; nothing in a checkout's (yak-graph spec LINK-4).
+    pub served: BTreeMap<String, Vec<(String, Vec<String>)>>,
 }
 
 /// What every reading of a run starts from: the hand-off file, the root, and the notices so far.
@@ -210,6 +213,18 @@ fn read_as(
     // git failing while the base was read stops the run (dead-code spec COMMIT-4).
     tree.failure()?;
 
+    // Where an import of each package the project publishes lands, for another project's package link.
+    let served = if mode == Mode::Store {
+        packages
+            .list
+            .iter()
+            .filter(|package| package.name.is_some() && !package.private)
+            .map(|package| (package.folder.clone(), resolver.served(package)))
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
+
     Ok(Reading {
         handed: handed.is_some(),
         files: listing.files,
@@ -222,5 +237,6 @@ fn read_as(
         notices,
         limits: Limits::of(handed),
         duplication,
+        served,
     })
 }

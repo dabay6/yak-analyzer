@@ -585,6 +585,7 @@ fn target(name: String) -> Target {
         namespaces: Vec::new(),
         arity: 0,
         package: None,
+        subpath: None,
     }
 }
 
