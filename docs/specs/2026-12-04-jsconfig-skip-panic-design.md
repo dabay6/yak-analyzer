@@ -2,17 +2,21 @@
 
 **Status:** draft.
 
-**Work item:** `2026-12-04-jsconfig-skip-panic`. It answers no issue. Found by the proof of
-yakshaver's `rust-reviewer` (yakshaver item `2026-11-18-rust-reviewer`, its requirement PRF-2).
+**Work item:** `2026-12-04-jsconfig-skip-panic`. It answers no issue. It was found while yakshaver,
+the program this analyzer is built for, tried its new Rust code reviewer on this repository:
+yakshaver's work item `2026-11-18-rust-reviewer`, whose requirement PRF-2 asks for that trial. The
+finding is quoted in this item's description (`yak work show --item 2026-12-04-jsconfig-skip-panic`).
 
-**Covers:** the analyzer's design spec AN-7 (at the base, the project's own files stop nothing),
-through this repository's dead-code spec COMMIT-4
-(`docs/specs/2026-11-13-dead-code-findings-design.md`), which this spec fixes a bug against. It
-changes no earlier spec's text.
+**Covers:** requirement AN-7 of the analyzer's design spec,
+`docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the yakshaver repository: at the base,
+the project's own files stop nothing. This repository's dead-code spec carries it out as COMMIT-4
+(`docs/specs/2026-11-13-dead-code-findings-design.md`), and this spec fixes a bug against COMMIT-4.
+It changes no earlier spec's text.
 
 How to read the marks: the owner handed every choice in this item to the session ("skip the
-questions, make the calls", on the item's brainstorm record, which
-`yak work brainstorm-show --item 2026-12-04-jsconfig-skip-panic` prints). So every choice below is
+questions, make the calls"). That answer is on the item's brainstorm record, the log yakshaver keeps
+of each question, answer and decision of this item's design, which
+`yak work brainstorm-show --item 2026-12-04-jsconfig-skip-panic` prints. So every choice below is
 the **session's call**; the owner rules on them by approving this spec. **The builder** is whoever
 plans and carries out this spec.
 
@@ -25,21 +29,38 @@ of the project's own stops nothing, because nobody can fix the base: it is skipp
 governing tsconfig goes on upward (reading spec CFG-2,
 `docs/specs/2026-11-11-reading-a-project-design.md`).
 
-A tsconfig is skipped at the base in one of three ways:
+Terms:
 
-1. it cannot be parsed, and a file the analyzer reads depends on it;
+- **A notice** is what the analyzer says about a run without stopping it. In `audit`'s SARIF report
+  each notice is one entry of `invocations[0].toolExecutionNotifications`, its kind in
+  `descriptor.id` and its file in its first location; a notice about the base has
+  `properties.base: true`. The helper `marked` in `tests/audit.test.rs` reads these three.
+- **A config a file depends on** (reading spec CFG-4, `depended_on` in `src/tsconfig.rs`) is a
+  `tsconfig.json` or `jsconfig.json` in a folder at or above a script the analyzer reads, or a
+  config such a config `extends` or `references`, in turn. Only these are in `self.named`, below.
+- **The resolver** is the `oxc_resolver` library, which finds where an import leads, following the
+  `paths` and `baseUrl` of the tsconfig that governs the importing file. The analyzer gives it no
+  access to the disk: it reads only an in-memory set of configs, `Served` in `src/tsconfig.rs`, and
+  any path not in that set is "not found" to it. It looks for a governing config only under the
+  name `tsconfig.json`, from the importing file's folder upward, stopping at the first one it finds.
+
+A tsconfig a file depends on is skipped at the base in one of three ways:
+
+1. it cannot be parsed;
 2. a file it `extends` is not there;
 3. a field the analyzer reads does not have its form, such as `"include": "src"` where a list is
    wanted (the `forms` check in `src/tsconfig.rs`).
 
 Ways 1 and 2 are found when the configs are loaded (`load` in `src/tsconfig.rs`); way 3 when they
-are checked (`Loaded::checked`).
+are checked (`Loaded::checked`). Each gives a `file-skipped` notice for the config, marked as the
+base's. A config no file depends on is a different case: it is left out with a `tsconfig-skipped`
+or `tsconfig-extends-left-out` notice, is never in `self.named`, and never reaches the bug.
 
 **The bug.** A `jsconfig.json` governs as a `tsconfig.json` does in a folder that has none (reading
-spec CFG-2). The analyzer does this by serving the resolver library a stand-in: a copy of the
-`jsconfig.json`'s content at the path of a `tsconfig.json` in the same folder. `Loaded::checked`
-builds the content it serves in two loops over `self.named`, the set of every config some file
-depends on:
+spec CFG-2). Since the resolver looks only for `tsconfig.json`, the analyzer serves it a stand-in: a
+copy of the `jsconfig.json`'s served content at the path of a `tsconfig.json` in the same folder,
+made only when the folder has no `tsconfig.json` of its own in the set. `Loaded::checked` builds the
+set in two loops over `self.named`, the configs some file depends on:
 
 - the first serves each config that is still in `self.configs`, guarded by `if let Some`;
 - the second makes the stand-ins, and reads the `jsconfig.json`'s served content with
@@ -47,8 +68,8 @@ depends on:
 
 A skipped config is taken out of `self.configs` but not out of `self.named`, which was built before
 any skip. So the first loop serves nothing for a skipped `jsconfig.json`, and the second indexes a
-key that was never inserted and panics. Any base whose `jsconfig.json` is skipped in any of the
-three ways crashes the run, where COMMIT-4 says it should finish with a notice.
+key that was never inserted and panics. Any base whose `jsconfig.json` a file depends on is skipped
+in any of the three ways crashes the run, where COMMIT-4 says it should finish with a notice.
 
 ## Goals, non-goals and anti-goals
 
@@ -74,15 +95,17 @@ three ways crashes the run, where COMMIT-4 says it should finish with a notice.
 ### Skipping
 
 - **SKIP-1** At the base, a `jsconfig.json` skipped in any of the three ways the Intent lists ends
-  the run without a panic, with the `file-skipped` notice COMMIT-4 gives for it, and the run goes on
-  as COMMIT-4 says.
+  no run: the run finishes normally, exits 0, and gives the `file-skipped` notice COMMIT-4 gives for
+  it.
 - **SKIP-2** A skipped `jsconfig.json` gets no stand-in `tsconfig.json`. The files in its folder are
   governed as though the folder held no config, so the search goes on upward and a `tsconfig.json`
   or `jsconfig.json` in a folder above governs them if there is one (reading spec CFG-2, dead-code
   spec COMMIT-4).
 - **SKIP-3** A `jsconfig.json` that is not skipped gets its stand-in exactly as before, and a folder
   that has both a `tsconfig.json` and a `jsconfig.json` is governed by the `tsconfig.json`, as
-  before.
+  before. When that `tsconfig.json` is the one skipped and the `jsconfig.json` is not, the
+  `jsconfig.json`'s stand-in governs the folder, as before, since the folder then holds no other
+  config (reading spec CFG-2).
 
 ### The fix
 
@@ -93,15 +116,22 @@ three ways crashes the run, where COMMIT-4 says it should finish with a notice.
 
 ### Tests
 
-- **TEST-1** A regression test runs `audit --base` on a made-up project whose `jsconfig.json`, which
-  a script depends on, cannot be parsed at the base and is fixed in the working tree. The run exits
-  0 and its notifications include `file-skipped` for the `jsconfig.json`, marked as the base's. The
-  test follows `a_base_whose_files_cannot_be_read_skips_them_and_marks_every_finding_new` in
-  `tests/audit.test.rs`.
-- **TEST-2** A second regression test does the same with a `jsconfig.json` that parses at the base
-  but has a field of the wrong form, such as `"include": "src"`.
-- **TEST-3** The existing tests that read a `jsconfig.json` in a folder with no `tsconfig.json`
-  still pass unchanged, which holds SKIP-3.
+- **TEST-1** A regression test runs `audit --base` on a made-up project with a script in a folder
+  whose `jsconfig.json` it depends on, and no `tsconfig.json` beside it. The `jsconfig.json` is
+  broken at the base and fixed in the working tree, in three cases, one for each way of skipping:
+  it does not parse; it `extends` a file that is not there; it parses but has a field of the wrong
+  form, such as `"include": "src"`. In each case the run exits 0 and its notices include
+  `file-skipped` for the `jsconfig.json`, with `properties.base: true`. The test follows
+  `a_base_whose_files_cannot_be_read_skips_them_and_marks_every_finding_new` in
+  `tests/audit.test.rs`, and fails on main today with the panic.
+- **TEST-2** A fourth case of the same test holds SKIP-3's last sentence as far as the output shows
+  it: a folder with a `tsconfig.json` broken at the base and a healthy `jsconfig.json` beside it.
+  The run exits 0, with `file-skipped` for the `tsconfig.json` only.
+- **TEST-3** A test of `graph` on the working tree holds SKIP-3's middle sentence: a folder with
+  both a `tsconfig.json` and a `jsconfig.json`, each with a different `paths` alias. An import
+  through the `tsconfig.json`'s alias resolves, and one through the `jsconfig.json`'s does not. It
+  sits beside the test in `tests/tsconfig.test.rs` that already holds SKIP-3's first sentence (the
+  `web/jsconfig.json` case, whose `~/util` import resolves), which passes unchanged.
 
 ## Alternatives considered
 
@@ -116,20 +146,24 @@ three ways crashes the run, where COMMIT-4 says it should finish with a notice.
 
 ## Risks
 
-- **SKIP-2 cannot be seen in the audit's output today.** Once any file is skipped at the base, every
-  dead-code finding is marked new and no duplication finding is compared (COMMIT-4's
-  `base-files-skipped` notice), so which config governed a file at the base does not show in the
-  report. Handling: SKIP-2 follows directly from FIX-1, since with no stand-in the resolver library
-  finds no config in that folder and looks further up, as it does for any folder with none. The
-  tests hold SKIP-1, the part that can be seen; the builder adds a test of SKIP-2 only if an
-  existing test helper can already observe the base's resolution. Session's call.
+- **Which config governs a file at the base cannot be seen in the audit's output today.** Once any
+  file is skipped at the base, every dead-code finding is marked new and no duplication finding is
+  compared (COMMIT-4's `base-files-skipped` notice), so where the base's imports led does not show
+  in the report. That leaves SKIP-2, and SKIP-3's last sentence, with no test of the resolution
+  itself. Handling: both follow from how the resolver is given configs (the Terms above). With no
+  stand-in and no `tsconfig.json` served in a folder, the resolver finds nothing there and looks
+  further up, as it does for any folder with no config (SKIP-2). With the `tsconfig.json` skipped
+  and so not served, the stand-in loop finds no `tsconfig.json` in the set and makes the
+  `jsconfig.json`'s stand-in, as it does today (SKIP-3). The tests hold what the output shows: that
+  the run finishes, with the right notices. The builder adds a test of the base's resolution only if
+  an existing test helper can already observe it. Session's call.
 - **Another read with the same fault.** Only the two loops in `Loaded::checked` read `self.named`;
   `builds` and `named_files` iterate `self.configs`, which holds no skipped config, so they cannot
   miss a key. The stand-in loop's index is the only unguarded one.
 
 ## Left to the builder
 
-- The test names, the made-up projects' file layout, and whether TEST-1 and TEST-2 are two tests or
-  one with two cases, matching the style of `tests/audit.test.rs`.
+- The test names, the made-up projects' file layout, and whether TEST-1's and TEST-2's four cases
+  are one test or several, matching the style of `tests/audit.test.rs`.
 - The exact form of the guarded read in FIX-1 (`if let Some(..) = served.get(..).cloned()`, or an
   equivalent).
