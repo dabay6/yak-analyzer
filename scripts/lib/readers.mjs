@@ -11,8 +11,8 @@ const ROOT = join(import.meta.dirname, '..', '..');
  * file's reader entry starts with `dotnet`; a release's tag is the assembly's name, `-v` and the version.
  */
 export const READERS = [
-  { assembly: 'yak-reader-csharp', folder: 'readers/CSharp', package: 'npm/readers/csharp', project: 'readers/CSharp/CSharp.csproj' },
-  { assembly: 'yak-reader-sql', folder: 'readers/Sql', package: 'npm/readers/sql', project: 'readers/Sql/Sql.csproj' },
+  { assembly: 'yak-reader-csharp', folder: 'readers/dotnet/CSharp', package: 'npm/readers/csharp', project: 'readers/dotnet/CSharp/CSharp.csproj' },
+  { assembly: 'yak-reader-sql', folder: 'readers/dotnet/Sql', package: 'npm/readers/sql', project: 'readers/dotnet/Sql/Sql.csproj' },
 ].map((reader) => {
   return { ...reader, dir: join(ROOT, reader.package) };
 });
@@ -25,7 +25,7 @@ export const BUILD = 'reader';
  * components whose folders it touches, so a commit that changes one of these releases no reader unless it also
  * touches each reader's folder (yak-graph spec VERS-2).
  */
-export const SHARED = ['readers/Protocol/', 'readers/Directory.Build.props', 'readers/Directory.Packages.props'];
+export const SHARED = ['readers/dotnet/Protocol/', 'readers/dotnet/Directory.Build.props', 'readers/dotnet/Directory.Packages.props'];
 
 /**
  * The paths a reader is built and packed from: its own folder, the shared paths and its npm package's folder.

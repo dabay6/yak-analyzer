@@ -105,9 +105,9 @@ test("the gates it names run the scripts' tests as well as the launcher's (spec 
 
 test('the gates build and test the readers before the Rust tests, and the toolchain names the .NET SDK (yak-graph spec AMD-2)', () => {
   const text = guide.replaceAll('\r\n', '\n');
-  const readers = text.indexOf('dotnet test --solution readers/Readers.slnx\n');
+  const readers = text.indexOf('dotnet test --solution readers/dotnet/Readers.slnx\n');
 
-  assert.ok(text.includes('- The .NET 10 SDK or later, for the C# and SQL readers in `readers/`.'));
+  assert.ok(text.includes('- The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`.'));
   assert.ok(readers > 0);
   assert.ok(readers < text.indexOf('cargo test --release --locked\n'));
 });

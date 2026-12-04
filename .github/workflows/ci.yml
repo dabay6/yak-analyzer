@@ -119,7 +119,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: The readers' tests
-        run: dotnet test --solution readers/Readers.slnx
+        run: dotnet test --solution readers/dotnet/Readers.slnx
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 'true'
       - name: Tests, on the release build that is packed

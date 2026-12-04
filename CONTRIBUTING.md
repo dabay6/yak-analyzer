@@ -35,9 +35,15 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
-- The .NET 10 SDK or later, for the C# and SQL readers in `readers/`. `global.json` runs their
-  tests on Microsoft.Testing.Platform, and their packages are pinned in
-  `readers/Directory.Packages.props`.
+- The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`. `global.json` runs
+  their tests on Microsoft.Testing.Platform, and their packages are pinned in
+  `readers/dotnet/Directory.Packages.props`.
+
+`readers/` holds one folder for each runtime a reader is written for. `readers/dotnet/` holds the
+.NET readers: their solution `Readers.slnx`, their shared `Directory.Build.props` and
+`Directory.Packages.props`, the protocol library, each reader's project and their tests. A reader
+written in another language goes in a folder of its own beside it, such as `readers/python/`, with
+its own build and its own tests, so no reader's build reaches another's.
 
 Every dependency in `Cargo.toml` is pinned to one exact version, written with `=`, and
 `Cargo.lock` is committed.
@@ -49,7 +55,7 @@ Five commands. All five pass before a change is reviewable.
 ```bash
 cargo fmt --check
 cargo clippy --release --all-targets --locked -- -D warnings
-dotnet test --solution readers/Readers.slnx
+dotnet test --solution readers/dotnet/Readers.slnx
 cargo test --release --locked
 node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"
 ```
@@ -254,14 +260,14 @@ that exists: it is first published with a token, as the first six were.
 The C# and SQL readers are released on their own, apart from the analyzer and from each other, as
 the npm packages `@dabay6/yak-reader-csharp` and `@dabay6/yak-reader-sql`. Each holds the reader's
 framework-dependent build, which runs on the .NET runtime of any platform, started as
-`dotnet <package>/reader/<assembly>.dll`. Each reader's folder, `readers/CSharp` and `readers/Sql`,
-is a release component of its own: release-please gives it its own version, written into its
-project file and its package under `npm/readers/`, its own notes, its own entry in the release pull
-request, and its own tag, `yak-reader-csharp-v0.1.0` for one. The analyzer's release leaves out
+`dotnet <package>/reader/<assembly>.dll`. Each reader's folder, `readers/dotnet/CSharp` and
+`readers/dotnet/Sql`, is a release component of its own: release-please gives it its own version,
+written into its project file and its package under `npm/readers/`, its own notes, its own entry in
+the release pull request, and its own tag, `yak-reader-csharp-v0.1.0` for one. The analyzer's release leaves out
 `readers/` and `npm/readers/`, so a reader's release never moves the analyzer's version.
 
 release-please releases a reader only for the commits that touch its folder. A commit that changes
-what a reader is built from, the protocol library in `readers/Protocol`, the readers' shared
+what a reader is built from, the protocol library in `readers/dotnet/Protocol`, the readers' shared
 `Directory.Build.props` and `Directory.Packages.props`, or the reader's package under
 `npm/readers/`, touches the reader's folder too, such as a line in its `README.md` on what the
 change brings. A pull request with a commit that does not is stopped by the job that packs the

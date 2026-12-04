@@ -20,7 +20,7 @@ pub fn reader(project: &str, assembly: &str) -> String {
 
     assert!(
         built.is_file(),
-        "the reader {assembly} is not built; run `dotnet test --solution readers/Readers.slnx` first"
+        "the reader {assembly} is not built; run `dotnet test --solution readers/dotnet/Readers.slnx` first"
     );
 
     text(&built)
@@ -40,7 +40,7 @@ pub fn csharp() -> Value {
         "runtime": ".NET 10 runtime",
         "supplies": ["route", "call", "package"],
         "command": ["dotnet", reader("CSharp", "yak-reader-csharp")],
-        "update": "dotnet test --solution readers/Readers.slnx"
+        "update": "dotnet test --solution readers/dotnet/Readers.slnx"
     })
 }
 
@@ -53,7 +53,7 @@ pub fn sql() -> Value {
         "runtime": ".NET 10 runtime",
         "supplies": ["procedure"],
         "command": ["dotnet", reader("Sql", "yak-reader-sql")],
-        "update": "dotnet test --solution readers/Readers.slnx"
+        "update": "dotnet test --solution readers/dotnet/Readers.slnx"
     })
 }
 

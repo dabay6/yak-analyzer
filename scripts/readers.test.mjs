@@ -23,13 +23,13 @@ test('each reader is an npm package of its own, named after its assembly, holdin
   }
 });
 
-test('the readers are the projects under readers/ that build a reader program, each in its own folder', () => {
-  const programs = readdirSync(join(ROOT, 'readers'), { withFileTypes: true })
+test('the readers are the projects under readers/dotnet/ that build a reader program, each in its own folder', () => {
+  const programs = readdirSync(join(ROOT, 'readers', 'dotnet'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .flatMap((entry) => {
-      return readdirSync(join(ROOT, 'readers', entry.name))
+      return readdirSync(join(ROOT, 'readers', 'dotnet', entry.name))
         .filter((file) => file.endsWith('.csproj'))
-        .map((file) => `readers/${entry.name}/${file}`);
+        .map((file) => `readers/dotnet/${entry.name}/${file}`);
     })
     .filter((project) => readFileSync(join(ROOT, project), 'utf8').includes('<AssemblyName>yak-reader-'));
 
@@ -47,10 +47,10 @@ test("a reader's package has the version its project file sets, which its hello 
 
 test('a reader is built from its folder, the shared protocol library and settings, and its npm package', () => {
   assert.deepEqual(sources(READERS[0]), [
-    'readers/CSharp/',
-    'readers/Protocol/',
-    'readers/Directory.Build.props',
-    'readers/Directory.Packages.props',
+    'readers/dotnet/CSharp/',
+    'readers/dotnet/Protocol/',
+    'readers/dotnet/Directory.Build.props',
+    'readers/dotnet/Directory.Packages.props',
     'npm/readers/csharp/',
   ]);
   assert.deepEqual(SHARED.filter((path) => !existsSync(join(ROOT, path))), []);
@@ -58,19 +58,19 @@ test('a reader is built from its folder, the shared protocol library and setting
 
 test("a commit that changes what a reader is built from without touching the reader's folder is found, for each reader", () => {
   const found = unreleased([
-    { files: ['readers/Protocol/Messages.cs'], sha: 'a' },
-    { files: ['readers/Protocol/Session.cs', 'readers/CSharp/README.md'], sha: 'b' },
-    { files: ['readers/Directory.Packages.props', 'readers/CSharp/CSharp.csproj', 'readers/Sql/Sql.csproj'], sha: 'c' },
+    { files: ['readers/dotnet/Protocol/Messages.cs'], sha: 'a' },
+    { files: ['readers/dotnet/Protocol/Session.cs', 'readers/dotnet/CSharp/README.md'], sha: 'b' },
+    { files: ['readers/dotnet/Directory.Packages.props', 'readers/dotnet/CSharp/CSharp.csproj', 'readers/dotnet/Sql/Sql.csproj'], sha: 'c' },
     { files: ['npm/readers/sql/package.json'], sha: 'd' },
-    { files: ['readers/Tests/SessionTests.cs', 'src/main.rs', 'readers/Readers.slnx'], sha: 'e' },
-    { files: ['readers/CSharp/CSharpReader.cs'], sha: 'f' },
+    { files: ['readers/dotnet/Tests/SessionTests.cs', 'src/main.rs', 'readers/dotnet/Readers.slnx'], sha: 'e' },
+    { files: ['readers/dotnet/CSharp/CSharpReader.cs'], sha: 'f' },
   ]);
 
   assert.deepEqual(found, [
-    { assembly: 'yak-reader-csharp', folder: 'readers/CSharp', path: 'readers/Protocol/', sha: 'a' },
-    { assembly: 'yak-reader-sql', folder: 'readers/Sql', path: 'readers/Protocol/', sha: 'a' },
-    { assembly: 'yak-reader-sql', folder: 'readers/Sql', path: 'readers/Protocol/', sha: 'b' },
-    { assembly: 'yak-reader-sql', folder: 'readers/Sql', path: 'npm/readers/sql/', sha: 'd' },
+    { assembly: 'yak-reader-csharp', folder: 'readers/dotnet/CSharp', path: 'readers/dotnet/Protocol/', sha: 'a' },
+    { assembly: 'yak-reader-sql', folder: 'readers/dotnet/Sql', path: 'readers/dotnet/Protocol/', sha: 'a' },
+    { assembly: 'yak-reader-sql', folder: 'readers/dotnet/Sql', path: 'readers/dotnet/Protocol/', sha: 'b' },
+    { assembly: 'yak-reader-sql', folder: 'readers/dotnet/Sql', path: 'npm/readers/sql/', sha: 'd' },
   ]);
 });
 
