@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use crate::declarations::glob_problem;
 
 /// The kinds of rule the analyzer knows, as a hand-off file names them (yak-graph spec RULE-1).
-const KINDS: [&str; 4] = ["httpRoute", "httpCall", "dispatch", "procedure"];
+pub const KINDS: [&str; 4] = ["httpRoute", "httpCall", "dispatch", "procedure"];
 
 /// The lists a route rule may name (yak-graph spec RULE-2).
 const ROUTE_FIELDS: [&str; 5] = ["calls", "attributes", "groupTypes", "groupAttributes", "groupCalls"];

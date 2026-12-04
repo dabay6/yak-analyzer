@@ -7,21 +7,7 @@
 //! A store's hand-off file, format 2, is read by `store`, with the link rules it carries read by
 //! `rules`; each command takes one of the two formats and refuses the other (yak-graph spec HO-1, HO-4).
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
-    )
-)]
 pub mod rules;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
-    )
-)]
 pub mod store;
 
 use std::fs;

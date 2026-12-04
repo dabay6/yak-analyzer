@@ -12,6 +12,7 @@
 
 mod calls;
 mod dispatch;
+pub mod json;
 mod names;
 mod packages;
 mod paths;

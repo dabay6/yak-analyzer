@@ -13,6 +13,7 @@
 mod tests;
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use super::built_in::BuiltIn;
 use super::external::{External, Limits};
@@ -31,6 +32,59 @@ pub const BUILT_IN: &str = "TypeScript and JavaScript";
 
 /// The kinds of link end the built-in reader's files supply (yak-graph spec LINK-6).
 const BUILT_IN_SUPPLIES: [Supply; 3] = [Supply::Route, Supply::Call, Supply::Package];
+
+/// What was read of a store: each project, and the time each reader took (yak-graph spec SPEED-1).
+pub struct Reading {
+    /// What was read of each project, in the order of their ids.
+    pub reads: Vec<Read>,
+    /// The time each reader took: the built-in reader's first, then each entry's in the hand-off file's
+    /// order.
+    pub spent: Vec<Spent>,
+}
+
+/// The time one reader took over every project it read (yak-graph spec SPEED-1).
+#[derive(Debug, PartialEq)]
+pub struct Spent {
+    /// The reader's name, or `BUILT_IN`.
+    pub reader: String,
+    /// Starting it and reading its `hello`; nothing for the built-in reader.
+    pub starting: Duration,
+    /// Reading the projects, after it started.
+    pub reading: Duration,
+}
+
+/// A reader, and the time its reading took.
+struct Timed<'r> {
+    /// The reader.
+    reader: &'r mut dyn Reader,
+    /// The time its `read` took, over every project.
+    spent: Duration,
+}
+
+impl<'r> Timed<'r> {
+    /// The reader given, with no time spent yet.
+    fn new(reader: &'r mut dyn Reader) -> Self {
+        Self {
+            reader,
+            spent: Duration::ZERO,
+        }
+    }
+}
+
+impl Reader for Timed<'_> {
+    fn read(&mut self, request: &Request<'_>) -> Outcome {
+        let began = Instant::now();
+        let outcome = self.reader.read(request);
+
+        self.spent += began.elapsed();
+
+        outcome
+    }
+
+    fn finish(&mut self) {
+        self.reader.finish();
+    }
+}
 
 /// What was read of one project.
 #[derive(Debug, PartialEq)]
@@ -71,7 +125,7 @@ struct Listed {
 /// Reads every project of the store, starting the reader programs it names in the folder given, the one
 /// that holds the hand-off file (yak-graph spec READ-6). A git that cannot be started, or is too old,
 /// stops the run.
-pub fn read(store: &Store, home: &Path) -> Result<Vec<Read>, Stop> {
+pub fn read(store: &Store, home: &Path) -> Result<Reading, Stop> {
     git::usable()?;
 
     let mut built_in = BuiltIn;
@@ -80,12 +134,25 @@ pub fn read(store: &Store, home: &Path) -> Result<Vec<Read>, Stop> {
         .iter()
         .map(|entry| External::new(entry, home, Limits::STANDARD))
         .collect();
-    let mut readers: Vec<&mut dyn Reader> = externals
-        .iter_mut()
-        .map(|external| external as &mut dyn Reader)
-        .collect();
+    let mut built_in = Timed::new(&mut built_in);
+    let mut timed: Vec<Timed<'_>> = externals.iter_mut().map(|external| Timed::new(external)).collect();
+    let mut readers: Vec<&mut dyn Reader> = timed.iter_mut().map(|timed| timed as &mut dyn Reader).collect();
+    let reads = read_with(store, &mut built_in, &mut readers);
+    let taken: Vec<Duration> = timed.iter().map(|timed| timed.spent).collect();
+    let mut spent = vec![Spent {
+        reader: BUILT_IN.to_owned(),
+        starting: Duration::ZERO,
+        reading: built_in.spent,
+    }];
 
-    Ok(read_with(store, &mut built_in, &mut readers))
+    drop(timed);
+    spent.extend(externals.iter().zip(taken).map(|(external, taken)| Spent {
+        reader: external.name().to_owned(),
+        starting: external.starting(),
+        reading: taken.saturating_sub(external.starting()),
+    }));
+
+    Ok(Reading { reads, spent })
 }
 
 /// Reads every project of the store with the readers given: the built-in one, and one for each of the

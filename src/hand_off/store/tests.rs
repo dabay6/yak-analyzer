@@ -263,14 +263,14 @@ fn refuses_a_checkouts_file_and_a_format_it_does_not_read() {
     assert_eq!(
         refused(&newer),
         format!(
-            "yak-analyzer: the hand-off file {SHOWN} is format 3, newer than any this analyzer reads (1); update \
+            "yak-analyzer: the hand-off file {SHOWN} is format 3, newer than any this analyzer reads (1, 2); update \
              the analyzer's version pinned in the pack"
         )
     );
     assert_eq!(
         refused(&older),
         format!(
-            "yak-analyzer: the hand-off file {SHOWN} is format 0, older than any this analyzer reads (1); update yak"
+            "yak-analyzer: the hand-off file {SHOWN} is format 0, older than any this analyzer reads (1, 2); update yak"
         )
     );
 }

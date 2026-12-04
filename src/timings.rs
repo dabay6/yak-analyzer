@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
+use crate::readers::run::Spent;
+
 /// The variable that turns the timings on.
 const VARIABLE: &str = "YAK_ANALYZER_TIMINGS";
 
@@ -88,6 +90,35 @@ pub fn line(stages: &Stages, total: Duration) -> String {
     json!({
         "timings": {
             "reading": reading,
+            "print": micros(stages.of("print")),
+            "total": micros(total),
+        }
+    })
+    .to_string()
+}
+
+/// The line of `impact`: under `store`, reading the store, each reader's starting and reading, linking
+/// and answering; then printing, and the whole run, in whole microseconds (yak-graph spec SPEED-1).
+pub fn store_line(stages: &Stages, spent: &[Spent], total: Duration) -> String {
+    let readers: Vec<Value> = spent
+        .iter()
+        .map(|spent| {
+            json!({
+                "reader": spent.reader,
+                "starting": micros(spent.starting),
+                "reading": micros(spent.reading),
+            })
+        })
+        .collect();
+
+    json!({
+        "timings": {
+            "store": {
+                "read": micros(stages.of("read")),
+                "readers": readers,
+                "link": micros(stages.of("link")),
+                "answer": micros(stages.of("answer")),
+            },
             "print": micros(stages.of("print")),
             "total": micros(total),
         }

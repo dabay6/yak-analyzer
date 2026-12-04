@@ -113,6 +113,7 @@ fn external(entry: &store::Reader, session: Session, limits: Limits) -> External
         home: PathBuf::new(),
         limits,
         state: State::Started(session),
+        starting: Duration::ZERO,
     }
 }
 
