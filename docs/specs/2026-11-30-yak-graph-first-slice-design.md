@@ -863,71 +863,123 @@ rewritten, so FACT-1 and RULE-2 above carry no mark of it: read them with this s
 ### 2026-12-04: What the check on the motivating repositories found
 
 TEST-5's first run, on 2026-12-04, did not reach the front end's route constant; its answer, the
-hand-off file's shape and the times are on the work item's record. Seven faults stopped it. Two are
-code that does not do what this spec says (the C# reader's implementation relation, IMP-1's step onto
-a publication); the others are places where this spec, or the reading spec it amends, says too little
-or too narrowly for code shaped as the motivating repositories are. The owner approved the three
-choices below marked as theirs on 2026-12-04; nothing of the stack merges until TEST-5 passes. An
-approved spec's text is never rewritten, so the requirements named carry no mark of this section:
-read them with it.
+hand-off file's shape and the times are on the work item's record. Seven faults stopped it, each
+settled below:
 
-- **EXT-1** An `extends` target inside a workspace package is found as TypeScript finds it: the
-  package's `exports` map gives the subpath's file (a string target, or an object's `types` or
-  `default` condition), and with no `exports` the subpath is a file of the package's folder, as
-  written or with `.json` added. A target that `extends` names is read as a tsconfig whatever its
-  file's name, inside the root as above it, when it is a listed file. Amends the reading spec's
-  CFG-3, and its LIST-6's kinds for such a file. Session's call: shared configs such as
-  `@acme/config/base` are kept as `src/base.json` behind `exports`, and one unreadable `extends`
-  skips every TypeScript file of the project (FACT-5).
-- **CS-5** A `ProjectReference` adds the declarations of the referenced project and of every project
-  it references in turn, each once, as MSBuild does. Amends CS-2. Session's call: an API project
-  that references only its infrastructure project still compiles against its application project's
-  types, and without them every name from it is unresolved.
-- **CS-6** A member implements an interface member when the compiler says so, and also, when the
-  interface member's signature holds a type the reader cannot resolve, when the member is a public
-  instance member of a type that implements the interface, of the same name and kind, with the same
-  number of type parameters and parameters, the same parameter modifiers, and parameter and return
-  types written the same. This is FACT-1's type relation for a member, which the reader now gives
-  when the interface and its implementation are in different projects of the repository and the
-  signature uses a type from outside it; the compiler sees two unresolved types there and finds no
-  implementation. Session's call: a result type from a sibling repository is common, and without
-  this the handler-to-repository step (IMP-1) is lost.
-- **FACT-8** A call's argument that is a value, not a type's name (a parameter, a local, a member, a
-  `with` expression or any other expression), is reported as a reference from the symbol it is in
-  to the argument's static type, with the call's name and the argument's position, as FACT-1 gives a
-  reference that is an argument. When the static type is not resolved, the type is the one written
-  where the value is declared: a parameter's or local's declared type, a `with` expression's
-  operand's type, followed in turn. Amends FACT-1's references. Owner's choice: a send of a
-  parameter, as `mediator.Send(command with { UserId = id })`, then counts under RULE-4, and a
-  method that only takes the message as a parameter does not.
-- **FACT-9** In TypeScript and JavaScript, each member of an exported object, at any depth, is a
-  symbol of its own, named by its path from the export (`Uri.billing.run`), declared at its line in
-  the export's file, and its string value is a string use of that symbol, not of the export. A
-  reference that reads such a member, as `Uri.billing.run`, is a reference to that member's symbol,
-  and when it is a call's argument it carries the call's name and the argument's position. Amends
-  FACT-2's member values. Owner's choice: an answer reaches the one route constant that changed and
-  only its users, not every user of the object.
-- **RULE-9** A route takes the prefixes of every HTTP route rule that applies to its project (RULE-7):
-  the group types, group attributes and group calls of each, not only of the rule whose calls or
-  attributes made the route. Amends RULE-2. Owner's choice: a generic pack states a framework's
-  calls and an organization's pack its group type, so the two are in different rules.
+| Fault the check found | Settled by |
+|---|---|
+| A shared tsconfig behind a workspace package's `exports` was not found, so the front end's TypeScript was skipped | EXT-1 |
+| The C# reader gave no implementation relation when the interface and its implementation are in two projects and the signature uses a type it cannot resolve | CS-6 |
+| A project compiled only against the projects it references directly | CS-5 |
+| A send of a parameter, as `mediator.Send(command with { … })`, did not count for a dispatch rule's send | FACT-8 |
+| A group type's prefix was applied only to routes of the rule that named the group type | RULE-9 |
+| A rule's name written as a type and member (`CommandType.StoredProcedure`) matched nothing | RULE-10 |
+| A change in one project of a repository made every package the repository publishes affected | IMP-7 |
+
+Two more come from the owner's choice of how fine an answer is: an exported object's members become
+symbols of their own (FACT-9, IMP-8), and a call argument that reads a constant takes its value
+(FACT-10). CS-6 and IMP-7 correct code that falls short of FACT-1 and IMP-1, but state what the code
+must do because those requirements were too general to say it. The owner made four choices here on
+2026-12-04, each marked: FACT-8, FACT-9, FACT-10 and RULE-9. Nothing of this item's stacked branches
+merges until TEST-5 passes. An approved spec's text is never rewritten, so the requirements named
+carry no mark of this section: read them with it. A "project" below is a hand-off file's project (a
+repository, HO-2) unless it says a C# project (CS-2) or an npm package (the reading spec's PACK-1).
+
+- **EXT-1** An `extends` target inside a workspace package is found as an import of the same
+  specifier is (the reading spec's resolution of a package's `exports`, its subpath patterns and
+  conditions included, with `types` and `default` among the conditions it takes); with no `exports`,
+  the subpath (what follows the package's name) is a file of the package's folder, as written or with
+  `.json` added. A file an `extends` names inside the root is read as a tsconfig whatever its name,
+  when it is listed and not declared data; one above the root is read as CFG-3 already says. Its kind
+  in the file list (LIST-6) does not change. A target not found is CFG-4's missing target, as before.
+  Amends the reading spec's CFG-3, for every command that reads a project: `audit`, `graph`,
+  `complexity` and `duplication` as well as `impact` and `links`. Session's call: a shared config
+  such as `@acme/config/base` is kept as `src/base.json` behind `exports`, and TypeScript reads it.
+- **CS-5** A C# project's compilation adds the declarations of every C# project it references, and
+  of each one those reference in turn, each once, as MSBuild does by default. The reader does not
+  read MSBuild's switches that turn this off (`DisableTransitiveProjectReferences`, a reference's
+  `PrivateAssets`); a type two such projects declare with one full name is ambiguous as CS-3 already
+  says. Amends CS-2. Session's call: an API project that references only its infrastructure project
+  still compiles against its application project's types.
+- **CS-6** A member implements an interface member (FACT-1's type relation) when the compiler says so;
+  when it does not and the interface member's signature holds a type the reader cannot resolve, it
+  implements it when it is a member of a type that implements the interface, of the same name and
+  kind (method, property, event or indexer), with the same number of type parameters and parameters
+  and the same parameter modifiers, and whose parameter and return types are the interface member's
+  with the interface's type arguments put in for its type parameters, compared as written: a
+  resolved type by its full name, an unresolved one by its written name without a namespace. An
+  explicit implementation that names the interface member counts. A member inherited from a base
+  type is not matched this way. Session's call: a result type from a sibling repository is common,
+  and without this the handler-to-repository step (IMP-1) is lost.
+- **FACT-8** The C# reader reports a call's argument that is a value and not a type's name (a
+  parameter, a local, a member, a `with` expression or any other expression) as a reference from the
+  symbol it is in to the argument's static type, with the call's name and the argument's position,
+  as FACT-1 reports a reference that is an argument, when that type is declared in the reader's
+  projects or not resolved: never a type of the framework or a package that resolves. When the type
+  is not resolved, it is the type written where the value is declared: a parameter's or a local's
+  declared type, a `var` local's `new` expression's type, a `with` expression's operand's type,
+  followed until a type is written; a type parameter, or a value with no written type, gives no
+  reference. It is a reference like any other: IMP-1 makes the method depend on the type. Amends
+  FACT-1's references. Owner's choice: a send of a parameter then counts under RULE-4, and a method
+  that only takes the message as a parameter does not.
+- **FACT-9** In TypeScript and JavaScript, each member of an exported object literal, at any depth,
+  is a symbol of its own, named by its path from the export (`Uri.billing.run`), declared at its line
+  in the export's file; a member whose key is not a plain name or string is not split out. A string
+  value is a string use of its member's symbol. A read of such a member by its path (`Uri.billing.run`,
+  through an import, an alias or a re-export, as an export is followed today) is a reference to that
+  member; a read of the object or of an inner object (`Uri`, `Uri.billing`), passed on, destructured,
+  spread or read with a computed key, is a reference to that object. Amends FACT-2's member values.
+  Owner's choice: an answer reaches the one route constant that changed and only its users.
+- **FACT-10** A call's argument, or a template's part, that reads a constant or a member with a
+  string value the reader can work out (FACT-4), from the same file or through an import from a file
+  of the same project, is a string use with that value, not one with no value; the reference stays
+  beside it. Amends FACT-4. Owner's choice, with FACT-9: a call passing `Uri.billing.run` is a call
+  end of that path under RULE-3's call form, not one of no value that may reach any route.
+- **RULE-3a** An HTTP call rule's export source takes the string uses of the export and of every
+  member under it (FACT-9). Amends RULE-3, which compared a use's symbol with the export alone.
+- **RULE-9** A route takes the prefixes of every HTTP route rule that applies to its project
+  (RULE-7): their group types, the attributes on a type that give a prefix, and their group calls,
+  not only those of the rule whose calls or attributes made the route. A source two rules both name
+  (the same kind, name, member or argument, and join) is one source, and a call or attribute two rules
+  both name makes one route, so nothing is joined twice; prefixes join in RULE-2's order. Amends
+  RULE-2. Owner's choice: a generic pack states a framework's calls and an organization's pack its
+  group type.
 - **RULE-10** A type or member name a rule gives with a qualifier matches a resolved symbol whose full
-  name ends with it, part for part: `CommandType.StoredProcedure` matches
-  `System.Data.CommandType.StoredProcedure`. Amends RULE-1, which says only how a namespace matches;
+  name is that name or ends with a dot and that name: `CommandType.StoredProcedure` matches
+  `System.Data.CommandType.StoredProcedure`, and `Acme.Data.Run` matches `Acme.Data.Run` but not
+  `Acme.DataRun`. It holds for a declaration the rule names (as a dispatch handler type) as for a use.
+  An unresolved name matches as RULE-1 says. Replaces RULE-1's "its full name when it gives one";
   the hand-off schema and RULE-5's own example already write a type before a member.
-- **RULE-11** An HTTP call rule's request paths include the value of an exported object's member that
-  a call with a name the rule gives passes as the argument at the position it gives: the call end is
-  at the call, with the call's method and the member's value as its path. Amends RULE-3. Owner's
-  choice, with FACT-9: a call passing `Uri.billing.run` is a call end of that path, not one of no
-  value that may reach any route.
-- **IMP-7** A place's step onto a publication (LINK-4's landing on a package as a whole) goes only to
-  the package the place is part of: the publication whose project file or `package.json` is in the
-  deepest folder holding the place's file. Other packages the same project publishes do not depend
-  on it. Amends IMP-1. A test pins it (TEST-7).
-- **TEST-7** Each of EXT-1, CS-5, CS-6, FACT-8, FACT-9, RULE-9 to RULE-11 and IMP-7 has a test on
-  made-up projects of the motivating shape: the readers' own tests for CS-5, CS-6 and FACT-8, and the
-  analyzer's for the rest; and TEST-1's store gains the shapes the check found (a group type's prefix
-  given by a constant in another file and another pack's rule, a send of a parameter, an
-  implementation across two projects with an unresolved result type, an exported object of nested
-  route members, a shared config behind `exports`), so the chain is proven on them. TEST-5 is then
-  asked again, cold and warm.
+- **IMP-7** A place's step onto its package as a whole (LINK-4's landing) goes to the one package the
+  place is part of: for npm the package whose folder holds its file (the reading spec's PACK-1), for C#
+  the C# project whose folder holds it (CS-2), when that package or project publishes one (FACT-6),
+  and to none otherwise; never to another package the repository publishes. Amends IMP-1.
+- **IMP-8** A symbol FACT-9 adds can be asked about by its path, as `--symbol Uri.billing.run`, and a
+  change to it is a change to every object that holds it: a reference to `Uri.billing` or `Uri`
+  depends on each member under it. Amends IMP-1 and IMP-2.
+- **TEST-7** Each requirement of this section has a test on made-up projects of the motivating
+  shape, with a negative case beside each heuristic: CS-6 with a generic interface, and a member of
+  another name that must not match; FACT-8 with a framework-typed argument that gives no reference;
+  RULE-9 with two packs naming one group call, joined once; RULE-10 with a name that shares only a
+  prefix; IMP-7 with a second package in the same repository that is not affected; FACT-9 and IMP-8
+  with a destructured inner object that is affected. The readers' own tests cover CS-5, CS-6 and
+  FACT-8, the analyzer's the rest, and TEST-1's three made-up projects gain the shapes the check
+  found, so the whole chain is proven on them. TEST-5 is then asked again, after a restart and
+  straight after it, with SPEED-1's times.
+
+Risks this section accepts:
+
+- CS-6 and RULE-10 can match where the compiler would not: two members written alike in different
+  types, or two full names with the same last parts. Each costs a false dependency, which an answer
+  shows with its step; a missed one would cost a missing link that looks like none (Risks).
+- FACT-8 and FACT-9 add facts: a reference per argument of a project's own type, a symbol per member
+  of every exported object (translations and icon maps too). SPEED-1's second run measures it.
+- EXT-1 makes a shared config reachable that was not: one that is then unreadable stops `audit`
+  (CFG-4) and skips a project's TypeScript under `impact`, where today the `extends` itself fails.
+
+Alternatives considered here: a dispatch send that counts when the same method makes a send call and
+mentions the message type (rejected by the owner: a method mentioning two message types would link
+both); keeping an exported object one symbol (rejected by the owner: every route change would reach
+every user of the object); a rule form that names exported members a call may pass, in place of
+FACT-10 (rejected, session's call: FACT-10 serves every rule kind and templates, with no new rule
+data).
