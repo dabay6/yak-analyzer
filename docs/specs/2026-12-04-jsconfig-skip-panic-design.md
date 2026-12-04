@@ -71,8 +71,10 @@ set in two loops over `self.named`, the configs some file depends on:
 
 A skipped config is taken out of `self.configs` but not out of `self.named`, which was built before
 any skip. So the first loop serves nothing for a skipped `jsconfig.json`, and the second indexes a
-key that was never inserted and panics. Any base whose `jsconfig.json` a file depends on is skipped
-in any of the three ways crashes the run, where COMMIT-4 says it should finish with a notice.
+key that was never inserted and panics. So a base crashes the run, where COMMIT-4 says it should
+finish with a notice, whenever a `jsconfig.json` a file depends on is skipped in any of the three
+ways and no `tsconfig.json` beside it is served. With a served `tsconfig.json` beside it, the loop
+makes no stand-in and never reaches the index.
 
 ## Goals, non-goals and anti-goals
 
@@ -95,6 +97,9 @@ in any of the three ways crashes the run, where COMMIT-4 says it should finish w
 
 ## Requirements
 
+The prefixes SKIP, STAND and PROOF are used by no other spec in `docs/specs/`, so a code comment
+may cite these IDs without naming this spec.
+
 ### Skipping
 
 - **SKIP-1** At the base, a `jsconfig.json` skipped in any of the three ways the Intent lists ends
@@ -112,27 +117,32 @@ in any of the three ways crashes the run, where COMMIT-4 says it should finish w
     `tsconfig.json`;
   - (c) when that `tsconfig.json` is skipped at the base and the `jsconfig.json` is not, the
     `jsconfig.json`'s stand-in governs the folder, since the folder then holds no other config.
+    Session's call: this reads COMMIT-4's "governs nothing, and the search goes on upward" as
+    letting the search reach the next config, which here is the `jsconfig.json` in the same folder
+    (CFG-2 puts it beside the `tsconfig.json` in the search). It is also what the code does today.
 
-### The fix
+### The stand-in
 
-- **FIX-1** The stand-in loop in `Loaded::checked` reads the `jsconfig.json`'s served content with
+- **STAND-1** The stand-in loop in `Loaded::checked` reads the `jsconfig.json`'s served content with
   `served.get(..)`, as the loop above it reads `self.configs`, and makes no stand-in when there is
   none. Session's call: this is the smallest change, it matches the loop above it, and it covers
   all three ways of skipping in one place, since each leaves the config unserved.
 
-### Tests
+### Proof
 
-- **TEST-1** A regression test runs `audit --base` on a made-up project with a script in a folder
+- **PROOF-1** A regression test runs `audit --base` on a made-up project with a script in a folder
   whose `jsconfig.json` it depends on, and no `tsconfig.json` beside it. The `jsconfig.json` is
   broken at the base and fixed in the working tree, in three cases, one for each way of skipping:
-  it does not parse; it `extends` a file that is not there; it parses but has a field of the wrong
+  it does not parse; it `extends` a relative path to a file that is not there and that git does not
+  ignore (a package name, or an ignored file, is left out with `tsconfig-extends-left-out` instead,
+  by `Finder::extended` in `src/tsconfig.rs`, and would not reach the bug); it parses but has a field of the wrong
   form, such as `"include": "src"`. In each case the run exits 0 and its notices include
   `file-skipped` for the `jsconfig.json`, with `properties.base: true`. The test follows
   `a_base_whose_files_cannot_be_read_skips_them_and_marks_every_finding_new` in
   `tests/audit.test.rs`, and fails on main today with the panic.
-- **TEST-2** A fourth case of the same test holds SKIP-3 (c) as far as the output shows it: a folder with a `tsconfig.json` broken at the base and a healthy `jsconfig.json` beside it.
+- **PROOF-2** A fourth case of the same test holds SKIP-3 (c) as far as the output shows it: a folder with a `tsconfig.json` broken at the base and a healthy `jsconfig.json` beside it.
   The run exits 0, with `file-skipped` for the `tsconfig.json` only.
-- **TEST-3** A test of `graph` on the working tree holds SKIP-3 (b): a folder with
+- **PROOF-3** A test of `graph` on the working tree holds SKIP-3 (b): a folder with
   both a `tsconfig.json` and a `jsconfig.json`, each with a different `paths` alias. An import
   through the `tsconfig.json`'s alias leads to its file (`files("paths", ..)` in that test file's
   helpers), and one through the `jsconfig.json`'s leads outside (`package("outside", .., false)`),
@@ -140,12 +150,26 @@ in any of the three ways crashes the run, where COMMIT-4 says it should finish w
   holds SKIP-3 (a) (the
   `web/jsconfig.json` case, whose `~/util` import resolves), which passes unchanged.
 
+- **PROOF-4** A unit test in a `#[cfg(test)] mod tests` at the end of `src/tsconfig.rs`, as
+  `src/glob.rs` and others have, holds SKIP-2 and SKIP-3 (c) directly, since the audit's output
+  cannot show them (Risks). It builds a `Loaded` by hand with `skipping: true` (its fields are
+  visible inside the module), calls `checked`, and asks the result's `governing` which config
+  governs a file:
+  - with a healthy `tsconfig.json` at the root and an `app/jsconfig.json` whose field has the wrong
+    form, `governing("app/x.ts")` is the root's `tsconfig.json` (SKIP-2);
+  - with an `app/tsconfig.json` whose field has the wrong form and a healthy `app/jsconfig.json`
+    that has a `paths` alias, `governing("app/x.ts")` is the stand-in at `app/tsconfig.json`, and
+    its `paths` holds the `jsconfig.json`'s alias (SKIP-3 (c)).
+
+  The configs are served from memory (`Served`), so the test touches no disk. Session's call: one
+  small test inside the module, rather than leaving the anti-goal untested.
+
 ## Alternatives considered
 
 - **Take each skipped config out of `self.named` as well as `self.configs`.** This keeps the
   invariant "every named config is served" true, so the indexing could stay. Rejected: the skips
   happen in two places (`load` and `checked`), so both would need the change, against one line for
-  FIX-1, and the stand-in loop would still panic on the next path that leaves a named config
+  STAND-1, and the stand-in loop would still panic on the next path that leaves a named config
   unserved. Session's call.
 - **Serve the skipped `jsconfig.json` as an empty config** (`{}`) at its stand-in path, so its
   folder still has a config. Rejected: an empty config governs the folder and stops the upward
@@ -156,21 +180,20 @@ in any of the three ways crashes the run, where COMMIT-4 says it should finish w
 - **Which config governs a file at the base cannot be seen in the audit's output today.** Once any
   file is skipped at the base, every dead-code finding is marked new and no duplication finding is
   compared (COMMIT-4's `base-files-skipped` notice), so where the base's imports led does not show
-  in the report. That leaves SKIP-2, and SKIP-3 (c), with no test of the resolution
-  itself. Handling: both follow from how the resolver is given configs (the Terms above). With no
+  in the report. So no test through the binary can hold SKIP-2 or SKIP-3 (c). Handling: both follow from how the resolver is given configs (the Terms above). With no
   stand-in and no `tsconfig.json` served in a folder, the resolver finds nothing there and looks
   further up, as it does for any folder with no config (SKIP-2). With the `tsconfig.json` skipped
   and so not served, the stand-in loop finds no `tsconfig.json` in the set and makes the
   `jsconfig.json`'s stand-in, as it does today (SKIP-3 (c)). The tests hold what the output shows: that
-  the run finishes, with the right notices. The builder adds a test of the base's resolution only if
-  an existing test helper can already observe it. Session's call.
+  the run finishes, with the right notices; PROOF-4 holds the resolution itself, one level down, as a
+  unit test of `Loaded::checked`.
 - **Another read with the same fault.** Only the two loops in `Loaded::checked` read `self.named`;
   `builds` and `named_files` iterate `self.configs`, which holds no skipped config, so they cannot
   miss a key. The stand-in loop's index is the only unguarded one.
 
 ## Left to the builder
 
-- The test names, the made-up projects' file layout, and whether TEST-1's and TEST-2's four cases
+- The test names, the made-up projects' file layout, and whether PROOF-1's and PROOF-2's four cases
   are one test or several, matching the style of `tests/audit.test.rs`.
-- The exact form of the guarded read in FIX-1 (`if let Some(..) = served.get(..).cloned()`, or an
+- The exact form of the guarded read in STAND-1 (`if let Some(..) = served.get(..).cloned()`, or an
   equivalent).
