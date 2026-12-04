@@ -34,3 +34,18 @@ test('it names the oldest git the analyzer reads a project with, and a base in a
 test('it says what to remove on a machine that maps the scope to another registry (spec NAME-2a)', () => {
   assert.ok(readme.includes('npm config delete @dabay6:registry --location=user\n'));
 });
+
+test('it opens with the logo, light or dark to match the reader\'s theme, from the synced brand files (brand-assets item)', () => {
+  const top = readme.slice(0, readme.indexOf('\n## '));
+
+  assert.ok(top.includes('<picture>'));
+  assert.ok(top.includes('<source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/yak-mark-dark.svg">'));
+  assert.ok(top.includes('src="docs/brand/logo/yak-mark-light.svg"'));
+  assert.match(top, /<img [^>]*alt="[^"]+"/u);
+});
+
+test('its license section says the brand files are not under the MIT license and points to their notice (yak-brand LIC-3)', () => {
+  const license = readme.slice(readme.indexOf('\n## License\n'));
+
+  assert.ok(license.includes('[docs/brand/NOTICE.md](docs/brand/NOTICE.md)'));
+});
