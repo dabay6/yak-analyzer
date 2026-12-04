@@ -29,3 +29,12 @@ test('it names the oldest git the analyzer reads a project with, and a base in a
 test('it says what to remove on a machine that maps the scope to another registry (spec NAME-2a)', () => {
   assert.ok(readme.includes('npm config delete @dabay6:registry --location=user\n'));
 });
+
+test('it says the analyzer reads other languages through readers, and what it trusts them with (yak-graph spec AMD-1)', () => {
+  assert.ok(readme.includes('through reader programs for other\nlanguages'));
+  assert.ok(readme.includes('The programs it may start are `git` and the reader programs a store\'s hand-off file\n  names.'));
+  assert.ok(readme.includes('A reader it starts is trusted not to run the project\'s code or use the network'));
+  assert.ok(readme.includes('the file is trusted as yakshaver\'s tool installs are'));
+  assert.ok(!readme.includes('- Analyze other languages.'));
+  assert.ok(!readme.includes('The one program it may start is `git`.'));
+});
