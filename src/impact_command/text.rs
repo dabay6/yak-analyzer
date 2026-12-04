@@ -24,7 +24,7 @@ pub fn printed(report: &Report<'_>) -> String {
         "Impact of {} {}{}, in the store {}",
         question.project,
         question.path,
-        question.symbol.map(|symbol| format!(" {symbol}")).unwrap_or_default(),
+        question.symbol.map_or_default(|symbol| format!(" {symbol}")),
         report.store
     )];
 
@@ -185,9 +185,7 @@ fn call(possible: &Possible) -> String {
             path: Some(path),
         } => format!(
             "an HTTP call to {}{} that matched no route",
-            method_text(method)
-                .map(|method| format!("{method} "))
-                .unwrap_or_default(),
+            method_text(method).map_or_default(|method| format!("{method} ")),
             path_text(path)
         ),
         EndKind::ProcedureCall { name: None } => "a procedure call made at run time".to_owned(),
