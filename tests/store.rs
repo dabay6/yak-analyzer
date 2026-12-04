@@ -8,102 +8,13 @@
 )]
 #[path = "support/project.rs"]
 mod project;
-
-use std::fs;
-use std::path::Path;
-use std::process::Output;
+#[path = "support/store.rs"]
+mod stores;
 
 use serde_json::{Value, json};
 
 use project::{Project, printed, stopped};
-
-/// The path of a reader this repository builds, by its project's folder and its assembly's name. A
-/// reader not built fails the test with the one command that builds it (yak-graph spec AMD-2).
-fn reader(project: &str, assembly: &str) -> String {
-    let built = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("target/readers/bin")
-        .join(project)
-        .join("debug")
-        .join(format!("{assembly}.dll"));
-
-    assert!(
-        built.is_file(),
-        "the reader {assembly} is not built; run `dotnet test --solution readers/Readers.slnx` first"
-    );
-
-    text(&built)
-}
-
-/// A path as text.
-fn text(path: &Path) -> String {
-    path.to_str().expect("the test's folder is valid UTF-8").to_owned()
-}
-
-/// The entry of the C# reader this repository builds.
-fn csharp() -> Value {
-    json!({
-        "name": "csharp",
-        "version": "0.1.0",
-        "extensions": [".cs", ".csproj", ".props"],
-        "runtime": ".NET 10 runtime",
-        "supplies": ["route", "call", "package"],
-        "command": ["dotnet", reader("CSharp", "yak-reader-csharp")],
-        "update": "dotnet test --solution readers/Readers.slnx"
-    })
-}
-
-/// The entry of the SQL reader this repository builds.
-fn sql() -> Value {
-    json!({
-        "name": "sql",
-        "version": "0.1.0",
-        "extensions": [".sql"],
-        "runtime": ".NET 10 runtime",
-        "supplies": ["procedure"],
-        "command": ["dotnet", reader("Sql", "yak-reader-sql")],
-        "update": "dotnet test --solution readers/Readers.slnx"
-    })
-}
-
-/// A project of a store: its id, its checkout and the rules given.
-fn member(id: &str, project: &Project, rules: &Value) -> Value {
-    json!({
-        "id": id,
-        "root": text(&project.root),
-        "detection": { "folders": ["."], "truncated": false },
-        "stacks": [],
-        "rules": rules
-    })
-}
-
-/// Writes the hand-off file of the store `acme`, with the projects and readers given, in its own folder
-/// under the first project's, and returns its path.
-fn store(home: &Path, projects: &[Value], readers: &[Value]) -> String {
-    let folder = home.join("store");
-    let file = folder.join("hand-off.json");
-
-    fs::create_dir_all(&folder).expect("the folder can be made");
-    fs::write(
-        &file,
-        json!({
-            "formatVersion": 2,
-            "store": "acme",
-            "projects": projects,
-            "readers": readers
-        })
-        .to_string(),
-    )
-    .expect("the hand-off file can be written");
-
-    text(&file)
-}
-
-/// Runs a command of the binary on the store's hand-off file, with the arguments given after it.
-fn run(project: &Project, command: &str, hand_off: &str, args: &[&str]) -> Output {
-    project.start(command, |binary| {
-        binary.args(["--hand-off", hand_off]).args(args);
-    })
-}
+use stores::{csharp, member, places, run, sql, store, text};
 
 /// A store of one TypeScript project, `acme/web`, whose `src/app.ts` calls `greet` from `src/greet.ts`,
 /// in the test's folder of the name given.
@@ -125,9 +36,9 @@ fn web(name: &str) -> (Project, String) {
     (web, hand_off)
 }
 
-/// A store of a C# project, `acme/api`, which publishes a package and whose method `Acme.Items.Get` runs the procedure `dbo.GetItem`
-/// that a SQL project, `acme/db`, declares, with the readers this repository builds, in the test's folders
-/// whose names begin with the name given.
+/// A store of a C# project, `acme/api`, which publishes a package and whose method `Acme.Items.Get` runs
+/// the procedure `dbo.GetItem` that a SQL project, `acme/db`, declares, with the readers this repository
+/// builds, in the test's folders whose names begin with the name given.
 fn procedures(name: &str) -> (Project, Project, String) {
     let api = Project::new(&format!("{name}-api"));
     let db = Project::new(&format!("{name}-db"));
@@ -157,27 +68,6 @@ fn procedures(name: &str) -> (Project, Project, String) {
     );
 
     (api, db, hand_off)
-}
-
-/// The places of an answer's list, each as its project, file and symbol.
-fn places(list: &Value) -> Vec<(String, String, Value)> {
-    list.as_array()
-        .expect("a list")
-        .iter()
-        .map(|item| {
-            let place = if item["place"].is_object() {
-                &item["place"]
-            } else {
-                item
-            };
-
-            (
-                place["project"].as_str().expect("a project").to_owned(),
-                place["file"].as_str().expect("a file").to_owned(),
-                place["symbol"].clone(),
-            )
-        })
-        .collect()
 }
 
 #[test]
