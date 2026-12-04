@@ -16,7 +16,7 @@ fn read(facts: &Facts, written: &Json) -> Vec<End> {
     };
     let project = project("acme/api", &[], facts);
 
-    ends(&Index::new(&project), &route)
+    ends(&Index::new(&project), &[&route])
 }
 
 /// A route end of `acme/api`, with its path as written, or none.

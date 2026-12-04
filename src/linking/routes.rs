@@ -1,7 +1,12 @@
-//! The route ends an HTTP route rule makes: each string the rule says is a route template, with the
-//! prefixes of the groups it is mapped under, outermost first: a group type's, then each group call's
-//! along the receiver chain from the outermost call in, or an attribute's on the type before one on the
-//! method (yak-graph spec RULE-2).
+//! The route ends the HTTP route rules of a project make: each string a rule says is a route template,
+//! with the prefixes of the groups it is mapped under, outermost first: a group type's, then each group
+//! call's along the receiver chain from the outermost call in, or an attribute's on the type before one
+//! on the method (yak-graph spec RULE-2).
+//!
+//! A route takes the prefixes of every route rule that applies to its project, not only those of the
+//! rule that maps it: a source two rules both name (the same kind, name, member or argument, and
+//! joins) is one source, and a call or attribute two rules both name maps one route, so nothing is
+//! joined twice (yak-graph spec RULE-9).
 //!
 //! A route whose template or one of whose prefixes is not a constant, whose group type's prefix cannot
 //! be read, or whose group call does not give the argument the rule names, is an end with no path,
@@ -14,7 +19,7 @@ use super::names::names;
 use super::paths::joined;
 use super::{End, EndKind, Index};
 use crate::facts::{Receiver, Site, SymbolKind, Value};
-use crate::hand_off::rules::{self, GroupType, Joins, Route};
+use crate::hand_off::rules::{self, GroupType, Joins, Mapped, Route};
 
 /// A type that supplies a prefix to the routes it groups.
 struct Group<'a> {
@@ -26,9 +31,13 @@ struct Group<'a> {
     prefix: Option<&'a Value>,
 }
 
-/// The route ends the rule makes of the project's facts.
-pub fn ends(index: &Index<'_>, rule: &Route) -> Vec<End> {
-    let groups = groups(index, &rule.group_types);
+/// The route ends the route rules that apply to the project make of its facts, each route with the
+/// prefixes of every one of the rules.
+pub fn ends(index: &Index<'_>, rules: &[&Route]) -> Vec<End> {
+    let group_types = distinct(rules.iter().flat_map(|rule| &rule.group_types));
+    let group_attributes = distinct(rules.iter().flat_map(|rule| &rule.group_attributes));
+    let group_calls = distinct(rules.iter().flat_map(|rule| &rule.group_calls));
+    let groups = groups(index, &group_types);
     let mut ends = Vec::new();
 
     for file in index.files() {
@@ -38,29 +47,37 @@ pub fn ends(index: &Index<'_>, rule: &Route) -> Vec<End> {
             let on_method = within
                 .and_then(|symbol| index.declaration(symbol))
                 .is_some_and(|declaration| declaration.kind != SymbolKind::Type);
-            let (mapped, inner) = match &string.site {
+            // Each rule maps the string by the first of its calls or attributes that names it; the same
+            // call or attribute in two rules maps it once.
+            let (mapped, inner): (Vec<&Mapped>, _) = match &string.site {
                 Site::Argument(argument) => (
-                    rule.calls
-                        .iter()
-                        .find(|mapped| names(&mapped.name, &argument.call) && mapped.argument == argument.position),
-                    called(&rule.group_calls, argument.receiver.as_deref()),
+                    distinct(rules.iter().filter_map(|rule| {
+                        rule.calls
+                            .iter()
+                            .find(|mapped| names(&mapped.name, &argument.call) && mapped.argument == argument.position)
+                    })),
+                    called(&group_calls, argument.receiver.as_deref()),
                 ),
                 // An attribute on a method maps a route; one on a type only supplies a prefix.
                 Site::Attribute { name, position } if on_method => (
-                    rule.attributes
-                        .iter()
-                        .find(|mapped| names(&mapped.name, name) && mapped.argument == *position),
+                    distinct(rules.iter().filter_map(|rule| {
+                        rule.attributes
+                            .iter()
+                            .find(|mapped| names(&mapped.name, name) && mapped.argument == *position)
+                    })),
                     Some(
                         owner
                             .as_deref()
-                            .map_or_else(Vec::new, |owner| attributed(index, &rule.group_attributes, owner)),
+                            .map_or_else(Vec::new, |owner| attributed(index, &group_attributes, owner)),
                     ),
                 ),
                 _ => continue,
             };
-            let Some(mapped) = mapped else {
+
+            if mapped.is_empty() {
                 continue;
-            };
+            }
+
             let outer = owner
                 .as_deref()
                 .map_or_else(|| Some(Vec::new()), |owner| grouped(index, &groups, owner));
@@ -68,25 +85,38 @@ pub fn ends(index: &Index<'_>, rule: &Route) -> Vec<End> {
                 .zip(inner)
                 .and_then(|(outer, inner)| joined(outer.into_iter().chain(inner).chain([&string.value])));
 
-            ends.push(End {
+            ends.extend(mapped.iter().map(|mapped| End {
                 place: index.place(&file.path, within, string.line),
                 kind: EndKind::Route {
                     method: mapped.method.clone(),
-                    path,
+                    path: path.clone(),
                 },
-            });
+            }));
         }
     }
 
     ends
 }
 
+/// Each item once, in the order first given: a source or a mapping two rules both name is one.
+fn distinct<'a, T: PartialEq>(items: impl IntoIterator<Item = &'a T>) -> Vec<&'a T> {
+    let mut once: Vec<&T> = Vec::new();
+
+    for item in items {
+        if !once.contains(&item) {
+            once.push(item);
+        }
+    }
+
+    once
+}
+
 /// The types that supply a prefix: each type that implements or extends a group type rule's type, with
 /// the value of its member the rule names, outermost first.
-fn groups<'a>(index: &Index<'a>, group_types: &'a [GroupType]) -> Vec<Group<'a>> {
+fn groups<'a>(index: &Index<'a>, group_types: &[&'a GroupType]) -> Vec<Group<'a>> {
     let mut groups = Vec::new();
 
-    for group_type in group_types {
+    for &group_type in group_types {
         for file in index.files() {
             for relation in &file.relations {
                 let is_type = index
@@ -145,7 +175,7 @@ fn grouped<'a>(index: &Index<'_>, groups: &[Group<'a>], owner: &str) -> Option<V
 
 /// The prefixes the group calls along a receiver chain supply, outermost first; nothing when one of
 /// them does not give the argument the rule names.
-fn called<'a>(group_calls: &[rules::Argument], receiver: Option<&'a Receiver>) -> Option<Vec<&'a Value>> {
+fn called<'a>(group_calls: &[&rules::Argument], receiver: Option<&'a Receiver>) -> Option<Vec<&'a Value>> {
     let mut prefixes = Vec::new();
     let mut step = receiver;
 
@@ -170,7 +200,7 @@ fn called<'a>(group_calls: &[rules::Argument], receiver: Option<&'a Receiver>) -
 }
 
 /// The prefixes the attributes on a type supply to the routes of its methods.
-fn attributed<'a>(index: &Index<'a>, group_attributes: &[rules::Argument], owner: &str) -> Vec<&'a Value> {
+fn attributed<'a>(index: &Index<'a>, group_attributes: &[&rules::Argument], owner: &str) -> Vec<&'a Value> {
     index
         .files()
         .iter()
