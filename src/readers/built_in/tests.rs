@@ -497,9 +497,11 @@ fn reports_the_source_each_entry_point_of_a_published_package_leads_to_and_the_o
     let Outcome::Read(facts) = outcome else {
         panic!("the project is read: {outcome:?}");
     };
-    let entry = |subpath: &str, file: &str| Entry {
+    let entry = |subpath: &str, file: &str, export: (&str, &str), passes: bool| Entry {
         subpath: subpath.to_owned(),
         files: vec![file.to_owned()],
+        exports: vec![(export.0.to_owned(), export.1.to_owned())],
+        passes,
     };
 
     assert_eq!(
@@ -509,9 +511,9 @@ fn reports_the_source_each_entry_point_of_a_published_package_leads_to_and_the_o
             .map(|published| &published.entries)
             .collect::<Vec<_>>(),
         vec![&vec![
-            entry(".", "src/index.ts"),
-            entry("./button", "src/button.ts"),
-            entry("./card", "src/card.ts"),
+            entry(".", "src/index.ts", ("Button", "src/button.ts.Button"), true),
+            entry("./button", "src/button.ts", ("Button", "src/button.ts.Button"), false),
+            entry("./card", "src/card.ts", ("Card", "src/card.ts.Card"), false),
         ]]
     );
     assert_eq!(
@@ -523,6 +525,67 @@ fn reports_the_source_each_entry_point_of_a_published_package_leads_to_and_the_o
             .map(|reference| reference.to.subpath.as_deref())
             .collect::<Vec<_>>(),
         vec![Some("./star")]
+    );
+}
+
+#[test]
+fn follows_an_entry_points_re_exports_to_the_file_that_declares_each_name_it_offers() {
+    // The index declares `Own` and its default, passes the card's `Card` on renamed `Tile`, and passes on
+    // every name the widgets offer, which pass on the button's and, in a cycle, the index's own; an
+    // `export *` passes no default on (yak-graph spec LINK-4).
+    let manifest = r#"{
+  "name": "@acme/ui",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
+"#;
+    let outcome = read(
+        "built-in-re-exports",
+        &[
+            ("package.json", Kind::Manifest, manifest),
+            (
+                "src/index.ts",
+                Kind::Script,
+                "export * from './widgets';
+export { Card as Tile } from './card';
+export const Own = 1;
+export default Own;
+",
+            ),
+            (
+                "src/widgets.ts",
+                Kind::Script,
+                "export * from './button';\nexport * from './index';\nexport default 2;\n",
+            ),
+            ("src/button.ts", Kind::Script, "export const Button = 1;\n"),
+            ("src/card.ts", Kind::Script, "export const Card = 1;\n"),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+
+    assert_eq!(
+        facts
+            .published
+            .iter()
+            .map(|published| &published.entries)
+            .collect::<Vec<_>>(),
+        vec![&vec![Entry {
+            subpath: ".".to_owned(),
+            files: vec!["src/index.ts".to_owned()],
+            exports: [
+                ("Button", "src/button.ts.Button"),
+                ("Own", "src/index.ts.Own"),
+                ("Tile", "src/card.ts.Card"),
+                ("default", "src/index.ts.default"),
+            ]
+            .iter()
+            .map(|(name, full)| ((*name).to_owned(), (*full).to_owned()))
+            .collect(),
+            passes: true,
+        }]]
     );
 }
 

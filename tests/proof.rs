@@ -459,7 +459,10 @@ fn a_front_end_that_uses_a_package_another_project_publishes_is_reached_through_
         "{\n  \"name\": \"@acme/ui\",\n  \"version\": \"1.2.3\",\n  \"exports\": {\n    \".\": \
          \"./src/index.ts\",\n    \"./button\": \"./src/button.ts\"\n  }\n}\n",
     )
-    .write("src/index.ts", "export const Card = 'card';\n")
+    .write(
+        "src/index.ts",
+        "export const Card = 'card';\nexport * from './button';\n",
+    )
     .write("src/button.ts", "export const Button = 'button';\n")
     .commit();
     proof
@@ -474,6 +477,10 @@ fn a_front_end_that_uses_a_package_another_project_publishes_is_reached_through_
             "import { Button } from '@acme/ui/button';\nimport { Card } from '@acme/ui';\n\nexport const \
              toolbar = () => Button;\nexport const panel = () => Card;\n",
         )
+        .write(
+            "src/menu.ts",
+            "import { Button } from '@acme/ui';\n\nexport const menu = () => Button;\n",
+        )
         .commit();
 
     let hand_off = proof.hand_off(&[member("acme/ui", &ui, &json!([]))], csharp());
@@ -485,12 +492,20 @@ fn a_front_end_that_uses_a_package_another_project_publishes_is_reached_through_
     });
 
     // The import of the button's entry point lands on the button's file, not on the package as a whole,
-    // so the panel, which imports the index, is not reached (LINK-4).
+    // and so does the menu's import of the index, which passes the button on; the panel, which imports
+    // the index's own card, is not reached (LINK-4).
     assert_eq!(
         steps(affected_at(&answer, "acme/web", "src/toolbar.ts")),
         [
             ("src/button.ts.Button".to_owned(), json!({ "kind": "changed" })),
-            ("src/toolbar.ts.toolbar".to_owned(), package),
+            ("src/toolbar.ts.toolbar".to_owned(), package.clone()),
+        ]
+    );
+    assert_eq!(
+        steps(affected_at(&answer, "acme/web", "src/menu.ts")),
+        [
+            ("src/button.ts.Button".to_owned(), json!({ "kind": "changed" })),
+            ("src/menu.ts.menu".to_owned(), package),
         ]
     );
     assert_eq!(
@@ -499,7 +514,7 @@ fn a_front_end_that_uses_a_package_another_project_publishes_is_reached_through_
             .filter(|(project, ..)| project == "acme/web")
             .map(|(_, file, _)| file)
             .collect::<Vec<_>>(),
-        ["package.json", "src/toolbar.ts"],
+        ["package.json", "src/menu.ts", "src/toolbar.ts"],
         "{answer}"
     );
 }

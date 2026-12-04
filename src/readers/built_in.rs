@@ -62,7 +62,7 @@ fn facts(reading: &Reading) -> Facts {
         .iter()
         .map(|(path, read)| file(reading, &landing, path, read))
         .collect();
-    let (published, dependencies) = packaged(reading);
+    let (published, dependencies) = packaged(reading, &landing);
 
     Facts {
         files,
@@ -324,7 +324,7 @@ fn line(line: usize) -> u32 {
 /// The packages the project's `package.json` files publish, each that has a name and is not private, with
 /// the source each entry point leads to, and those they depend on, with the range each asks for
 /// (yak-graph spec FACT-6, LINK-4).
-fn packaged(reading: &Reading) -> (Vec<Published>, Vec<Dependency>) {
+fn packaged<'s>(reading: &'s Reading, landing: &Landing<'s>) -> (Vec<Published>, Vec<Dependency>) {
     let mut published = Vec::new();
     let mut dependencies = Vec::new();
 
@@ -344,10 +344,7 @@ fn packaged(reading: &Reading) -> (Vec<Published>, Vec<Dependency>) {
                     .get(&package.folder)
                     .into_iter()
                     .flatten()
-                    .map(|(subpath, files)| Entry {
-                        subpath: subpath.clone(),
-                        files: files.clone(),
-                    })
+                    .map(|(subpath, files)| entry(landing, subpath, files))
                     .collect(),
             });
         }
@@ -362,4 +359,29 @@ fn packaged(reading: &Reading) -> (Vec<Published>, Vec<Dependency>) {
     }
 
     (published, dependencies)
+}
+
+/// An entry point of a published package, with the export that declares each name it offers, followed
+/// through its files' re-exports to the file that declares it (yak-graph spec LINK-4).
+fn entry<'s>(landing: &Landing<'s>, subpath: &str, files: &'s [String]) -> Entry {
+    let mut exports = BTreeSet::new();
+    let mut passes = false;
+
+    for file in files {
+        let (declared, passing) = landing.declared(file);
+
+        passes |= passing;
+        exports.extend(
+            declared
+                .into_iter()
+                .map(|(name, path, export)| (name.to_owned(), full(path, export.unwrap_or(EVERY)))),
+        );
+    }
+
+    Entry {
+        subpath: subpath.to_owned(),
+        files: files.to_vec(),
+        exports: exports.into_iter().collect(),
+        passes,
+    }
 }

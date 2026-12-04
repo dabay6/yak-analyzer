@@ -14,7 +14,7 @@
 mod tests;
 
 use super::{End, EndKind, Index, Link, LinkKind, Place, linked, projects};
-use crate::facts::{Dependency, Ecosystem, Published};
+use crate::facts::{Dependency, Ecosystem, Entry, Published};
 use crate::imports::EVERY;
 
 /// The packages the project depends on and those it publishes, as link ends.
@@ -106,10 +106,10 @@ pub fn links(indexes: &[Index<'_>]) -> (Vec<Link>, Vec<End>) {
 }
 
 /// Where each of the depending project's references into the package lands: for an import of an entry
-/// point the publisher's source serves, the export of the name it uses in that source, or all of the
-/// file; otherwise the symbol of the name it is written as, in full, under each namespace it may be in,
-/// or as written, in each publisher's source; or each publisher's package as a whole when none declares
-/// one. One landing is exact, several ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range
+/// point the publisher's source serves, the export that declares the name it uses in that source, through
+/// the entry's re-exports, or all of the file where it passes nothing on; otherwise the symbol of the name
+/// it is written as, in full, under each namespace it may be in, or as written, in each publisher's
+/// source; or each publisher's package as a whole when none declares one. One landing is exact, several ambiguous (yak-graph spec LINK-4, CS-3). Each link carries the range
 /// of the dependency given, the project's first entry for the package.
 fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>, &Published)]) -> Vec<Link> {
     let mut links = Vec::new();
@@ -135,17 +135,24 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
             let mut targets: Vec<(Place, LinkKind)> = publishers
                 .iter()
                 .flat_map(|(other, published)| {
-                    // An import of an entry point the publisher's source serves lands on that source:
-                    // the export of the name it uses, else all of the file (yak-graph spec LINK-4).
+                    // An import of an entry point the publisher's source serves lands on that source: the
+                    // export that declares the name it uses, through the entry's re-exports, else all of
+                    // each file of the entry where none passes a name on (yak-graph spec LINK-4).
                     let names = match served(published, to.subpath.as_deref()) {
-                        Some(files) => files
-                            .iter()
-                            .filter_map(|file| {
-                                [format!("{file}.{}", to.name), format!("{file}.{EVERY}")]
-                                    .into_iter()
-                                    .find(|name| other.find(name).is_some())
-                            })
-                            .collect(),
+                        Some(entry) => {
+                            let declared: Vec<String> = entry
+                                .exports
+                                .iter()
+                                .filter(|(name, _)| *name == to.name)
+                                .map(|(_, full)| full.clone())
+                                .collect();
+
+                            if declared.is_empty() && !entry.passes {
+                                entry.files.iter().map(|file| format!("{file}.{EVERY}")).collect()
+                            } else {
+                                declared
+                            }
+                        }
                         None => written.clone(),
                     };
 
@@ -191,16 +198,12 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
     links
 }
 
-/// The source files the entry point of a package an import names leads to in its publisher's source,
-/// where the import names one and the publisher's reader could tell (yak-graph spec LINK-4).
-fn served<'p>(published: &'p Published, subpath: Option<&str>) -> Option<&'p [String]> {
+/// The entry point of a package an import names, in its publisher's source, where the import names one
+/// and the publisher's reader could tell (yak-graph spec LINK-4).
+fn served<'p>(published: &'p Published, subpath: Option<&str>) -> Option<&'p Entry> {
     let subpath = subpath?;
 
-    published
-        .entries
-        .iter()
-        .find(|entry| entry.subpath == subpath)
-        .map(|entry| entry.files.as_slice())
+    published.entries.iter().find(|entry| entry.subpath == subpath)
 }
 
 /// The package link from a dependency to one of its publishers, with the range asked for and the

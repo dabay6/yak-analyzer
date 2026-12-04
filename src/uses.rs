@@ -238,6 +238,10 @@ fn offers(scripts: &Scripts) -> BTreeMap<&str, Offer<'_>> {
 /// A file a use reaches, with the export it uses there, or none for every export.
 pub type Landed = (String, Option<String>);
 
+/// A name an import of a file may use, with a file that declares it and its name there, or none for all of
+/// that file.
+pub type Declared<'s> = (&'s str, &'s str, Option<&'s str>);
+
 /// Where each place in a script's code that names an import's target lands: the files, and the export
 /// of each, that the use is passed on to (yak-graph spec FACT-1).
 pub struct Landing<'s> {
@@ -284,6 +288,69 @@ impl<'s> Landing<'s> {
             })
             .collect()
     }
+
+    /// Each name an import of the file given may use, with each file that declares it and its name there,
+    /// or none where a namespace passed on uses all of that file, passed on through `export … from`,
+    /// `export *` and imported bindings exported again, renames followed; and whether the file passes on
+    /// any name from another file (yak-graph spec LINK-4).
+    pub fn declared(&self, file: &'s str) -> (Vec<Declared<'s>>, bool) {
+        let Some(offer) = self.offers.get(file) else {
+            return (Vec::new(), false);
+        };
+        let mut declared = Vec::new();
+
+        for name in offered(&self.offers, self.resolved, file) {
+            let work = vec![Pending {
+                file,
+                wanted: Wanted::One(name),
+                origin: 0,
+                text: false,
+            }];
+
+            declared.extend(
+                passed(&self.offers, self.resolved, work)
+                    .into_iter()
+                    .filter(|(at, export, _)| {
+                        export.is_none_or(|export| self.offers.get(at).is_some_and(|it| it.own.contains(export)))
+                    })
+                    .map(|(at, export, _)| (name, at, export)),
+            );
+        }
+
+        (declared, !offer.passed.is_empty() || !offer.stars.is_empty())
+    }
+}
+
+/// The names a file offers: its own, those it passes on, and, but `default`, those behind each of its
+/// `export *`, each file followed once.
+fn offered<'s>(
+    offers: &BTreeMap<&'s str, Offer<'s>>,
+    resolved: &'s BTreeMap<String, Vec<Resolution>>,
+    file: &'s str,
+) -> BTreeSet<&'s str> {
+    let mut names = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut work = vec![file];
+
+    while let Some(at) = work.pop() {
+        let Some(offer) = offers.get(at).filter(|_| seen.insert(at)) else {
+            continue;
+        };
+
+        names.extend(
+            offer
+                .own
+                .iter()
+                .chain(offer.passed.keys())
+                .filter(|name| at == file || **name != DEFAULT),
+        );
+
+        for import in &offer.stars {
+            work.extend(targets(resolved, at, *import).iter().map(String::as_str));
+        }
+    }
+
+    names
 }
 
 /// Follows each use given, passing it on to the file that declares the name, and gives each file and

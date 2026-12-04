@@ -204,9 +204,13 @@ fn lands_a_reference_into_a_package_on_the_symbol_of_its_name_or_on_the_package(
 }
 
 #[test]
-fn lands_an_import_of_an_entry_point_on_the_export_of_its_source_file_or_on_all_of_the_file() {
-    // The publisher serves `.` from its index and `./button` from the button's file; an import of an
-    // entry point it does not serve lands as any other reference does (yak-graph spec LINK-4).
+fn lands_an_import_of_an_entry_point_on_the_export_that_declares_its_name_or_on_all_of_the_file() {
+    // The publisher serves `.` from its index, which declares `Card` and passes the button's `Button` on,
+    // as itself and renamed `Btn`, and `./button` from the button's file. A name the index neither
+    // declares nor passes on lands on the package as a whole, since all of the index reaches nothing of
+    // the files it passes names on from; one the button's file does not list lands on all of it, which
+    // passes nothing on. An import of an entry point it does not serve lands as any other reference does
+    // (yak-graph spec LINK-4).
     let import = |name: &str, subpath: &str, line: u32| Reference {
         within: None,
         to: Target {
@@ -225,9 +229,15 @@ fn lands_an_import_of_an_entry_point_on_the_export_of_its_source_file_or_on_all_
         arity: 0,
         line,
     };
-    let entry = |subpath: &str, file: &str| Entry {
+    // An entry passes a name on when one of its exports lies in another file.
+    let entry = |subpath: &str, file: &str, exports: &[(&str, &str)]| Entry {
         subpath: subpath.to_owned(),
         files: vec![file.to_owned()],
+        exports: exports
+            .iter()
+            .map(|(name, full)| ((*name).to_owned(), (*full).to_owned()))
+            .collect(),
+        passes: exports.iter().any(|(_, full)| !full.starts_with(file)),
     };
     let app = Facts {
         files: vec![File {
@@ -236,6 +246,9 @@ fn lands_an_import_of_an_entry_point_on_the_export_of_its_source_file_or_on_all_
                 import("Card", ".", 4),
                 import("Missing", ".", 5),
                 import("Dialog", "./dialog", 6),
+                import("Button", ".", 7),
+                import("Btn", ".", 8),
+                import("default", "./button", 9),
             ],
             ..file("src/app.ts")
         }],
@@ -253,7 +266,18 @@ fn lands_an_import_of_an_entry_point_on_the_export_of_its_source_file_or_on_all_
             },
         ],
         published: vec![Published {
-            entries: vec![entry(".", "src/index.ts"), entry("./button", "src/button.ts")],
+            entries: vec![
+                entry(
+                    ".",
+                    "src/index.ts",
+                    &[
+                        ("Btn", "src/button.ts.Button"),
+                        ("Button", "src/button.ts.Button"),
+                        ("Card", "src/index.ts.Card"),
+                    ],
+                ),
+                entry("./button", "src/button.ts", &[("Button", "src/button.ts.Button")]),
+            ],
             ..published(Ecosystem::Npm, "@acme/ui", "1.2.3", "package.json", 2)
         }],
         ..Facts::default()
@@ -277,8 +301,11 @@ fn lands_an_import_of_an_entry_point_on_the_export_of_its_source_file_or_on_all_
             },
             exact(3, place("acme/ui", "src/button.ts", Some("src/button.ts.Button"), 4)),
             exact(4, place("acme/ui", "src/index.ts", Some("src/index.ts.Card"), 2)),
-            exact(5, place("acme/ui", "src/index.ts", Some("src/index.ts.*"), 1)),
+            exact(5, manifest("acme/ui", 2)),
             exact(6, manifest("acme/ui", 2)),
+            exact(7, place("acme/ui", "src/button.ts", Some("src/button.ts.Button"), 4)),
+            exact(8, place("acme/ui", "src/button.ts", Some("src/button.ts.Button"), 4)),
+            exact(9, place("acme/ui", "src/button.ts", Some("src/button.ts.*"), 1)),
         ]
     );
 }
