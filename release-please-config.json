@@ -19,6 +19,52 @@
         "npm/platforms/darwin-x64/package.json",
         "npm/platforms/linux-x64/package.json",
         "npm/platforms/linux-arm64/package.json"
+      ],
+      "exclude-paths": [
+        "readers",
+        "npm/readers"
+      ]
+    },
+    "readers/CSharp": {
+      "release-type": "simple",
+      "package-name": "yak-reader-csharp",
+      "component": "yak-reader-csharp",
+      "include-component-in-tag": true,
+      "include-v-in-tag": true,
+      "bump-minor-pre-major": true,
+      "initial-version": "0.1.0",
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "CSharp.csproj",
+          "xpath": "//Project/PropertyGroup/Version"
+        },
+        {
+          "type": "json",
+          "path": "/npm/readers/csharp/package.json",
+          "jsonpath": "$.version"
+        }
+      ]
+    },
+    "readers/Sql": {
+      "release-type": "simple",
+      "package-name": "yak-reader-sql",
+      "component": "yak-reader-sql",
+      "include-component-in-tag": true,
+      "include-v-in-tag": true,
+      "bump-minor-pre-major": true,
+      "initial-version": "0.1.0",
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "Sql.csproj",
+          "xpath": "//Project/PropertyGroup/Version"
+        },
+        {
+          "type": "json",
+          "path": "/npm/readers/sql/package.json",
+          "jsonpath": "$.version"
+        }
       ]
     }
   }

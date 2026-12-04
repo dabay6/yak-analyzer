@@ -4,7 +4,8 @@ import { readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
-import { MAIN_DIR, PACKAGE_DIRS, PUBLISHER, REGISTRY, ROOT, TARGETS } from './lib/run.mjs';
+import { READERS } from './lib/readers.mjs';
+import { MAIN_DIR, manifest, PACKAGE_DIRS, PUBLISHER, REGISTRY, RELEASES, ROOT, TARGETS } from './lib/run.mjs';
 
 /** The script that publishes, and tries the publishing. */
 const SCRIPT = join(ROOT, 'scripts', 'dry-run-publish.mjs');
@@ -45,6 +46,16 @@ test('the packages are published platform packages first and the main package la
   assert.equal(PACKAGE_DIRS.length, 6);
   assert.equal(PACKAGE_DIRS.at(-1), MAIN_DIR);
   assert.deepEqual(PACKAGE_DIRS.slice(0, 5).map((dir) => basename(dir)), TARGETS);
+});
+
+test("the analyzer's release is published first, then each reader's on its own, each tagged with its name and version (yak-graph spec VERS-2)", () => {
+  assert.deepEqual(
+    RELEASES.map(({ dirs, tag }) => ({ dirs, tag })),
+    [
+      { dirs: PACKAGE_DIRS, tag: `v${manifest(MAIN_DIR).version}` },
+      ...READERS.map(({ assembly, dir }) => ({ dirs: [dir], tag: `${assembly}-v${manifest(dir).version}` })),
+    ]
+  );
 });
 
 test('the targets are the folders under npm/platforms', () => {
