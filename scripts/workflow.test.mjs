@@ -150,10 +150,15 @@ test("the rehearsal and the publishing take the readers' packed files too, and t
   assert.equal(count('uses: actions/setup-dotnet@'), 3);
 });
 
-test("the publishing job's one line goes to the notes of each release it published (spec PUB-13)", () => {
+test("each release it published gets the publishing job's line for that release in its notes (spec PUB-13)", () => {
   const notes = job('release-notes');
 
+  assert.ok(notes.includes("if: needs.publish.outputs.tags != ''"));
   assert.ok(notes.includes('TAGS: ${{ needs.publish.outputs.tags }}'));
+  assert.ok(notes.includes('LINES: ${{ needs.publish.outputs.lines }}'));
   assert.ok(notes.includes('for tag in $TAGS; do'));
+  assert.ok(notes.includes(`line=$(jq -r --arg tag "$tag" '.[$tag]' <<< "$LINES")`));
+  assert.ok(notes.includes(`printf '\\n%s\\n' "$line" >> notes.md`));
   assert.ok(job('publish').includes('tags: ${{ steps.publish.outputs.tags }}'));
+  assert.ok(job('publish').includes('lines: ${{ steps.publish.outputs.lines }}'));
 });

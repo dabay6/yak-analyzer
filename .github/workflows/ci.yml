@@ -211,7 +211,7 @@ jobs:
       id-token: write
     outputs:
       tags: ${{ steps.publish.outputs.tags }}
-      line: ${{ steps.publish.outputs.line }}
+      lines: ${{ steps.publish.outputs.lines }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,11 +233,11 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           YAK_ANALYZER_PUBLISHING_JOB: 'true'
 
-  # Adds one line to the notes of each release the run published: the packages it published, and whether a
-  # token was stored for it (spec PUB-13).
+  # Adds one line to the notes of each release the run published: the packages of that release it published, and
+  # whether a token was stored for it (spec PUB-13).
   release-notes:
     name: Say how it was published
-    if: needs.publish.outputs.line != ''
+    if: needs.publish.outputs.tags != ''
     needs: publish
     runs-on: ubuntu-24.04
     permissions:
@@ -246,14 +246,15 @@ jobs:
       - run: |
           for tag in $TAGS; do
             gh release view "$tag" --json body --jq .body > notes.md
-            printf '\n%s\n' "$LINE" >> notes.md
+            line=$(jq -r --arg tag "$tag" '.[$tag]' <<< "$LINES")
+            printf '\n%s\n' "$line" >> notes.md
             gh release edit "$tag" --notes-file notes.md
           done
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAGS: ${{ needs.publish.outputs.tags }}
-          LINE: ${{ needs.publish.outputs.line }}
+          LINES: ${{ needs.publish.outputs.lines }}
 
   # Installs the packages of each release made on this commit by name from npmjs.com on every target, as a user's
   # npm will, starts a reader with the .NET runtime as the hand-off file does, and reads back their provenance

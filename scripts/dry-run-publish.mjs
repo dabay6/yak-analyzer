@@ -21,6 +21,7 @@ import {
   packedFile,
   PUBLISHER,
   REGISTRY,
+  releaseLines,
   RELEASES,
   sleep,
   taggedCommit,
@@ -124,11 +125,8 @@ const platformsArePublished = (release, version) => {
   }
 };
 
-/** The packages this run published. */
-const published = [];
-
-/** The tags of the releases it published a package of. */
-const tags = new Set();
+/** The packages this run published, by the tag of their release. */
+const published = new Map();
 
 for (const { file, isMain, name, release, version } of packed) {
   if (!publishing) {
@@ -172,17 +170,13 @@ for (const { file, isMain, name, release, version } of packed) {
     fail(`npm could not publish ${name}@${version}; put it right and run the job again`);
   }
 
-  published.push(name);
-  tags.add(release.tag);
+  published.set(release.tag, [...(published.get(release.tag) ?? []), name]);
 }
 
 if (publishing) {
   const stored = (process.env.NODE_AUTH_TOKEN ?? '') !== '';
-  const way = stored
-    ? 'A token was stored for this run, so it does not show which way npm took.'
-    : 'No token was stored for this run, so they were published by trusted publishing.';
 
-  output('tags', [...tags].join(' '));
-  output('published', published.join(' '));
-  output('line', published.length === 0 ? '' : `Published to npm by one run of the job: ${published.join(', ')}. ${way}`);
+  output('tags', [...published.keys()].join(' '));
+  output('published', [...published.values()].flat().join(' '));
+  output('lines', JSON.stringify(releaseLines(published, stored)));
 }

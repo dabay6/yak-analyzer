@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
 import { READERS } from './lib/readers.mjs';
-import { MAIN_DIR, manifest, PACKAGE_DIRS, PUBLISHER, REGISTRY, RELEASES, ROOT, TARGETS } from './lib/run.mjs';
+import { MAIN_DIR, manifest, PACKAGE_DIRS, PUBLISHER, REGISTRY, releaseLines, RELEASES, ROOT, TARGETS } from './lib/run.mjs';
 
 /** The script that publishes, and tries the publishing. */
 const SCRIPT = join(ROOT, 'scripts', 'dry-run-publish.mjs');
@@ -56,6 +56,25 @@ test("the analyzer's release is published first, then each reader's on its own, 
       ...READERS.map(({ assembly, dir }) => ({ dirs: [dir], tag: `${assembly}-v${manifest(dir).version}` })),
     ]
   );
+});
+
+test("each release's line names only the packages of that release the run published (spec PUB-13)", () => {
+  const published = new Map([
+    ['v1.2.0', ['@dabay6/yak-analyzer-linux-x64', '@dabay6/yak-analyzer']],
+    ['yak-reader-csharp-v0.3.0', ['@dabay6/yak-reader-csharp']],
+  ]);
+
+  assert.deepEqual(releaseLines(published, false), {
+    'v1.2.0':
+      'Published to npm by one run of the job: @dabay6/yak-analyzer-linux-x64, @dabay6/yak-analyzer. No token was stored for this run, so they were published by trusted publishing.',
+    'yak-reader-csharp-v0.3.0':
+      'Published to npm by one run of the job: @dabay6/yak-reader-csharp. No token was stored for this run, so they were published by trusted publishing.',
+  });
+  assert.equal(
+    releaseLines(published, true)['yak-reader-csharp-v0.3.0'],
+    'Published to npm by one run of the job: @dabay6/yak-reader-csharp. A token was stored for this run, so it does not show which way npm took.'
+  );
+  assert.deepEqual(releaseLines(new Map(), false), {});
 });
 
 test('the targets are the folders under npm/platforms', () => {
