@@ -212,12 +212,15 @@ jobs:
           LINE: ${{ needs.publish.outputs.line }}
 
   # Installs the published packages by name from npmjs.com on every target, as a user's npm will, and reads
-  # back their provenance (spec PUB-9, PUB-15). It runs whenever the tag is on this commit, so running it again
-  # checks again.
+  # back their provenance (spec PUB-9, PUB-15). It waits up to 15 minutes for npmjs.com to serve the new version
+  # (spec WAIT-6). It runs when the tag is on this commit and this run published, or all six packages were already
+  # there, so running it again checks again; never when a failed job stopped the publish, since npm answers a
+  # version nobody published as it answers one it has not served yet (spec WAIT-6a).
   check-published:
     name: Published ${{ matrix.target }}
-    if: always() && needs.release-facts.outputs.tagged == 'true' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    if: always() && needs.release-facts.outputs.tagged == 'true' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.release-facts.outputs.publish == 'false'))
     needs: [release-facts, publish]
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
