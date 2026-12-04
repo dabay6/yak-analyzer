@@ -306,6 +306,43 @@ fn an_answer_says_what_it_could_not_see_and_where_each_project_stood() {
 }
 
 #[test]
+fn a_project_below_its_repositorys_top_has_only_its_own_changes_not_committed() {
+    let repository = Project::new("store-package");
+
+    repository
+        .write("packages/web/src/greet.ts", "export const greet = 1;\n")
+        .write("README.md", "acme\n")
+        .commit();
+    // A change outside the project's folder is the repository's, not the project's.
+    repository
+        .write("README.md", "acme, changed\n")
+        .write("notes.txt", "later\n");
+
+    let root = repository.root.join("packages/web");
+    let package = json!({
+        "id": "acme/web",
+        "root": text(&root),
+        "detection": { "folders": ["."], "truncated": false },
+        "stacks": [],
+        "rules": []
+    });
+    let hand_off = store(&repository.home, &[package], &[]);
+    let args = ["--project", "acme/web", "--path", "src/greet.ts", "--json"];
+
+    assert_eq!(
+        printed(&run(&repository, "impact", &hand_off, &args))["projects"][0]["changed"],
+        false
+    );
+
+    repository.write("packages/web/src/new.ts", "export const later = 2;\n");
+
+    assert_eq!(
+        printed(&run(&repository, "impact", &hand_off, &args))["projects"][0]["changed"],
+        true
+    );
+}
+
+#[test]
 fn impact_stops_with_one_line_on_a_question_the_store_cannot_answer() {
     let (web, hand_off) = web("store-refused");
     let line = stopped(&run(

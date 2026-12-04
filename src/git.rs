@@ -214,12 +214,16 @@ pub struct State {
     pub changed: bool,
 }
 
-/// What the root has checked out, and whether it has changes not committed: a file that differs from
-/// the commit, or one git does not track and does not ignore, since the file list takes it too.
+/// What the root has checked out, and whether it has changes not committed: a file under the root that
+/// differs from the commit, or one git does not track and does not ignore, since the file list takes it
+/// too. A change elsewhere in the root's repository, outside the root, is not the project's.
 pub fn state(root: &Path) -> Result<State, Stop> {
     let named = output(root, &["rev-parse", "--verify", "--quiet", "HEAD"], None)?;
     let commit = String::from_utf8_lossy(&named.stdout).trim().to_owned();
-    let status = read(root, &["status", "--porcelain", "-z", "--untracked-files=all"])?;
+    let status = read(
+        root,
+        &["status", "--porcelain", "-z", "--untracked-files=all", "--", "."],
+    )?;
 
     Ok(State {
         commit: (named.status.success() && !commit.is_empty()).then_some(commit),
