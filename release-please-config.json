@@ -25,7 +25,7 @@
         "npm/readers"
       ]
     },
-    "readers/CSharp": {
+    "readers/dotnet/CSharp": {
       "release-type": "simple",
       "package-name": "yak-reader-csharp",
       "component": "yak-reader-csharp",
@@ -46,7 +46,7 @@
         }
       ]
     },
-    "readers/Sql": {
+    "readers/dotnet/Sql": {
       "release-type": "simple",
       "package-name": "yak-reader-sql",
       "component": "yak-reader-sql",

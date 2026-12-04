@@ -118,10 +118,10 @@ test('only administrators can make, move or delete a release tag (spec PROT-1a)'
 test("every target builds and tests the readers, with the .NET SDK, before the Rust tests (yak-graph spec TEST-4, AMD-2)", () => {
   const target = job('target');
   const sdk = target.indexOf('uses: actions/setup-dotnet@');
-  const readers = target.indexOf('run: dotnet test --solution readers/Readers.slnx');
+  const readers = target.indexOf('run: dotnet test --solution readers/dotnet/Readers.slnx');
   const cargo = target.indexOf('run: cargo test --release --locked');
 
-  assert.equal(count('run: dotnet test --solution readers/Readers.slnx'), 1);
+  assert.equal(count('run: dotnet test --solution readers/dotnet/Readers.slnx'), 1);
   assert.ok(sdk >= 0, 'the .NET SDK is set up in the target job');
   assert.ok(sdk < readers, 'the .NET SDK is set up before the readers are tested');
   assert.ok(readers < cargo, 'the readers are tested before the Rust tests');

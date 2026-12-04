@@ -10,6 +10,6 @@
     <RollForward>Major</RollForward>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <ArtifactsPath>$(MSBuildThisFileDirectory)../target/readers</ArtifactsPath>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)../../target/readers</ArtifactsPath>
   </PropertyGroup>
 </Project>

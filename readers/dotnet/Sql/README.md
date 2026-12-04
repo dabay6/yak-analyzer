@@ -15,6 +15,6 @@ dotnet node_modules/@dabay6/yak-reader-sql/reader/yak-reader-sql.dll
 A store's hand-off file names that command in the reader's entry; yakshaver writes it.
 
 The reader is released on its own, apart from yak-analyzer, from
-[`readers/Sql`](https://github.com/dabay6/yak-analyzer/tree/main/readers/Sql) in the
+[`readers/dotnet/Sql`](https://github.com/dabay6/yak-analyzer/tree/main/readers/dotnet/Sql) in the
 yak-analyzer repository. A change to the protocol library or the readers' shared settings that
 changes what this reader does is noted here, so that it is released.
