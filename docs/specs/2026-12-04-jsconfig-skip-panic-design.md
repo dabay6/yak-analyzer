@@ -5,7 +5,8 @@
 **Work item:** `2026-12-04-jsconfig-skip-panic`. It answers no issue. It was found while yakshaver,
 the program this analyzer is built for, tried its new Rust code reviewer on this repository:
 yakshaver's work item `2026-11-18-rust-reviewer`, whose requirement PRF-2 asks for that trial. The
-finding is quoted in this item's description (`yak work show --item 2026-12-04-jsconfig-skip-panic`).
+finding is quoted in this item's description (`yak work show --item
+2026-12-04-jsconfig-skip-panic`).
 
 **Covers:** requirement AN-7 of the analyzer's design spec,
 `docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the yakshaver repository: at the base,
@@ -15,10 +16,10 @@ It changes no earlier spec's text.
 
 How to read the marks: the owner handed every choice in this item to the session ("skip the
 questions, make the calls"). That answer is on the item's brainstorm record, the log yakshaver keeps
-of each question, answer and decision of this item's design, which
-`yak work brainstorm-show --item 2026-12-04-jsconfig-skip-panic` prints. So every choice below is
-the **session's call**: the Claude session that wrote this spec decided it. The owner rules on them by approving this spec. **The builder** is whoever
-plans and carries out this spec.
+of each question, answer and decision of this item's design, which `yak work brainstorm-show --item
+2026-12-04-jsconfig-skip-panic` prints. So every choice below is the **session's call**: the Claude
+session that wrote this spec decided it. The owner rules on them by approving this spec. **The
+builder** is whoever plans and carries out this spec.
 
 ## Intent
 
@@ -61,9 +62,10 @@ other config, since `checked` runs `forms` on every config read.
 **The bug.** A `jsconfig.json` governs as a `tsconfig.json` does in a folder that has none (reading
 spec CFG-2). Since the resolver looks only for `tsconfig.json`, the analyzer serves it a stand-in: a
 copy of the `jsconfig.json`'s served content (its text as put in the in-memory set: plain JSON
-holding only the fields the resolver uses, made by `Loaded::served`) at the path of a `tsconfig.json` in the same folder,
-made only when the folder has no `tsconfig.json` of its own in the set. `Loaded::checked` builds the
-set in two loops over `self.named`, the configs some file depends on:
+holding only the fields the resolver uses, made by `Loaded::served`) at the path of a
+`tsconfig.json` in the same folder, made only when the folder has no `tsconfig.json` of its own in
+the set. `Loaded::checked` builds the set in two loops over `self.named`, the configs some file
+depends on:
 
 - the first serves each config that is still in `self.configs`, guarded by `if let Some`;
 - the second makes the stand-ins, and reads the `jsconfig.json`'s served content with
@@ -132,16 +134,18 @@ may cite these IDs without naming this spec.
 
 - **PROOF-1** A regression test runs `audit --base` on a made-up project with a script in a folder
   whose `jsconfig.json` it depends on, and no `tsconfig.json` beside it. The `jsconfig.json` is
-  broken at the base and fixed in the working tree, in three cases, one for each way of skipping:
-  it does not parse; it `extends` a relative path to a file that is not there and that git does not
-  ignore (a package name, or an ignored file, is left out with `tsconfig-extends-left-out` instead,
-  by `Finder::extended` in `src/tsconfig.rs`, and would not reach the bug); it parses but has a field of the wrong
-  form, such as `"include": "src"`. In each case the run exits 0 and its notices include
-  `file-skipped` for the `jsconfig.json`, with `properties.base: true`. The test follows
+  broken at the base and fixed in the working tree, in three cases, one for each way of skipping: it
+  does not parse; it `extends` a relative path to a file that is not there and that git does not
+  ignore (a package that is not a workspace package of the project, or an ignored file, is left out
+  with `tsconfig-extends-left-out` instead, by `Finder::extended` in `src/tsconfig.rs`, and would
+  not reach the bug); it parses but has a field of the wrong form, such as `"include": "src"`. In
+  each case the run exits 0 and its notices include `file-skipped` for the `jsconfig.json`, with
+  `properties.base: true`. The test follows
   `a_base_whose_files_cannot_be_read_skips_them_and_marks_every_finding_new` in
   `tests/audit.test.rs`, and fails on main today with the panic.
-- **PROOF-2** A fourth case of the same test holds SKIP-3 (c) as far as the output shows it: a folder with a `tsconfig.json` broken at the base and a healthy `jsconfig.json` beside it.
-  The run exits 0, with `file-skipped` for the `tsconfig.json` only.
+- **PROOF-2** A fourth case of the same test holds SKIP-3 (c) as far as the output shows it: a
+  folder with a `tsconfig.json` broken at the base and a healthy `jsconfig.json` beside it. The run
+  exits 0, with `file-skipped` for the `tsconfig.json` only.
 - **PROOF-3** A test of `graph` on the working tree holds SKIP-3 (b): a folder with
   both a `tsconfig.json` and a `jsconfig.json`, each with a different `paths` alias. An import
   through the `tsconfig.json`'s alias leads to its file (`files("paths", ..)` in that test file's
@@ -161,7 +165,12 @@ may cite these IDs without naming this spec.
     that has a `paths` alias, `governing("app/x.ts")` is the stand-in at `app/tsconfig.json`, and
     its `paths` holds the `jsconfig.json`'s alias (SKIP-3 (c)).
 
-  The configs are served from memory (`Served`), so the test touches no disk. Session's call: one
+  The root is an absolute path on every runner, so `governing`'s check that a config lies under the
+  root, and the resolver's upward search, work as in a real run: the test takes
+  `std::env::temp_dir()` joined with a folder name of its own, through `clean` as `load` does
+  (`root: clean(root)`). Each case asserts that `governing` gives `Some` config with the expected
+  path, so a `None` fails the test. The configs are served from memory (`Served`), so the test
+  touches no disk, and the folder need not exist. Session's call: one
   small test inside the module, rather than leaving the anti-goal untested.
 
 ## Alternatives considered
@@ -180,16 +189,20 @@ may cite these IDs without naming this spec.
 - **Which config governs a file at the base cannot be seen in the audit's output today.** Once any
   file is skipped at the base, every dead-code finding is marked new and no duplication finding is
   compared (COMMIT-4's `base-files-skipped` notice), so where the base's imports led does not show
-  in the report. So no test through the binary can hold SKIP-2 or SKIP-3 (c). Handling: both follow from how the resolver is given configs (the Terms above). With no
-  stand-in and no `tsconfig.json` served in a folder, the resolver finds nothing there and looks
-  further up, as it does for any folder with no config (SKIP-2). With the `tsconfig.json` skipped
-  and so not served, the stand-in loop finds no `tsconfig.json` in the set and makes the
-  `jsconfig.json`'s stand-in, as it does today (SKIP-3 (c)). The tests hold what the output shows: that
-  the run finishes, with the right notices; PROOF-4 holds the resolution itself, one level down, as a
-  unit test of `Loaded::checked`.
+  in the report. So no test through the binary can hold SKIP-2 or SKIP-3 (c). Handling: both follow
+  from how the resolver is given configs (the Terms above). With no stand-in and no `tsconfig.json`
+  served in a folder, the resolver finds nothing there and looks further up, as it does for any
+  folder with no config (SKIP-2). With the `tsconfig.json` skipped and so not served, the stand-in
+  loop finds no `tsconfig.json` in the set and makes the `jsconfig.json`'s stand-in, as it does
+  today (SKIP-3 (c)). The tests hold what the output shows: that the run finishes, with the right
+  notices; PROOF-4 holds the resolution itself, one level down, as a unit test of `Loaded::checked`.
 - **Another read with the same fault.** Only the two loops in `Loaded::checked` read `self.named`;
   `builds` and `named_files` iterate `self.configs`, which holds no skipped config, so they cannot
   miss a key. The stand-in loop's index is the only unguarded one.
+- **Data, security and hosts.** The change only makes a read go on where it crashed; the analyzer
+  still only reads, writes nothing and uses no network, so no data or security risk is added. It
+  behaves the same on every host CI runs on, since the configs it serves are in memory; PROOF-4's
+  root is the one part that depends on the host, and is handled there.
 
 ## Left to the builder
 
