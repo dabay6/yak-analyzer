@@ -5,6 +5,7 @@ namespace Yak.Readers.Tests;
 #region USINGS
 
 using CSharp;
+using System.Linq;
 using Xunit;
 
 #endregion
@@ -186,6 +187,90 @@ public sealed class CSharpReaderTests
             """{"type":"file","path":"src/Shared/Routes.cs","declarations":[{"kind":"type","name":"Routes","namespace":"Shop.Shared","line":3},{"kind":"member","name":"Items","within":"Shop.Shared.Routes","line":5},{"kind":"member","name":"ById","within":"Shop.Shared.Routes","line":7}],"references":[{"within":"Shop.Shared.Routes.ById","to":{"name":"Items","full":"Shop.Shared.Routes.Items"},"line":7}],"strings":[{"within":"Shop.Shared.Routes.Items","value":"api/items","site":{"declared":"Items"},"line":5},{"within":"Shop.Shared.Routes.ById","value":"api/items/{id}","site":{"declared":"ById"},"line":7}]}""");
     }
 
+    /// <summary>A type declared in a project a referenced project references, resolved, as MSBuild compiles against it by default (CS-5).</summary>
+    [Fact]
+    public void ResolvesATypeOfAProjectReferencedThroughAnotherProject()
+    {
+        using var project = new Project(
+            ("src/Api/Api.csproj", Referencing("..\\Infra\\Infra.csproj")),
+            ("src/Api/Orders.cs", "using Shop.App;\n\nnamespace Shop.Api;\n\npublic sealed class Orders(OrderService service);\n"),
+            ("src/Infra/Infra.csproj", Referencing("..\\App\\App.csproj")),
+            ("src/Infra/Store.cs", "namespace Shop.Infra;\n\npublic sealed class Store;\n"),
+            ("src/App/App.csproj", Plain),
+            ("src/App/OrderService.cs", "namespace Shop.App;\n\npublic sealed class OrderService;\n"));
+
+        Project.Expect(
+            project.Read(new CSharpReader()),
+            """{"type":"file","path":"src/Api/Orders.cs","declarations":[{"kind":"type","name":"Orders","namespace":"Shop.Api","line":5}],"references":[{"within":"Shop.Api.Orders","to":{"name":"OrderService","full":"Shop.App.OrderService"},"line":5}]}""",
+            """{"type":"file","path":"src/App/OrderService.cs","declarations":[{"kind":"type","name":"OrderService","namespace":"Shop.App","line":3}]}""",
+            """{"type":"file","path":"src/Infra/Store.cs","declarations":[{"kind":"type","name":"Store","namespace":"Shop.Infra","line":3}]}""");
+    }
+
+    /// <summary>
+    /// A member related to the interface member it implements in another project when the signature holds a type
+    /// neither project resolves: by name, kind and signature, a generic interface's type arguments put in, an
+    /// explicit implementation counting, and a member of another name not matched (CS-6).
+    /// </summary>
+    [Fact]
+    public void RelatesAMemberToTheInterfaceMemberOfAnotherProjectItMatchesWhenTheSignatureHoldsAnUnresolvedType()
+    {
+        using var project = new Project(
+            ("src/Contracts/Contracts.csproj", Plain),
+            ("src/Contracts/Ledger.cs", "using System.Threading.Tasks;\nusing Outside.Results;\n\nnamespace Shop.Contracts;\n\npublic interface ILedger\n{\n    Task<Outcome> Post(int amount);\n}\n\npublic interface IRepo<T>\n{\n    Task<Outcome> Save(T item);\n}\n\npublic interface IAudit\n{\n    Outcome Last { get; }\n}\n"),
+            ("src/Store/Store.csproj", Referencing("..\\Contracts\\Contracts.csproj")),
+            ("src/Store/Ledger.cs", "using System.Threading.Tasks;\nusing Outside.Results;\nusing Shop.Contracts;\n\nnamespace Shop.Store;\n\npublic sealed record Item(int Id);\n\npublic sealed class Ledger : ILedger, IRepo<Item>, IAudit\n{\n    public Task<Outcome> Post(int amount) => null!;\n\n    public Task<Outcome> Record(int amount) => null!;\n\n    public Task<Outcome> Save(Item item) => null!;\n\n    Outcome IAudit.Last => null!;\n}\n"));
+
+        // The file declares a type that implements interfaces, so its message has relations.
+        var relations = project.Read(new CSharpReader())
+            .Single(message => (string?)message["path"] == "src/Store/Ledger.cs")["relations"]!.ToJsonString();
+
+        Assert.Equal(
+            """[{"from":"Shop.Store.Ledger","to":{"name":"ILedger","full":"Shop.Contracts.ILedger"}},{"from":"Shop.Store.Ledger","to":{"name":"IRepo","full":"Shop.Contracts.IRepo","arity":1},"arguments":[{"name":"Item","full":"Shop.Store.Item"}]},{"from":"Shop.Store.Ledger","to":{"name":"IAudit","full":"Shop.Contracts.IAudit"}},{"from":"Shop.Store.Ledger.Post","to":{"name":"ILedger.Post","full":"Shop.Contracts.ILedger.Post"}},{"from":"Shop.Store.Ledger.Save","to":{"name":"IRepo.Save","full":"Shop.Contracts.IRepo.Save"}},{"from":"Shop.Store.Ledger.Last","to":{"name":"IAudit.Last","full":"Shop.Contracts.IAudit.Last"}}]""",
+            relations);
+    }
+
+    /// <summary>A value given to a call, as `item with { … }`, a reference to its type declared in the project, with the call; one of the framework's types none (FACT-8).</summary>
+    [Fact]
+    public void ReportsAValueGivenToACallAsAReferenceToItsTypeDeclaredInTheProject()
+    {
+        using var project = new Project(
+            ("Shop.csproj", Plain),
+            ("Orders.cs", "using System.Threading;\nusing System.Threading.Tasks;\n\nnamespace Shop;\n\npublic sealed record PlaceOrder(int Id)\n{\n    public int UserId { get; init; }\n}\n\npublic sealed class Orders\n{\n    public Task Handle(PlaceOrder item, IBus bus, CancellationToken token) => bus.SendAsync(item with { UserId = 1 }, token);\n\n    public Task Name(IBus bus, string name) => bus.SendAsync(name);\n}\n"));
+
+        // The file makes calls, so its message has references, and the Where keeps only the ones that are not null.
+        var references = project.Read(new CSharpReader()).Single()["references"]!.AsArray()
+            .Where(reference => reference?["call"] is not null)
+            .Select(reference => reference!.ToJsonString());
+
+        Assert.Equal(
+            ["""{"within":"Shop.Orders.Handle","to":{"name":"PlaceOrder","full":"Shop.PlaceOrder"},"call":{"call":{"name":"SendAsync","namespaces":["System.Threading","System.Threading.Tasks"]},"position":0},"line":13}"""],
+            references);
+    }
+
+    /// <summary>
+    /// A value given to a call whose type is not resolved, a reference to the type written where it is declared: a
+    /// parameter's, a `var` local's `new` expression's, through a `with` expression; a type parameter's none (FACT-8).
+    /// </summary>
+    [Fact]
+    public void ReportsAValueOfAnUnresolvedTypeGivenToACallAsAReferenceToTheTypeWrittenWhereItIsDeclared()
+    {
+        using var project = new Project(
+            ("Shop.csproj", Plain),
+            ("Relay.cs", "using Acme.Messages;\n\nnamespace Shop;\n\npublic sealed class Relay(IBus bus)\n{\n    public void Forward(PlaceOrder item) => bus.Send(item with { UserId = 1 });\n\n    public void Create()\n    {\n        var order = new PlaceOrder(1);\n        bus.Send(order);\n    }\n\n    public void Pass<TMessage>(TMessage message) => bus.Send(message);\n}\n"));
+
+        // The file makes calls, so its message has references, and the Where keeps only the ones that are not null.
+        var references = project.Read(new CSharpReader()).Single()["references"]!.AsArray()
+            .Where(reference => reference?["call"] is not null)
+            .Select(reference => reference!.ToJsonString());
+
+        Assert.Equal(
+            [
+                """{"within":"Shop.Relay.Forward","to":{"name":"PlaceOrder","namespaces":["Acme.Messages"]},"call":{"call":{"name":"Send","namespaces":["Acme.Messages"]},"position":0},"line":7}""",
+                """{"within":"Shop.Relay.Create","to":{"name":"PlaceOrder","namespaces":["Acme.Messages"]},"call":{"call":{"name":"Send","namespaces":["Acme.Messages"]},"position":0},"line":12}""",
+            ],
+            references);
+    }
+
     /// <summary>A file that does not parse, named with the reason, and the rest read (FACT-5).</summary>
     [Fact]
     public void NamesAFileThatDoesNotParseAndReadsTheRest()
@@ -214,4 +299,10 @@ public sealed class CSharpReaderTests
 
         Assert.Equal(before, project.Snapshot());
     }
+
+    /// <summary>A project file of a project that publishes no package and references the projects given.</summary>
+    private static string Referencing(params string[] paths) =>
+        "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <IsPackable>false</IsPackable>\n  </PropertyGroup>\n  <ItemGroup>\n"
+            + string.Concat(paths.Select(path => $"    <ProjectReference Include=\"{path}\" />\n"))
+            + "  </ItemGroup>\n</Project>\n";
 }
