@@ -1562,7 +1562,9 @@ fn passed(fields: &Map<String, Json>) -> Result<Option<Argument>, String> {
         .and_then(|site| site.get("argument"))
         .and_then(Json::as_object)
     {
-        Some(argument) => optional(argument, "passed", self::argument),
+        // The message names where the field is, as a field read through `nested` does.
+        Some(argument) => optional(argument, "passed", self::argument)
+            .map_err(|problem| format!("in `site`, in `argument`, {problem}")),
         None => Ok(None),
     }
 }
@@ -2077,18 +2079,19 @@ fn called<'r>(rule: &'r Call, string: &StringUse, argument: &Argument) -> Option
             })
             .map(|mapped| &mapped.method)
     };
-    let formatted = string.helper.as_ref().is_some_and(|helper| {
-        rule.formats.iter().any(|format| {
-            names_call(&format.name, &helper.call, helper.receiver.as_deref())
-                && helper.strings.contains(&format.argument)
+    // The helper call's result, when the helper is a format given a string at the format's position.
+    let result_of_format = string.helper.as_ref().is_some_and(|helper| {
+        rule.formats.iter().any(|each| {
+            names_call(&each.name, &helper.call, helper.receiver.as_deref()) && helper.strings.contains(&each.argument)
         })
     });
-    let format = rule.formats.iter().any(|format| {
-        names_call(&format.name, &argument.call, argument.receiver.as_deref()) && format.argument == argument.position
+    // The string a format is given at the format's position.
+    let given_to_format = rule.formats.iter().any(|each| {
+        names_call(&each.name, &argument.call, argument.receiver.as_deref()) && each.argument == argument.position
     });
-    let own = if formatted { None } else { mapped(argument) };
+    let own = if result_of_format { None } else { mapped(argument) };
 
-    own.or_else(|| string.passed.as_ref().filter(|_| format).and_then(mapped))
+    own.or_else(|| string.passed.as_ref().filter(|_| given_to_format).and_then(mapped))
 }
 
 /// The method of a value the rule says is a path: one an export's object holds, at any depth, a type's
