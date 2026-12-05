@@ -983,3 +983,69 @@ both); keeping an exported object one symbol (rejected by the owner: every route
 every user of the object); a rule form that names exported members a call may pass, in place of
 FACT-10 (rejected, session's call: FACT-10 serves every rule kind and templates, with no new rule
 data).
+
+### 2026-12-05: How an attribute route is composed
+
+The review of the 2026-12-02 amendment, on 2026-12-05, found four ways an attribute route is still
+made wrong; its reports are on the work item's record. Each settles below, and the owner chose on
+2026-12-05 to fix all four in this item:
+
+| What is made wrong | Settled by |
+|---|---|
+| `[HttpGet]` beside the method's own `[Route("{id}")]` makes a false `GET api/items` as well as the method's real route, so a call to the list endpoint is ambiguous (LINK-5) | RULE-11 |
+| `[HttpGet]` on a method of a type with no prefix makes `GET /`, which a call of only a base URL matches; ASP.NET does not route such an action by its attributes | RULE-12 |
+| A token in a template, as `[Route("api/[controller]")]`, is kept as the literal segment `[controller]`, so the route matches nothing | RULE-13 |
+| A method's template starting with `/` or `~/`, which ASP.NET reads from the root, is still joined to its type's prefix | RULE-14 |
+
+A route made wrong is a missing link that looks like none, or a false one (Risks). The analyzer names
+no framework (RULE-1), so the tokens and the root markers are the rule's data; RULE-11 and RULE-12
+are how an empty template reads, whatever the framework. An approved spec's text is never rewritten,
+so RULE-2 and RULE-8 carry no mark of this section: read them with it.
+
+- **RULE-11** A route attribute on a method whose template is empty (FACT-7) makes no route of its own
+  when another attribute a route rule maps on the same method gives a template that is not empty. That
+  route takes the empty one's HTTP method when its own is any, so `[HttpGet]` with `[Route("{id}")]`
+  under `[Route("api/items")]` is the one route `GET api/items/{id}`. When the other's method is not
+  any, the empty one adds nothing. Amends RULE-8. Session's call: a method's route is its template's,
+  and an attribute with no template only says the method.
+- **RULE-12** An empty template makes no route when its method has no prefix from any source of
+  RULE-2 and RULE-9: no group type, no group call, and no prefix attribute on its type. A prefix
+  attribute given no argument is a prefix (FACT-7 makes it the empty one), so a type marked with one
+  keeps RULE-8's root path. Replaces RULE-8's "with no prefix it is the root path". Session's call:
+  ASP.NET routes such an action by convention, which this item does not model, and a framework whose
+  root route is written with an empty prefix attribute, as NestJS's `@Controller()`, keeps it.
+- **RULE-13** An HTTP route rule may name tokens: text a template holds, each with where its value
+  comes from, the name of the type the route is mapped in or of the method, and the endings to trim
+  from that name (as `[controller]` from the type, trimming `Controller`, and `[action]` from the
+  method, trimming `Async`). A token in a route's template, or in a prefix an attribute on its type
+  gives, is replaced by the simple name, its first ending that matches trimmed, before LINK-2 reads
+  the path. A token the rule names with no name to take, as `[controller]` in a route mapped outside
+  a type, leaves the path unknown, so the route matches nothing, as a template with an unknown part
+  does. A bracketed text no rule names stays as written. Amends RULE-2. Session's call: ASP.NET's
+  `[area]` has no name in the code to take, so a pack leaves it unnamed.
+- **RULE-14** An HTTP route rule may name root markers: text at the start of a template, of an
+  attribute on a method, that makes the route start from the root (as `/` and `~/`). Such a template
+  takes no prefix, from any source, and the marker is dropped. A prefix keeps every marker as it is
+  written. Amends RULE-2. Session's call: NestJS joins `@Get('/x')` to its controller's prefix, so a
+  pack names the markers only for a framework that reads them so.
+- **TEST-8** Each requirement of this section has a linking test on made-up projects (TEST-3), with a
+  negative case beside each: RULE-11 with an empty template and a templated one of another method
+  (`[HttpGet]` with `[HttpPost("x")]`), kept apart; RULE-12 with a type whose prefix attribute has no
+  argument, which keeps the root path; RULE-13 with `[controller]` and `[action]`, a name that does
+  not end with the ending, and a bracketed text no rule names; RULE-14 with a marker on a prefix,
+  which is kept. TEST-1's made-up API gains a controller written as ASP.NET's own template writes it,
+  `[Route("api/[controller]")]` with a bare `[HttpGet]` and an `[HttpGet("{id}")]`, linked to the
+  front end.
+
+Risks this section accepts:
+
+- RULE-12 drops a route a framework would make by convention; it was a false `GET /` before, and is
+  now no route: a missing link that looks like none, as the Risks section says of every route not
+  modeled.
+- RULE-13 trims the first ending that matches; a type named `Controller` alone trims to nothing, and
+  its route's segment is empty, which LINK-2 drops.
+
+Alternatives considered here: the analyzer knowing ASP.NET's tokens and root markers itself
+(rejected, session's call: RULE-1 keeps every framework in the packs); a reader reporting a missing
+template in place of FACT-7's empty one (left as it is, owner's choice on 2026-12-05: FACT-7 is
+approved and built, and this section reads it).
