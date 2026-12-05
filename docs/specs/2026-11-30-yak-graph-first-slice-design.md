@@ -1208,6 +1208,12 @@ as an argument of another call, the **outer call**.
   before, whether it is written there or reached through a name or an import. A read of an import whose exported `const` is a conditional gives one use for each of its
   branches' values, as a name bound once does, where FACT-10 today keeps one value for each symbol
   and would give the first branch's value alone, a link that looks exact and is half the answer.
+  Where the read lands on several files that declare the name (a shared export name), today's rule
+  stands: files that give it different values give a use of no value (session's call: a conditional
+  and a disagreement are two different doubts, and only the first is in the code being read). A
+  conditional that is a string argument of a receiver's call, as `app.route(flag ? '/a' : '/b')`, is
+  not split: that argument is given with no value, as before, and makes no prefix (session's call:
+  the run found none, and a prefix for each branch would multiply every route under it).
   The built-in reader reports it; the protocol already carries several uses at one place, so
   it adds nothing (VERS-1). Amends FACT-4 and FACT-10. Owner's choice: each branch links as it would alone, and a
   call end matching two routes through two branches is two links, not one ambiguous link. Session's
@@ -1223,7 +1229,8 @@ as an argument of another call, the **outer call**.
   its own. The built-in reader reports it, and the protocol adds it as an optional field of an
   argument site (VERS-1), under a name of its own, since `outer` already names a receiver's
   receiver. The outer argument's own use of no value, the helper call's result, also names the helper
-  call: its name, as FACT-1 gives a call's, and the positions of its arguments the reader reported as
+  call: its name and its receiver, as FACT-1 gives a call's, so a format named through a chain
+  (RULE-19) is matched as any call name is, and the positions of its arguments the reader reported as
   string uses, so that RULE-17 can tell it apart without pairing the two
   uses by place: a string use carries only its line, which differs between them in a call written
   over several lines. A helper call bound to a name and then passed is not read through: its result
