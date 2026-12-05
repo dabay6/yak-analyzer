@@ -7,8 +7,8 @@ use serde_json::{Value as Json, json};
 
 use super::{Hello, Message, hello, message, read, shutdown};
 use crate::facts::{
-    Argument, Declaration, Dependency, Ecosystem, File, Given, Note, Piece, Published, Receiver, Reference, Relation,
-    Site, StringUse, SymbolKind, Target, Unparsed, Value,
+    Argument, Declaration, Dependency, Ecosystem, File, Given, Helper, Note, Piece, Published, Receiver, Reference,
+    Relation, Site, StringUse, SymbolKind, Target, Unparsed, Value,
 };
 use crate::hand_off::rules::Position;
 
@@ -80,6 +80,8 @@ fn strings_of_items() -> Vec<StringUse> {
                 })),
             }),
             line: 4,
+            passed: None,
+            helper: None,
         },
         StringUse {
             within: Some("Api.Items".to_owned()),
@@ -90,18 +92,24 @@ fn strings_of_items() -> Vec<StringUse> {
                 on: Some(3),
             },
             line: 2,
+            passed: None,
+            helper: None,
         },
         StringUse {
             within: Some("Api.Items.Get".to_owned()),
             value: Value::Unknown,
             site: Site::Assigned("CommandText".to_owned()),
             line: 7,
+            passed: None,
+            helper: None,
         },
         StringUse {
             within: Some("Api.Items".to_owned()),
             value: Value::Constant("x".to_owned()),
             site: Site::Declared("Name".to_owned()),
             line: 8,
+            passed: None,
+            helper: None,
         },
     ]
 }
@@ -282,5 +290,55 @@ fn names_the_field_a_line_that_breaks_the_protocol_gets_wrong() {
             Err("in a `published` message, `ecosystem` must be `npm` or `nuget`".to_owned()),
             Err("in a `dependency` message, `line` must be a whole number from 1".to_owned()),
         ]
+    );
+}
+
+#[test]
+fn reads_the_call_a_helper_call_is_passed_to_and_the_helper_call_on_its_result() {
+    let line = concat!(
+        r#"{"type":"file","path":"src/items.ts","declarations":[],"references":[],"#,
+        r#""strings":[{"within":"load","value":"items/{0}","#,
+        r#""site":{"argument":{"call":{"name":"formatPath"},"position":0,"#,
+        r#""passed":{"call":{"name":"client.get"},"position":0}}},"line":2},"#,
+        r#"{"within":"load","value":null,"site":{"argument":{"call":{"name":"client.get"},"position":0}},"#,
+        r#""helper":{"call":{"name":"formatPath"},"strings":[0,"values"]},"line":2}],"relations":[]}"#
+    );
+    let site = |call: &str| Argument {
+        call: named(call),
+        position: Position::Index(0),
+        receiver: None,
+    };
+
+    assert!(valid(line));
+    assert_eq!(
+        message(line),
+        Ok(Message::File(File {
+            path: "src/items.ts".to_owned(),
+            declarations: Vec::new(),
+            references: Vec::new(),
+            strings: vec![
+                StringUse {
+                    within: Some("load".to_owned()),
+                    value: Value::Constant("items/{0}".to_owned()),
+                    site: Site::Argument(site("formatPath")),
+                    line: 2,
+                    passed: Some(site("client.get")),
+                    helper: None,
+                },
+                StringUse {
+                    within: Some("load".to_owned()),
+                    value: Value::Unknown,
+                    site: Site::Argument(site("client.get")),
+                    line: 2,
+                    passed: None,
+                    helper: Some(Helper {
+                        call: named("formatPath"),
+                        receiver: None,
+                        strings: vec![Position::Index(0), Position::Name("values".to_owned())],
+                    }),
+                },
+            ],
+            relations: Vec::new(),
+        }))
     );
 }

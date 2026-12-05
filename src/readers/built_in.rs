@@ -169,6 +169,8 @@ fn file<'s>(
                     value,
                     site: text.site.clone(),
                     line: line(text.line),
+                    passed: text.passed.clone(),
+                    helper: text.helper.clone(),
                 })
             })
         })

@@ -115,6 +115,8 @@ pub fn string(within: &str, value: Value, site: Site, line: u32) -> StringUse {
         value,
         site,
         line,
+        passed: None,
+        helper: None,
     }
 }
 

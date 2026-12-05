@@ -3,7 +3,7 @@
 use std::fmt::Write;
 
 use super::{Imported, Part, Text, Worked};
-use crate::facts::{Argument, Given, Piece, Receiver, Site, Target, Value};
+use crate::facts::{Argument, Given, Helper, Piece, Receiver, Site, Target, Value};
 use crate::hand_off::rules::Position;
 use crate::imports;
 
@@ -43,6 +43,8 @@ fn text(value: Value, site: Site, line: usize, within: &[&str]) -> Text {
         line,
         within: within.iter().map(|name| (*name).to_owned()).collect(),
         imported: None,
+        passed: None,
+        helper: None,
     }
 }
 
@@ -430,6 +432,72 @@ fn settles_each_read_with_the_value_found_for_it_and_leaves_the_rest_to_run_time
     assert_eq!(
         Worked::Unknown(Some(read(0, "Uri", &[]))).moved(2),
         Worked::Unknown(Some(read(2, "Uri", &[])))
+    );
+}
+
+#[test]
+fn names_the_call_a_helper_call_is_passed_to_and_the_helper_call_on_its_result() {
+    let script = "\
+export function load(id: string) {
+  client.get(formatPath('items/{0}', id), 2);
+  client.get(
+    formatPath('items/{0}', id),
+  );
+  client.get(outer(inner('x')));
+  client.get(id ? formatPath('a', id) : 'b');
+}
+";
+    let site = |call: &str, position: u32| Argument {
+        call: named(call),
+        position: Position::Index(position),
+        receiver: None,
+    };
+    let used = |value: Value, call: &str, position: u32, line: usize| {
+        text(value, Site::Argument(site(call, position)), line, &["load"])
+    };
+    let helper = |call: &str, strings: &[u32]| {
+        Some(Helper {
+            call: named(call),
+            receiver: None,
+            strings: strings.iter().map(|at| Position::Index(*at)).collect(),
+        })
+    };
+    let result = |call: &str, line: usize, made_by: Option<Helper>| Text {
+        helper: made_by,
+        ..used(Value::Unknown, call, 0, line)
+    };
+    let given = |value: Value, call: &str, position: u32, line: usize, to: Argument| Text {
+        passed: Some(to),
+        ..used(value, call, position, line)
+    };
+    let found: Vec<Text> = strings("src/load.ts", script)
+        .into_iter()
+        .filter(|found| matches!(&found.site, Site::Argument(_)))
+        .collect();
+
+    assert_eq!(
+        found,
+        vec![
+            result("client.get", 2, helper("formatPath", &[0, 1])),
+            given(constant("items/{0}"), "formatPath", 0, 2, site("client.get", 0)),
+            given(Value::Unknown, "formatPath", 1, 2, site("client.get", 0)),
+            // A call written over several lines: each use is on the line its argument starts on.
+            result("client.get", 4, helper("formatPath", &[0, 1])),
+            given(constant("items/{0}"), "formatPath", 0, 4, site("client.get", 0)),
+            given(Value::Unknown, "formatPath", 1, 4, site("client.get", 0)),
+            // A helper of a helper: each names the call it is passed to, and only that one.
+            result("client.get", 6, helper("outer", &[0])),
+            Text {
+                passed: Some(site("client.get", 0)),
+                ..result("outer", 6, helper("inner", &[0]))
+            },
+            given(constant("x"), "inner", 0, 6, site("outer", 0)),
+            // A branch that is a helper call is not passed to the call itself.
+            used(Value::Unknown, "client.get", 0, 7),
+            used(constant("b"), "client.get", 0, 7),
+            used(constant("a"), "formatPath", 0, 7),
+            used(Value::Unknown, "formatPath", 1, 7),
+        ]
     );
 }
 

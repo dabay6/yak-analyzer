@@ -14,8 +14,8 @@ use std::path::Path;
 use serde_json::{Map, Value as Json, json};
 
 use crate::facts::{
-    Argument, Declaration, Dependency, Ecosystem, File, Given, Note, Piece, Published, Receiver, Reference, Relation,
-    Site, StringUse, SymbolKind, Target, Unparsed, Value,
+    Argument, Declaration, Dependency, Ecosystem, File, Given, Helper, Note, Piece, Published, Receiver, Reference,
+    Relation, Site, StringUse, SymbolKind, Target, Unparsed, Value,
 };
 use crate::hand_off::rules::Position;
 
@@ -239,7 +239,55 @@ fn string_use(fields: &Map<String, Json>) -> Result<StringUse, String> {
         value: value(fields)?,
         site: nested(fields, "site", site)?,
         line: line(fields)?,
+        passed: passed(fields)?,
+        helper: optional(fields, "helper", helper)?,
     })
+}
+
+/// The call the helper call a string is an argument of is passed to, which an argument site may name
+/// (yak-graph spec FACT-13).
+fn passed(fields: &Map<String, Json>) -> Result<Option<Argument>, String> {
+    match fields
+        .get("site")
+        .and_then(|site| site.get("argument"))
+        .and_then(Json::as_object)
+    {
+        // The message names where the field is, as a field read through `nested` does.
+        Some(argument) => optional(argument, "passed", self::argument)
+            .map_err(|problem| format!("in `site`, in `argument`, {problem}")),
+        None => Ok(None),
+    }
+}
+
+/// The helper call a string of no value is the result of (yak-graph spec FACT-13).
+fn helper(fields: &Map<String, Json>) -> Result<Helper, String> {
+    Ok(Helper {
+        call: nested(fields, "call", target)?,
+        receiver: optional(fields, "receiver", receiver)?.map(Box::new),
+        strings: positions(fields)?,
+    })
+}
+
+/// The positions of a helper call's arguments that may be strings: each a whole number from 0, or a name.
+fn positions(fields: &Map<String, Json>) -> Result<Vec<Position>, String> {
+    let wrong = || "`strings` must be a list of whole numbers from 0 and argument names".to_owned();
+
+    match fields.get("strings") {
+        None => Ok(Vec::new()),
+        Some(Json::Array(listed)) => listed
+            .iter()
+            .map(|each| match each {
+                Json::Number(number) => number
+                    .as_u64()
+                    .and_then(|number| u32::try_from(number).ok())
+                    .map(Position::Index),
+                Json::String(name) if !name.is_empty() => Some(Position::Name(name.clone())),
+                _ => None,
+            })
+            .collect::<Option<Vec<Position>>>()
+            .ok_or_else(wrong),
+        Some(_) => Err(wrong()),
+    }
 }
 
 /// How a string is used: the one field of `argument`, `attribute`, `assigned` and `declared` its site has.

@@ -181,6 +181,23 @@ pub struct StringUse {
     pub site: Site,
     /// The line it is on.
     pub line: u32,
+    /// When it is an argument of a helper call, the call the helper call is passed to (yak-graph spec
+    /// FACT-13).
+    pub passed: Option<Argument>,
+    /// When it is a helper call's result, a value known only at run time, that helper call (yak-graph spec
+    /// FACT-13).
+    pub helper: Option<Helper>,
+}
+
+/// A helper call whose result is a call's argument (yak-graph spec FACT-13).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Helper {
+    /// The method or function called.
+    pub call: Target,
+    /// The call whose result it is made on, as an argument's.
+    pub receiver: Option<Box<Receiver>>,
+    /// The positions of its arguments that may be strings, each a string use of its own.
+    pub strings: Vec<Position>,
 }
 
 /// A string's value (yak-graph spec FACT-4).

@@ -412,6 +412,8 @@ fn reports_the_strings_each_export_uses() {
         value,
         site,
         line,
+        passed: None,
+        helper: None,
     };
 
     assert_eq!(

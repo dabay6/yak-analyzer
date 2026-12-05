@@ -12,6 +12,11 @@
 //! is one use for each branch, each worked out as any value is and each value once; a branch that is
 //! never a string gives none. A conditional inside a template or a `+` is a part known only at run time
 //! (yak-graph spec FACT-12).
+//!
+//! A string that is an argument of a helper call, a call whose result is another call's argument, also
+//! names the call the helper call is passed to; and the helper call's result, a value known only at run
+//! time, names the helper call, with the positions of its arguments that may be strings. One level is
+//! named: the call a helper call is passed to names none of its own (yak-graph spec FACT-13).
 
 #[cfg(test)]
 mod tests;
@@ -30,7 +35,7 @@ use oxc_ast_visit::{Visit, walk};
 use oxc_semantic::{AstNode, AstNodes, NodeId, Reference, Semantic, SymbolId};
 use oxc_span::{GetSpan, Span};
 
-use crate::facts::{Argument, Given, Piece, Receiver, Site, Target, Value};
+use crate::facts::{Argument, Given, Helper, Piece, Receiver, Site, Target, Value};
 use crate::hand_off::rules::Position;
 use crate::imports::{EVERY, Holders, Lines};
 
@@ -58,6 +63,11 @@ pub struct Text {
     /// Where a part of it reads an import, its value with each such part marked with the read (yak-graph
     /// spec FACT-10).
     pub imported: Option<Worked>,
+    /// When it is an argument of a helper call, the call the helper call is passed to (yak-graph spec
+    /// FACT-13).
+    pub passed: Option<Argument>,
+    /// When it is a helper call's result, that helper call (yak-graph spec FACT-13).
+    pub helper: Option<Helper>,
 }
 
 /// A value as its file works it out: as the facts hold one, with each part known only at run time that
@@ -195,6 +205,7 @@ pub fn find<'a>(
         found: Vec::new(),
         values: RefCell::default(),
         declaring: Vec::new(),
+        passed: HashMap::new(),
     };
 
     finder.visit_program(program);
@@ -218,6 +229,9 @@ struct Finder<'s, 'a> {
     /// Where each declaration being walked starts, the innermost last: a decorator is on the innermost
     /// (yak-graph spec FACT-11).
     declaring: Vec<u32>,
+    /// The call each helper call met so far is passed to, by the helper call's span (yak-graph spec
+    /// FACT-13).
+    passed: HashMap<(u32, u32), Argument>,
 }
 
 impl<'a> Finder<'_, 'a> {
@@ -229,32 +243,70 @@ impl<'a> Finder<'_, 'a> {
             line: self.lines.at(offset),
             within: self.holders.of(offset),
             imported: value.reads().then_some(value),
+            passed: None,
+            helper: None,
         });
     }
 
     /// Records each argument of a call that may be a string, up to the first spread, which leaves the
-    /// positions after it unknown.
-    fn called(&mut self, callee: &Expression<'a>, arguments: &[Passed<'a>]) {
+    /// positions after it unknown; each with the call the call given is passed to, where it is a helper
+    /// call, and, where the argument is a helper call, with that helper call (yak-graph spec FACT-13).
+    fn called(&mut self, callee: &Expression<'a>, arguments: &[Passed<'a>], span: Span) {
         let Some(name) = written(callee) else {
             return;
         };
         let receiver = self.receiver(callee, 0);
+        let passed = self.passed.get(&(span.start, span.end)).cloned();
 
         for (position, argument) in (0..).zip(arguments) {
             let Some(expression) = argument.as_expression() else {
                 break;
             };
+            let site = Argument {
+                call: target(name.clone()),
+                position: Position::Index(position),
+                receiver: receiver.clone(),
+            };
+            let helper = self.helper(expression, &site);
 
             for value in self.branches(expression, 0) {
-                let site = Site::Argument(Argument {
-                    call: target(name.clone()),
-                    position: Position::Index(position),
-                    receiver: receiver.clone(),
-                });
+                self.found(value, Site::Argument(site.clone()), expression.span().start);
 
-                self.found(value, site, expression.span().start);
+                if let Some(text) = self.found.last_mut() {
+                    text.passed.clone_from(&passed);
+                    text.helper.clone_from(&helper);
+                }
             }
         }
+    }
+
+    /// The helper call an argument is, when it is a call by a name, with the positions of its arguments
+    /// that may be strings; the call it is passed to is kept for the strings it is given (yak-graph spec
+    /// FACT-13).
+    fn helper(&mut self, expression: &Expression<'a>, passed: &Argument) -> Option<Helper> {
+        let Expression::CallExpression(call) = expression.get_inner_expression() else {
+            return None;
+        };
+        let name = written(&call.callee)?;
+        let mut strings = Vec::new();
+
+        for (position, argument) in (0..).zip(call.arguments.iter()) {
+            let Some(given) = argument.as_expression() else {
+                break;
+            };
+
+            if !self.branches(given, 0).is_empty() {
+                strings.push(Position::Index(position));
+            }
+        }
+
+        self.passed.insert((call.span.start, call.span.end), passed.clone());
+
+        Some(Helper {
+            call: target(name),
+            receiver: self.receiver(&call.callee, 0),
+            strings,
+        })
     }
 
     /// The call whose result a call is made on, in turn, when its callee is a member of one: directly, or
@@ -625,13 +677,13 @@ impl<'a> Finder<'_, 'a> {
 
 impl<'a> Visit<'a> for Finder<'_, 'a> {
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        self.called(&call.callee, &call.arguments);
+        self.called(&call.callee, &call.arguments, call.span);
 
         walk::walk_call_expression(self, call);
     }
 
     fn visit_new_expression(&mut self, call: &NewExpression<'a>) {
-        self.called(&call.callee, &call.arguments);
+        self.called(&call.callee, &call.arguments, call.span);
 
         walk::walk_new_expression(self, call);
     }

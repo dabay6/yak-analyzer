@@ -211,7 +211,11 @@
       "properties": {
         "call": { "$ref": "#/$defs/target" },
         "position": { "$ref": "#/$defs/position" },
-        "receiver": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] }
+        "receiver": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] },
+        "passed": {
+          "oneOf": [{ "$ref": "#/$defs/argument" }, { "type": "null" }],
+          "description": "For a string that is an argument of a helper call, the call the helper call is passed to."
+        }
       },
       "required": ["call", "position"],
       "additionalProperties": false
@@ -236,6 +240,17 @@
       "required": ["position", "value"],
       "additionalProperties": false
     },
+    "helper": {
+      "type": "object",
+      "description": "A helper call whose result is a call's argument, with the positions of its arguments that may be strings.",
+      "properties": {
+        "call": { "$ref": "#/$defs/target" },
+        "receiver": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] },
+        "strings": { "type": "array", "items": { "$ref": "#/$defs/position" } }
+      },
+      "required": ["call"],
+      "additionalProperties": false
+    },
     "reference": {
       "type": "object",
       "description": "A use of a symbol.",
@@ -255,7 +270,11 @@
         "within": { "$ref": "#/$defs/optionalText" },
         "value": { "$ref": "#/$defs/value" },
         "site": { "$ref": "#/$defs/site" },
-        "line": { "$ref": "#/$defs/line" }
+        "line": { "$ref": "#/$defs/line" },
+        "helper": {
+          "oneOf": [{ "$ref": "#/$defs/helper" }, { "type": "null" }],
+          "description": "For a value known only at run time that is a helper call's result, that helper call."
+        }
       },
       "required": ["value", "site", "line"],
       "additionalProperties": false
