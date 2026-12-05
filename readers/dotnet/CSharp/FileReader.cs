@@ -222,6 +222,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
 
         var name = Target(node.Name, model.GetTypeInfo(node).Type is INamedTypeSymbol { TypeKind: not TypeKind.Error } type ? type : null);
         var withins = Withins(node);
+        var on = On(node);
         var arguments = node.ArgumentList?.Arguments ?? [];
         var index = 0;
 
@@ -235,7 +236,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
             {
                 foreach (var within in withins)
                 {
-                    file.Strings.Add(new StringUse(within, value, new AttributeSite(name, position), Line(argument)));
+                    file.Strings.Add(new StringUse(within, value, new AttributeSite(name, position, on), Line(argument)));
                 }
             }
         }
@@ -245,7 +246,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
         {
             foreach (var within in withins)
             {
-                file.Strings.Add(new StringUse(within, new Constant(string.Empty), new AttributeSite(name, Protocol.Position.At(0)), Line(node)));
+                file.Strings.Add(new StringUse(within, new Constant(string.Empty), new AttributeSite(name, Protocol.Position.At(0), on), Line(node)));
             }
         }
 
@@ -965,6 +966,28 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
         node.FirstAncestorOrSelf<AttributeListSyntax>()?.Parent is BaseFieldDeclarationSyntax field
             ? [.. field.Declaration.Variables.Select(variable => Within(variable))]
             : [Within(node)];
+
+    /// <summary>
+    /// The line of the declaration an attribute is on: its name's, for a method, a constructor, a type, a delegate, a property,
+    /// an event with accessors, an enum member, a local function or a parameter; its variables', for a field or a field-like
+    /// event; else its first token's (yak-graph spec FACT-11).
+    /// </summary>
+    private static int? On(AttributeSyntax node) =>
+        node.FirstAncestorOrSelf<AttributeListSyntax>()?.Parent switch
+        {
+            MethodDeclarationSyntax method => Line(method.Identifier),
+            ConstructorDeclarationSyntax constructor => Line(constructor.Identifier),
+            BaseTypeDeclarationSyntax type => Line(type.Identifier),
+            DelegateDeclarationSyntax @delegate => Line(@delegate.Identifier),
+            PropertyDeclarationSyntax property => Line(property.Identifier),
+            EventDeclarationSyntax @event => Line(@event.Identifier),
+            EnumMemberDeclarationSyntax member => Line(member.Identifier),
+            LocalFunctionStatementSyntax function => Line(function.Identifier),
+            ParameterSyntax parameter => Line(parameter.Identifier),
+            BaseFieldDeclarationSyntax field => Line(field.Declaration),
+            { } declaration => Line(declaration),
+            null => null,
+        };
 
     /// <summary>The type a record declares, if the model knows it.</summary>
     private INamedTypeSymbol? Declared(RecordDeclarationSyntax node) => model.GetDeclaredSymbol(node);

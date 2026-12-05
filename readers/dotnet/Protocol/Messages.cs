@@ -218,6 +218,12 @@ public sealed class Messages(TextWriter output)
                 Target(json, site.Name);
                 json.WritePropertyName("position");
                 Position(json, site.Position);
+
+                if (site.On is { } on)
+                {
+                    json.WriteNumber("on", on);
+                }
+
                 json.WriteEndObject();
                 break;
             case AssignedSite site:
