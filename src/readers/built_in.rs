@@ -355,7 +355,11 @@ fn values_of<'s>(
                 }
             }
 
-            if !given.contains(&values) {
+            // Files agree when they give the same values, whatever order their branches are in.
+            if !given
+                .iter()
+                .any(|each| each.len() == values.len() && each.iter().all(|value| values.contains(value)))
+            {
                 given.push(values);
             }
         }

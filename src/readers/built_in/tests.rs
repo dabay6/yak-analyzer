@@ -894,3 +894,49 @@ fn gives_a_read_of_a_conditional_constant_each_of_its_branches_values() {
         ]
     );
 }
+
+#[test]
+fn gives_a_read_the_branches_values_files_agree_on_in_any_order() {
+    let outcome = read(
+        "built-in-branches-agree",
+        &[
+            (
+                "src/a.ts",
+                Kind::Script,
+                "export const Chosen = Math.random() > 0.5 ? '/api/a' : '/api/b';\n",
+            ),
+            (
+                "src/b.ts",
+                Kind::Script,
+                "export const Chosen = Math.random() > 0.5 ? '/api/b' : '/api/a';\n",
+            ),
+            (
+                "src/index.ts",
+                Kind::Script,
+                "export * from './a';\nexport * from './b';\n",
+            ),
+            (
+                "src/pay.ts",
+                Kind::Script,
+                "import { Chosen } from './index';\nexport const pay = () => post(Chosen);\n",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+    let pay = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/pay.ts")
+        .expect("the file was read");
+
+    // Files that give the same values agree, whatever order their branches are in (yak-graph spec FACT-12).
+    assert_eq!(
+        pay.strings.iter().map(|used| &used.value).collect::<Vec<_>>(),
+        [
+            &Value::Constant("/api/a".to_owned()),
+            &Value::Constant("/api/b".to_owned()),
+        ]
+    );
+}
