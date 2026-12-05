@@ -1018,7 +1018,7 @@ The words this section uses:
 - Only attribute routes are read so. A route a call maps, as `MapGet("", …)`, is RULE-2's and RULE-8's
   as before.
 - Tokens pool as prefixes do (RULE-9): those of every HTTP route rule that applies to a project
-  (RULE-7) are read in every attribute route's template and prefixes, so a prefix one pack names is
+  (RULE-7) are read in every attribute route's template and its type's prefix attributes, so a prefix one pack names is
   read with another pack's tokens. A token two rules name with different data takes the first rule's
   in the hand-off file's order, which yak writes in the order of the packs it installs.
 - Root markers do not pool: a route reads those of the rule whose route attribute made it, and a
