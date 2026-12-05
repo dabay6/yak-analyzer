@@ -1007,8 +1007,8 @@ The words this section uses:
 - A **route attribute** is one a rule maps on a method as a route template, and a **prefix
   attribute** one a rule names on a type as a prefix (RULE-2's attribute source); one name can be
   both, as `Route`, and which it is depends on what it is on.
-- A **handler** is the method a route attribute is on (in C#, the action); **method** alone is always
-  an HTTP method.
+- A **handler** is the one declaration of a method a route attribute is on (in C#, the action), told
+  apart from the method's overloads by FACT-11; **method** alone is always an HTTP method.
 - A route attribute's template is **empty** when the attribute is given no argument (FACT-7) or the
   empty string; it is judged as written, so a template that is only a token or only a root marker is
   not empty.
@@ -1017,12 +1017,23 @@ The words this section uses:
   and RULE-12, which do not depend on each other's order).
 - Only attribute routes are read so. A route a call maps, as `MapGet("", …)`, is RULE-2's and RULE-8's
   as before.
-- Tokens and root markers, unlike prefixes (RULE-9), do not pool: a route reads those of the rule
-  whose route attribute made it, in its template and in the prefixes its type's attributes give.
-  A route attribute two rules both name makes one route (RULE-9), which reads the tokens and markers
-  of the first of those rules in the hand-off file's order. So a pack's markers for C# attributes
-  never reach a TypeScript decorator another rule maps.
+- Tokens pool as prefixes do (RULE-9): those of every HTTP route rule that applies to a project
+  (RULE-7) are read in every attribute route's template and prefixes, so a prefix one pack names is
+  read with another pack's tokens. A token two rules name with different data takes the first rule's
+  in the hand-off file's order, which yak writes in the order of the packs it installs.
+- Root markers do not pool: a route reads those of the rule whose route attribute made it, and a
+  route attribute two rules both name (one route, RULE-9) reads the first of those rules'. So a pack's
+  markers for C# attributes never reach a TypeScript decorator another rule maps.
+- A type's **prefix attributes** are its own, or, when it has none, those of the nearest type it
+  extends that has some (FACT-1's type relations, followed through the reader's projects), as
+  ASP.NET inherits a base controller's `Route`.
 
+- **FACT-11** A reader reports, with an attribute's string use (FACT-1, FACT-7), the line of the
+  declaration the attribute is on, so two attributes are on one handler when their symbol and that
+  line agree, though a method's overloads share a symbol. A reader that does not report it leaves
+  every attribute of a symbol on one handler. Amends FACT-1; the protocol and the built-in reader add
+  it, and adding is all they do (VERS-1). Session's call: `[HttpGet] Get()` beside
+  `[HttpGet("{id}")] Get(int id)` is the common shape, and its two actions must not lend to each other.
 - **RULE-11** A handler's route attribute whose template is empty and whose method is not any lends
   its method to each other route attribute on the handler whose template is not empty and whose
   method is any, and then makes no route of its own: `[HttpGet]` with `[Route("{id}")]` under
@@ -1059,12 +1070,17 @@ The words this section uses:
   framework that reads them so.
 - **RULE-15** The hand-off format 2 schema gains RULE-13's tokens and RULE-14's root markers as
   optional fields of an HTTP route rule, which the analyzer reads; a rule without them names none.
-  It adds only, as VERS-1 says. RULE-11 and RULE-12 apply to every rule's attribute routes, with or
+  It adds to the schema, as VERS-1 says, and an older analyzer does not read it (below). RULE-11 and RULE-12 apply to every rule's attribute routes, with or
   without them. OWED-2's generic pack gains the rules for ASP.NET's attribute-routed controllers:
   `HttpGet`, `HttpPost`, `HttpPut`, `HttpPatch`, `HttpDelete`, `HttpHead` and `HttpOptions` on a
   handler as route templates with their methods, `Route` on a handler as a route template with the
   method any, `Route` on a type as a prefix, the tokens `[controller]` (trimming `Controller`) and
-  `[action]` (trimming `Async`), and the root markers `/` and `~/`. Amends OWED-2. Session's call:
+  `[action]` (trimming `Async`), and the root markers `/` and `~/`. A token's text, each ending and
+  each root marker is a string that is not empty, and a token's value comes from `type` or
+  `handler`; any other shape stops the run as HO-3 says. An analyzer before this one refuses a rule
+  with either field as a field it does not know: from this one on, a field a rule's kind does not
+  have is refused with the hint an unknown kind has (update the analyzer pinned in the pack), and
+  the generic pack writes the fields only once it pins an analyzer that reads them. Amends OWED-2. Session's call:
   without the pack's rules no real project reads this section.
 - **TEST-8** Each requirement of this section has a test on made-up projects, linking tests (TEST-3)
   for RULE-11 to RULE-14 and a hand-off reading test for RULE-15, with a negative case beside each:
@@ -1075,7 +1091,11 @@ The words this section uses:
   RULE-13 with `[controller]` and `[action]`, a name that does not end with the ending, a token on a
   function outside every type, and a bracketed text no rule names; RULE-14 with a marker on a prefix,
   which is taken off while the prefix joins, and `[HttpGet("/")]`, which is the root path with no
-  prefix; RULE-15 with a rule that names neither field. TEST-1's made-up API gains a controller
+  prefix; RULE-15 with a rule that names neither field, and refused rules with an empty marker, an
+  empty ending and a token from neither source; FACT-11 with two overloads of one method, one with
+  `[HttpGet]` and one with `[HttpGet("{id}")]`, which make two routes in the readers' and the linking
+  tests; and a derived controller with no `Route` of its own under a base controller's
+  `[Route("api/[controller]")]`, which takes the derived controller's name. TEST-1's made-up API gains a controller
   written as ASP.NET's own template writes it, `[Route("api/[controller]")]` with a bare `[HttpGet]`
   and an `[HttpGet("{id}")]`, linked to the front end.
 
@@ -1092,8 +1112,17 @@ Risks this section accepts:
 - RULE-13's route with no path matches no call, so a token a pack names that the code cannot fill
   loses its route's links: a missing link that looks like none in `impact`'s answer, though `links`
   shows the end.
+- A handler's prefix attributes come from its own type or a type it extends; a handler declared on
+  a base type and inherited by a derived controller is not mapped again for it, and `[action]` takes
+  the method's name, never an `[ActionName]` given it. Each is a missing link that looks like none.
 - RULE-13 trims the first ending that matches; a type named `Controller` alone trims to nothing, and
   its route's segment is empty, which LINK-2 drops.
+
+ASP.NET's own account of how it composes these routes, which RULE-11 to RULE-14 follow, is
+"Routing to controller actions in ASP.NET Core"
+(https://learn.microsoft.com/aspnet/core/mvc/controllers/routing): attribute routes, combining a
+type's route with an action's, an action template starting with `/` or `~/`, token replacement, and
+HTTP verb attributes with no template.
 
 Alternatives considered here: the analyzer knowing ASP.NET's tokens and root markers itself
 (rejected, session's call: RULE-1 keeps every framework in the packs); a reader reporting a missing
