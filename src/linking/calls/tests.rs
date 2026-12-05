@@ -1,0 +1,171 @@
+//! The call ends each source of request paths makes (yak-graph spec RULE-3, FACT-2, TEST-3).
+
+use serde_json::{Value as Json, json};
+
+use super::ends;
+use crate::facts::{Facts, File, Site, StringUse, SymbolKind, Value};
+use crate::hand_off::rules::{Kind, Method};
+use crate::linking::paths::form;
+use crate::linking::sample::{
+    argument, constant, declared, export, file, place, project, rule, string, template, top_type, unresolved,
+};
+use crate::linking::{End, EndKind, Index};
+
+/// The call ends the rule written makes of the facts of the project `acme/web`.
+fn read(facts: &Facts, written: &Json) -> Vec<End> {
+    let Kind::Call(call) = rule(written).kind else {
+        panic!("the rule is a call rule");
+    };
+    let project = project("acme/web", &[], facts);
+
+    ends(&Index::new(&project), &call)
+}
+
+/// A call end of `acme/web`, with its path as written, or none.
+fn call(file: &str, symbol: &str, line: u32, method: Method, path: Option<&str>) -> End {
+    End {
+        place: place("acme/web", file, Some(symbol), line),
+        kind: EndKind::Call {
+            method,
+            path: path.and_then(|written| form(&constant(written))),
+        },
+    }
+}
+
+/// A value of the symbol it is in, by its name.
+fn value(within: &str, name: &str, value: Value, line: u32) -> StringUse {
+    string(within, value, Site::Declared(name.to_owned()), line)
+}
+
+#[test]
+fn takes_the_string_values_of_an_exports_object_with_any_method_and_none_with_no_form() {
+    let facts = Facts {
+        files: vec![File {
+            declarations: vec![export("Uri", 1), export("Labels", 9)],
+            strings: vec![
+                value("Uri", "items.byId", constant("items/{0}"), 3),
+                value("Uri", "items.list", constant("/items"), 4),
+                value("Uri", "items.found", Value::Unknown, 5),
+                value("Uri", "items.any", template(&[None]), 6),
+                value("Uri", "items.near", template(&[Some("items"), None]), 7),
+                value("Uri", "items.one", template(&[Some("items/"), None]), 8),
+                value("Labels", "save", constant("Save"), 10),
+            ],
+            ..file("src/api/uri.ts")
+        }],
+        ..Facts::default()
+    };
+
+    assert_eq!(
+        read(&facts, &json!({ "kind": "httpCall", "exports": [{ "name": "Uri" }] })),
+        vec![
+            call("src/api/uri.ts", "Uri", 3, Method::Any, Some("items/{0}")),
+            call("src/api/uri.ts", "Uri", 4, Method::Any, Some("items")),
+            call("src/api/uri.ts", "Uri", 8, Method::Any, Some("items/{id}")),
+        ]
+    );
+}
+
+#[test]
+fn takes_the_string_values_of_a_types_members_with_the_rules_method() {
+    let facts = Facts {
+        files: vec![
+            File {
+                declarations: vec![
+                    top_type("Acme.Client", "Routes", 3),
+                    declared(SymbolKind::Member, "Acme.Client.Routes", "Items", 5),
+                ],
+                strings: vec![value("Acme.Client.Routes.Items", "Items", constant("api/items"), 5)],
+                ..file("Client/Routes.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Client", "Labels", 3),
+                    declared(SymbolKind::Member, "Acme.Client.Labels", "Items", 5),
+                ],
+                strings: vec![value("Acme.Client.Labels.Items", "Items", constant("Items"), 5)],
+                ..file("Client/Labels.cs")
+            },
+        ],
+        ..Facts::default()
+    };
+
+    assert_eq!(
+        read(
+            &facts,
+            &json!({ "kind": "httpCall", "types": [{ "name": "Routes", "method": "GET" }] })
+        ),
+        vec![call(
+            "Client/Routes.cs",
+            "Acme.Client.Routes.Items",
+            5,
+            Method::Named("GET".to_owned()),
+            Some("api/items")
+        )]
+    );
+}
+
+#[test]
+fn takes_the_constants_of_the_files_a_glob_matches() {
+    let facts = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("ORDERS", 1)],
+                strings: vec![value("ORDERS", "ORDERS", constant("/orders"), 1)],
+                ..file("src/routes/orders.ts")
+            },
+            File {
+                declarations: vec![export("TITLE", 1)],
+                strings: vec![value("TITLE", "TITLE", constant("Orders"), 1)],
+                ..file("src/labels.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+
+    assert_eq!(
+        read(
+            &facts,
+            &json!({ "kind": "httpCall", "files": [{ "glob": "src/routes/*.ts", "method": "POST" }] })
+        ),
+        vec![call(
+            "src/routes/orders.ts",
+            "ORDERS",
+            1,
+            Method::Named("POST".to_owned()),
+            Some("orders")
+        )]
+    );
+}
+
+#[test]
+fn takes_a_calls_argument_and_marks_one_that_is_not_a_constant_unknown() {
+    let get = || argument(unresolved("get", &[]), 0);
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                string("loadItem", constant("/items"), get(), 4),
+                string("loadItem", template(&[Some("items/"), None]), get(), 5),
+                string("loadItem", Value::Unknown, get(), 6),
+                string("loadItem", template(&[None]), get(), 7),
+                string("loadItem", constant("json"), argument(unresolved("get", &[]), 1), 8),
+            ],
+            ..file("src/client.ts")
+        }],
+        ..Facts::default()
+    };
+    let get = || Method::Named("GET".to_owned());
+
+    assert_eq!(
+        read(
+            &facts,
+            &json!({ "kind": "httpCall", "calls": [{ "name": "get", "method": "GET", "argument": 0 }] })
+        ),
+        vec![
+            call("src/client.ts", "loadItem", 4, get(), Some("items")),
+            call("src/client.ts", "loadItem", 5, get(), Some("items/{id}")),
+            call("src/client.ts", "loadItem", 6, get(), None),
+            call("src/client.ts", "loadItem", 7, get(), None),
+        ]
+    );
+}

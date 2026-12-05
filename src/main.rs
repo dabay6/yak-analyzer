@@ -13,6 +13,14 @@ mod complexity;
 mod declarations;
 mod duplication;
 mod entries;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
+    )
+)]
+mod facts;
 mod files;
 mod findings;
 mod forms;
@@ -24,6 +32,14 @@ mod hand_off;
 mod imports;
 mod inherit;
 mod launcher;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
+    )
+)]
+mod linking;
 mod marks;
 mod markup;
 mod notice;
