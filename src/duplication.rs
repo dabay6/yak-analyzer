@@ -1,9 +1,17 @@
 //! The `duplication` command, and the groups of copies a reading holds, which `audit` reports too:
-//! the settings the declarations give, the runs of statements that repeat, the groups they make with
-//! their sizes and fingerprints, the groups a person accepted, the message of a group's finding, and the
-//! document the command prints (duplication spec SAME-3, SAME-4, SIZE-1, SIZE-2, TUNE-1 to TUNE-7,
-//! DUP-2, DUP-4, QUIET-1 to QUIET-4, SHOW-1 to SHOW-5); and each group's copies in unreported files
-//! removed (ignoring spec DUPE-1).
+//! the settings the declarations give, the runs of statements and the runs of pieces that repeat, the
+//! groups they make with their kinds, sizes and fingerprints, the groups a person accepted, the message
+//! of a group's finding, and the document the command prints (duplication spec SAME-3, SAME-4, SIZE-1,
+//! SIZE-2, TUNE-1 to TUNE-7, DUP-2, DUP-4, QUIET-1 to QUIET-4, SHOW-1 to SHOW-5); each group's copies
+//! in unreported files removed (ignoring spec DUPE-1); and how groups of pieces are chosen beside the
+//! groups of statements, which they never change (inside statements spec EXACT-2, EXACT-3, BIG-1,
+//! BIG-2, NEST-1 to NEST-3, TELL-1 to TELL-4).
+//!
+//! A copy is a run of statements, a run of pieces of one item list, a run of rules of one CSS rule list,
+//! which `styles` reads, or a run of markup of one markup list of a Vue template, which `markup` reads;
+//! the groups of rules and of markup are chosen with the groups of pieces. `duplicationIgnore` loosens
+//! runs of statements only (inside statements spec EXACT-1; duplication in Vue templates and CSS spec
+//! BIG-4, TELL-6).
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -15,7 +23,7 @@ use crate::complexity;
 use crate::declarations::WORDS;
 use crate::files::{self, Kind};
 use crate::findings::{self, Rule};
-use crate::forms::{DIGEST, Item, List};
+use crate::forms::{DIGEST, Item, List, ListKind};
 use crate::hand_off::{HandOff, Stack};
 use crate::notice::{self, Notice};
 use crate::reading::{self, Reading, Start};
@@ -187,7 +195,7 @@ fn texts(value: &Value) -> Option<Vec<String>> {
         .collect()
 }
 
-/// One copy of a group: a run of statements of one list of a file.
+/// One copy of a group: a run of statements or of pieces of one list of a file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     /// The file, by its path from the root.
@@ -206,6 +214,9 @@ pub struct Place {
     pub tokens: u64,
     /// Its lines (spec SIZE-1).
     pub lines: u64,
+    /// Where its run is one piece whose value is a function with a body of statements, the first byte
+    /// of that body's first statement and the byte after its last (inside statements spec NEST-3).
+    pub body: Option<(u32, u32)>,
 }
 
 /// One group of copies (spec SAME-1 to SAME-4, SIZE-1).
@@ -213,6 +224,10 @@ pub struct Place {
 pub struct Group {
     /// The fingerprint `audit` gives, or would give, its finding (spec DUP-4).
     pub fingerprint: String,
+    /// The list its runs come from (inside statements spec TELL-2).
+    pub kind: ListKind,
+    /// The statements or pieces in each of its runs.
+    pub length: usize,
     /// Its tokens: the fewest of any of its copies.
     pub tokens: u64,
     /// Its lines: the fewest of any of its copies.
@@ -242,6 +257,11 @@ pub struct Grouped {
 /// after, with a notice for each entry no group matches; none where no `duplicationMinimum` is
 /// declared. A file declared data or generated, and a type declaration file, holds no copy (spec
 /// COPY-4, SAME-3, SAME-4, SIZE-2, QUIET-1, QUIET-2; ignoring spec DUPE-1).
+///
+/// The groups of statements are chosen as though no piece existed. The groups of pieces are then
+/// chosen in turn: made as large as they go and hidden behind one another, their copies in unreported
+/// files removed, hidden behind the chosen groups of statements, hidden behind one another again, and
+/// marked accepted as a group of statements is (inside statements spec NEST-1 to NEST-3).
 pub fn groups(reading: &Reading) -> Grouped {
     let settings = &reading.duplication;
     let Some(minimum) = settings.minimum_tokens else {
@@ -250,70 +270,68 @@ pub fn groups(reading: &Reading) -> Grouped {
     let files: Vec<(&str, &[List])> = reading
         .files
         .iter()
-        .filter(|file| matches!(file.kind, Kind::Script | Kind::Vue) && !reading.marks.generated.contains(&file.path))
+        .filter(|file| {
+            matches!(file.kind, Kind::Script | Kind::Vue | Kind::Style) && !reading.marks.generated.contains(&file.path)
+        })
         .filter_map(|file| {
-            reading
-                .scripts
-                .read
-                .get(&file.path)
-                .map(|read| (file.path.as_str(), read.lists.as_slice()))
+            let lists = if matches!(file.kind, Kind::Style) {
+                reading.sheets.lists.get(&file.path)
+            } else {
+                reading.scripts.read.get(&file.path).map(|read| &read.lists)
+            };
+
+            lists.map(|lists| (file.path.as_str(), lists.as_slice()))
         })
         .collect();
-    let text = Text::of(files);
-    let found: Vec<Group> = text
-        .repeats()
-        .into_iter()
-        .filter_map(|(length, at)| text.group(length, at, settings, minimum))
-        .collect();
+    let found = |kind: ListKind| -> Vec<Group> {
+        let text = Text::of(&files, kind);
+
+        text.repeats()
+            .into_iter()
+            .filter_map(|(length, at)| text.group(length, at, settings, minimum))
+            .collect()
+    };
     let accepted: BTreeSet<&str> = settings
         .accepted
         .iter()
         .map(|accepted| accepted.entry.as_str())
         .collect();
-    // Every entry a group can be accepted by: its own as it was found, and as it is once its copies in
-    // unreported files are removed.
-    let mut entries: BTreeSet<String> = BTreeSet::new();
-    let mut left = Vec::new();
-    let mut reduced = Vec::new();
-    let mut found_as = Vec::new();
-
-    for group in widest(found) {
-        let before = accepting(&group);
-        let (kept, lost): (Vec<Place>, Vec<Place>) = group
-            .copies
-            .iter()
-            .cloned()
-            .partition(|copy| !reading.marks.unreported.contains(&copy.path));
-
-        if u64::try_from(kept.len()).unwrap_or(u64::MAX) < settings.copies {
-            // A group left with too few copies is left out, and counted where nobody accepted it.
-            if !accepted.contains(before.as_str()) {
-                left.push(lost.into_iter().map(|copy| copy.path).collect());
-            }
-        } else {
-            reduced.push(Group {
-                tokens: kept.iter().map(|copy| copy.tokens).min().unwrap_or(group.tokens),
-                lines: kept.iter().map(|copy| copy.lines).min().unwrap_or(group.lines),
-                copies: kept,
-                ..group
-            });
-            found_as.push(before.clone());
-        }
-
-        entries.insert(before);
-    }
+    let mut unreported = Unreported {
+        reading,
+        accepted: &accepted,
+        entries: BTreeSet::new(),
+        left: Vec::new(),
+    };
 
     // A group kept only by its copy in an unreported file can now lie inside a wider one, so the rule
     // runs again (spec SAME-4). Acceptance comes after, so an accepted group still hides the groups
     // inside it (spec QUIET-1).
-    let outer = outermost(&reduced);
+    let statements: Vec<(Group, String)> = kept(unreported.removed(widest(found(ListKind::Statements))));
+    // The groups of pieces, made as large as they go and hidden behind one another (inside statements
+    // spec NEST-1, step 1), lose their copies in unreported files (step 2), are hidden behind the chosen
+    // groups of statements (step 3), and behind one another again (step 4).
+    let pieces: Vec<(Group, String)> = unreported
+        .removed(widest(
+            [
+                found(ListKind::Properties),
+                found(ListKind::Children),
+                found(ListKind::Rules),
+                found(ListKind::Markup),
+            ]
+            .concat(),
+        ))
+        .into_iter()
+        .filter(|(group, _)| {
+            !statements
+                .iter()
+                .any(|(chosen, _)| inside(group, chosen) || bodied(group, chosen))
+        })
+        .collect();
+    let pieces = kept(pieces);
+    let Unreported { mut entries, left, .. } = unreported;
     let mut groups: Vec<Group> = Vec::new();
 
-    for ((mut group, before), kept) in reduced.into_iter().zip(found_as).zip(outer) {
-        if !kept {
-            continue;
-        }
-
+    for (mut group, before) in statements.into_iter().chain(pieces) {
         let after = accepting(&group);
 
         group.accepted = accepted.contains(before.as_str()) || accepted.contains(after.as_str());
@@ -322,7 +340,7 @@ pub fn groups(reading: &Reading) -> Grouped {
     }
 
     let mut named = BTreeSet::new();
-    let notices = settings
+    let mut notices: Vec<Notice> = settings
         .accepted
         .iter()
         .filter(|accepted| !entries.contains(&accepted.entry))
@@ -340,6 +358,11 @@ pub fn groups(reading: &Reading) -> Grouped {
         })
         .collect();
 
+    // A template, style block or stylesheet passed over is named only where duplication is looked for
+    // (duplication in Vue templates and CSS spec READ-3, READ-4).
+    notices.extend(reading.scripts.blocks.iter().cloned());
+    notices.extend(reading.sheets.unread.iter().cloned());
+
     for group in &mut groups {
         group
             .copies
@@ -351,13 +374,29 @@ pub fn groups(reading: &Reading) -> Grouped {
     Grouped { groups, notices, left }
 }
 
-/// The message of a group's finding: how many copies it has, its size, and where each copy is, with no
-/// code (spec DUP-2).
+/// The message of a group's finding: how many copies it has, of a run of what kind and how many pieces
+/// for a group of pieces, its size, and where each copy is, with no code (spec DUP-2; inside statements
+/// spec TELL-1).
 pub fn message(group: &Group) -> String {
+    let run = match (group.kind, group.length) {
+        (ListKind::Statements, _) => {
+            return format!(
+                "{} copies of a {}-line run ({} tokens): {}.",
+                group.copies.len(),
+                group.lines,
+                group.tokens,
+                spans(&group.copies)
+            );
+        }
+        (kind, 1) => format!("one {}", kind.one()),
+        (kind, length) => format!("a run of {length} {}", kind.many()),
+    };
+
     format!(
-        "{} copies of a {}-line run ({} tokens): {}.",
+        "{} copies of {run}, {} {} ({} tokens): {}.",
         group.copies.len(),
         group.lines,
+        if group.lines == 1 { "line" } else { "lines" },
         group.tokens,
         spans(&group.copies)
     )
@@ -378,6 +417,72 @@ fn accepting(group: &Group) -> String {
     format!("{}/{}", group.fingerprint, group.copies.len())
 }
 
+/// What the removal of copies in unreported files keeps across the groups of statements and of pieces
+/// (ignoring spec DUPE-1, COUNT-2; inside statements spec NEST-1).
+struct Unreported<'r> {
+    /// The reading, whose marks name the unreported files.
+    reading: &'r Reading,
+    /// The entries of `duplicationAccepted`.
+    accepted: &'r BTreeSet<&'r str>,
+    /// Every entry a group can be accepted by: its own as it was found, and as it is once its copies in
+    /// unreported files are removed.
+    entries: BTreeSet<String>,
+    /// Each group the unreported files left with too few copies that nobody accepted, by the files of
+    /// the copies it lost there.
+    left: Vec<Vec<String>>,
+}
+
+impl Unreported<'_> {
+    /// The groups given, each with its copies in unreported files removed, with the entry that accepted
+    /// it as it was found; a group left with too few copies is left out, and counted where nobody
+    /// accepted it.
+    fn removed(&mut self, found: Vec<Group>) -> Vec<(Group, String)> {
+        let mut reduced = Vec::new();
+
+        for group in found {
+            let before = accepting(&group);
+            let (kept, lost): (Vec<Place>, Vec<Place>) = group
+                .copies
+                .iter()
+                .cloned()
+                .partition(|copy| !self.reading.marks.unreported.contains(&copy.path));
+
+            if u64::try_from(kept.len()).unwrap_or(u64::MAX) < self.reading.duplication.copies {
+                if !self.accepted.contains(before.as_str()) {
+                    self.left.push(lost.into_iter().map(|copy| copy.path).collect());
+                }
+            } else {
+                reduced.push((
+                    Group {
+                        tokens: kept.iter().map(|copy| copy.tokens).min().unwrap_or(group.tokens),
+                        lines: kept.iter().map(|copy| copy.lines).min().unwrap_or(group.lines),
+                        copies: kept,
+                        ..group
+                    },
+                    before.clone(),
+                ));
+            }
+
+            self.entries.insert(before);
+        }
+
+        reduced
+    }
+}
+
+/// The groups given, each with what accepted it as it was found, but for each that lies inside another
+/// (spec SAME-4).
+fn kept(groups: Vec<(Group, String)>) -> Vec<(Group, String)> {
+    let found: Vec<&Group> = groups.iter().map(|(group, _)| group).collect();
+    let outer = outermost(&found);
+
+    groups
+        .into_iter()
+        .zip(outer)
+        .filter_map(|(group, kept)| kept.then_some(group))
+        .collect()
+}
+
 /// What groups are sorted by: their first copy's path and lines, then their number of copies.
 fn order(group: &Group) -> (Option<(&str, usize, usize)>, usize) {
     (
@@ -389,11 +494,13 @@ fn order(group: &Group) -> (Option<(&str, usize, usize)>, usize) {
     )
 }
 
-/// Every statement list of the files, end to end, as one sequence of symbols, in which the runs that
-/// repeat are found.
-struct Text<'r> {
+/// Every list of one kind of the files, end to end, as one sequence of symbols, in which the runs that
+/// repeat are found. One kind's runs are never the same as another's (inside statements spec EXACT-2).
+struct Text<'f, 'r> {
     /// The files, by their paths, with their lists.
-    files: Vec<(&'r str, &'r [List])>,
+    files: &'f [(&'r str, &'r [List])],
+    /// The kind of the lists it holds.
+    kind: ListKind,
     /// Each place's symbol: one number for each form a statement that joins runs has, a number of its
     /// own for each statement that joins none, and one after each list, so no run crosses a list.
     symbols: Vec<u64>,
@@ -401,9 +508,9 @@ struct Text<'r> {
     places: Vec<Option<(usize, usize, usize)>>,
 }
 
-impl<'r> Text<'r> {
-    /// The sequence of the files' lists.
-    fn of(files: Vec<(&'r str, &'r [List])>) -> Self {
+impl<'f, 'r> Text<'f, 'r> {
+    /// The sequence of the files' lists of the kind given.
+    fn of(files: &'f [(&'r str, &'r [List])], kind: ListKind) -> Self {
         let mut forms: HashMap<[u8; DIGEST], u64> = HashMap::new();
         // The numbers of what joins no run start above any form's.
         let mut alone = u64::from(u32::MAX);
@@ -411,7 +518,7 @@ impl<'r> Text<'r> {
         let mut places = Vec::new();
 
         for (file, (_, lists)) in files.iter().enumerate() {
-            for (list, statements) in lists.iter().enumerate() {
+            for (list, statements) in lists.iter().enumerate().filter(|(_, list)| list.kind == kind) {
                 for (index, item) in statements.items.iter().enumerate() {
                     let symbol = if item.joins {
                         let next = u64::try_from(forms.len()).unwrap_or(u64::MAX);
@@ -432,7 +539,12 @@ impl<'r> Text<'r> {
             }
         }
 
-        Self { files, symbols, places }
+        Self {
+            files,
+            kind,
+            symbols,
+            places,
+        }
     }
 
     /// Each run that repeats, as its length in statements and the places it starts at, where its
@@ -486,7 +598,7 @@ impl<'r> Text<'r> {
                 (path, &lists[list].items[index..index + length])
             })
             .collect();
-        let tokens = runs.iter().map(|(_, run)| tokens(run)).min()?;
+        let tokens = runs.iter().map(|(_, run)| tokens(run, self.kind)).min()?;
         let lines = runs.iter().map(|(_, run)| lines(run)).min()?;
 
         if tokens < minimum || settings.minimum_lines.is_some_and(|least| lines < least) {
@@ -494,10 +606,12 @@ impl<'r> Text<'r> {
         }
 
         Some(Group {
-            fingerprint: fingerprint(runs.first()?.1, |item| &item.digest),
+            fingerprint: fingerprint(runs.first()?.1, self.kind, |item| &item.digest),
+            kind: self.kind,
+            length,
             tokens,
             lines,
-            copies: runs.iter().map(|(path, run)| place(path, run)).collect(),
+            copies: runs.iter().map(|(path, run)| place(path, run, self.kind)).collect(),
             accepted: false,
         })
     }
@@ -605,9 +719,16 @@ fn intervals(common: &[usize]) -> Vec<(usize, usize, usize)> {
     found
 }
 
-/// A run's tokens: its statements' together (spec SIZE-1).
-fn tokens(run: &[Item]) -> u64 {
-    run.iter().map(|item| item.tokens).sum()
+/// A run's tokens: its statements' or pieces' together, and for a run of properties each comma between
+/// two of them (spec SIZE-1; inside statements spec BIG-1).
+fn tokens(run: &[Item], kind: ListKind) -> u64 {
+    let commas = if kind == ListKind::Properties {
+        run.len().saturating_sub(1)
+    } else {
+        0
+    };
+
+    run.iter().map(|item| item.tokens).sum::<u64>() + u64::try_from(commas).unwrap_or(u64::MAX)
 }
 
 /// A run's lines: its statements' together, a line two of them share counted once (spec SIZE-1).
@@ -628,16 +749,23 @@ fn lines(run: &[Item]) -> u64 {
     count
 }
 
-/// The fingerprint of a run, made from one digest of each of its statements (spec DUP-4, FRESH-1).
-fn fingerprint(run: &[Item], digest: impl Fn(&Item) -> &[u8; DIGEST]) -> String {
-    let parts: Vec<String> = run.iter().map(|item| findings::hex(digest(item))).collect();
+/// The fingerprint of a run, made from one digest of each of its statements or pieces, after the word
+/// of its kind for a run of pieces. Each part is written after its length, and a digest's is never a
+/// word's, so a run of pieces never shares a fingerprint with a run of statements or of another kind
+/// (spec DUP-4, FRESH-1; inside statements spec TELL-3).
+fn fingerprint(run: &[Item], kind: ListKind, digest: impl Fn(&Item) -> &[u8; DIGEST]) -> String {
+    let word = (kind != ListKind::Statements).then(|| kind.word().to_owned());
+    let parts: Vec<String> = word
+        .into_iter()
+        .chain(run.iter().map(|item| findings::hex(digest(item))))
+        .collect();
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
 
     findings::fingerprint(Rule::Duplication, &parts)
 }
 
 /// Where a run is, with its exact form.
-fn place(path: &str, run: &[Item]) -> Place {
+fn place(path: &str, run: &[Item], kind: ListKind) -> Place {
     let first = run.first();
     let last = run.last();
 
@@ -647,15 +775,19 @@ fn place(path: &str, run: &[Item]) -> Place {
         end_line: last.map_or(0, |item| item.end_line),
         start: first.map_or(0, |item| item.start),
         end: last.map_or(0, |item| item.end),
-        exact: fingerprint(run, |item| &item.exact),
-        tokens: tokens(run),
+        exact: fingerprint(run, kind, |item| &item.exact),
+        tokens: tokens(run, kind),
         lines: lines(run),
+        body: match run {
+            [only] => only.body,
+            _ => None,
+        },
     }
 }
 
 /// The groups left once each that lies inside another is dropped (spec SAME-4).
 fn widest(found: Vec<Group>) -> Vec<Group> {
-    let kept = outermost(&found);
+    let kept = outermost(&found.iter().collect::<Vec<&Group>>());
 
     found
         .into_iter()
@@ -664,22 +796,44 @@ fn widest(found: Vec<Group>) -> Vec<Group> {
         .collect()
 }
 
+/// Whether every copy of one group lies inside a different copy of another with at least as many copies
+/// (spec SAME-4; inside statements spec NEST-2).
+fn inside(inner: &Group, outer: &Group) -> bool {
+    let mut used = BTreeSet::new();
+
+    outer.copies.len() >= inner.copies.len()
+        && inner.copies.iter().all(|copy| {
+            outer
+                .copies
+                .iter()
+                .position(|around| around.path == copy.path && around.start <= copy.start && copy.end <= around.end)
+                .is_some_and(|at| used.insert(at))
+        })
+}
+
+/// Whether a group of one piece is a function whose whole body is, in every copy, a different copy of a
+/// group of statements with at least as many copies (inside statements spec NEST-3).
+fn bodied(piece: &Group, statements: &Group) -> bool {
+    let mut used = BTreeSet::new();
+
+    piece.length == 1
+        && statements.kind == ListKind::Statements
+        && statements.copies.len() >= piece.copies.len()
+        && piece.copies.iter().all(|copy| {
+            copy.body.is_some_and(|(start, end)| {
+                statements
+                    .copies
+                    .iter()
+                    .position(|body| body.path == copy.path && body.start == start && body.end == end)
+                    .is_some_and(|at| used.insert(at))
+            })
+        })
+}
+
 /// For each group, whether it stays: not one whose every copy lies inside a different copy of another
 /// group with at least as many copies. Of two that each lie inside the other, the first stays (spec
 /// SAME-4).
-fn outermost(found: &[Group]) -> Vec<bool> {
-    let inside = |inner: &Group, outer: &Group| {
-        let mut used = BTreeSet::new();
-
-        outer.copies.len() >= inner.copies.len()
-            && inner.copies.iter().all(|copy| {
-                outer
-                    .copies
-                    .iter()
-                    .position(|around| around.path == copy.path && around.start <= copy.start && copy.end <= around.end)
-                    .is_some_and(|at| used.insert(at))
-            })
-    };
+fn outermost(found: &[&Group]) -> Vec<bool> {
     found
         .iter()
         .enumerate()
@@ -734,10 +888,12 @@ pub fn run(hand_off: Option<&Path>, all: bool) -> Result<String, Stop> {
     Ok(format!("{document:#}"))
 }
 
-/// One group as the document lists it (spec SHOW-2).
+/// One group as the document lists it, with its kind (spec SHOW-2; inside statements spec TELL-4).
 fn entry(group: &Group) -> Value {
     json!({
         "accepted": group.accepted,
+        "kind": group.kind.word(),
+        "length": group.length,
         "copies": group
             .copies
             .iter()
