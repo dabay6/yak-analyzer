@@ -36,8 +36,9 @@ and the rule's fields. This is plan 12, its own pull request stacked on plan 11'
    TEST-1's made-up projects (task 4).
 2. **The protocol's field is `on`,** a line from 1 inside the attribute site, which a reader may leave out.
    The C# reader gives the line of the declaration's name where it has one (a method, a constructor, a
-   type, a property, a parameter), of a field declaration's variables for a field or a field-like event,
-   and of the declaration's first token otherwise. The built-in reader gives the line of the innermost
+   type, a delegate, a property, an event with accessors, an enum member, a local function, a parameter),
+   of a field declaration's variables for a field or a field-like event, and of the declaration's first
+   token otherwise. The built-in reader gives the line of the innermost
    class, method or property being walked: a class's name, or its keyword for a class with none, and a
    method's or a property's key; a parameter's decorator takes its method's.
 3. **A handler is a symbol and its `on`.** Attributes with no `on`, from a reader that gives none, are on
@@ -1964,8 +1965,9 @@ public sealed record AttributeSite(Target Name, Position Position, int? On = nul
     /// <summary>The type a record declares, if the model knows it.</summary>
 =======
     /// <summary>
-    /// The line of the declaration an attribute is on: its name's, where it has one; its variables', for a field; else its
-    /// first token's (yak-graph spec FACT-11).
+    /// The line of the declaration an attribute is on: its name's, for a method, a constructor, a type, a delegate, a property,
+    /// an event with accessors, an enum member, a local function or a parameter; its variables', for a field or a field-like
+    /// event; else its first token's (yak-graph spec FACT-11).
     /// </summary>
     private static int? On(AttributeSyntax node) =>
         node.FirstAncestorOrSelf<AttributeListSyntax>()?.Parent switch
@@ -1973,7 +1975,11 @@ public sealed record AttributeSite(Target Name, Position Position, int? On = nul
             MethodDeclarationSyntax method => Line(method.Identifier),
             ConstructorDeclarationSyntax constructor => Line(constructor.Identifier),
             BaseTypeDeclarationSyntax type => Line(type.Identifier),
+            DelegateDeclarationSyntax @delegate => Line(@delegate.Identifier),
             PropertyDeclarationSyntax property => Line(property.Identifier),
+            EventDeclarationSyntax @event => Line(@event.Identifier),
+            EnumMemberDeclarationSyntax member => Line(member.Identifier),
+            LocalFunctionStatementSyntax function => Line(function.Identifier),
             ParameterSyntax parameter => Line(parameter.Identifier),
             BaseFieldDeclarationSyntax field => Line(field.Declaration),
             { } declaration => Line(declaration),
