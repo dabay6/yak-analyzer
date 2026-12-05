@@ -23,13 +23,15 @@ const CSPROJ: &str = "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n  
                       <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n";
 
 /// The front end's rule: the values of the `Routes` object are request paths, and so is the first
-/// argument of a call of `get`, a GET (yak-graph spec RULE-3).
+/// argument of a call of `get`, a GET, or the first argument of a `formatPath` passed there (yak-graph spec
+/// RULE-3, RULE-17).
 fn web_rules() -> Value {
     json!([{
         "pack": "generic",
         "kind": "httpCall",
         "exports": [{ "name": "Routes" }],
-        "calls": [{ "name": "get", "method": "GET", "argument": 0 }]
+        "calls": [{ "name": "get", "method": "GET", "argument": 0 }],
+        "formats": [{ "name": "formatPath", "argument": 0 }]
     }])
 }
 
@@ -700,6 +702,43 @@ fn a_controller_written_as_aspnets_own_template_writes_it_links_to_the_front_end
                 "exact".to_owned(),
             )),
             "{from}: {links:?}"
+        );
+    }
+}
+
+#[test]
+fn a_call_through_a_path_helper_and_a_call_choosing_between_two_paths_link_exactly() {
+    let proof = Proof::new("proof-call-paths");
+
+    proof
+        .web
+        .write(
+            "src/part-paths.ts",
+            "import { http } from './http';\n\nconst formatPath = (template: string, ...values: unknown[]) => \
+             template;\n\nexport const partByPath = (id: number) => http.get(formatPath('/api/parts/{0}', \
+             id));\n\nexport const partOrParts = (id?: number) =>\n  http.get(id === undefined ? '/api/parts' : \
+             `/api/parts/${id}`);\n",
+        )
+        .commit();
+
+    let hand_off = proof.hand_off(&[], csharp());
+    let links = links_of(&proof.links(&hand_off));
+
+    // The helper's argument is the call's path, and each branch of the choice is a path of its own: each
+    // link is exact (RULE-17, FACT-12, TEST-9).
+    for (from, to) in [
+        ("src/part-paths.ts.partByPath", "Acme.Api.Parts.PartsController.Get"),
+        ("src/part-paths.ts.partOrParts", "Acme.Api.Parts.PartsController.List"),
+        ("src/part-paths.ts.partOrParts", "Acme.Api.Parts.PartsController.Get"),
+    ] {
+        assert!(
+            links.contains(&(
+                format!("acme/web {from}"),
+                format!("acme/api {to}"),
+                "http".to_owned(),
+                "exact".to_owned(),
+            )),
+            "{from} to {to}: {links:?}"
         );
     }
 }

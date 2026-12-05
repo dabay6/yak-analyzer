@@ -267,7 +267,8 @@
             "additionalProperties": false
           }
         },
-        "calls": { "type": "array", "items": { "$ref": "#/$defs/mapped" } }
+        "calls": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
+        "formats": { "type": "array", "items": { "$ref": "#/$defs/named" } }
       },
       "required": ["pack", "kind"],
       "additionalProperties": false

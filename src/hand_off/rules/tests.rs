@@ -171,6 +171,41 @@ fn reads_a_call_rule_with_each_source_of_paths() {
                 method: Method::Any,
                 argument: Position::Index(0),
             }],
+            formats: Vec::new(),
+        })))
+    );
+}
+
+#[test]
+fn reads_a_call_rule_with_the_helper_calls_that_build_a_path() {
+    let rule = of(&json!({
+        "kind": "httpCall",
+        "calls": [{ "name": "client.get", "method": "GET", "argument": 0 }],
+        "formats": [
+            { "name": "formatPath", "argument": 0 },
+            { "name": "Paths.Format", "argument": "template" }
+        ]
+    }));
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Call(Call {
+            calls: vec![Mapped {
+                name: name(Some("client"), "get", None),
+                method: get(),
+                argument: Position::Index(0),
+            }],
+            formats: vec![
+                Argument {
+                    name: simple("formatPath"),
+                    argument: Position::Index(0),
+                },
+                Argument {
+                    name: name(Some("Paths"), "Format", None),
+                    argument: Position::Name("template".to_owned()),
+                },
+            ],
+            ..Call::default()
         })))
     );
 }
@@ -212,6 +247,7 @@ fn reads_a_position_written_as_a_whole_number_with_a_fraction_of_zero() {
                 method: Method::Any,
                 argument: Position::Index(1),
             }],
+            formats: Vec::new(),
         })))
     );
     assert_eq!(
@@ -351,6 +387,22 @@ fn refuses_a_rule_whose_shape_is_wrong_saying_why() {
         (
             json!({ "kind": "httpCall", "files": [{ "glob": "../api/**" }] }),
             "in `files[0]`, `glob`: the glob `../api/**` is absolute or steps out of its folder with `..`",
+        ),
+        (
+            json!({ "kind": "httpCall", "formats": [{ "name": "formatPath", "argument": 0 }] }),
+            "a rule of the kind `httpCall` names at least one of `exports`, `types`, `files` and `calls`",
+        ),
+        (
+            json!({ "kind": "httpCall", "calls": [{ "name": "get", "argument": 0 }], "formats": [{ "argument": 0 }] }),
+            "in `formats[0]`, `name` is missing",
+        ),
+        (
+            json!({
+                "kind": "httpCall",
+                "calls": [{ "name": "get", "argument": 0 }],
+                "formats": [{ "name": "formatPath", "argument": -1 }]
+            }),
+            "in `formats[0]`, `argument` must be an argument's position, from 0, or its name",
         ),
         (
             json!({ "kind": "dispatch", "message": 0, "handles": ["Handle"] }),

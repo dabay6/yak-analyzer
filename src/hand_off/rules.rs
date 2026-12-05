@@ -32,8 +32,12 @@ const ROUTE_FIELDS: [&str; 9] = [
     "rootMarkers",
 ];
 
-/// The lists a call rule may name (yak-graph spec RULE-3).
-const CALL_FIELDS: [&str; 4] = ["exports", "types", "files", "calls"];
+/// The lists a call rule may name, of which it names at least one (yak-graph spec RULE-3).
+const CALL_LISTS: [&str; 4] = ["exports", "types", "files", "calls"];
+
+/// The fields of a call rule: its lists, and the helper calls that build a path (yak-graph spec RULE-3,
+/// RULE-17).
+const CALL_FIELDS: [&str; 5] = ["exports", "types", "files", "calls", "formats"];
 
 /// The fields of a dispatch rule (yak-graph spec RULE-4).
 const DISPATCH_FIELDS: [&str; 4] = ["handler", "message", "sends", "handles"];
@@ -99,6 +103,9 @@ pub struct Call {
     pub files: Vec<Globbed>,
     /// Calls whose argument is a path, each name with its HTTP method.
     pub calls: Vec<Mapped>,
+    /// Helper calls whose argument at a position is the path of the call they are passed to (yak-graph spec
+    /// RULE-17).
+    pub formats: Vec<Argument>,
 }
 
 /// A mediator's handler type, and how its messages are sent and handled (yak-graph spec RULE-4).
@@ -362,17 +369,20 @@ fn route(rule: &Map<String, Value>) -> Result<Route, String> {
     }
 }
 
-/// A call rule's lists (yak-graph spec RULE-3).
+/// A call rule's lists, and its formats (yak-graph spec RULE-3, RULE-17).
 fn call(rule: &Map<String, Value>) -> Result<Call, String> {
     let call = Call {
         exports: entries(rule, "exports", valued)?,
         types: entries(rule, "types", valued)?,
         files: entries(rule, "files", globbed)?,
         calls: entries(rule, "calls", mapped)?,
+        formats: entries(rule, "formats", argument)?,
     };
+    let names_no_list =
+        call.exports.is_empty() && call.types.is_empty() && call.files.is_empty() && call.calls.is_empty();
 
-    if call == Call::default() {
-        Err(none_named("httpCall", &CALL_FIELDS))
+    if names_no_list {
+        Err(none_named("httpCall", &CALL_LISTS))
     } else {
         Ok(call)
     }

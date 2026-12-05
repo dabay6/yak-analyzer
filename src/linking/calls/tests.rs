@@ -3,7 +3,7 @@
 use serde_json::{Value as Json, json};
 
 use super::ends;
-use crate::facts::{Argument, Facts, File, Receiver, Site, StringUse, SymbolKind, Value};
+use crate::facts::{Argument, Facts, File, Helper, Receiver, Site, StringUse, SymbolKind, Value};
 use crate::hand_off::rules::{Kind, Method, Position};
 use crate::linking::paths::form;
 use crate::linking::sample::{
@@ -205,6 +205,82 @@ fn takes_the_string_values_of_every_member_under_an_export_and_of_no_other_objec
             ),
             call("src/api/uri.ts", "Uri", 3, Method::Any, Some("/count")),
         ]
+    );
+}
+
+#[test]
+fn takes_a_formats_argument_as_the_path_of_the_call_the_helper_call_is_passed_to() {
+    let get = || Argument {
+        call: unresolved("client.get", &[]),
+        position: Position::Index(0),
+        receiver: None,
+    };
+    let helper = |name: &str, strings: &[u32]| {
+        Some(Helper {
+            call: unresolved(name, &[]),
+            receiver: None,
+            strings: strings.iter().map(|at| Position::Index(*at)).collect(),
+        })
+    };
+    let result = |line: u32, made_by: Option<Helper>| StringUse {
+        helper: made_by,
+        ..string("load", Value::Unknown, Site::Argument(get()), line)
+    };
+    let given = |value: Value, call: &str, position: u32, line: u32, to: Argument| StringUse {
+        passed: Some(to),
+        ..string("load", value, argument(unresolved(call, &[]), position), line)
+    };
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                // A helper the rule names, given a constant: the constant is the call's path.
+                result(2, helper("formatPath", &[0, 1])),
+                given(constant("items/{0}"), "formatPath", 0, 2, get()),
+                given(Value::Unknown, "formatPath", 1, 2, get()),
+                // Given a value known only at run time: one call end of no value.
+                result(3, helper("formatPath", &[0])),
+                given(Value::Unknown, "formatPath", 0, 3, get()),
+                // A helper the rule does not name: its result stays a call end of no value.
+                result(4, helper("encode", &[0])),
+                given(constant("items"), "encode", 0, 4, get()),
+                // A helper with no string at the format's position: its result stays.
+                result(5, helper("formatPath", &[])),
+                // A helper call passed to a call the rule does not name makes no end.
+                given(
+                    constant("other"),
+                    "formatPath",
+                    0,
+                    6,
+                    Argument {
+                        call: unresolved("log", &[]),
+                        ..get()
+                    },
+                ),
+            ],
+            ..file("src/client.ts")
+        }],
+        ..Facts::default()
+    };
+    let rule = |formats: Json| {
+        json!({
+            "kind": "httpCall",
+            "calls": [{ "name": "client.get", "method": "GET", "argument": 0 }],
+            "formats": formats
+        })
+    };
+    let at = |line: u32, path: Option<&str>| call("src/client.ts", "load", line, Method::Named("GET".to_owned()), path);
+    let unchanged = vec![at(2, None), at(3, None), at(4, None), at(5, None)];
+
+    assert_eq!(
+        read(&facts, &rule(json!([{ "name": "formatPath", "argument": 0 }]))),
+        vec![at(2, Some("items/{0}")), at(3, None), at(4, None), at(5, None)]
+    );
+    // With no formats, and with a format given by name, which no argument here is given by, each helper
+    // call's result is a call end of no value, and no helper's argument makes one.
+    assert_eq!(read(&facts, &rule(json!([]))), unchanged);
+    assert_eq!(
+        read(&facts, &rule(json!([{ "name": "formatPath", "argument": "template" }]))),
+        unchanged
     );
 }
 
