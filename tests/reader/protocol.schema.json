@@ -276,7 +276,8 @@
               "type": "object",
               "properties": {
                 "name": { "$ref": "#/$defs/target" },
-                "position": { "$ref": "#/$defs/position" }
+                "position": { "$ref": "#/$defs/position" },
+                "on": { "$ref": "#/$defs/line" }
               },
               "required": ["name", "position"],
               "additionalProperties": false

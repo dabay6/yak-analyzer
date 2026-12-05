@@ -227,7 +227,23 @@
           }
         },
         "groupAttributes": { "type": "array", "items": { "$ref": "#/$defs/named" } },
-        "groupCalls": { "type": "array", "items": { "$ref": "#/$defs/named" } }
+        "groupCalls": { "type": "array", "items": { "$ref": "#/$defs/named" } },
+        "lends": { "type": "boolean" },
+        "needsPrefix": { "type": "boolean" },
+        "tokens": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": { "$ref": "#/$defs/text" },
+              "from": { "enum": ["type", "handler"] },
+              "trim": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+            },
+            "required": ["text", "from"],
+            "additionalProperties": false
+          }
+        },
+        "rootMarkers": { "type": "array", "items": { "$ref": "#/$defs/text" } }
       },
       "required": ["pack", "kind"],
       "additionalProperties": false

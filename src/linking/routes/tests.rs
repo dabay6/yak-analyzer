@@ -3,10 +3,12 @@
 use serde_json::{Value as Json, json};
 
 use super::ends;
-use crate::facts::{Argument, Facts, File, Given, Receiver, Relation, Site, StringUse, SymbolKind, Value};
-use crate::hand_off::rules::{Kind, Method, Position};
+use crate::facts::{Argument, Declaration, Facts, File, Given, Receiver, Relation, Site, StringUse, SymbolKind, Value};
+use crate::hand_off::rules::{Kind, Method, Position, Route};
 use crate::linking::paths::form;
-use crate::linking::sample::{argument, constant, declared, file, place, project, rule, string, top_type, unresolved};
+use crate::linking::sample::{
+    argument, constant, declared, file, place, project, resolved, rule, string, top_type, unresolved,
+};
 use crate::linking::{End, EndKind, Index};
 
 /// The route ends the rule written makes of the facts of the project `acme/api`.
@@ -64,12 +66,114 @@ fn map_get(method: &str, template: Value, line: u32) -> StringUse {
     )
 }
 
-/// An attribute's first argument.
+/// An attribute's first argument, from a reader that does not give the line of its declaration.
 fn attribute(name: &str) -> Site {
     Site::Attribute {
         name: unresolved(name, &["Microsoft.AspNetCore.Mvc"]),
         position: Position::Index(0),
+        on: None,
     }
+}
+
+/// An attribute's first argument, on the declaration on the line given (yak-graph spec FACT-11).
+fn attribute_on(name: &str, on: u32) -> Site {
+    Site::Attribute {
+        name: unresolved(name, &["Microsoft.AspNetCore.Mvc"]),
+        position: Position::Index(0),
+        on: Some(on),
+    }
+}
+
+/// The route ends the rules written make of the facts of the project `acme/api`, each as the pack
+/// `generic` states it.
+fn read_all(facts: &Facts, written: &[Json]) -> Vec<End> {
+    let routes: Vec<Route> = written
+        .iter()
+        .map(|written| {
+            let Kind::Route(route) = rule(written).kind else {
+                panic!("each rule is a route rule");
+            };
+
+            route
+        })
+        .collect();
+    let project = project("acme/api", &[], facts);
+
+    ends(&Index::new(&project), &routes.iter().collect::<Vec<_>>())
+}
+
+/// The rule for ASP.NET's attribute-routed controllers, as the generic pack states it (yak-graph spec
+/// RULE-15).
+fn controllers() -> Json {
+    json!({
+        "kind": "httpRoute",
+        "attributes": [
+            { "name": "HttpGet", "method": "GET", "argument": 0 },
+            { "name": "HttpPost", "method": "POST", "argument": 0 },
+            { "name": "HttpHead", "method": "HEAD", "argument": 0 },
+            { "name": "Route", "argument": 0 }
+        ],
+        "groupAttributes": [{ "name": "Route", "argument": 0 }],
+        "lends": true,
+        "needsPrefix": true,
+        "tokens": [
+            { "text": "[controller]", "from": "type", "trim": ["Controller"] },
+            { "text": "[action]", "from": "handler", "trim": ["Async"] }
+        ],
+        "rootMarkers": ["/", "~/"]
+    })
+}
+
+/// The rule written, without the field named.
+fn without(mut written: Json, field: &str) -> Json {
+    written.as_object_mut().expect("a rule is an object").remove(field);
+    written
+}
+
+/// The method POST.
+fn post() -> Method {
+    Method::Named("POST".to_owned())
+}
+
+/// The method HEAD.
+fn head() -> Method {
+    Method::Named("HEAD".to_owned())
+}
+
+/// The method PUT.
+fn put() -> Method {
+    Method::Named("PUT".to_owned())
+}
+
+/// The facts of one file of controllers in `Acme.Web`, `Controllers.cs`: its types and its methods, each
+/// method with its type, declared on the lines given, and the strings given.
+fn controllers_file(types: &[(&str, u32)], methods: &[(&str, &str, u32)], strings: Vec<StringUse>) -> Facts {
+    Facts {
+        files: vec![File {
+            declarations: types
+                .iter()
+                .map(|&(name, line)| top_type("Acme.Web", name, line))
+                .chain(
+                    methods.iter().map(|&(owner, name, line)| {
+                        declared(SymbolKind::Member, &format!("Acme.Web.{owner}"), name, line)
+                    }),
+                )
+                .collect(),
+            strings,
+            ..file("Controllers.cs")
+        }],
+        ..Facts::default()
+    }
+}
+
+/// A constant string used in `Acme.Web.<symbol>`.
+fn web(symbol: &str, value: &str, site: Site, line: u32) -> StringUse {
+    string(&format!("Acme.Web.{symbol}"), constant(value), site, line)
+}
+
+/// A route end of `Controllers.cs`, in `Acme.Web.<symbol>`, with its path as written, or none.
+fn mapped(symbol: &str, line: u32, method: Method, path: Option<&str>) -> End {
+    route("Controllers.cs", &format!("Acme.Web.{symbol}"), line, method, path)
 }
 
 /// A call whose result another call is made on, by name, with its string arguments, made on the call
@@ -415,6 +519,299 @@ fn maps_a_methods_attribute_under_its_types_attribute_and_none_for_the_type_itse
                 Method::Any,
                 Some("api/items/all")
             ),
+        ]
+    );
+}
+
+#[test]
+fn an_empty_template_lends_its_method_to_the_handlers_route_that_names_none() {
+    let facts = controllers_file(
+        &[("ItemsController", 2)],
+        &[
+            ("ItemsController", "Get", 5),
+            ("ItemsController", "Both", 9),
+            ("ItemsController", "List", 12),
+            ("ItemsController", "Find", 15),
+            ("ItemsController", "Probe", 20),
+        ],
+        vec![
+            web("ItemsController", "api/items", attribute_on("Route", 2), 1),
+            web("ItemsController.Get", "", attribute_on("HttpGet", 5), 3),
+            web("ItemsController.Get", "{id}", attribute_on("Route", 5), 4),
+            web("ItemsController.Both", "", attribute_on("HttpGet", 9), 7),
+            web("ItemsController.Both", "x", attribute_on("HttpPost", 9), 8),
+            web("ItemsController.List", "", attribute_on("HttpGet", 12), 11),
+            web("ItemsController.Find", "find", attribute_on("Route", 15), 14),
+            web("ItemsController.Probe", "", attribute_on("HttpGet", 20), 17),
+            web("ItemsController.Probe", "", attribute_on("HttpHead", 20), 18),
+            web("ItemsController.Probe", "{id}/probe", attribute_on("Route", 20), 19),
+        ],
+    );
+
+    // `[HttpGet]` with `[Route("{id}")]` is one route, with `[HttpHead]` too two, and with
+    // `[HttpPost("x")]` two of their own; an empty template on one method lends nothing to another's
+    // (RULE-11).
+    assert_eq!(
+        read(&facts, &controllers()),
+        vec![
+            mapped("ItemsController.Get", 4, get(), Some("api/items/{id}")),
+            mapped("ItemsController.Both", 7, get(), Some("api/items")),
+            mapped("ItemsController.Both", 8, post(), Some("api/items/x")),
+            mapped("ItemsController.List", 11, get(), Some("api/items")),
+            mapped("ItemsController.Find", 14, Method::Any, Some("api/items/find")),
+            mapped("ItemsController.Probe", 19, get(), Some("api/items/{id}/probe")),
+            mapped("ItemsController.Probe", 19, head(), Some("api/items/{id}/probe")),
+        ]
+    );
+
+    // A rule that does not set it keeps each attribute's own route (RULE-8).
+    assert_eq!(
+        read(&facts, &without(controllers(), "lends")),
+        vec![
+            mapped("ItemsController.Get", 3, get(), Some("api/items")),
+            mapped("ItemsController.Get", 4, Method::Any, Some("api/items/{id}")),
+            mapped("ItemsController.Both", 7, get(), Some("api/items")),
+            mapped("ItemsController.Both", 8, post(), Some("api/items/x")),
+            mapped("ItemsController.List", 11, get(), Some("api/items")),
+            mapped("ItemsController.Find", 14, Method::Any, Some("api/items/find")),
+            mapped("ItemsController.Probe", 17, get(), Some("api/items")),
+            mapped("ItemsController.Probe", 18, head(), Some("api/items")),
+            mapped("ItemsController.Probe", 19, Method::Any, Some("api/items/{id}/probe")),
+        ]
+    );
+}
+
+#[test]
+fn overloads_are_told_apart_by_the_line_of_their_declarations() {
+    let facts = |site: fn(&str, u32) -> Site| {
+        controllers_file(
+            &[("ItemsController", 2)],
+            &[("ItemsController", "Get", 4)],
+            vec![
+                web("ItemsController", "api/items", site("Route", 2), 1),
+                web("ItemsController.Get", "", site("HttpGet", 4), 3),
+                web("ItemsController.Get", "", site("HttpGet", 8), 6),
+                web("ItemsController.Get", "{id}", site("Route", 8), 7),
+            ],
+        )
+    };
+    let unknown = |name: &str, _: u32| attribute(name);
+
+    // `[HttpGet] Get()` beside `[HttpGet] [Route("{id}")] Get(int id)` is two routes (FACT-11).
+    assert_eq!(
+        read(&facts(attribute_on), &controllers()),
+        vec![
+            mapped("ItemsController.Get", 3, get(), Some("api/items")),
+            mapped("ItemsController.Get", 7, get(), Some("api/items/{id}")),
+        ]
+    );
+
+    // A reader that does not give the line leaves every attribute of the method on one handler.
+    assert_eq!(
+        read(&facts(unknown), &controllers()),
+        vec![mapped("ItemsController.Get", 7, get(), Some("api/items/{id}"))]
+    );
+}
+
+#[test]
+fn an_empty_template_under_no_prefix_makes_no_route_where_the_rule_says_so() {
+    let facts = controllers_file(
+        &[("Plain", 2), ("Rooted", 12)],
+        &[("Plain", "List", 4), ("Plain", "Get", 8), ("Rooted", "List", 14)],
+        vec![
+            web("Plain.List", "", attribute_on("HttpGet", 4), 3),
+            web("Plain.Get", "", attribute_on("HttpGet", 8), 6),
+            web("Plain.Get", "{id}", attribute_on("Route", 8), 7),
+            web("Rooted", "", attribute_on("Route", 12), 11),
+            web("Rooted.List", "", attribute_on("HttpGet", 14), 13),
+        ],
+    );
+
+    // A type with no prefix maps no empty template, though what it lends stands; a prefix attribute given
+    // no argument is a prefix (RULE-12).
+    assert_eq!(
+        read(&facts, &controllers()),
+        vec![
+            mapped("Plain.Get", 7, get(), Some("{id}")),
+            mapped("Rooted.List", 13, get(), Some("")),
+        ]
+    );
+
+    // A rule that does not set it keeps the root path (RULE-8).
+    assert_eq!(
+        read(&facts, &without(controllers(), "needsPrefix")),
+        vec![
+            mapped("Plain.List", 3, get(), Some("")),
+            mapped("Plain.Get", 7, get(), Some("{id}")),
+            mapped("Rooted.List", 13, get(), Some("")),
+        ]
+    );
+}
+
+#[test]
+fn a_token_is_replaced_by_the_types_or_the_handlers_name_with_its_ending_trimmed() {
+    let mut facts = controllers_file(
+        &[("PartsController", 2), ("Stock", 10)],
+        &[
+            ("PartsController", "GetAsync", 5),
+            ("PartsController", "Area", 8),
+            ("Stock", "List", 12),
+        ],
+        vec![
+            web("PartsController", "api/[controller]", attribute_on("Route", 2), 1),
+            web(
+                "PartsController.GetAsync",
+                "[action]/{id}",
+                attribute_on("HttpGet", 5),
+                4,
+            ),
+            web("PartsController.Area", "[area]/x", attribute_on("HttpGet", 8), 7),
+            web("Stock", "api/[Controller]", attribute_on("Route", 10), 9),
+            web("Stock.List", "", attribute_on("HttpGet", 12), 11),
+            web("Map", "[controller]", attribute_on("HttpGet", 20), 19),
+        ],
+    );
+
+    // A method outside every type, as a top-level function.
+    facts.files[0].declarations.push(Declaration {
+        kind: SymbolKind::Member,
+        name: "Map".to_owned(),
+        namespace: Some("Acme.Web".to_owned()),
+        within: None,
+        arity: 0,
+        line: 20,
+    });
+
+    // `[controller]` takes the type's name and `[action]` the method's, each trimmed; a token is found
+    // whatever its case; a name without the ending stays whole; a token with no name to take leaves the
+    // route with no path; a bracketed text no rule names stays (RULE-13).
+    assert_eq!(
+        read(&facts, &controllers()),
+        vec![
+            mapped("PartsController.GetAsync", 4, get(), Some("api/Parts/Get/{id}")),
+            mapped("PartsController.Area", 7, get(), Some("api/Parts/[area]/x")),
+            mapped("Stock.List", 11, get(), Some("api/Stock")),
+            mapped("Map", 19, get(), None),
+        ]
+    );
+
+    // Tokens pool: a second pack's token is read in the first pack's routes (RULE-13).
+    let routes = json!({ "kind": "httpRoute", "attributes": [{ "name": "HttpGet", "method": "GET", "argument": 0 }] });
+    let tokens = json!({
+        "kind": "httpRoute",
+        "groupAttributes": [{ "name": "Route", "argument": 0 }],
+        "tokens": [{ "text": "[controller]", "from": "type", "trim": ["Controller"] }]
+    });
+
+    assert_eq!(
+        read_all(&facts, &[routes, tokens]),
+        vec![
+            mapped("PartsController.GetAsync", 4, get(), Some("api/Parts/[action]/{id}")),
+            mapped("PartsController.Area", 7, get(), Some("api/Parts/[area]/x")),
+            mapped("Stock.List", 11, get(), Some("api/Stock")),
+            mapped("Map", 19, get(), None),
+        ]
+    );
+}
+
+#[test]
+fn a_template_starting_with_a_root_marker_takes_no_prefix() {
+    let facts = controllers_file(
+        &[("ItemsController", 2)],
+        &[
+            ("ItemsController", "Health", 4),
+            ("ItemsController", "Root", 6),
+            ("ItemsController", "List", 8),
+            ("ItemsController", "Put", 10),
+        ],
+        vec![
+            web("ItemsController", "~/api/items", attribute_on("Route", 2), 1),
+            web("ItemsController.Health", "/health", attribute_on("HttpGet", 4), 3),
+            web("ItemsController.Root", "/", attribute_on("HttpGet", 6), 5),
+            web("ItemsController.List", "all", attribute_on("HttpGet", 8), 7),
+            web("ItemsController.Put", "/x", attribute_on("HttpPut", 10), 9),
+        ],
+    );
+
+    // A marker on a template drops every prefix, `/` alone being the root path; a marker on a prefix is
+    // taken off and the prefix joins (RULE-14).
+    assert_eq!(
+        read(&facts, &controllers()),
+        vec![
+            mapped("ItemsController.Health", 3, get(), Some("health")),
+            mapped("ItemsController.Root", 5, get(), Some("")),
+            mapped("ItemsController.List", 7, get(), Some("api/items/all")),
+        ]
+    );
+
+    // A rule that names none joins as before.
+    assert_eq!(
+        read(&facts, &without(controllers(), "rootMarkers")),
+        vec![
+            mapped("ItemsController.Health", 3, get(), Some("~/api/items/health")),
+            mapped("ItemsController.Root", 5, get(), Some("~/api/items")),
+            mapped("ItemsController.List", 7, get(), Some("~/api/items/all")),
+        ]
+    );
+
+    // Markers do not pool: a decorator under another rule, which names none, has its `/` joined.
+    let puts = json!({ "kind": "httpRoute", "attributes": [{ "name": "HttpPut", "method": "PUT", "argument": 0 }] });
+    assert_eq!(
+        read_all(&facts, &[controllers(), puts]),
+        vec![
+            mapped("ItemsController.Health", 3, get(), Some("health")),
+            mapped("ItemsController.Root", 5, get(), Some("")),
+            mapped("ItemsController.List", 7, get(), Some("api/items/all")),
+            mapped("ItemsController.Put", 9, put(), Some("~/api/items/x")),
+        ]
+    );
+}
+
+#[test]
+fn each_prefix_attribute_of_a_type_or_a_type_it_extends_is_a_prefix_of_its_own() {
+    let mut facts = controllers_file(
+        &[
+            ("ItemsController", 3),
+            ("BaseController", 12),
+            ("PartsController", 16),
+            ("Other", 20),
+        ],
+        &[
+            ("ItemsController", "List", 5),
+            ("PartsController", "List", 18),
+            ("Other", "List", 22),
+        ],
+        vec![
+            web("ItemsController", "api/items", attribute_on("Route", 3), 1),
+            web("ItemsController", "v2/items", attribute_on("Route", 3), 2),
+            web("ItemsController.List", "all", attribute_on("HttpGet", 5), 4),
+            web("BaseController", "api/[controller]", attribute_on("Route", 12), 11),
+            web("PartsController.List", "", attribute_on("HttpGet", 18), 17),
+            web("Other.List", "", attribute_on("HttpGet", 22), 21),
+        ],
+    );
+
+    facts.files[0].relations = vec![
+        Relation {
+            from: "Acme.Web.PartsController".to_owned(),
+            to: resolved("BaseController", "Acme.Web.BaseController"),
+            arguments: Vec::new(),
+        },
+        Relation {
+            from: "Acme.Web.Other".to_owned(),
+            to: unresolved("ControllerBase", &["Microsoft.AspNetCore.Mvc"]),
+            arguments: Vec::new(),
+        },
+    ];
+
+    // Two `Route`s are two routes; a base controller's `Route` reaches the controller that extends it, with
+    // that controller's name; a base type the reader did not resolve gives none (RULE-16).
+    assert_eq!(
+        read(&facts, &controllers()),
+        vec![
+            mapped("ItemsController.List", 4, get(), Some("api/items/all")),
+            mapped("ItemsController.List", 4, get(), Some("v2/items/all")),
+            mapped("PartsController.List", 17, get(), Some("api/Parts")),
         ]
     );
 }

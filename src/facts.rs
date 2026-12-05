@@ -214,6 +214,9 @@ pub enum Site {
         name: Target,
         /// Which of its arguments.
         position: Position,
+        /// The line of the declaration the attribute is on, where the reader gives it, which tells a
+        /// method's overloads apart (yak-graph spec FACT-11).
+        on: Option<u32>,
     },
     /// As the value assigned to a member of this name, as `CommandText`, in an assignment or an object
     /// initializer.

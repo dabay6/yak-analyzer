@@ -87,6 +87,7 @@ fn strings_of_items() -> Vec<StringUse> {
             site: Site::Attribute {
                 name: named("Route"),
                 position: Position::Index(0),
+                on: Some(3),
             },
             line: 2,
         },
@@ -116,7 +117,7 @@ fn reads_a_files_facts_of_every_kind() {
         r#""strings":[{"within":"Api.Items","value":["items/",null],"#,
         r#""site":{"argument":{"call":{"name":"MapGet"},"position":0,"#,
         r#""receiver":{"call":{"name":"MapGroup"},"strings":[{"position":0,"value":"/v1"}]}}},"line":4},"#,
-        r#"{"within":"Api.Items","value":"items","site":{"attribute":{"name":{"name":"Route"},"position":0}},"line":2},"#,
+        r#"{"within":"Api.Items","value":"items","site":{"attribute":{"name":{"name":"Route"},"position":0,"on":3}},"line":2},"#,
         r#"{"within":"Api.Items.Get","value":null,"site":{"assigned":"CommandText"},"line":7},"#,
         r#"{"within":"Api.Items","value":"x","site":{"declared":"Name"},"line":8}],"#,
         r#""relations":[{"from":"Api.Items","to":{"name":"IHandler","namespaces":["Api"],"arity":1},"#,
