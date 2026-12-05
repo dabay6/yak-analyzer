@@ -7,4 +7,4 @@ namespace Yak.Readers.Protocol;
 /// <param name="Name">The attribute.</param>
 /// <param name="Position">Which of its arguments.</param>
 /// <param name="On">The line of the declaration the attribute is on, which tells a method's overloads apart.</param>
-public sealed record AttributeSite(Target Name, Position Position, int? On = null) : Site;
+public sealed record AttributeSite(Target Name, Position Position, int? On) : Site;
