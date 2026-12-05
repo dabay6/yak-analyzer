@@ -15,8 +15,22 @@ use crate::declarations::glob_problem;
 /// The kinds of rule the analyzer knows, as a hand-off file names them (yak-graph spec RULE-1).
 pub const KINDS: [&str; 4] = ["httpRoute", "httpCall", "dispatch", "procedure"];
 
-/// The lists a route rule may name (yak-graph spec RULE-2).
-const ROUTE_FIELDS: [&str; 5] = ["calls", "attributes", "groupTypes", "groupAttributes", "groupCalls"];
+/// The lists a route rule may name, of which it names at least one (yak-graph spec RULE-2).
+const ROUTE_LISTS: [&str; 5] = ["calls", "attributes", "groupTypes", "groupAttributes", "groupCalls"];
+
+/// The fields of a route rule: its lists, and how its attribute routes are composed (yak-graph spec RULE-2,
+/// RULE-15).
+const ROUTE_FIELDS: [&str; 9] = [
+    "calls",
+    "attributes",
+    "groupTypes",
+    "groupAttributes",
+    "groupCalls",
+    "lends",
+    "needsPrefix",
+    "tokens",
+    "rootMarkers",
+];
 
 /// The lists a call rule may name (yak-graph spec RULE-3).
 const CALL_FIELDS: [&str; 4] = ["exports", "types", "files", "calls"];
@@ -62,6 +76,16 @@ pub struct Route {
     pub group_attributes: Vec<Argument>,
     /// Calls whose argument is a prefix to the routes mapped on the value they return.
     pub group_calls: Vec<Argument>,
+    /// Whether an attribute of the rule with an empty template lends its method to the templated
+    /// attributes on its method that name none (yak-graph spec RULE-11).
+    pub lends: bool,
+    /// Whether an attribute of the rule with an empty template makes no route when its method's type has
+    /// no prefix (yak-graph spec RULE-12).
+    pub needs_prefix: bool,
+    /// The tokens a template or a type's prefix may hold, each replaced by a name (yak-graph spec RULE-13).
+    pub tokens: Vec<Token>,
+    /// The texts at a template's start that make its route start from the root (yak-graph spec RULE-14).
+    pub root_markers: Vec<String>,
 }
 
 /// Which string uses are request paths (yak-graph spec RULE-3).
@@ -140,6 +164,26 @@ pub enum Joins {
     Namespace,
     /// Those mapped in types declared within the group type's body.
     Nested,
+}
+
+/// A token a route template or prefix may hold, replaced by a name (yak-graph spec RULE-13).
+#[derive(Debug, PartialEq)]
+pub struct Token {
+    /// The token's text, as `[controller]`, found ignoring letter case.
+    pub text: String,
+    /// Where the name that replaces it comes from.
+    pub from: Source,
+    /// The endings to take off that name, in order: the first it ends with is taken off.
+    pub trim: Vec<String>,
+}
+
+/// Where a token's name comes from (yak-graph spec RULE-13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The simple name of the type the route is mapped in.
+    Type,
+    /// The simple name of the method the route's attribute is on.
+    Handler,
 }
 
 /// An export or a type whose string values are paths, with the HTTP method they mean.
@@ -236,17 +280,18 @@ impl Name {
 pub struct Refusal {
     /// What is wrong with the rule.
     pub why: String,
-    /// Whether the rule's kind is one this analyzer does not know, which a newer analyzer may.
+    /// Whether the rule's kind, or a field of it, is one this analyzer does not know, which a newer
+    /// analyzer may.
     pub newer: bool,
 }
 
 impl Refusal {
-    /// Where a person changes the rule: in the pack, or, for a kind the analyzer does not know, also by
-    /// the update that brings a newer analyzer.
+    /// Where a person changes the rule: in the pack, or, for a kind or a field the analyzer does not know,
+    /// also by the update that brings a newer analyzer.
     pub const fn fix(&self) -> &'static str {
         if self.newer {
-            "change it in the pack, or, if the kind is newer than this analyzer, update the analyzer's version \
-             pinned in the pack"
+            "change it in the pack, or, if the kind or a field of it is newer than this analyzer, update the \
+             analyzer's version pinned in the pack"
         } else {
             "change it in the pack"
         }
@@ -256,11 +301,12 @@ impl Refusal {
 /// Reads one rule that the pack named states, from its object in the hand-off file.
 pub fn read(pack: &str, rule: &Map<String, Value>) -> Result<Rule, Refusal> {
     let refused = |why: String| Refusal { why, newer: false };
-    let kind = match required_text(rule, "kind").map_err(refused)? {
-        "httpRoute" => route(rule).map(Kind::Route),
-        "httpCall" => call(rule).map(Kind::Call),
-        "dispatch" => dispatch(rule).map(Kind::Dispatch),
-        "procedure" => procedure(rule).map(Kind::Procedure),
+    let kind = required_text(rule, "kind").map_err(refused)?;
+    let fields: &[&str] = match kind {
+        "httpRoute" => &ROUTE_FIELDS,
+        "httpCall" => &CALL_FIELDS,
+        "dispatch" => &DISPATCH_FIELDS,
+        "procedure" => &PROCEDURE_FIELDS,
         other => {
             return Err(Refusal {
                 why: format!(
@@ -270,6 +316,16 @@ pub fn read(pack: &str, rule: &Map<String, Value>) -> Result<Rule, Refusal> {
                 newer: true,
             });
         }
+    };
+
+    // A field the kind does not have may be one a newer analyzer reads (yak-graph spec RULE-15).
+    only(rule, kind, fields).map_err(|why| Refusal { why, newer: true })?;
+
+    let kind = match kind {
+        "httpRoute" => route(rule).map(Kind::Route),
+        "httpCall" => call(rule).map(Kind::Call),
+        "dispatch" => dispatch(rule).map(Kind::Dispatch),
+        _ => procedure(rule).map(Kind::Procedure),
     }
     .map_err(refused)?;
 
@@ -279,20 +335,28 @@ pub fn read(pack: &str, rule: &Map<String, Value>) -> Result<Rule, Refusal> {
     })
 }
 
-/// A route rule's lists (yak-graph spec RULE-2).
+/// A route rule's lists, and how its attribute routes are composed (yak-graph spec RULE-2, RULE-11 to
+/// RULE-15).
 fn route(rule: &Map<String, Value>) -> Result<Route, String> {
-    only(rule, "httpRoute", &ROUTE_FIELDS)?;
-
     let route = Route {
         calls: entries(rule, "calls", mapped)?,
         attributes: entries(rule, "attributes", mapped)?,
         group_types: entries(rule, "groupTypes", group_type)?,
         group_attributes: entries(rule, "groupAttributes", argument)?,
         group_calls: entries(rule, "groupCalls", argument)?,
+        lends: flag(rule, "lends")?,
+        needs_prefix: flag(rule, "needsPrefix")?,
+        tokens: entries(rule, "tokens", token)?,
+        root_markers: filled(rule, "rootMarkers")?,
     };
+    let names_no_list = route.calls.is_empty()
+        && route.attributes.is_empty()
+        && route.group_types.is_empty()
+        && route.group_attributes.is_empty()
+        && route.group_calls.is_empty();
 
-    if route == Route::default() {
-        Err(none_named("httpRoute", &ROUTE_FIELDS))
+    if names_no_list {
+        Err(none_named("httpRoute", &ROUTE_LISTS))
     } else {
         Ok(route)
     }
@@ -300,8 +364,6 @@ fn route(rule: &Map<String, Value>) -> Result<Route, String> {
 
 /// A call rule's lists (yak-graph spec RULE-3).
 fn call(rule: &Map<String, Value>) -> Result<Call, String> {
-    only(rule, "httpCall", &CALL_FIELDS)?;
-
     let call = Call {
         exports: entries(rule, "exports", valued)?,
         types: entries(rule, "types", valued)?,
@@ -319,8 +381,6 @@ fn call(rule: &Map<String, Value>) -> Result<Call, String> {
 /// A dispatch rule's handler type, its message's position, and its sending and handling names
 /// (yak-graph spec RULE-4).
 fn dispatch(rule: &Map<String, Value>) -> Result<Dispatch, String> {
-    only(rule, "dispatch", &DISPATCH_FIELDS)?;
-
     let handler = name_of(rule, "handler")?;
     let message = rule
         .get("message")
@@ -367,8 +427,6 @@ fn dispatch(rule: &Map<String, Value>) -> Result<Dispatch, String> {
 
 /// A procedure rule's lists (yak-graph spec RULE-5).
 fn procedure(rule: &Map<String, Value>) -> Result<Procedure, String> {
-    only(rule, "procedure", &PROCEDURE_FIELDS)?;
-
     let procedure = Procedure {
         calls: entries(rule, "calls", argument)?,
         members: entries(rule, "members", marked)?,
@@ -514,6 +572,49 @@ fn marker(entry: &Map<String, Value>) -> Result<Name, String> {
     only_in(entry, &["marker"])?;
 
     name_of(entry, "marker")
+}
+
+/// A token a route template or prefix may hold, with where its name comes from and the endings to take
+/// off it.
+fn token(entry: &Map<String, Value>) -> Result<Token, String> {
+    only_in(entry, &["text", "from", "trim"])?;
+
+    let text = required_text(entry, "text")?.to_owned();
+    let from = match required_text(entry, "from")? {
+        "type" => Source::Type,
+        "handler" => Source::Handler,
+        _ => return Err("`from` must be `type` or `handler`".to_owned()),
+    };
+
+    Ok(Token {
+        text,
+        from,
+        trim: filled(entry, "trim")?,
+    })
+}
+
+/// A field that is `true` or `false`, which is `false` when the rule leaves it out.
+fn flag(rule: &Map<String, Value>, field: &str) -> Result<bool, String> {
+    match rule.get(field) {
+        None => Ok(false),
+        Some(written) => written
+            .as_bool()
+            .ok_or_else(|| format!("`{field}` must be `true` or `false`")),
+    }
+}
+
+/// A list of text that is not empty, which is empty when the rule or entry leaves it out.
+fn filled(entry: &Map<String, Value>, field: &str) -> Result<Vec<String>, String> {
+    texts(entry, field)?
+        .into_iter()
+        .map(|text| {
+            if text.is_empty() {
+                Err(format!("`{field}` must be a list of text that is not empty"))
+            } else {
+                Ok(text.to_owned())
+            }
+        })
+        .collect()
 }
 
 /// Refuses a field an entry does not have.
