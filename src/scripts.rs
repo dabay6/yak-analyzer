@@ -16,10 +16,12 @@ use std::thread;
 
 use crate::duplication::Lens;
 use crate::files::{File, Kind};
+use crate::forms::{self, DIGEST};
 use crate::imports::{self, Broken, Read};
 use crate::notice::Notice;
 use crate::pages::{self, Skipped};
 use crate::stop::Stop;
+use crate::styles;
 use crate::timings::Stages;
 use crate::tree::Tree;
 
@@ -33,6 +35,12 @@ pub struct Scripts {
     /// Under a store's reading, each file that could not be read or does not parse, by its path, with
     /// why (yak-graph spec FACT-5).
     pub unparsed: BTreeMap<String, String>,
+    /// The notices for the Vue template and style blocks passed over, which only duplication gives
+    /// (duplication in Vue templates and CSS spec READ-3, READ-4).
+    pub blocks: Vec<Notice>,
+    /// The digest of the text of each Vue component read where duplication is looked for, by its path
+    /// (duplication in Vue templates and CSS spec TELL-4).
+    pub texts: BTreeMap<String, [u8; DIGEST]>,
 }
 
 /// What a reading is for, which decides what a file that does not parse does and whether the facts the
@@ -67,12 +75,20 @@ enum Unread {
 /// the files (spec TIME-2, TIME-2b; parallel reading spec CLOCK-1).
 ///
 /// With a lens, each script's and Vue block's statement lists are read through it (duplication spec
-/// COPY-4, COPY-5). Under a store's reading, a file that cannot be read or does not parse is kept apart
-/// instead (yak-graph spec FACT-5).
+/// COPY-4, COPY-5), and each Vue component's style blocks are read, its text's digest kept, and what
+/// they pass over named in notices of their own; a generated component's are neither kept nor named,
+/// since it holds no copy (duplication in Vue templates and CSS spec READ-2 to READ-5, TELL-4). Under a
+/// store's reading, a file that cannot be read or does not parse is kept apart instead (yak-graph spec
+/// FACT-5).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a reading's inputs are independent of one another, and the mode joined them in the merge of the duplication and yak-graph work"
+)]
 pub fn read(
     tree: &Tree,
     files: &[File],
     data: &BTreeSet<String>,
+    generated: &BTreeSet<String>,
     lens: Option<&Lens>,
     mode: Mode,
     notices: &mut Vec<Notice>,
@@ -99,9 +115,32 @@ pub fn read(
             None => stages.time("scriptsRead", || tree.read(&file.path)),
         };
 
+        let looking = lens.is_some() && !generated.contains(&file.path);
+
+        if looking
+            && matches!(file.kind, Kind::Vue)
+            && let Ok(bytes) = &bytes
+        {
+            let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+
+            scripts.texts.insert(file.path.clone(), forms::text_digest(text));
+        }
+
         match stages.time("scriptsParse", || one(file, bytes, lens, mode == Mode::Store)) {
             Ok((read, skipped)) => {
-                notices.extend(skipped.into_iter().map(|each| passed_over(&file.path, each)));
+                for each in skipped {
+                    let looked = matches!(each, Skipped::Block { .. } | Skipped::Unreadable { .. });
+                    let notice = passed_over(&file.path, each);
+
+                    if looked {
+                        if looking {
+                            scripts.blocks.push(notice);
+                        }
+                    } else {
+                        notices.push(notice);
+                    }
+                }
+
                 scripts.read.insert(file.path.clone(), read);
             }
             Err(Unread::Gone) => {
@@ -208,7 +247,8 @@ fn ahead(
     slots.into_iter().map(|slot| slot.into_inner().ok().flatten()).collect()
 }
 
-/// The notice for what a reader passed over (spec PARSE-3, PARSE-4).
+/// The notice for what a reader passed over (spec PARSE-3, PARSE-4; duplication in Vue templates and
+/// CSS spec READ-3, READ-4).
 fn passed_over(path: &str, skipped: Skipped) -> Notice {
     match skipped {
         Skipped::Language { line, language } => Notice::new(
@@ -225,6 +265,22 @@ fn passed_over(path: &str, skipped: Skipped) -> Notice {
             format!(
                 "Line {line} begins like an `import` or `export` statement and does not parse as one, so it is \
                  read as text."
+            ),
+        ),
+        Skipped::Block { name, line, language } => Notice::new(
+            "vue-block-not-read",
+            Some(path.to_owned()),
+            format!(
+                "The {name} block on line {line} is in the language `{language}`, which the analyzer does not \
+                 read, so it is not looked at for duplication."
+            ),
+        ),
+        Skipped::Unreadable { name, line, at, why } => Notice::new(
+            styles::UNREADABLE,
+            Some(path.to_owned()),
+            format!(
+                "The {name} block on line {line} can't be read from line {at}, where {why}, so it is not looked \
+                 at for duplication."
             ),
         ),
     }

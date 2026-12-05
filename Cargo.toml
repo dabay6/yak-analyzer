@@ -1,6 +1,6 @@
 [package]
 name = "yak-analyzer"
-version = "0.14.0"
+version = "0.16.0"
 edition = "2024"
 description = "A static analyzer for TypeScript and JavaScript, built for yakshaver"
 license = "MIT"
@@ -90,6 +90,30 @@ path = "tests/store.rs"
 [[test]]
 name = "proof"
 path = "tests/proof.rs"
+
+[[test]]
+name = "pieces"
+path = "tests/pieces.rs"
+
+[[test]]
+name = "stylesheets"
+path = "tests/stylesheets.rs"
+
+[[test]]
+name = "style-blocks"
+path = "tests/style-blocks.rs"
+
+[[test]]
+name = "rules-base"
+path = "tests/rules-base.rs"
+
+[[test]]
+name = "templates"
+path = "tests/templates.rs"
+
+[[test]]
+name = "markup-base"
+path = "tests/markup-base.rs"
 
 [dependencies]
 # Parse scripts into syntax trees, walk them, and tie each reference to the binding it names

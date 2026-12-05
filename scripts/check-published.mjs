@@ -1,15 +1,17 @@
 /**
  * Installs each release made on this commit by its name and version from npmjs.com into a new folder, as a
  * user's npm will, and reads back what it answers: the analyzer's launcher its version (spec PUB-9), and a
- * reader's build, started with `dotnet` as the hand-off file starts it, its `hello` (yak-graph spec VERS-2). It
- * then reads from npmjs.com that each package it installed carries provenance at that version (spec PUB-15). It
- * needs no secret, and the .NET runtime for a reader.
+ * reader's build, started with `dotnet` as the hand-off file starts it, its `hello` (yak-graph spec VERS-2). While
+ * npmjs.com has not caught up with the publish, each install is tried again for up to 15 minutes, as
+ * `lib/published.mjs` decides (spec WAIT-1 to WAIT-12). It then reads from npmjs.com that each package it installed
+ * carries provenance at that version (spec PUB-15). It needs no secret, and the .NET runtime for a reader.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { INSTALL_ARGS, waitForInstall } from './lib/published.mjs';
 import { BUILD, READERS } from './lib/readers.mjs';
 import {
   fail,
@@ -25,43 +27,65 @@ import {
   thisCommit,
 } from './lib/run.mjs';
 
-/** How many times, half a minute apart, the install is tried while npmjs.com catches up with a publish. */
-const TRIES = 10;
-
 /** The messages a reader is sent: the analyzer's `hello`, then the end of the session (yak-graph spec PROTO-3). */
 const SESSION = '{"type":"hello","protocols":[1]}\n{"type":"shutdown"}\n';
 
 /**
- * Installs a package by its name and version into a new folder, and hands the folder to a check, which says
- * what is wrong, if anything. The folder is removed afterwards.
+ * Installs a package by its name and version into a new folder, trying again while npmjs.com catches up with the
+ * publish (spec WAIT-1 to WAIT-12), and hands the folder of the try that brought what it needs to a check, which says
+ * what is wrong, if anything. Each try's folder is removed, that one after the check.
  *
  * @param {string} name - The package.
  * @param {string} version - Its version.
+ * @param {string} needed - The package an install must bring: the platform package for the analyzer, the package
+ *   itself for a reader.
  * @param {(folder: string) => string | undefined} check - What to check in the folder it is installed in.
  * @returns {string | undefined} What went wrong, if anything did.
  */
-const installed = (name, version, check) => {
-  const folder = mkdtempSync(join(tmpdir(), 'yak-analyzer-published-'));
+const installed = (name, version, needed, check) => {
+  /** The folder of the try whose install brought what is needed, once one has. */
+  let folder;
 
-  try {
-    // The folder needs a manifest of its own, or npm installs into the nearest folder above that has one.
-    writeFileSync(join(folder, 'package.json'), '{"private":true}\n');
+  const waited = waitForInstall({
+    attempt: () => {
+      const into = mkdtempSync(join(tmpdir(), 'yak-analyzer-published-'));
 
-    let done = false;
+      // The folder needs a manifest of its own, or npm installs into the nearest folder above that has one.
+      writeFileSync(join(into, 'package.json'), '{"private":true}\n');
 
-    for (let i = 0; i < TRIES && !done; i += 1) {
-      if (i > 0) {
-        sleep(30);
+      const done = npm('npm', [...INSTALL_ARGS, `${name}@${version}`], { cwd: into });
+      const stderr = done.stderr ?? '';
+
+      process.stdout.write(done.stdout ?? '');
+      process.stderr.write(stderr);
+
+      const hasPlatform = done.status === 0 && existsSync(join(into, 'node_modules', needed));
+
+      if (hasPlatform) {
+        folder = into;
+      } else {
+        rmSync(into, { force: true, recursive: true });
       }
 
-      done =
-        npm('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', REGISTRY, `${name}@${version}`], {
-          cwd: folder,
-          stdio: 'inherit',
-        }).status === 0;
-    }
+      return { hasPlatform, status: done.status, stderr };
+    },
+    now: () => {
+      return Date.now() / 1000;
+    },
+    platform: needed,
+    say: (line) => {
+      console.log(line);
+    },
+    sleep,
+    wanted: `${name}@${version}`,
+  });
 
-    return done ? check(folder) : `npm could not install ${name}@${version} from npmjs.com`;
+  if (folder === undefined) {
+    return waited.message;
+  }
+
+  try {
+    return check(folder);
   } finally {
     rmSync(folder, { force: true, recursive: true });
   }
@@ -113,11 +137,7 @@ if (here.some(({ dirs }) => dirs.includes(MAIN_DIR))) {
   /** The line the binary prints for its version (spec BIN-1). */
   const expected = `yak-analyzer ${version}\n`;
 
-  const problem = installed(name, version, (folder) => {
-    if (!existsSync(join(folder, 'node_modules', platform))) {
-      return `npm installed ${name}@${version} without ${platform}`;
-    }
-
+  const problem = installed(name, version, platform, (folder) => {
     // yak starts a tool by running its `bin` file with Node, through no wrapper script.
     const answered = spawnSync(process.execPath, [join(folder, 'node_modules', name, bin['yak-analyzer']), '--version'], {
       encoding: 'utf8',
@@ -144,7 +164,7 @@ for (const { assembly, dir } of READERS) {
     continue;
   }
 
-  const problem = installed(name, version, (folder) => {
+  const problem = installed(name, version, name, (folder) => {
     const started = spawnSync('dotnet', [join(folder, 'node_modules', name, BUILD, `${assembly}.dll`)], {
       encoding: 'utf8',
       input: SESSION,

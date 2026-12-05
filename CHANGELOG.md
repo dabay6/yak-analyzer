@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.16.0](https://github.com/dabay6/yak-analyzer/compare/v0.15.0...v0.16.0) (2026-12-03)
+
+
+### Features
+
+* **duplication:** compare groups of markup with the base ([fb42f0a](https://github.com/dabay6/yak-analyzer/commit/fb42f0a201c157301cece33b4669361d2c0de91e))
+* **duplication:** compare groups of rules with the base ([18eaaf4](https://github.com/dabay6/yak-analyzer/commit/18eaaf4f4ebf497b35e09432c0d9c84247525b64))
+* **duplication:** find copied markup in Vue templates ([5150469](https://github.com/dabay6/yak-analyzer/commit/5150469061800db2b27bf6c0f57a9eb0222ffbb8))
+* **duplication:** find copied rules in stylesheets and Vue style blocks ([901530b](https://github.com/dabay6/yak-analyzer/commit/901530bd0179bdb4ab7a20716dbe995148d4d769))
+* **duplication:** find groups of copied markup in Vue templates ([6e04e14](https://github.com/dabay6/yak-analyzer/commit/6e04e14b2b40c29a1c53492e01816d68313d9b52))
+* **duplication:** find groups of copied rules in stylesheets ([8496c83](https://github.com/dabay6/yak-analyzer/commit/8496c831663bf008feec29b4a9935e224a255726))
+* **duplication:** read the rules of Vue components' plain-CSS style blocks ([d8e9034](https://github.com/dabay6/yak-analyzer/commit/d8e9034ff1db84d467fc3202d459137d57e27b00))
+* **scripts:** compare groups of pieces in a duplication sample, and count markup and rules ([420799e](https://github.com/dabay6/yak-analyzer/commit/420799edbc941f7b149bdb6b793e68e45b9158c8))
+
+
+### Bug Fixes
+
+* **duplication:** keep where white space parts tokens in an unknown at-rule's block ([a2e82c1](https://github.com/dabay6/yak-analyzer/commit/a2e82c11b6f390fb0752ad3c2f70e65b9cafb52c))
+* **duplication:** leave generated components' style blocks unnamed ([1fc9dd7](https://github.com/dabay6/yak-analyzer/commit/1fc9dd74c9b48287336264d96491ae3d6c03b127))
+* **duplication:** read a hex escape's trailing white space into its name ([ce2999e](https://github.com/dabay6/yak-analyzer/commit/ce2999e3fcd9c089675f3de7ac2ac3daa9389c58))
+* **duplication:** read line endings as LF in a file's text digest ([152f2dd](https://github.com/dabay6/yak-analyzer/commit/152f2dd7fb26bebf92d699ccfe7e73e689f4cd49))
+
+## [0.15.0](https://github.com/dabay6/yak-analyzer/compare/v0.14.0...v0.15.0) (2026-12-01)
+
+
+### Features
+
+* **duplication:** find repeated pieces inside statements ([1872da9](https://github.com/dabay6/yak-analyzer/commit/1872da93e64352319851e8b31761cf252c0886f7))
+* **duplication:** find repeated pieces inside statements ([1806aa9](https://github.com/dabay6/yak-analyzer/commit/1806aa904a6e91b0c65f7e9bf00e6bea9f6c99ec))
+* **scripts:** add a script that runs a duplication sample again ([179ae13](https://github.com/dabay6/yak-analyzer/commit/179ae13a325f8c2ec7737f5d24870c6747ffe1ba))
+
+
+### Bug Fixes
+
+* **duplication:** place a JSX text child on the lines it renders ([805c9de](https://github.com/dabay6/yak-analyzer/commit/805c9debac8c5694829e0cdd9d37efcc544f0b67))
+* **scripts:** compare groups of pieces with the run before ([d337569](https://github.com/dabay6/yak-analyzer/commit/d33756904fc787ef646100c15c2eac6d650e8b24))
+* **scripts:** refuse a run again that moves a judged group's key ([26dcc58](https://github.com/dabay6/yak-analyzer/commit/26dcc5828b6efcbf7edf4f39ed27967abdc01a67))
+* **scripts:** refuse an evidence count that is not a whole number ([0619782](https://github.com/dabay6/yak-analyzer/commit/0619782a6ecf8256f4ede5ccd25fb18d638b062c))
+
 ## [0.14.0](https://github.com/dabay6/yak-analyzer/compare/v0.13.0...v0.14.0) (2026-11-28)
 
 

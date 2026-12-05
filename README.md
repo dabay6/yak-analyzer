@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/yak-mark-dark.svg">
+    <img src="docs/brand/logo/yak-mark-light.svg" alt="yak-analyzer logo: a yak's head with a magnifying glass over its face" width="160">
+  </picture>
+</p>
+
 # yak-analyzer
 
 A static analyzer for TypeScript and JavaScript, and through reader programs for other
@@ -82,9 +89,11 @@ the Model Context Protocol (MCP).
   the file is trusted as yakshaver's tool installs are.
 - **SARIF 2.1.0** is its report format.
 - **Shipped through npm:** one main package and one package per platform holding the binary.
-- **TypeScript and JavaScript itself, other languages through readers.** It reads syntax, scopes
-  and imports; it is not type-aware. A reader program, such as the C# and SQL readers in
-  `readers/`, reads its own language's files and hands the facts over a protocol of their own.
+- **TypeScript and JavaScript,** and for duplication Vue template markup and plain CSS too: Vue
+  components' templates, stylesheets, and Vue components' plain-CSS style blocks. It reads syntax,
+  scopes and imports; it is not type-aware. Other languages come through readers: a reader program,
+  such as the C# and SQL readers in `readers/`, reads its own language's files and hands the facts
+  over a protocol of their own.
 
 ## What it will not do
 
@@ -99,4 +108,5 @@ repository, which is not public yet. Until it is, this README is the public summ
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The logo and the other images in `docs/brand/` are not covered by it: the terms
+for them are in [docs/brand/NOTICE.md](docs/brand/NOTICE.md).

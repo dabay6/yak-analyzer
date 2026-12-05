@@ -139,8 +139,8 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
   person or an agent, and its name, options and document are a draft until the analyzer's stage 5
   releases it as an MCP tool.
 - `yak-analyzer duplication` reads the project as `audit` does and prints one JSON document: the
-  settings the declarations give duplication, each group of copies with its size, its copies and the
-  fingerprint of its finding, and the notices.
+  settings the declarations give duplication, each group of copies with its kind, its size, its copies
+  and the fingerprint of its finding, and the notices.
   `yak-analyzer duplication --hand-off <file> --all` reads with the hand-off file's declarations and
   lists the groups a person accepted too. A command line it refuses exits 2. yak never runs it: it is
   for a person or an agent, and its name, options and document are a draft until the analyzer's
@@ -181,8 +181,14 @@ are fixed, and a change that breaks them raises the interface version.
 Duplication adds to interface version 1 and breaks nothing in it: the rule name `duplication`; the
 unit of `duplicationMinimum`, tokens, which no pack declared before; the keys
 `duplicationMinimumLines`, `duplicationCopies`, `duplicationIgnore`, `duplicationTestCallees` and
-`duplicationAccepted`; and a `duplication` finding's property bag, `duplication`: `tokens`, `lines`
-and `copies`, each copy's `path`, `startLine` and `endLine`, in the order of the finding's locations.
+`duplicationAccepted`; and a `duplication` finding's property bag, `duplication`: `tokens`, `lines`,
+`kind`, `length` and `copies`, each copy's `path`, `startLine` and `endLine`, in the order of the
+finding's locations. A copy is a run of statements, a run of pieces, an object literal's properties
+or a JSX element's children, a run of markup in a Vue component's template, or a run of CSS rules,
+in a stylesheet or a Vue component's plain-CSS style block, and `kind` says which: `statements`,
+`properties`, `children`, `markup` or `rules`, a set a later release may add words to; `length`
+counts the statements, pieces, markup items or rules in each copy.
+`duplicationIgnore` loosens runs of statements only.
 The property bag's names, and the form of a run that a group's fingerprint is made from, which is part
 of the fingerprint scheme, are a draft until the swap: from then, a change that breaks either raises
 the interface version, and a change to the form stops every accepted group and recorded reason from

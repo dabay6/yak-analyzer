@@ -124,9 +124,16 @@ pub fn printed(mut reading: Reading, base: Option<Base>) -> String {
         let compared = inherit::mark(&reading, &mut found, &base);
 
         reading.notices.extend(compared);
-        reading
-            .notices
-            .extend(base.reading.notices.into_iter().map(Notice::of_base));
+        // The base's notices for a template, style block or stylesheet passed over are its duplication's
+        // (duplication in Vue templates and CSS spec READ-3, READ-4).
+        reading.notices.extend(
+            base.reading
+                .notices
+                .into_iter()
+                .chain(base.reading.scripts.blocks)
+                .chain(base.reading.sheets.unread)
+                .map(Notice::of_base),
+        );
     }
 
     let mut document = json!({
@@ -185,13 +192,16 @@ fn result(finding: &Finding) -> Value {
         result["properties"] = json!({ "complexity": bag(detail) });
     }
 
-    // A duplication finding's copies are its locations, in their order (duplication spec DUP-3).
+    // A duplication finding's copies are its locations, in their order, with the kind of its runs and
+    // their length (duplication spec DUP-3; inside statements spec TELL-2).
     if let Some(group) = &finding.group {
         result["properties"] = json!({ "duplication": {
             "copies": std::iter::once(&finding.location)
                 .chain(&finding.related)
                 .map(|copy| json!({ "endLine": copy.end_line, "path": copy.path, "startLine": copy.line }))
                 .collect::<Vec<Value>>(),
+            "kind": group.kind.word(),
+            "length": group.length,
             "lines": group.lines,
             "tokens": group.tokens,
         } });

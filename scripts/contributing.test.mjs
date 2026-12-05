@@ -35,6 +35,7 @@ test('the guide names the commands, and says how a fixture is written and run (s
     '`yak-analyzer complexity` reads the project as `audit` does',
     '`yak-analyzer complexity --hand-off <file> --all`',
     '`yak-analyzer duplication` reads the project as `audit` does',
+    'each group of copies with its kind, its size, its copies',
     '`yak-analyzer duplication --hand-off <file> --all`',
     'not part of the interface\nversion',
     '## Fixtures',
@@ -45,7 +46,7 @@ test('the guide names the commands, and says how a fixture is written and run (s
   }
 });
 
-test('the guide says what interface version 1 covers, and that a change that breaks it raises the number (comparison spec FREEZE-1; complexity spec VER-1; duplication spec VERS-1)', () => {
+test('the guide says what interface version 1 covers, and that a change that breaks it raises the number (comparison spec FREEZE-1; complexity spec VER-1; duplication spec VERS-1; Vue templates and CSS spec TELL-6)', () => {
   for (const said of [
     'Interface version 1 covers',
     '`entries`, `data`, `generated`, `internal`',
@@ -62,6 +63,13 @@ test('the guide says what interface version 1 covers, and that a change that bre
     '`duplicationMinimumLines`, `duplicationCopies`, `duplicationIgnore`, `duplicationTestCallees` and',
     'a `duplication` finding\'s property bag, `duplication`',
     'each copy\'s `path`, `startLine` and `endLine`',
+    '`kind`, `length` and `copies`',
+    'A copy is a run of statements, a run of pieces',
+    'a run of markup in a Vue component\'s template, or a run of CSS rules,',
+    'in a stylesheet or a Vue component\'s plain-CSS style block, and `kind` says which: `statements`,',
+    '`properties`, `children`, `markup` or `rules`, a set a later release may add words to',
+    'counts the statements, pieces, markup items or rules in each copy.',
+    '`duplicationIgnore` loosens runs of statements only.',
     'the form of a run that a group\'s fingerprint is made from, which is part',
   ]) {
     assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);

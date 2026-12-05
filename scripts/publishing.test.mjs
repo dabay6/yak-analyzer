@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
 import { READERS } from './lib/readers.mjs';
-import { MAIN_DIR, manifest, PACKAGE_DIRS, PUBLISHER, REGISTRY, releaseLines, RELEASES, ROOT, TARGETS } from './lib/run.mjs';
+import { MAIN_DIR, manifest, npm, PACKAGE_DIRS, PUBLISHER, REGISTRY, releaseLines, RELEASES, ROOT, TARGETS } from './lib/run.mjs';
 
 /** The script that publishes, and tries the publishing. */
 const SCRIPT = join(ROOT, 'scripts', 'dry-run-publish.mjs');
@@ -75,6 +75,22 @@ test("each release's line names only the packages of that release the run publis
     'Published to npm by one run of the job: @dabay6/yak-reader-csharp. A token was stored for this run, so it does not show which way npm took.'
   );
   assert.deepEqual(releaseLines(new Map(), false), {});
+});
+
+test('no package ships a brand file: no image, nothing from docs/brand and no brand notice (yak-brand LIC-3)', () => {
+  for (const dir of PACKAGE_DIRS) {
+    const packed = npm('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: dir });
+
+    assert.equal(packed.status, 0, `${basename(dir)}: ${packed.stderr}`);
+
+    const paths = JSON.parse(packed.stdout)[0].files.map(({ path }) => path);
+
+    assert.ok(paths.includes('package.json'), basename(dir));
+
+    for (const path of paths) {
+      assert.doesNotMatch(path, /(?:^|\/)(?:docs|brand)\/|\.(?:svg|png|ico)$|NOTICE/iu, `${basename(dir)} ships ${path}`);
+    }
+  }
 });
 
 test('the targets are the folders under npm/platforms', () => {
