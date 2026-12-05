@@ -1149,10 +1149,10 @@ is the cause:
 | A real call that chooses between two constant paths, as `client.get(external ? Uri.items.external : Uri.items.all)` | 6 | FACT-12 |
 | A mock server's handler in a test, as `http.post(…)`, caught by a rule that must name bare `post` because the real upload is written `client.extend({ … }).post(…)` | about 22 | RULE-19 |
 
-The analyzer's change cuts none of them alone. The 68 are cut only by a rule naming the helper as a
+The 6 are cut by the analyzer's change alone, since the rule already names the call. The 68 are cut only by a rule naming the helper as a
 format (RULE-17), and the 22 only by a rule naming the chained call with its namespace in place of
 bare `post` (RULE-19); no rule the first slice owes (OWED-2) names either, since the helper and the
-client's names are a project's own. The 6 are cut with no rule change. The 22 are the mock handlers that matched no
+client's names are a project's own. The 22 are the mock handlers that matched no
 route and so were listed; the same kind of handler matching a real route made a link instead, which
 is where the 150 links below come from.
 
@@ -1201,8 +1201,11 @@ as an argument of another call, the **outer call**.
   built-in reader already follows a name, a member or a part of a value, which it stops at a fixed
   depth (32 steps, `DEPTH` in `src/strings.rs`) so that names bound to each other in a circle end; a branch past it is one use of no value,
   as before. A conditional inside a template or a concatenation is a part known only at run time, as
-  before. The built-in reader reports it; the protocol already carries several uses at one place, so
-  it adds nothing (VERS-1). Amends FACT-4. Owner's choice: each branch links as it would alone, and a
+  before. A read of an import whose exported `const` is a conditional gives one use for each of its
+  branches' values, as a name bound once does, where FACT-10 today keeps one value for each symbol
+  and would give the first branch's value alone, a link that looks exact and is half the answer.
+  The built-in reader reports it; the protocol already carries several uses at one place, so
+  it adds nothing (VERS-1). Amends FACT-4 and FACT-10. Owner's choice: each branch links as it would alone, and a
   call end matching two routes through two branches is two links, not one ambiguous link. Session's
   call: the C# reader is unchanged, since no C# call end in the motivating repositories chose its
   path or procedure by a conditional; and no limit of its own is added, since the run found only
@@ -1215,28 +1218,35 @@ as an argument of another call, the **outer call**.
   helper's argument names the outer helper as its outer call, and that site names no outer call of
   its own. The built-in reader reports it, and the protocol adds it as an optional field of an
   argument site (VERS-1), under a name of its own, since `outer` already names a receiver's
-  receiver. The C# reader does not report it, so a format matches only in files the
+  receiver. The outer argument's own use of no value, the helper call's result, also names the helper
+  call (its name, as FACT-1 gives a call's), so that RULE-17 can tell it apart without pairing the two
+  uses by place: a string use carries only its line, which differs between them in a call written
+  over several lines. A helper call bound to a name and then passed is not read through: its result
+  is a use of no value naming no helper, as before. The C# reader does not report it, so a format matches only in files the
   built-in reader reads. Amends FACT-1. Session's call: the helper's argument is
   already a string use with its value worked out across files (FACT-10), so naming the outer call
   beside it reuses that work, where a value of its own for the outer argument would not.
 - **RULE-17** An HTTP call rule may name **formats**: helper calls, each a name and an argument
   position, whose result is a path built from that argument. A string use at that position of a
   helper call the rule names, when the helper call is passed at the argument position the same rule
-  names for a call (FACT-13), is a call end of that call, with its method, as if the string were the
-  outer call's argument; the outer argument's own use of no value then makes no call end. When the helper's argument at that
-  position is no string use, no call end is made from it, and the outer argument stays a call end of
-  no value, as before. The
+  names for a call (FACT-13), is a call end of that call, with its method and the use's value, as if
+  it were the outer call's argument: an exact path when the value is a constant or a template, a call
+  end of no value when it is a run-time value. The outer argument's own use of no value, naming a
+  helper the rule names as a format (FACT-13), then makes no call end, so each such call makes one
+  end, from the helper's argument. A helper call with no argument at that position makes no end. The
   helper's other arguments are not read and nothing is put in the string: its placeholders, as `{0}`
   in `items/{0}`, stay in the path, and LINK-2 reads each as a parameter. A helper call the rule
   does not name leaves the outer argument a call end of no value, as before. Amends RULE-3. Owner's
   choice: the analyzer names no helper (RULE-1); an organization's pack names its own.
 - **RULE-19** A rule's call name with a namespace (RULE-1), a dotted name, also matches a call with a
-  receiver chain (FACT-1) whose **chained name** is that name, or ends with a dot and that name, as
-  RULE-10 compares full names. The chained name is the names of the chain's calls, from the call the
-  chain starts with to the call itself, joined by dots: the first call by its whole name, and each call after it by the last part of its
+  receiver chain (FACT-1) whose **chained name** is that name, compared whole, as RULE-10 compares
+  a name a reader could not resolve. The chained name is the names of the chain's calls, from the call the
+  chain starts with to the call itself, joined by dots: each call by its name as the reader writes it (FACT-1), never a full name it
+  resolved to; the first call by its whole name, and each call after it by the last part of its
   name, the part after its receiver. `client.extend({ … }).post(…)`, whose name is `post` and whose
   receiver is `client.extend`, has the chained name `client.extend.post`, and so has `api.post(…)`
-  after `const api = client.extend({ … })`. This is a second reading beside
+  after `const api = client.extend({ … })`. The C# reader writes a member call by its member name
+  alone, so `client.Extend(…).Post(…)` has the chained name `Extend.Post`. This is a second reading beside
   RULE-10's, not in its place: the name matches when either does, so a call written
   `client.extend.post(…)` matches as before. It holds for every name a rule gives a call whose fact
   carries a receiver, which is a string use's argument site: an HTTP route call's and a group call's
@@ -1246,26 +1256,30 @@ as an argument of another call, the **outer call**.
   matches the chained call. Amends RULE-1. Owner's choice: a rule can then name the client's chained
   call without bare `post`, which also names a mock server's `http.post`. Session's call: matching,
   not a reader, is where a rule's name meets a call, so the facts and what `links` shows stay as they
-  are, and C# chained calls match as TypeScript's do.
+  are, and a C# chain matches by its member names with no change to the C# reader.
 - **RULE-18** The hand-off format 2 schema gains RULE-17's formats as an optional field of an HTTP
   call rule, a list of objects each with a name and an argument written as a call's name and argument
   are written (RULE-3): a position from 0, or a name, as a rule's `argument` already is. A name
   matches only an argument the call writes with that name (a C# named argument, FACT-1); TypeScript
   has no named arguments, and the C# reader does not report FACT-13, so in this slice a format given by
   name matches nothing, and one that matches is given by position; a rule without it names none, and any other
-  shape stops the run as HO-3 says. The reader protocol's schema gains FACT-13's outer call as an optional field of an argument site.
+  shape stops the run as HO-3 says. The reader protocol's schema gains FACT-13's outer call as an optional field of an argument site,
+  and the helper call a use of no value is the result of as an optional field of a string use.
   Both only add (VERS-1); an analyzer before this one refuses a rule with formats, as RULE-15 says of
   any field a rule's kind does not have.
 - **TEST-9** Each requirement of this section has a test on made-up projects, with a negative case
   beside each: FACT-12 with a conditional of two constants, a branch read through an import (FACT-10),
-  a nested conditional, a branch that is `undefined`, and a conditional inside a template, which is a
+  a nested conditional, a conditional bound to a `const`, the same conditional read through an import
+  of that `const`, two branches of the same value, a branch that is `undefined`, and a conditional inside a template, which is a
   part known only at run time; RULE-19 with `client.extend({ … }).post(…)` matched by a rule naming
   `client.extend.post`, a bare `post` rule still matching it, and `http.post(…)` not matched by the
-  qualified rule, a group call named with a qualifier through a chain, and a C# chained call matched
-  the same way; FACT-13 and RULE-17 with a helper the rule names, linked exactly to a route with a
-  parameter, a helper the rule does not name, which stays a call end of no value, and a helper call
+  qualified rule, `this.client.extend({ … }).post(…)` not matched by it, since a chained name is
+  compared whole, a group call named with a namespace through a chain, and a C# chain
+  `client.Extend(…).Post(…)` matched by a rule naming `Extend.Post`; FACT-13 and RULE-17 with a helper the rule names, linked exactly to a route with a
+  parameter, the same call written over several lines, a helper whose argument is a run-time value,
+  which makes one call end of no value, a helper the rule does not name, which stays a call end of no value, and a helper call
   passed to a call the rule does not name, which makes no end; RULE-18 with a rule with formats read,
-  an argument given by position and by name, and refused rules with a format with no name and one
+  an argument given by position and by name (read, and matching nothing in this slice), and refused rules with a format with no name and one
   whose argument is neither a position nor a name. TEST-1's
   made-up front end gains a call through a helper and a call choosing between two paths, each linked
   exactly to the API.
@@ -1278,8 +1292,10 @@ Risks this section accepts:
   matched nothing before and may match now; a rule with no qualifier matches as before.
 - RULE-17 trusts the pack: a helper named as a format that does not build a path from that argument
   makes a call end of a string that is not a path, which matches nothing or a wrong route.
-- A path built by a helper the pack does not name, or by a helper of a helper, stays a call end of no
-  value, listed as may be affected.
+- A path built by a helper the pack does not name, by a helper of a helper, or by a helper call bound
+  to a name before it is passed, stays a call end of no value, listed as may be affected.
+- A chained name is compared whole, so a chain that starts from `this` or another object must be
+  named from its start; a written qualified name is compared the same way today.
 
 Alternatives considered here: the analyzer reading through any helper call whose first argument is a
 constant (rejected, owner's choice: it would also read through `path.join`, `encodeURIComponent` and
