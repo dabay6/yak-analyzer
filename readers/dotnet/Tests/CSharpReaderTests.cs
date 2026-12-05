@@ -108,6 +108,19 @@ public sealed class CSharpReaderTests
             """{"type":"file","path":"Settings.cs","declarations":[{"kind":"type","name":"Settings","namespace":"Shop","line":3},{"kind":"member","name":"First","within":"Shop.Settings","line":6},{"kind":"member","name":"Second","within":"Shop.Settings","line":6},{"kind":"member","name":"Changed","within":"Shop.Settings","line":9}],"references":[{"within":"Shop.Settings.First","to":{"name":"Column"},"line":5},{"within":"Shop.Settings.Second","to":{"name":"Column"},"line":5},{"within":"Shop.Settings.Changed","to":{"name":"Logged"},"line":8},{"within":"Shop.Settings","to":{"name":"Handler"},"line":9}],"strings":[{"within":"Shop.Settings.First","value":"name","site":{"attribute":{"name":{"name":"Column"},"position":0,"on":6}},"line":5},{"within":"Shop.Settings.Second","value":"name","site":{"attribute":{"name":{"name":"Column"},"position":0,"on":6}},"line":5},{"within":"Shop.Settings.Changed","value":"","site":{"attribute":{"name":{"name":"Logged"},"position":0,"on":9}},"line":8}]}""");
     }
 
+    /// <summary>An attribute on a field declaration is on the line of the field's variables, not its type's (FACT-11).</summary>
+    [Fact]
+    public void ReportsAnAttributeOnAFieldDeclarationOnItsVariablesLine()
+    {
+        using var project = new Project(
+            ("Shop.csproj", Plain),
+            ("Settings.cs", "namespace Shop;\n\npublic sealed class Settings\n{\n    [Column(\"name\")]\n    public string\n        First;\n}\n"));
+
+        Project.Expect(
+            project.Read(new CSharpReader()),
+            """{"type":"file","path":"Settings.cs","declarations":[{"kind":"type","name":"Settings","namespace":"Shop","line":3},{"kind":"member","name":"First","within":"Shop.Settings","line":7}],"references":[{"within":"Shop.Settings.First","to":{"name":"Column"},"line":5}],"strings":[{"within":"Shop.Settings.First","value":"name","site":{"attribute":{"name":{"name":"Column"},"position":0,"on":7}},"line":5}]}""");
+    }
+
     /// <summary>A type's relations with their type arguments, resolved or not, and a member's to the interface or base member it implements or overrides (FACT-1, CS-4).</summary>
     [Fact]
     public void RelatesATypeToWhatItImplementsWithItsTypeArgumentsAndAMemberToWhatItImplements()

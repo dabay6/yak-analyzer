@@ -984,7 +984,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
             EnumMemberDeclarationSyntax member => Line(member.Identifier),
             LocalFunctionStatementSyntax function => Line(function.Identifier),
             ParameterSyntax parameter => Line(parameter.Identifier),
-            BaseFieldDeclarationSyntax field => Line(field.Declaration),
+            BaseFieldDeclarationSyntax field => Line(field.Declaration.Variables[0].Identifier),
             { } declaration => Line(declaration),
             null => null,
         };
