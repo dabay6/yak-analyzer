@@ -68,6 +68,9 @@ pub struct Text {
     pub passed: Option<Argument>,
     /// When it is a helper call's result, that helper call (yak-graph spec FACT-13).
     pub helper: Option<Helper>,
+    /// Whether it is one branch of a conditional a declaration gives a name: kept for a read of the name,
+    /// and not a use of its own where it is known only at run time (yak-graph spec FACT-12).
+    pub branch: bool,
 }
 
 /// A value as its file works it out: as the facts hold one, with each part known only at run time that
@@ -245,6 +248,7 @@ impl<'a> Finder<'_, 'a> {
             imported: value.reads().then_some(value),
             passed: None,
             helper: None,
+            branch: false,
         });
     }
 
@@ -418,22 +422,26 @@ impl<'a> Finder<'_, 'a> {
     /// or reached through names bound once, each worked out as any value is; the expression's own value
     /// otherwise; none for one that is never a string (yak-graph spec FACT-12).
     fn branches(&self, expression: &Expression<'a>, depth: usize) -> Vec<Worked> {
-        let mut values = Vec::new();
-
-        self.branch(expression, depth, &mut values);
-
-        values
+        self.branched(expression, depth).0
     }
 
-    /// Adds to the values found those an expression may be, each once.
-    fn branch(&self, expression: &Expression<'a>, depth: usize, values: &mut Vec<Worked>) {
+    /// The values an expression may be, as [`Self::branches`] gives them, and whether it is a conditional.
+    fn branched(&self, expression: &Expression<'a>, depth: usize) -> (Vec<Worked>, bool) {
+        let mut values = Vec::new();
+        let conditional = self.branch(expression, depth, &mut values);
+
+        (values, conditional)
+    }
+
+    /// Adds to the values found those an expression may be, each once; whether it is a conditional.
+    fn branch(&self, expression: &Expression<'a>, depth: usize, values: &mut Vec<Worked>) -> bool {
         if depth <= DEPTH {
             match expression.get_inner_expression() {
                 Expression::ConditionalExpression(conditional) => {
                     self.branch(&conditional.consequent, depth + 1, values);
                     self.branch(&conditional.alternate, depth + 1, values);
 
-                    return;
+                    return true;
                 }
                 Expression::Identifier(identifier) => {
                     if let Some(init) = self
@@ -444,9 +452,7 @@ impl<'a> Finder<'_, 'a> {
                             Expression::ConditionalExpression(_) | Expression::Identifier(_)
                         )
                     {
-                        self.branch(init, depth + 1, values);
-
-                        return;
+                        return self.branch(init, depth + 1, values);
                     }
                 }
                 _ => {}
@@ -458,6 +464,8 @@ impl<'a> Finder<'_, 'a> {
         {
             values.push(value);
         }
+
+        false
     }
 
     /// The value of an expression, worked out afresh.
@@ -653,11 +661,7 @@ impl<'a> Finder<'_, 'a> {
 
             match property.value.get_inner_expression() {
                 Expression::ObjectExpression(inner) => self.members(inner, &named),
-                value => {
-                    for each in textual(self.branches(value, 0)) {
-                        self.found(each, Site::Declared(named.clone()), property.value.span().start);
-                    }
-                }
+                value => self.gives(value, &named, property.value.span().start),
             }
         }
     }
@@ -666,9 +670,22 @@ impl<'a> Finder<'_, 'a> {
     fn declares(&mut self, name: &str, value: &Expression<'a>) {
         match value.get_inner_expression() {
             Expression::ObjectExpression(object) => self.members(object, ""),
-            inner => {
-                for each in textual(self.branches(inner, 0)) {
-                    self.found(each, Site::Declared(name.to_owned()), inner.span().start);
+            inner => self.gives(inner, name, inner.span().start),
+        }
+    }
+
+    /// Records the strings a declaration gives a name: each constant or template it may be; and where it
+    /// is a conditional, each branch, one known only at run time marked as a branch, so that a read of the
+    /// name from another file gives it too (yak-graph spec FACT-12).
+    fn gives(&mut self, value: &Expression<'a>, name: &str, offset: u32) {
+        let (values, conditional) = self.branched(value, 0);
+
+        for each in values {
+            if conditional || !matches!(each, Worked::Unknown(_)) {
+                self.found(each, Site::Declared(name.to_owned()), offset);
+
+                if let Some(text) = self.found.last_mut() {
+                    text.branch = conditional;
                 }
             }
         }

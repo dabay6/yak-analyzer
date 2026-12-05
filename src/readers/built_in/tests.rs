@@ -896,6 +896,69 @@ fn gives_a_read_of_a_conditional_constant_each_of_its_branches_values() {
 }
 
 #[test]
+fn gives_a_read_of_a_conditional_constant_its_run_time_branch_and_a_template_part_a_hole() {
+    let outcome = read(
+        "built-in-branches-run-time",
+        &[
+            (
+                "src/paths.ts",
+                Kind::Script,
+                "export const Mixed = Math.random() > 0.5 ? '/api/a' : window.name;
+export const Same =                  Math.random() > 0.5 ? '/a' : '/a';
+export const Partly = Math.random() > 0.5 ? '/a' : undefined;
+",
+            ),
+            (
+                "src/pay.ts",
+                Kind::Script,
+                "import { Mixed, Same, Partly } from './paths';
+export const pay = () => [post(Mixed),                  post(Partly), post(`${Mixed}/x`), post(`${Same}/x`), post(`${Partly}/x`)];
+",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+    let values = |path: &str| {
+        facts
+            .files
+            .iter()
+            .find(|file| file.path == path)
+            .expect("the file was read")
+            .strings
+            .iter()
+            .map(|used| used.value.clone())
+            .collect::<Vec<_>>()
+    };
+    let hole = Value::Template(vec![Piece::Hole, Piece::Literal("/x".to_owned())]);
+
+    // A read gives each branch, one known only at run time as a use of no value, and none for a branch that
+    // is never a string; in a template's part, a conditional is known only at run time, whatever its
+    // branches (yak-graph spec FACT-12).
+    assert_eq!(
+        values("src/pay.ts"),
+        [
+            Value::Constant("/api/a".to_owned()),
+            Value::Unknown,
+            Value::Constant("/a".to_owned()),
+            hole.clone(),
+            hole.clone(),
+            hole,
+        ]
+    );
+    // The declaring file reports the constant branches alone.
+    assert_eq!(
+        values("src/paths.ts"),
+        [
+            Value::Constant("/api/a".to_owned()),
+            Value::Constant("/a".to_owned()),
+            Value::Constant("/a".to_owned()),
+        ]
+    );
+}
+
+#[test]
 fn gives_a_read_the_branches_values_files_agree_on_in_any_order() {
     let outcome = read(
         "built-in-branches-agree",

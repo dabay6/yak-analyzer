@@ -45,6 +45,7 @@ fn text(value: Value, site: Site, line: usize, within: &[&str]) -> Text {
         imported: None,
         passed: None,
         helper: None,
+        branch: false,
     }
 }
 

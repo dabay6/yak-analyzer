@@ -160,6 +160,9 @@ fn file<'s>(
     let strings = read
         .strings
         .iter()
+        // A branch of a declared conditional known only at run time is kept for a read of the name alone
+        // (yak-graph spec FACT-12).
+        .filter(|text| !(text.branch && text.value == Value::Unknown))
         .flat_map(|text| {
             let values = valued(reading, landing, constants, path, read, text, 0);
 
@@ -273,7 +276,7 @@ fn valued<'s>(
 ) -> Vec<Value> {
     match &text.imported {
         Some(Worked::Unknown(Some(imported))) if depth < DEPTH => {
-            let values = values_of(reading, landing, constants, path, read, imported, depth);
+            let (values, _) = values_of(reading, landing, constants, path, read, imported, depth);
 
             if values.is_empty() {
                 vec![Value::Unknown]
@@ -291,7 +294,7 @@ fn valued<'s>(
 
 /// The value a read of an import stands for in a part of a template: the one value the symbol it lands on
 /// is given, where that value is a constant or a template; nothing otherwise, as where the file that
-/// declares it gives it none, or gives it one for each branch of a conditional (yak-graph spec FACT-12).
+/// declares it gives it none, or gives it a conditional, whatever its branches are (yak-graph spec FACT-12).
 fn known<'s>(
     reading: &'s Reading,
     landing: &Landing<'s>,
@@ -301,15 +304,19 @@ fn known<'s>(
     imported: &'s Imported,
     depth: usize,
 ) -> Option<Value> {
-    match values_of(reading, landing, constants, path, read, imported, depth).as_slice() {
-        [value @ (Value::Constant(_) | Value::Template(_))] => Some(value.clone()),
-        _ => None,
+    match values_of(reading, landing, constants, path, read, imported, depth) {
+        (values, false) => match values.as_slice() {
+            [value @ (Value::Constant(_) | Value::Template(_))] => Some(value.clone()),
+            _ => None,
+        },
+        (_, true) => None,
     }
 }
 
 /// The values a read of an import stands for: those the symbol it lands on is given in the file that
 /// declares it, each once; where it lands in several files, the values they agree on, and none where they
-/// differ; none where a file that declares it gives it none.
+/// differ; none where a file that declares it gives it none. With them, whether a file gives it a
+/// conditional (yak-graph spec FACT-12).
 fn values_of<'s>(
     reading: &'s Reading,
     landing: &Landing<'s>,
@@ -318,16 +325,17 @@ fn values_of<'s>(
     read: &'s Read,
     imported: &'s Imported,
     depth: usize,
-) -> Vec<Value> {
+) -> (Vec<Value>, bool) {
     let Some(import) = read.imports.get(imported.import) else {
-        return Vec::new();
+        return (Vec::new(), false);
     };
     let mut given: Vec<Vec<Value>> = Vec::new();
+    let mut conditional = false;
 
     for (_, reached) in landing.of(path, imported.import, import, Some(&imported.name)) {
         for (file, export) in reached {
             let Some(export) = export else {
-                return Vec::new();
+                return (Vec::new(), conditional);
             };
             // A file that only passes the name on gives it no value of its own.
             let Some((file, target)) = reading
@@ -343,11 +351,13 @@ fn values_of<'s>(
                 .collect::<Vec<_>>()
                 .join(".");
             let Some(texts) = constants.get(&(file.as_str(), symbol.as_str())) else {
-                return Vec::new();
+                return (Vec::new(), conditional);
             };
             let mut values = Vec::new();
 
             for text in texts {
+                conditional |= text.branch;
+
                 for value in valued(reading, landing, constants, file, target, text, depth + 1) {
                     if !values.contains(&value) {
                         values.push(value);
@@ -366,8 +376,8 @@ fn values_of<'s>(
     }
 
     match given.as_slice() {
-        [values] => values.clone(),
-        _ => Vec::new(),
+        [values] => (values.clone(), conditional),
+        _ => (Vec::new(), conditional),
     }
 }
 
