@@ -85,7 +85,7 @@ and the rule's fields. This is plan 12, its own pull request stacked on plan 11'
 
 **Implements:** RULE-15
 
-**Test:** `cargo test --release --locked --lib hand_off::`
+**Test:** `cargo test --release --locked --bins -- hand_off::`
 
 **Files:**
 - Modify: `src/hand_off/rules.rs`
@@ -310,7 +310,7 @@ fn refuses_a_field_it_does_not_know_as_one_a_newer_analyzer_may() {
 
 - [ ] **Step 2: Run the tests to see them fail**
 
-Run: `cargo test --release --locked --lib hand_off::`
+Run: `cargo test --release --locked --bins -- hand_off::`
 Expected: it does not compile: `Route` has no field `lends`, and `Source` and `Token` are not in `rules`.
 
 - [ ] **Step 3: Write the code**
@@ -572,7 +572,7 @@ fn filled(entry: &Map<String, Value>, field: &str) -> Result<Vec<String>, String
 
 - [ ] **Step 4: Run the tests to see them pass**
 
-Run: `cargo test --release --locked --lib hand_off::`
+Run: `cargo test --release --locked --bins -- hand_off::`
 Expected: every test passes, `reads_how_a_route_rule_composes_its_attribute_routes` and
 `refuses_a_field_it_does_not_know_as_one_a_newer_analyzer_may` among them.
 
@@ -588,7 +588,7 @@ Expected: one commit, the hooks passing.
 
 **Implements:** FACT-11, RULE-11, RULE-12, RULE-13, RULE-14, RULE-16, TEST-8
 
-**Test:** `cargo test --release --locked --lib -- linking::routes readers::protocol strings::`
+**Test:** `cargo test --release --locked --bins -- linking::routes readers::protocol strings::`
 
 **Files:**
 - Modify: `src/facts.rs`
@@ -1087,7 +1087,7 @@ fn each_prefix_attribute_of_a_type_or_a_type_it_extends_is_a_prefix_of_its_own()
 
 - [ ] **Step 2: Run the tests to see them fail**
 
-Run: `cargo test --release --locked --lib -- linking::routes readers::protocol strings::`
+Run: `cargo test --release --locked --bins -- linking::routes readers::protocol strings::`
 Expected: it does not compile: `Site::Attribute` has no field `on`.
 
 - [ ] **Step 3: Write the code**
@@ -1837,7 +1837,7 @@ fn given_on<'a>(index: &Index<'a>, group_attributes: &[&rules::Argument], owner:
 
 - [ ] **Step 4: Run the tests to see them pass**
 
-Run: `cargo test --release --locked --lib -- linking::routes readers::protocol strings::`
+Run: `cargo test --release --locked --bins -- linking::routes readers::protocol strings::`
 Expected: every test passes, the six new route tests among them.
 
 Run: `cargo test --release --locked`
