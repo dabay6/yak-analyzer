@@ -1004,19 +1004,24 @@ is never rewritten, so RULE-2 and RULE-8 carry no mark of this section: read the
 
 The words this section uses:
 
+- A **route attribute** is one a rule maps on a method as a route template, and a **prefix
+  attribute** one a rule names on a type as a prefix (RULE-2's attribute source); one name can be
+  both, as `Route`, and which it is depends on what it is on.
 - A **handler** is the method a route attribute is on (in C#, the action); **method** alone is always
   an HTTP method.
 - A route attribute's template is **empty** when the attribute is given no argument (FACT-7) or the
   empty string; it is judged as written, so a template that is only a token or only a root marker is
   not empty.
 - A route attribute's template is read in one order: its tokens are replaced (RULE-13), then a root
-  marker at its start is taken off (RULE-14), then the handler's empty templates are read, RULE-12
-  first and RULE-11 after it.
+  marker at its start is taken off (RULE-14), then the handler's empty templates are read (RULE-11
+  and RULE-12, which do not depend on each other's order).
 - Only attribute routes are read so. A route a call maps, as `MapGet("", …)`, is RULE-2's and RULE-8's
   as before.
-- Tokens and root markers pool as RULE-9 pools prefixes: those of every HTTP route rule that applies
-  to a project (RULE-7) are read for every attribute route in it. A token two rules name with
-  different data takes the first rule's, in the hand-off file's order.
+- Tokens and root markers, unlike prefixes (RULE-9), do not pool: a route reads those of the rule
+  whose route attribute made it, in its template and in the prefixes its type's attributes give.
+  A route attribute two rules both name makes one route (RULE-9), which reads the tokens and markers
+  of the first of those rules in the hand-off file's order. So a pack's markers for C# attributes
+  never reach a TypeScript decorator another rule maps.
 
 - **RULE-11** A handler's route attribute whose template is empty and whose method is not any lends
   its method to each other route attribute on the handler whose template is not empty and whose
@@ -1041,8 +1046,8 @@ The words this section uses:
   taken off, before LINK-2 reads the path; a group type's prefix is not read for tokens. A token is
   found ignoring letter case, an ending is matched as written, and a simple name has no namespace and
   no type arguments. A named token with no name to take, as `[controller]` on a function outside every
-  type, makes the route an end with no path: it matches no call and is not listed, as a route whose
-  template has a part no reader worked out. A bracketed text no rule names stays as written. Amends
+  type, makes the route an end with no path: `links` lists it among the ends as every end (CMD-2),
+  and it matches no call. A bracketed text no rule names stays as written. Amends
   RULE-2. Session's call: ASP.NET's `[area]` has no name in the code to take, so a pack leaves it
   unnamed.
 - **RULE-14** An HTTP route rule may name root markers, as `/` and `~/`. A handler's route attribute
@@ -1084,8 +1089,9 @@ Risks this section accepts:
   `[Route("{id}")]` it makes a second route, and with no prefix the root path; this section makes
   neither. The cost is a missing route for a form written rarely, as an empty template has no reason
   to be written.
-- RULE-13's route with no path is not listed, so a token a pack names that the code cannot fill
-  hides its route as a missing link that looks like none.
+- RULE-13's route with no path matches no call, so a token a pack names that the code cannot fill
+  loses its route's links: a missing link that looks like none in `impact`'s answer, though `links`
+  shows the end.
 - RULE-13 trims the first ending that matches; a type named `Controller` alone trims to nothing, and
   its route's segment is empty, which LINK-2 drops.
 
