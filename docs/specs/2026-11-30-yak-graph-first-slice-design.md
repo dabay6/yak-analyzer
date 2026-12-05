@@ -1201,7 +1201,8 @@ as an argument of another call, the **outer call**.
   it, as for a value worked out through a `const`), with that branch's value worked out as FACT-4 and FACT-10 work out any value; a branch that is
   never a string (a number, `null`, `undefined`) gives none, and two branches of the same value give
   one use. A branch that is a helper call is not passed to the outer call itself, so its argument
-  names no outer call (FACT-13), and the branch is a use of no value. A branch is followed as far as the
+  names no outer call (FACT-13), and the branch is a use of no value that names no helper call
+  either, so it stays a call end of no value, listed as may be affected. A branch is followed as far as the
   built-in reader already follows a name, a member or a part of a value, which it stops at a fixed
   depth (32 steps, `DEPTH` in `src/strings.rs`) so that names bound to each other in a circle end; a branch past it is one use of no value,
   as before. A conditional inside a template or a concatenation is a part known only at run time, as
