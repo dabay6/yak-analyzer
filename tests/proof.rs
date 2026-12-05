@@ -44,7 +44,14 @@ fn api_rules() -> Value {
             "attributes": [{ "name": "HttpGet", "method": "GET", "argument": 0 }],
             "groupTypes": [{ "implements": "IEndpointGroup", "member": "Prefix", "joins": "namespace" }],
             "groupAttributes": [{ "name": "Route", "argument": 0 }],
-            "groupCalls": [{ "name": "MapGroup", "argument": 0 }]
+            "groupCalls": [{ "name": "MapGroup", "argument": 0 }],
+            "lends": true,
+            "needsPrefix": true,
+            "tokens": [
+                { "text": "[controller]", "from": "type", "trim": ["Controller"] },
+                { "text": "[action]", "from": "handler", "trim": ["Async"] }
+            ],
+            "rootMarkers": ["/", "~/"]
         },
         {
             "pack": "generic",
@@ -117,6 +124,11 @@ impl Proof {
                 "import { http } from './http';\n\nexport const order = (id: number) => \
                  http.get(`/api/orders/${id}`);\n\nexport const search = (path: string) => http.get(path);\n",
             )
+            .write(
+                "src/parts.ts",
+                "import { http } from './http';\n\nexport const parts = () => http.get('/api/parts');\n\nexport \
+                 const part = (id: number) => http.get(`/api/parts/${id}`);\n",
+            )
             .commit();
     }
 
@@ -176,6 +188,12 @@ impl Proof {
                 "Stock/StockController.cs",
                 "namespace Acme.Api.Stock;\n\n[Route(\"api/stock\")]\npublic class StockController\n{\n    \
                  [HttpGet]\n    public string[] List() => [];\n}\n",
+            )
+            .write(
+                "Parts/PartsController.cs",
+                "namespace Acme.Api.Parts;\n\n[Route(\"api/[controller]\")]\npublic class PartsController\n{\n    \
+                 [HttpGet]\n    public string[] List() => [];\n\n    [HttpGet(\"{id}\")]\n    public string Get(int id) \
+                 => \"\";\n}\n",
             )
             .commit();
     }
@@ -660,6 +678,30 @@ fn an_empty_route_attribute_under_a_controllers_prefix_maps_the_prefix_alone() {
         "http".to_owned(),
         "exact".to_owned(),
     )));
+}
+
+#[test]
+fn a_controller_written_as_aspnets_own_template_writes_it_links_to_the_front_ends_calls() {
+    let proof = Proof::new("proof-controller");
+    let hand_off = proof.hand_off(&[], csharp());
+    let links = links_of(&proof.links(&hand_off));
+
+    // `[Route("api/[controller]")]` takes the controller's name, and a bare `[HttpGet]` maps the prefix
+    // alone: each call's link is exact (RULE-13, RULE-11, TEST-8).
+    for (from, to) in [
+        ("src/parts.ts.parts", "Acme.Api.Parts.PartsController.List"),
+        ("src/parts.ts.part", "Acme.Api.Parts.PartsController.Get"),
+    ] {
+        assert!(
+            links.contains(&(
+                format!("acme/web {from}"),
+                format!("acme/api {to}"),
+                "http".to_owned(),
+                "exact".to_owned(),
+            )),
+            "{from}: {links:?}"
+        );
+    }
 }
 
 #[test]
