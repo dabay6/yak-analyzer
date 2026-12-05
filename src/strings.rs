@@ -17,8 +17,9 @@ use std::collections::HashMap;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
     Argument as Passed, AssignmentExpression, AssignmentOperator, AssignmentTarget, BinaryExpression, BinaryOperator,
-    CallExpression, Decorator, Expression, IdentifierReference, NewExpression, ObjectExpression, ObjectPropertyKind,
-    Program, PropertyDefinition, PropertyKind, StaticMemberExpression, TemplateLiteral, VariableDeclarator,
+    CallExpression, Class, Decorator, Expression, IdentifierReference, MethodDefinition, NewExpression,
+    ObjectExpression, ObjectPropertyKind, Program, PropertyDefinition, PropertyKind, StaticMemberExpression,
+    TemplateLiteral, VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_semantic::{AstNode, AstNodes, NodeId, Reference, Semantic, SymbolId};
@@ -188,6 +189,7 @@ pub fn find<'a>(
         declared: Vec::new(),
         found: Vec::new(),
         values: RefCell::default(),
+        declaring: Vec::new(),
     };
 
     finder.visit_program(program);
@@ -208,6 +210,9 @@ struct Finder<'s, 'a> {
     /// Each value worked out, by its expression and the depth it was worked out at, so that an expression
     /// a file reaches many times, as a name each of many others uses, is worked out once.
     values: RefCell<HashMap<(NodeId, usize), Option<Worked>>>,
+    /// Where each declaration being walked starts, the innermost last: a decorator is on the innermost
+    /// (yak-graph spec FACT-11).
+    declaring: Vec<u32>,
 }
 
 impl<'a> Finder<'_, 'a> {
@@ -589,9 +594,14 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
             walk::walk_decorator(self, decorator);
             return;
         };
+        let on = self
+            .declaring
+            .last()
+            .map(|offset| u32::try_from(self.lines.at(*offset)).unwrap_or(u32::MAX));
         let attribute = |position| Site::Attribute {
             name: target(name.clone()),
             position: Position::Index(position),
+            on,
         };
 
         match arguments {
@@ -635,12 +645,28 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
         walk::walk_variable_declarator(self, declarator);
     }
 
+    fn visit_class(&mut self, class: &Class<'a>) {
+        // A decorator is on the innermost class, method or property being walked (yak-graph spec FACT-11).
+        self.declaring
+            .push(class.id.as_ref().map_or(class.span.start, |id| id.span.start));
+        walk::walk_class(self, class);
+        self.declaring.pop();
+    }
+
+    fn visit_method_definition(&mut self, method: &MethodDefinition<'a>) {
+        self.declaring.push(method.key.span().start);
+        walk::walk_method_definition(self, method);
+        self.declaring.pop();
+    }
+
     fn visit_property_definition(&mut self, property: &PropertyDefinition<'a>) {
         if let (Some(name), Some(value)) = (property.key.static_name(), &property.value) {
             self.declares(name.display().to_string(), value);
         }
 
+        self.declaring.push(property.key.span().start);
         walk::walk_property_definition(self, property);
+        self.declaring.pop();
     }
 
     fn visit_object_expression(&mut self, object: &ObjectExpression<'a>) {

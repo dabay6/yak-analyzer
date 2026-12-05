@@ -259,12 +259,26 @@ fn site(fields: &Map<String, Json>) -> Result<Site, String> {
     }
 }
 
-/// An attribute's argument.
+/// An attribute's argument, with the line of the declaration it is on where the reader gives it.
 fn attribute(fields: &Map<String, Json>) -> Result<Site, String> {
     Ok(Site::Attribute {
         name: nested(fields, "name", target)?,
         position: position(fields)?,
+        on: declaration_line(fields)?,
     })
+}
+
+/// The line of the declaration an attribute is on, which a reader may leave out (yak-graph spec FACT-11).
+fn declaration_line(fields: &Map<String, Json>) -> Result<Option<u32>, String> {
+    fields
+        .get("on")
+        .map(|on| {
+            on.as_u64()
+                .and_then(|on| u32::try_from(on).ok())
+                .filter(|on| *on >= 1)
+                .ok_or_else(|| "`on` must be a whole number from 1".to_owned())
+        })
+        .transpose()
 }
 
 /// A type's or member's relation to what it implements, extends or overrides.

@@ -264,18 +264,20 @@ export class Items {
   other() {}
 }
 ";
-    let attribute = |name: &str| Site::Attribute {
+    // Each with the line of the declaration it is on (FACT-11).
+    let attribute = |name: &str, on: u32| Site::Attribute {
         name: named(name),
         position: Position::Index(0),
+        on: Some(on),
     };
 
     assert_eq!(
         strings("src/items.ts", script),
         vec![
-            text(constant("items"), attribute("Controller"), 1, &["Items"]),
-            text(constant(""), attribute("Get"), 3, &["Items"]),
-            text(constant(":id"), attribute("Get"), 5, &["Items"]),
-            text(constant(""), attribute("Injectable"), 7, &["Items"]),
+            text(constant("items"), attribute("Controller", 2), 1, &["Items"]),
+            text(constant(""), attribute("Get", 4), 3, &["Items"]),
+            text(constant(":id"), attribute("Get", 6), 5, &["Items"]),
+            text(constant(""), attribute("Injectable", 8), 7, &["Items"]),
         ]
     );
 }
