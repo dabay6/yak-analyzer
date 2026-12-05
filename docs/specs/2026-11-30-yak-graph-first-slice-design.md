@@ -1158,7 +1158,8 @@ question, kept every one of the 54 affected places and every link to a real rout
 links from mock handlers and 4 false ones, as `searchParams.get('tags')` linked to the route `tags`.
 Such a rule belongs to an organization's pack, which knows how its code names its client, not to
 OWED-2's generic pack; it is the example of a project narrowing the generic rule, and it is outside
-this repository. Owner's choice.
+this repository. Owner's choice. A project with no such pack keeps the generic rule, and with it
+those roughly 300 places on the list: this section does not cut them.
 
 A project's `unreported` globs (`docs/specs/2026-11-27-ignoring-files-design.md`) stay out of
 `impact` and `links`, as HO-2 says. A glob of test files cannot tell a test's references to the code
@@ -1190,9 +1191,12 @@ as an argument of another call, the **outer call**.
 - **FACT-13** A string use that is an argument of a helper call also names the outer call: its name,
   the helper call's position among its arguments, and its receiver as FACT-1 gives one, so
   `client.get(formatPath(Uri.items.byId, id))` reports `Uri.items.byId`'s value as the argument 0 of
-  `formatPath`, passed as the argument 0 of `client.get`. A helper call nested in another helper call
-  names only the call it is passed to. The built-in reader reports it, and the protocol adds it as an
-  optional field of an argument site (VERS-1). Amends FACT-1. Session's call: the helper's argument is
+  `formatPath`, passed as the argument 0 of `client.get`. The outer call is given as an argument site
+  of its own, the call, position and receiver FACT-1 already gives one, so a helper call nested in
+  another helper call names the call it is passed to, and that site can name its own later with no
+  new field. The built-in reader reports it, and the protocol adds it as an optional field of an
+  argument site (VERS-1). The C# reader does not report it, so a format matches only in files the
+  built-in reader reads. Amends FACT-1. Session's call: the helper's argument is
   already a string use with its value worked out across files (FACT-10), so naming the outer call
   beside it reuses that work, where a value of its own for the outer argument would not.
 - **RULE-17** An HTTP call rule may name **formats**: helper calls, each a name and an argument
@@ -1203,10 +1207,14 @@ as an argument of another call, the **outer call**.
   template's placeholders, which LINK-2 already reads as parameters (`{0}`). A helper call the rule
   does not name leaves the outer argument a call end of no value, as before. Amends RULE-3. Owner's
   choice: the analyzer names no helper (RULE-1); an organization's pack names its own.
-- **RULE-19** A rule's call name with a qualifier (RULE-1) matches a call whose receiver chain
-  (FACT-1) written before it, outermost first, gives that name: `client.extend.post` matches
-  `client.extend({ … }).post(…)`, whose name is `post` and whose receiver is `client.extend`, as it
-  matches a call written `client.extend.post(…)`. It holds for every name a rule gives a call: an HTTP
+- **RULE-19** A rule's call name with a qualifier (RULE-1) also matches a call with a receiver chain
+  (FACT-1) whose **chained name** is that name, or ends with a dot and that name, as RULE-10 compares
+  full names. The chained name is each call's name of the chain as the code writes it, outermost
+  first, then the call's own, joined by dots: `client.extend({ … }).post(…)`, whose name is `post` and
+  whose receiver is `client.extend`, has the chained name `client.extend.post`, and
+  `api.extend({ … }).items.post(…)` has `api.extend.items.post`. This is a second reading beside
+  RULE-10's, not in its place: the name matches when either does, so a call written
+  `client.extend.post(…)` matches as before. It holds for every name a rule gives a call: an HTTP
   call's, a group call's (RULE-2) and a helper's (RULE-17), and for every reader that reports
   receivers. A name with no qualifier matches the last name, as before, so a rule naming `post` still
   matches the chained call. Amends RULE-1. Owner's choice: a rule can then name the client's chained
@@ -1224,7 +1232,8 @@ as an argument of another call, the **outer call**.
   a nested conditional, a branch that is `undefined`, and a conditional inside a template, which is a
   part known only at run time; RULE-19 with `client.extend({ … }).post(…)` matched by a rule naming
   `client.extend.post`, a bare `post` rule still matching it, and `http.post(…)` not matched by the
-  qualified rule; FACT-13 and RULE-17 with a helper the rule names, linked exactly to a route with a
+  qualified rule, a group call named with a qualifier through a chain, and a C# chained call matched
+  the same way; FACT-13 and RULE-17 with a helper the rule names, linked exactly to a route with a
   parameter, a helper the rule does not name, which stays a call end of no value, and a helper call
   passed to a call the rule does not name, which makes no end; RULE-18 with a rule with formats read,
   an argument given by position and by name, and refused rules with a format with no name and one
@@ -1254,4 +1263,7 @@ makes a call end of its argument (rejected, session's call: that end has the met
 call's, and the outer argument's end of no value stays on the list of places that may be affected);
 the built-in reader writing a chained call's name with the calls before it (rejected, session's call,
 from the review: the receiver chain already says it, a C# chained call would not match, and what
-`links` shows would change).
+`links` shows would change); listing only the call ends of no value as places that may be affected,
+and not the constant ones that matched nothing (rejected, session's call: IMP-4 lists those because a
+route or procedure the rules read wrongly leaves its callers unmatched, and dropping them would hide
+that; the bare-name rule is what makes most of them, and narrowing it is the pack's).
