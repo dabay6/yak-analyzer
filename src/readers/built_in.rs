@@ -15,7 +15,9 @@
 //! the export, as `Uri.billing.run`, declared within the object that holds it; a use inside it is its, a
 //! read of it by that path names it, and the object depends on each of its members (yak-graph spec FACT-9,
 //! IMP-8). A string a call is given, or a template's part, that reads an import is worked out from the
-//! file the import leads to, where that file's own code gives it a value (yak-graph spec FACT-10).
+//! file the import leads to, where that file's own code gives it a value (yak-graph spec FACT-10); a read
+//! that is the whole string takes each value a conditional there gives it, one use for each (yak-graph
+//! spec FACT-12).
 
 #[cfg(test)]
 mod tests;
@@ -33,7 +35,7 @@ use crate::imports::{EVERY, Named, Read};
 use crate::packages;
 use crate::reading::{self, Reading};
 use crate::resolve::{self, Outcome as Led, Place};
-use crate::strings::{Imported, Text};
+use crate::strings::{Imported, Text, Worked};
 use crate::uses::Landing;
 
 /// How many imports deep a string's value is followed from file to file before it is taken as known only
@@ -42,8 +44,8 @@ const DEPTH: usize = 32;
 
 /// The strings that give a file's own symbols their values, each by its file's path and the symbol's name
 /// there: an export's, as `ROUTE`, or an exported object's member's, as `Uri.billing.run` (yak-graph spec
-/// FACT-10).
-type Constants<'s> = BTreeMap<(&'s str, &'s str), &'s Text>;
+/// FACT-10). A conditional gives a symbol one string for each branch (yak-graph spec FACT-12).
+type Constants<'s> = BTreeMap<(&'s str, &'s str), Vec<&'s Text>>;
 
 /// The analyzer's own reader of TypeScript and JavaScript.
 pub struct BuiltIn;
@@ -159,16 +161,16 @@ fn file<'s>(
         .strings
         .iter()
         .flat_map(|text| {
-            let value = valued(reading, landing, constants, path, read, text, 0);
+            let values = valued(reading, landing, constants, path, read, text, 0);
 
-            holders(path, read, &text.within)
-                .into_iter()
-                .map(move |within| StringUse {
-                    within: Some(within),
-                    value: value.clone(),
+            holders(path, read, &text.within).into_iter().flat_map(move |within| {
+                values.clone().into_iter().map(move |value| StringUse {
+                    within: Some(within.clone()),
+                    value,
                     site: text.site.clone(),
                     line: line(text.line),
                 })
+            })
         })
         .collect();
 
@@ -243,7 +245,10 @@ fn constants(reading: &Reading) -> Constants<'_> {
             let gives = holder == declared || holder.split_once('.').is_some_and(|(_, member)| member == declared);
 
             if gives {
-                constants.entry((path.as_str(), holder.as_str())).or_insert(text);
+                constants
+                    .entry((path.as_str(), holder.as_str()))
+                    .or_insert_with(Vec::new)
+                    .push(text);
             }
         }
     }
@@ -251,8 +256,10 @@ fn constants(reading: &Reading) -> Constants<'_> {
     constants
 }
 
-/// A string's value: as its file works it out, with each read of an import given the value the file the
-/// import leads to gives it, followed no more than [`DEPTH`] imports deep (yak-graph spec FACT-10).
+/// A string's values: as its file works it out, with each read of an import given the value the file the
+/// import leads to gives it, followed no more than [`DEPTH`] imports deep (yak-graph spec FACT-10); a read
+/// that is the whole string gives each of the values that file gives it, one for each branch of a
+/// conditional (yak-graph spec FACT-12).
 fn valued<'s>(
     reading: &'s Reading,
     landing: &Landing<'s>,
@@ -261,19 +268,28 @@ fn valued<'s>(
     read: &'s Read,
     text: &'s Text,
     depth: usize,
-) -> Value {
+) -> Vec<Value> {
     match &text.imported {
-        Some(worked) if depth < DEPTH => {
-            worked.settled(&mut |imported| known(reading, landing, constants, path, read, imported, depth))
+        Some(Worked::Unknown(Some(imported))) if depth < DEPTH => {
+            let values = values_of(reading, landing, constants, path, read, imported, depth);
+
+            if values.is_empty() {
+                vec![Value::Unknown]
+            } else {
+                values
+            }
         }
-        Some(worked) => worked.settled(&mut |_| None),
-        None => text.value.clone(),
+        Some(worked) if depth < DEPTH => {
+            vec![worked.settled(&mut |imported| known(reading, landing, constants, path, read, imported, depth))]
+        }
+        Some(worked) => vec![worked.settled(&mut |_| None)],
+        None => vec![text.value.clone()],
     }
 }
 
-/// The value a read of an import stands for: the one value the symbol it lands on is given in each file
-/// that declares it, where that value is a constant or a template; nothing otherwise, as where a file
-/// that declares it gives it none.
+/// The value a read of an import stands for in a part of a template: the one value the symbol it lands on
+/// is given, where that value is a constant or a template; nothing otherwise, as where the file that
+/// declares it gives it none, or gives it one for each branch of a conditional (yak-graph spec FACT-12).
 fn known<'s>(
     reading: &'s Reading,
     landing: &Landing<'s>,
@@ -283,16 +299,34 @@ fn known<'s>(
     imported: &'s Imported,
     depth: usize,
 ) -> Option<Value> {
-    let mut values: Vec<Value> = Vec::new();
+    match values_of(reading, landing, constants, path, read, imported, depth).as_slice() {
+        [value @ (Value::Constant(_) | Value::Template(_))] => Some(value.clone()),
+        _ => None,
+    }
+}
 
-    for (_, reached) in landing.of(
-        path,
-        imported.import,
-        read.imports.get(imported.import)?,
-        Some(&imported.name),
-    ) {
+/// The values a read of an import stands for: those the symbol it lands on is given in the file that
+/// declares it, each once; where it lands in several files, the values they agree on, and none where they
+/// differ; none where a file that declares it gives it none.
+fn values_of<'s>(
+    reading: &'s Reading,
+    landing: &Landing<'s>,
+    constants: &Constants<'s>,
+    path: &'s str,
+    read: &'s Read,
+    imported: &'s Imported,
+    depth: usize,
+) -> Vec<Value> {
+    let Some(import) = read.imports.get(imported.import) else {
+        return Vec::new();
+    };
+    let mut given: Vec<Vec<Value>> = Vec::new();
+
+    for (_, reached) in landing.of(path, imported.import, import, Some(&imported.name)) {
         for (file, export) in reached {
-            let export = export?;
+            let Some(export) = export else {
+                return Vec::new();
+            };
             // A file that only passes the name on gives it no value of its own.
             let Some((file, target)) = reading
                 .scripts
@@ -306,18 +340,28 @@ fn known<'s>(
                 .chain(imported.members.iter().cloned())
                 .collect::<Vec<_>>()
                 .join(".");
-            let text = constants.get(&(file.as_str(), symbol.as_str()))?;
-            let value = valued(reading, landing, constants, file, target, text, depth + 1);
+            let Some(texts) = constants.get(&(file.as_str(), symbol.as_str())) else {
+                return Vec::new();
+            };
+            let mut values = Vec::new();
 
-            if !values.contains(&value) {
-                values.push(value);
+            for text in texts {
+                for value in valued(reading, landing, constants, file, target, text, depth + 1) {
+                    if !values.contains(&value) {
+                        values.push(value);
+                    }
+                }
+            }
+
+            if !given.contains(&values) {
+                given.push(values);
             }
         }
     }
 
-    match values.as_slice() {
-        [value @ (Value::Constant(_) | Value::Template(_))] => Some(value.clone()),
-        _ => None,
+    match given.as_slice() {
+        [values] => values.clone(),
+        _ => Vec::new(),
     }
 }
 

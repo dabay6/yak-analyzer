@@ -7,6 +7,11 @@
 //! out stands for that value, and a parameter or anything else is known only at run time. A name imported
 //! from another file, or a member read off one by name, is marked with the read, so that the reader can
 //! work it out from the file the import leads to (yak-graph spec FACT-10).
+//!
+//! A string used where its value is a conditional, written in place or through names bound once to it,
+//! is one use for each branch, each worked out as any value is and each value once; a branch that is
+//! never a string gives none. A conditional inside a template or a `+` is a part known only at run time
+//! (yak-graph spec FACT-12).
 
 #[cfg(test)]
 mod tests;
@@ -240,7 +245,7 @@ impl<'a> Finder<'_, 'a> {
                 break;
             };
 
-            if let Some(value) = self.value(expression, 0) {
+            for value in self.branches(expression, 0) {
                 let site = Site::Argument(Argument {
                     call: target(name.clone()),
                     position: Position::Index(position),
@@ -355,6 +360,52 @@ impl<'a> Finder<'_, 'a> {
         self.values.borrow_mut().insert(key, value.clone());
 
         value
+    }
+
+    /// The values an expression may be, each once: one for each branch of a conditional, written in place
+    /// or reached through names bound once, each worked out as any value is; the expression's own value
+    /// otherwise; none for one that is never a string (yak-graph spec FACT-12).
+    fn branches(&self, expression: &Expression<'a>, depth: usize) -> Vec<Worked> {
+        let mut values = Vec::new();
+
+        self.branch(expression, depth, &mut values);
+
+        values
+    }
+
+    /// Adds to the values found those an expression may be, each once.
+    fn branch(&self, expression: &Expression<'a>, depth: usize, values: &mut Vec<Worked>) {
+        if depth <= DEPTH {
+            match expression.get_inner_expression() {
+                Expression::ConditionalExpression(conditional) => {
+                    self.branch(&conditional.consequent, depth + 1, values);
+                    self.branch(&conditional.alternate, depth + 1, values);
+
+                    return;
+                }
+                Expression::Identifier(identifier) => {
+                    if let Some(init) = self
+                        .bound_once(identifier)
+                        .and_then(|declarator| declarator.init.as_ref())
+                        && matches!(
+                            init.get_inner_expression(),
+                            Expression::ConditionalExpression(_) | Expression::Identifier(_)
+                        )
+                    {
+                        self.branch(init, depth + 1, values);
+
+                        return;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if let Some(value) = self.value(expression, depth)
+            && !values.contains(&value)
+        {
+            values.push(value);
+        }
     }
 
     /// The value of an expression, worked out afresh.
@@ -551,8 +602,8 @@ impl<'a> Finder<'_, 'a> {
             match property.value.get_inner_expression() {
                 Expression::ObjectExpression(inner) => self.members(inner, &named),
                 value => {
-                    if let Some(value) = textual(self.value(value, 0)) {
-                        self.found(value, Site::Declared(named), property.value.span().start);
+                    for each in textual(self.branches(value, 0)) {
+                        self.found(each, Site::Declared(named.clone()), property.value.span().start);
                     }
                 }
             }
@@ -560,12 +611,12 @@ impl<'a> Finder<'_, 'a> {
     }
 
     /// Records the value a declaration gives a name: an object literal's members, or a string.
-    fn declares(&mut self, name: String, value: &Expression<'a>) {
+    fn declares(&mut self, name: &str, value: &Expression<'a>) {
         match value.get_inner_expression() {
             Expression::ObjectExpression(object) => self.members(object, ""),
             inner => {
-                if let Some(value) = textual(self.value(inner, 0)) {
-                    self.found(value, Site::Declared(name), inner.span().start);
+                for each in textual(self.branches(inner, 0)) {
+                    self.found(each, Site::Declared(name.to_owned()), inner.span().start);
                 }
             }
         }
@@ -617,7 +668,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
                         break;
                     };
 
-                    if let Some(value) = self.value(expression, 0) {
+                    for value in self.branches(expression, 0) {
                         self.found(value, attribute(position), expression.span().start);
                     }
                 }
@@ -638,7 +689,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
                 .any(Reference::is_write);
 
             if once {
-                self.declares(identifier.name.to_string(), init);
+                self.declares(&identifier.name, init);
             }
         }
 
@@ -661,7 +712,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
 
     fn visit_property_definition(&mut self, property: &PropertyDefinition<'a>) {
         if let (Some(name), Some(value)) = (property.key.static_name(), &property.value) {
-            self.declares(name.display().to_string(), value);
+            self.declares(&name.display().to_string(), value);
         }
 
         self.declaring.push(property.key.span().start);
@@ -676,13 +727,14 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
                 if let ObjectPropertyKind::ObjectProperty(property) = property
                     && property.kind == PropertyKind::Init
                     && let Some(key) = property.key.static_name()
-                    && let Some(value) = textual(self.value(&property.value, 0))
                 {
-                    self.found(
-                        value,
-                        Site::Assigned(key.display().to_string()),
-                        property.value.span().start,
-                    );
+                    for value in textual(self.branches(&property.value, 0)) {
+                        self.found(
+                            value,
+                            Site::Assigned(key.display().to_string()),
+                            property.value.span().start,
+                        );
+                    }
                 }
             }
         }
@@ -693,13 +745,14 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
     fn visit_assignment_expression(&mut self, assignment: &AssignmentExpression<'a>) {
         if assignment.operator == AssignmentOperator::Assign
             && let AssignmentTarget::StaticMemberExpression(member) = &assignment.left
-            && let Some(value) = textual(self.value(&assignment.right, 0))
         {
-            self.found(
-                value,
-                Site::Assigned(member.property.name.to_string()),
-                assignment.right.span().start,
-            );
+            for value in textual(self.branches(&assignment.right, 0)) {
+                self.found(
+                    value,
+                    Site::Assigned(member.property.name.to_string()),
+                    assignment.right.span().start,
+                );
+            }
         }
 
         walk::walk_assignment_expression(self, assignment);
@@ -800,9 +853,12 @@ fn target(name: String) -> Target {
     }
 }
 
-/// A value that is a constant or a template; none for one known only at run time, or never a string.
-fn textual(value: Option<Worked>) -> Option<Worked> {
-    value.filter(|value| !matches!(value, Worked::Unknown(_)))
+/// The values that are a constant or a template, leaving out those known only at run time.
+fn textual(values: Vec<Worked>) -> Vec<Worked> {
+    values
+        .into_iter()
+        .filter(|value| !matches!(value, Worked::Unknown(_)))
+        .collect()
 }
 
 /// The pieces a value stands for in a template: its text, its own pieces, or a hole.

@@ -432,3 +432,44 @@ fn settles_each_read_with_the_value_found_for_it_and_leaves_the_rest_to_run_time
         Worked::Unknown(Some(read(2, "Uri", &[])))
     );
 }
+
+#[test]
+fn reports_a_use_for_each_branch_of_a_conditional_written_in_place_or_bound_once_to_a_name() {
+    let script = "\
+export function load(flag: boolean) {
+  get(flag ? '/a' : '/b');
+  get(flag ? '/a' : flag ? '/b' : '/c');
+  const chosen = flag ? '/a' : '/a';
+  get(chosen);
+  get(flag ? '/a' : undefined);
+  get(`x/${flag ? 'a' : 'b'}`);
+  get(flag ? 3 : 4);
+  get(flag || '/a');
+}
+";
+    let found: Vec<Text> = strings("src/load.ts", script)
+        .into_iter()
+        .filter(|found| matches!(&found.site, Site::Argument(_)))
+        .collect();
+    let used = |value: Value, line: usize| text(value, argument("get", 0), line, &["load"]);
+
+    assert_eq!(
+        found,
+        vec![
+            used(constant("/a"), 2),
+            used(constant("/b"), 2),
+            // A branch that is a conditional gives its own branches.
+            used(constant("/a"), 3),
+            used(constant("/b"), 3),
+            used(constant("/c"), 3),
+            // Two branches of the same value give one use.
+            used(constant("/a"), 5),
+            // A branch that is never a string gives none.
+            used(constant("/a"), 6),
+            // A conditional inside a template is a part known only at run time.
+            used(template(&[Some("x/"), None]), 7),
+            // `||` is not a conditional.
+            used(Value::Unknown, 9),
+        ]
+    );
+}

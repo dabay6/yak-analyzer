@@ -855,3 +855,40 @@ fn leaves_a_value_to_run_time_where_the_files_an_import_leads_to_give_it_none() 
         ]
     );
 }
+
+#[test]
+fn gives_a_read_of_a_conditional_constant_each_of_its_branches_values() {
+    let outcome = read(
+        "built-in-branches",
+        &[
+            (
+                "src/paths.ts",
+                Kind::Script,
+                "export const Chosen = Math.random() > 0.5 ? '/api/a' : '/api/b';\n",
+            ),
+            (
+                "src/pay.ts",
+                Kind::Script,
+                "import { Chosen } from './paths';\nexport const pay = () => [post(Chosen), post(`${Chosen}/x`)];\n",
+            ),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+    let pay = facts
+        .files
+        .iter()
+        .find(|file| file.path == "src/pay.ts")
+        .expect("the file was read");
+
+    // In a template's part, a value of two branches is known only at run time (yak-graph spec FACT-12).
+    assert_eq!(
+        pay.strings.iter().map(|used| &used.value).collect::<Vec<_>>(),
+        [
+            &Value::Constant("/api/a".to_owned()),
+            &Value::Constant("/api/b".to_owned()),
+            &Value::Template(vec![Piece::Hole, Piece::Literal("/x".to_owned())]),
+        ]
+    );
+}
