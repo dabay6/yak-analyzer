@@ -469,6 +469,51 @@ fn joins_the_prefixes_of_the_group_calls_along_the_receiver_chain_outermost_firs
 }
 
 #[test]
+fn a_group_call_named_with_a_namespace_matches_by_its_chained_name() {
+    let facts = Facts {
+        files: vec![File {
+            declarations: vec![
+                top_type("Acme.Api", "Routes", 2),
+                declared(SymbolKind::Member, "Acme.Api.Routes", "Map", 4),
+            ],
+            strings: vec![string(
+                "Acme.Api.Routes.Map",
+                constant("/{id}"),
+                Site::Argument(Argument {
+                    call: unresolved("MapGet", &[]),
+                    position: Position::Index(0),
+                    receiver: Some(on(
+                        "MapGroup",
+                        vec![given(0, constant("/items"))],
+                        Some(on(
+                            "WithOpenApi",
+                            Vec::new(),
+                            Some(on("MapGroup", vec![given(0, constant("/v1"))], None)),
+                        )),
+                    )),
+                }),
+                6,
+            )],
+            ..file("Routes.cs")
+        }],
+        ..Facts::default()
+    };
+
+    // Only the group call made on `WithOpenApi`'s result has the chained name the rule gives.
+    assert_eq!(
+        read(
+            &facts,
+            &json!({
+                "kind": "httpRoute",
+                "calls": [{ "name": "MapGet", "method": "GET", "argument": 0 }],
+                "groupCalls": [{ "name": "MapGroup.WithOpenApi.MapGroup", "argument": 0 }]
+            })
+        ),
+        vec![route("Routes.cs", "Acme.Api.Routes.Map", 6, get(), Some("items/{id}"))]
+    );
+}
+
+#[test]
 fn maps_a_methods_attribute_under_its_types_attribute_and_none_for_the_type_itself() {
     let facts = Facts {
         files: vec![File {

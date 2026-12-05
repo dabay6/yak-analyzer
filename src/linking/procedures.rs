@@ -10,7 +10,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::names::names;
+use super::names::{names, names_call};
 use super::{End, EndKind, Index};
 use crate::facts::{File, Site, SymbolKind, Value};
 use crate::hand_off::rules::{Name, Procedure};
@@ -59,10 +59,13 @@ pub fn ends(index: &Index<'_>, rule: &Procedure) -> Vec<End> {
 
     for file in index.files() {
         for string in &file.strings {
-            let called = matches!(&string.site, Site::Argument(argument) if rule
-                .calls
-                .iter()
-                .any(|call| names(&call.name, &argument.call) && call.argument == argument.position));
+            let called = match &string.site {
+                Site::Argument(argument) => rule.calls.iter().any(|call| {
+                    names_call(&call.name, &argument.call, argument.receiver.as_deref())
+                        && call.argument == argument.position
+                }),
+                _ => false,
+            };
             let name = if called {
                 match &string.value {
                     Value::Constant(text) => ObjectName::parse(text).map(Some),

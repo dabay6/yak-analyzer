@@ -3,8 +3,8 @@
 use serde_json::{Value as Json, json};
 
 use super::ends;
-use crate::facts::{Facts, File, Site, StringUse, SymbolKind, Value};
-use crate::hand_off::rules::{Kind, Method};
+use crate::facts::{Argument, Facts, File, Receiver, Site, StringUse, SymbolKind, Value};
+use crate::hand_off::rules::{Kind, Method, Position};
 use crate::linking::paths::form;
 use crate::linking::sample::{
     argument, constant, declared, export, file, place, project, rule, string, template, top_type, unresolved,
@@ -204,6 +204,51 @@ fn takes_the_string_values_of_every_member_under_an_export_and_of_no_other_objec
                 Some("billing/run/report")
             ),
             call("src/api/uri.ts", "Uri", 3, Method::Any, Some("/count")),
+        ]
+    );
+}
+
+#[test]
+fn a_call_named_with_a_namespace_matches_a_chained_call_and_a_bare_name_any_call_of_it() {
+    let post = |name: &str, receiver: Option<Box<Receiver>>| {
+        Site::Argument(Argument {
+            call: unresolved(name, &[]),
+            position: Position::Index(0),
+            receiver,
+        })
+    };
+    let extend = Some(Box::new(Receiver {
+        call: unresolved("client.extend", &[]),
+        strings: Vec::new(),
+        outer: None,
+    }));
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                string("upload", constant("/files"), post("post", extend), 2),
+                string("mock", constant("/files"), post("http.post", None), 3),
+            ],
+            ..file("src/files.ts")
+        }],
+        ..Facts::default()
+    };
+    let posted = || Method::Named("POST".to_owned());
+
+    assert_eq!(
+        read(
+            &facts,
+            &json!({ "kind": "httpCall", "calls": [{ "name": "client.extend.post", "method": "POST", "argument": 0 }] })
+        ),
+        vec![call("src/files.ts", "upload", 2, posted(), Some("files"))]
+    );
+    assert_eq!(
+        read(
+            &facts,
+            &json!({ "kind": "httpCall", "calls": [{ "name": "post", "method": "POST", "argument": 0 }] })
+        ),
+        vec![
+            call("src/files.ts", "upload", 2, posted(), Some("files")),
+            call("src/files.ts", "mock", 3, posted(), Some("files")),
         ]
     );
 }

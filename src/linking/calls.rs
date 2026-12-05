@@ -10,7 +10,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::names::{declares, names};
+use super::names::{declares, names_call};
 use super::paths::form;
 use super::{End, EndKind, Index};
 use crate::facts::{Declaration, Site, SymbolKind};
@@ -33,7 +33,10 @@ pub fn ends(index: &Index<'_>, rule: &Call) -> Vec<End> {
                 Site::Argument(argument) => rule
                     .calls
                     .iter()
-                    .find(|mapped| names(&mapped.name, &argument.call) && mapped.argument == argument.position)
+                    .find(|mapped| {
+                        names_call(&mapped.name, &argument.call, argument.receiver.as_deref())
+                            && mapped.argument == argument.position
+                    })
                     .map(|mapped| &mapped.method),
                 Site::Declared(_) if form(&string.value).is_some() => {
                     held(index, rule, &globs, &file.path, string.within.as_deref())

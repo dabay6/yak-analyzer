@@ -15,7 +15,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::names::names;
+use super::names::{names, names_call};
 use super::{Index, Link, LinkKind, Place, State};
 use crate::facts::{SymbolKind, Target};
 use crate::hand_off::rules::Dispatch;
@@ -37,10 +37,11 @@ pub fn links(index: &Index<'_>, rule: &Dispatch) -> Vec<Link> {
         for sender in index.files() {
             for reference in &sender.references {
                 let sent = rule.sends.is_empty()
-                    || reference
-                        .call
-                        .as_ref()
-                        .is_some_and(|argument| rule.sends.iter().any(|send| names(send, &argument.call)));
+                    || reference.call.as_ref().is_some_and(|argument| {
+                        rule.sends
+                            .iter()
+                            .any(|send| names_call(send, &argument.call, argument.receiver.as_deref()))
+                    });
 
                 if !sent || shared(&reference.to, handler.message).is_none() {
                     continue;

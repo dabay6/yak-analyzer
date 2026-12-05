@@ -1,8 +1,8 @@
 //! How a rule's name matches a declaration, and a use the reader resolved or could not (yak-graph spec
 //! RULE-1, RULE-10, CS-3, TEST-3, TEST-7).
 
-use super::{declares, names};
-use crate::facts::SymbolKind;
+use super::{declares, names, names_call};
+use crate::facts::{Receiver, SymbolKind, Target};
 use crate::linking::sample::{declared, name, resolved, top_type, unresolved};
 
 #[test]
@@ -87,4 +87,47 @@ fn an_unresolved_use_matches_as_written_or_under_a_namespace_its_file_brings_in(
     assert!(names(&name("MapGet"), &mapped));
     assert!(names(&name("Microsoft.AspNetCore.Builder.MapGet"), &mapped));
     assert!(!names(&name("MapPost"), &mapped));
+}
+
+#[test]
+fn a_name_with_a_namespace_matches_a_calls_chained_name_compared_whole() {
+    let on = |call: Target, outer: Option<Box<Receiver>>| Receiver {
+        call,
+        strings: Vec::new(),
+        outer,
+    };
+    let extend = on(unresolved("client.extend", &[]), None);
+    let post = unresolved("post", &[]);
+
+    // `client.extend({ … }).post(…)`, and the same call written whole.
+    assert!(names_call(&name("client.extend.post"), &post, Some(&extend)));
+    assert!(names_call(&name("post"), &post, Some(&extend)));
+    assert!(names_call(
+        &name("client.extend.post"),
+        &unresolved("client.extend.post", &[]),
+        None
+    ));
+    assert!(!names_call(&name("extend.post"), &post, Some(&extend)));
+    assert!(!names_call(&name("client.extend.post"), &post, None));
+    assert!(!names_call(
+        &name("client.extend.post"),
+        &unresolved("http.post", &[]),
+        None
+    ));
+
+    // Each call after the first by the last part of its name: `api.extend(…).items(…).post(…)`.
+    let items = on(
+        unresolved("items", &[]),
+        Some(Box::new(on(unresolved("api.extend", &[]), None))),
+    );
+
+    assert!(names_call(&name("api.extend.items.post"), &post, Some(&items)));
+
+    // The C# reader writes a member call by its member name alone: `client.Extend(…).Post(…)`. A file's
+    // namespaces are not put before a chained name.
+    let csharp = on(unresolved("Extend", &["Acme.Http"]), None);
+    let csharp_post = unresolved("Post", &["Acme.Http"]);
+
+    assert!(names_call(&name("Extend.Post"), &csharp_post, Some(&csharp)));
+    assert!(!names_call(&name("Acme.Http.Extend.Post"), &csharp_post, Some(&csharp)));
 }

@@ -21,7 +21,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::names::names;
+use super::names::{names, names_call};
 use super::paths::{Path, joined};
 use super::{End, EndKind, Index};
 use crate::facts::{Argument, File, Piece, Receiver, Site, StringUse, SymbolKind, Value};
@@ -164,9 +164,10 @@ impl<'a> Linker<'a> {
         // Each rule maps the string by the first of its calls that names it; the same call in two rules
         // maps it once.
         let mapped = distinct(self.rules.iter().filter_map(|rule| {
-            rule.calls
-                .iter()
-                .find(|mapped| names(&mapped.name, &argument.call) && mapped.argument == argument.position)
+            rule.calls.iter().find(|mapped| {
+                names_call(&mapped.name, &argument.call, argument.receiver.as_deref())
+                    && mapped.argument == argument.position
+            })
         }));
 
         if mapped.is_empty() {
@@ -514,7 +515,7 @@ fn called<'a>(group_calls: &[&rules::Argument], receiver: Option<&'a Receiver>) 
     while let Some(receiver) = step {
         for group_call in group_calls
             .iter()
-            .filter(|group_call| names(&group_call.name, &receiver.call))
+            .filter(|group_call| names_call(&group_call.name, &receiver.call, receiver.outer.as_deref()))
         {
             let given = receiver
                 .strings
