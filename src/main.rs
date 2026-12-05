@@ -41,6 +41,7 @@ mod launcher;
 )]
 mod linking;
 mod marks;
+mod markup;
 mod notice;
 mod packages;
 mod pages;
@@ -48,6 +49,7 @@ mod reading;
 mod resolve;
 mod scripts;
 mod stop;
+mod styles;
 mod timings;
 mod tools;
 mod tree;

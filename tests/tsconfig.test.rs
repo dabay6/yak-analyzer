@@ -359,6 +359,36 @@ fn reads_no_tsconfig_declared_as_data() {
 }
 
 #[test]
+fn a_folder_with_both_configs_is_governed_by_its_tsconfig() {
+    let project = Project::new("tsconfig-beside-jsconfig");
+
+    project
+        .write(
+            "both/tsconfig.json",
+            r#"{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }"#,
+        )
+        .write(
+            "both/jsconfig.json",
+            r#"{ "compilerOptions": { "paths": { "@app/*": ["./*"] } } }"#,
+        )
+        .write("both/util.ts", "")
+        .write("both/app.ts", "import '@/util';\nimport '@app/util';\n")
+        .commit();
+
+    let document = project.graph();
+
+    // The `tsconfig.json` governs, and the `jsconfig.json` beside it does not (spec SKIP-3 (b)).
+    assert_eq!(
+        led(&document, "both/app.ts", "@/util"),
+        files("paths", &["both/util.ts"])
+    );
+    assert_eq!(
+        led(&document, "both/app.ts", "@app/util"),
+        package("outside", "@app/util", false)
+    );
+}
+
+#[test]
 fn stops_on_a_config_a_file_depends_on_that_cannot_be_read_and_skips_any_other() {
     let project = Project::new("tsconfig-unreadable");
 

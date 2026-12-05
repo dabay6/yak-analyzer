@@ -133,7 +133,7 @@ fn lists_tracked_files_and_untracked_files_that_nothing_ignores_each_with_its_ki
             file("scratch.ts", "script", false),
             file("src/App.vue", "vue", true),
             file("src/main.ts", "script", true),
-            file("src/styles.css", "other", true),
+            file("src/styles.css", "style", true),
             file("src/types.d.ts", "declaration", true),
             file("src/view.tsx", "script", true),
             file("tools/jsconfig.json", "tsconfig", true),

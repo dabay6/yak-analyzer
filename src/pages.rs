@@ -1,6 +1,7 @@
 //! Reading the files that hold scripts inside another format: a Vue component's script blocks, an MDX
 //! document's `import` and `export … from` statements, and an HTML page's script elements (spec PARSE-3
-//! to PARSE-5, IMP-1).
+//! to PARSE-5, IMP-1); and, where duplication is looked for, a Vue component's template and its plain-CSS
+//! style blocks (duplication in Vue templates and CSS spec READ-3 to READ-5).
 //!
 //! Each reader is the analyzer's own and small. It finds only what the analyzer needs from its format,
 //! and the scripts it finds are parsed as any script is.
@@ -9,9 +10,14 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use crate::duplication::Lens;
-use crate::forms;
+use crate::forms::{self, List};
 use crate::functions;
 use crate::imports::{self, Broken, DEFAULT, EVERY, Form, Import, Name, Read, Used};
+use crate::markup;
+use crate::styles::{self, Unreadable};
+
+/// What reads the plain text of a template or a style block into its lists, or says why it can't.
+type Reader = fn(&str) -> Result<Vec<List>, Unreadable>;
 
 /// The elements of an HTML page whose content is text a browser does not read as markup.
 const RAW_TEXT: [&str; 9] = [
@@ -26,11 +32,28 @@ pub enum Skipped {
     /// A line of an MDX document that begins like an `import` or `export` statement and does not parse
     /// as one.
     Statement { line: usize },
+    /// A Vue template or style block in a language the analyzer does not read for duplication, with its
+    /// tag's name, its line and its `lang` (duplication in Vue templates and CSS spec READ-3).
+    Block {
+        name: &'static str,
+        line: usize,
+        language: String,
+    },
+    /// A Vue template or style block that can't be read, with its tag's name, its line, the line where
+    /// reading stopped and why (duplication in Vue templates and CSS spec READ-4).
+    Unreadable {
+        name: &'static str,
+        line: usize,
+        at: usize,
+        why: &'static str,
+    },
 }
 
 /// The script blocks of a Vue component: each block's `src` and the imports and names of its content,
 /// in the language its `lang` names; a block in another language is passed over. A block that does not
-/// parse makes the component not parse, at the block's line in the file (spec PARSE-3).
+/// parse makes the component not parse, at the block's line in the file (spec PARSE-3). With a lens,
+/// its template's markup lists and its plain-CSS style blocks' rule lists too (duplication in Vue
+/// templates and CSS spec READ-5).
 ///
 /// The component's default export is the component, which is never reported, so it is not among its
 /// exports. A name its template holds uses the export of that name, and the binding of that name that
@@ -113,6 +136,15 @@ pub fn vue(text: &str, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Brok
         }
     }
 
+    if lens.is_some() {
+        for block in blocks
+            .iter()
+            .filter(|block| matches!(block.tag.name.as_str(), "template" | "style"))
+        {
+            looked(text, block, &mut read, &mut skipped);
+        }
+    }
+
     read.named = read
         .exports
         .iter()
@@ -125,6 +157,48 @@ pub fn vue(text: &str, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Brok
         .collect();
 
     Ok((read, skipped))
+}
+
+/// A template's markup lists or a style block's rule lists added to the component's, with their lines and
+/// bytes counted in the file, where it is plain HTML or plain CSS; a block in another language, or one
+/// that can't be read, is passed over with what a notice is due for. A block with a `src` holds no markup
+/// or rules of its own, and is passed over with none (duplication in Vue templates and CSS spec READ-3 to
+/// READ-5).
+fn looked(text: &str, block: &Block, read: &mut Read, skipped: &mut Vec<Skipped>) {
+    if block.tag.attribute("src").is_some() {
+        return;
+    }
+
+    let (name, plain, reader): (&'static str, &str, Reader) = if block.tag.name == "template" {
+        ("template", "html", markup::lists)
+    } else {
+        ("style", "css", styles::lists)
+    };
+    let line = line_at(text, block.start);
+    // The lines of the file above the block's content.
+    let above = line_at(text, block.content.start) - 1;
+
+    match block.tag.attribute("lang") {
+        Some(language) if !language.is_empty() && language != plain => skipped.push(Skipped::Block {
+            name,
+            line,
+            language: language.to_owned(),
+        }),
+        _ => match reader(&text[block.content.clone()]) {
+            Ok(lists) => forms::append(
+                &mut read.lists,
+                lists,
+                above,
+                u32::try_from(block.content.start).unwrap_or(u32::MAX),
+            ),
+            Err(unreadable) => skipped.push(Skipped::Unreadable {
+                name,
+                line,
+                at: unreadable.line + above,
+                why: unreadable.why,
+            }),
+        },
+    }
 }
 
 /// An import of a block, with its lines counted in the file: the lines above the block are added.
