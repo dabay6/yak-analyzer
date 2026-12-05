@@ -1137,7 +1137,8 @@ is, owner's choice on 2026-12-05: FACT-7 is approved and built, and this section
 
 ### 2026-12-05: How a call's path is read through a choice or a helper
 
-A run on the motivating repositories on 2026-12-05 asked what one changed procedure reaches: 54
+A run on the motivating repositories on 2026-12-05 (private repositories, so the run is not recorded
+in this one; its counts are the owner's to check) asked what one changed procedure reaches: 54
 places were affected, and 412 more were listed as places that may be affected (IMP-4), to check by
 hand. They are not places the change reaches: they are every call end the analyzer could not match,
 since any of them could reach it. The owner chose on 2026-12-05 to cut that list where the analyzer
@@ -1183,7 +1184,10 @@ The words this section uses: a call's **name** is the name FACT-1 reports for it
 code writes it, as `client.get` for `client.get(…)`; for a call made on another call's result, only
 what follows that call, as `post` for `client.extend({ … }).post(…)`, whose receiver is
 `client.extend`. A call made on a name bound once to another call's result, as `api.post(…)` after
-`const api = client.extend({ … })`, has that call as its receiver (FACT-1), as if written on it. An
+`const api = client.extend({ … })` in the same function, has that call as its receiver (FACT-1), as
+if written on it; a name bound outside the function it is used in, as a client made once at a
+module's top, gives no receiver, and the call's name is written `api.post`. A member read off `this`
+is written without it, so `this.client.get(…)` is named `client.get`. An
 **argument site** is what FACT-1 reports of a use that is a call's argument: the
 call's name, the argument's position, and the call's receiver. A **conditional** is an expression `a ? b : c`, one of two values by a
 condition; `??`, `||` and `&&` are not conditionals, and a value written with one stays a use of no
@@ -1192,7 +1196,7 @@ conditional gives its own branches in its place. A **helper call** is a call who
 as an argument of another call, the **outer call**.
 
 - **FACT-12** A string use whose value is a conditional, directly or through a name bound once to it
-  (a `const`, as FACT-4 works out a `const` made of other constants), is one string use for each
+  (a `const`, or a `let` never assigned again, as FACT-4 works out a `const` made of other constants), is one string use for each
   branch, each at the place the string use is (the call argument, its line and the symbol that holds
   it, as for a value worked out through a `const`), with that branch's value worked out as FACT-4 and FACT-10 work out any value; a branch that is
   never a string (a number, `null`, `undefined`) gives none, and two branches of the same value give
@@ -1201,7 +1205,7 @@ as an argument of another call, the **outer call**.
   built-in reader already follows a name, a member or a part of a value, which it stops at a fixed
   depth (32 steps, `DEPTH` in `src/strings.rs`) so that names bound to each other in a circle end; a branch past it is one use of no value,
   as before. A conditional inside a template or a concatenation is a part known only at run time, as
-  before. A read of an import whose exported `const` is a conditional gives one use for each of its
+  before, whether it is written there or reached through a name or an import. A read of an import whose exported `const` is a conditional gives one use for each of its
   branches' values, as a name bound once does, where FACT-10 today keeps one value for each symbol
   and would give the first branch's value alone, a link that looks exact and is half the answer.
   The built-in reader reports it; the protocol already carries several uses at one place, so
@@ -1209,7 +1213,7 @@ as an argument of another call, the **outer call**.
   call end matching two routes through two branches is two links, not one ambiguous link. Session's
   call: the C# reader is unchanged, since no C# call end in the motivating repositories chose its
   path or procedure by a conditional; and no limit of its own is added, since the run found only
-  conditionals of two branches.
+  conditionals of two branches and none nested, and a nested one is bounded by the depth above.
 - **FACT-13** A string use that is an argument of a helper call also names the outer call: its name,
   the helper call's position among its arguments, and its receiver as FACT-1 gives one, so
   `client.get(formatPath(Uri.items.byId, id))` reports `Uri.items.byId`'s value as the argument 0 of
@@ -1219,7 +1223,8 @@ as an argument of another call, the **outer call**.
   its own. The built-in reader reports it, and the protocol adds it as an optional field of an
   argument site (VERS-1), under a name of its own, since `outer` already names a receiver's
   receiver. The outer argument's own use of no value, the helper call's result, also names the helper
-  call (its name, as FACT-1 gives a call's), so that RULE-17 can tell it apart without pairing the two
+  call: its name, as FACT-1 gives a call's, and the positions of its arguments the reader reported as
+  string uses, so that RULE-17 can tell it apart without pairing the two
   uses by place: a string use carries only its line, which differs between them in a call written
   over several lines. A helper call bound to a name and then passed is not read through: its result
   is a use of no value naming no helper, as before. The C# reader does not report it, so a format matches only in files the
@@ -1231,16 +1236,20 @@ as an argument of another call, the **outer call**.
   helper call the rule names, when the helper call is passed at the argument position the same rule
   names for a call (FACT-13), is a call end of that call, with its method and the use's value, as if
   it were the outer call's argument: an exact path when the value is a constant or a template, a call
-  end of no value when it is a run-time value. The outer argument's own use of no value, naming a
-  helper the rule names as a format (FACT-13), then makes no call end, so each such call makes one
-  end, from the helper's argument. A helper call with no argument at that position makes no end. The
+  end of no value when it is a run-time value. The outer argument's own use of no value makes no call end only when the helper it names is one the
+  rule names as a format and the format's position is among the positions it names (FACT-13), so each
+  such call makes one end, from the helper's argument. Otherwise it stays a call end of no value, as
+  before: a format given by name, a helper call with no argument at that position, one with a spread
+  before it, or an argument that is never a string. A helper's argument that is a conditional makes
+  one end for each branch (FACT-12). Formats are the rule's own and do not pool (RULE-7): a rule
+  without formats that names the same call still makes its end of no value from the outer argument. The
   helper's other arguments are not read and nothing is put in the string: its placeholders, as `{0}`
   in `items/{0}`, stay in the path, and LINK-2 reads each as a parameter. A helper call the rule
   does not name leaves the outer argument a call end of no value, as before. Amends RULE-3. Owner's
   choice: the analyzer names no helper (RULE-1); an organization's pack names its own.
 - **RULE-19** A rule's call name with a namespace (RULE-1), a dotted name, also matches a call with a
-  receiver chain (FACT-1) whose **chained name** is that name, compared whole, as RULE-10 compares
-  a name a reader could not resolve. The chained name is the names of the chain's calls, from the call the
+  receiver chain (FACT-1) whose **chained name** is that name, compared whole: not its ending, and
+  with none of the namespaces a file brings in (CS-3) put before it. The chained name is the names of the chain's calls, from the call the
   chain starts with to the call itself, joined by dots: each call by its name as the reader writes it (FACT-1), never a full name it
   resolved to; the first call by its whole name, and each call after it by the last part of its
   name, the part after its receiver. `client.extend({ … }).post(…)`, whose name is `post` and whose
@@ -1249,10 +1258,9 @@ as an argument of another call, the **outer call**.
   alone, so `client.Extend(…).Post(…)` has the chained name `Extend.Post`. This is a second reading beside
   RULE-10's, not in its place: the name matches when either does, so a call written
   `client.extend.post(…)` matches as before. It holds for every name a rule gives a call whose fact
-  carries a receiver, which is a string use's argument site: an HTTP route call's and a group call's
-  (RULE-2), an HTTP call's (RULE-3), a helper's (RULE-17) and a procedure call's (RULE-5), from every
-  reader that reports receivers. A reference reports no receiver (FACT-1), so RULE-4's sending call
-  name matches as before. A name with no namespace matches the last name, as before, so a rule naming `post` still
+  carries a receiver, a string use's or a reference's argument site: an HTTP route call's and a group
+  call's (RULE-2), an HTTP call's (RULE-3), a dispatch rule's sending call (RULE-4), a procedure call's
+  (RULE-5) and a helper's (RULE-17), from every reader that reports receivers. A name with no namespace matches the last name, as before, so a rule naming `post` still
   matches the chained call. Amends RULE-1. Owner's choice: a rule can then name the client's chained
   call without bare `post`, which also names a mock server's `http.post`. Session's call: matching,
   not a reader, is where a rule's name meets a call, so the facts and what `links` shows stay as they
@@ -1273,12 +1281,18 @@ as an argument of another call, the **outer call**.
   of that `const`, two branches of the same value, a branch that is `undefined`, and a conditional inside a template, which is a
   part known only at run time; RULE-19 with `client.extend({ … }).post(…)` matched by a rule naming
   `client.extend.post`, a bare `post` rule still matching it, and `http.post(…)` not matched by the
-  qualified rule, `this.client.extend({ … }).post(…)` not matched by it, since a chained name is
-  compared whole, a group call named with a namespace through a chain, and a C# chain
+  qualified rule, `this.client.extend({ … }).post(…)` matched by it, since a member read off `this` is
+  written without it, `other.client.extend({ … }).post(…)` not matched, since a chained name is
+  compared whole, `api.post(…)` after `const api = client.extend({ … })` in the same function matched
+  and at a module's top not matched, a group call named with a namespace through a chain, and a C# chain
   `client.Extend(…).Post(…)` matched by a rule naming `Extend.Post`; FACT-13 and RULE-17 with a helper the rule names, linked exactly to a route with a
   parameter, the same call written over several lines, a helper whose argument is a run-time value,
   which makes one call end of no value, a helper the rule does not name, which stays a call end of no value, and a helper call
-  passed to a call the rule does not name, which makes no end; RULE-18 with a rule with formats read,
+  passed to a call the rule does not name, which makes no end, a helper nested in a helper, a
+  conditional branch that is a helper call, a helper whose argument is a conditional, which makes an
+  end for each branch, a helper with no string at the format's position, which leaves the outer
+  argument a call end of no value, and a rule with formats in one pack beside a rule naming the same
+  call without them in another; RULE-18 with a rule with formats read,
   an argument given by position and by name (read, and matching nothing in this slice), and refused rules with a format with no name and one
   whose argument is neither a position nor a name. TEST-1's
   made-up front end gains a call through a helper and a call choosing between two paths, each linked
@@ -1294,8 +1308,10 @@ Risks this section accepts:
   makes a call end of a string that is not a path, which matches nothing or a wrong route.
 - A path built by a helper the pack does not name, by a helper of a helper, or by a helper call bound
   to a name before it is passed, stays a call end of no value, listed as may be affected.
-- A chained name is compared whole, so a chain that starts from `this` or another object must be
+- A chained name is compared whole, so a chain that starts from an object other than `this` must be
   named from its start; a written qualified name is compared the same way today.
+- A client made at a module's top and used in a function gives no chain, so a call on it is matched
+  by its written name (`api.post`), not through the call that made it.
 
 Alternatives considered here: the analyzer reading through any helper call whose first argument is a
 constant (rejected, owner's choice: it would also read through `path.join`, `encodeURIComponent` and
