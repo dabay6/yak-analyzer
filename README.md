@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/yak-mark-dark.svg">
+    <img src="docs/brand/logo/yak-mark-light.svg" alt="yak-analyzer logo: a yak's head with a magnifying glass over its face" width="160">
+  </picture>
+</p>
+
 # yak-analyzer
 
 A static analyzer for TypeScript and JavaScript, built for
@@ -74,7 +81,9 @@ the Model Context Protocol (MCP).
   no network. The one program it may start is `git`.
 - **SARIF 2.1.0** is its report format.
 - **Shipped through npm:** one main package and one package per platform holding the binary.
-- **TypeScript and JavaScript only.** It reads syntax, scopes and imports; it is not type-aware.
+- **TypeScript and JavaScript,** and for duplication Vue template markup and plain CSS too: Vue
+  components' templates, stylesheets, and Vue components' plain-CSS style blocks. It reads syntax,
+  scopes and imports; it is not type-aware.
 
 ## What it will not do
 
@@ -90,4 +99,5 @@ repository, which is not public yet. Until it is, this README is the public summ
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The logo and the other images in `docs/brand/` are not covered by it: the terms
+for them are in [docs/brand/NOTICE.md](docs/brand/NOTICE.md).

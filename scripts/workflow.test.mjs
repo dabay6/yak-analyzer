@@ -49,6 +49,19 @@ test('the published packages are checked on the same five targets (spec PUB-9)',
   assert.deepEqual(checked, TARGETS);
 });
 
+test('the published packages are checked only after this run published them, or when all six were there (spec WAIT-6a)', () => {
+  assert.equal(
+    count(
+      "    if: always() && needs.release-facts.outputs.tagged == 'true' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.release-facts.outputs.publish == 'false'))"
+    ),
+    1
+  );
+});
+
+test('the check of the published packages stops after 25 minutes (spec WAIT-7)', () => {
+  assert.match(workflow, /\n {4}name: Published \$\{\{ matrix\.target \}\}\r?\n(?: {4}\S.*\r?\n)*? {4}timeout-minutes: 25\r?\n/u);
+});
+
 test('every action is pinned to a full commit hash, with its version beside it (spec CI-4)', () => {
   const uses = [...workflow.matchAll(/uses: (\S+)(.*)/gu)];
 

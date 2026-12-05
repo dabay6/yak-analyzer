@@ -346,9 +346,11 @@ impl Loaded {
             if file_name(path) == "jsconfig.json" {
                 let stand_in = absolute(&self.root, &within(parent(path), "tsconfig.json"));
 
-                if !served.contains_key(&stand_in) {
-                    let content = served[&absolute(&self.root, path)].clone();
-
+                // A skipped `jsconfig.json` is not served, so it gets no stand-in, and the search goes on
+                // upward (spec SKIP-2, STAND-1).
+                if !served.contains_key(&stand_in)
+                    && let Some(content) = served.get(&absolute(&self.root, path)).cloned()
+                {
                     served.insert(stand_in, content);
                 }
             }
@@ -988,3 +990,6 @@ impl FileSystem for Served {
         Ok(clean(path))
     }
 }
+
+#[cfg(test)]
+mod tests;

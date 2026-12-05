@@ -21,6 +21,7 @@ use crate::packages::{self, Packages};
 use crate::resolve::{Resolution, Resolver};
 use crate::scripts::{self, Scripts};
 use crate::stop::Stop;
+use crate::styles::{self, Sheets};
 use crate::timings::Stages;
 use crate::tree::Tree;
 use crate::tsconfig;
@@ -38,6 +39,9 @@ pub struct Reading {
     pub packages: Packages,
     /// What each file that was read holds.
     pub scripts: Scripts,
+    /// The rule lists of each stylesheet, where duplication is looked for (duplication in Vue templates
+    /// and CSS spec READ-1, READ-5).
+    pub sheets: Sheets,
     /// Where each import of each file leads, by the file's path, in the order of its imports.
     pub resolved: BTreeMap<String, Vec<Resolution>>,
     /// The entry points, each with every source that made it one.
@@ -155,7 +159,16 @@ pub fn read(
     };
     // The base is read with the same settings as the working tree (duplication spec TUNE-7).
     let duplication = Settings::of(handed);
-    let scripts = scripts::read(tree, files, &marks.data, duplication.lens(), &mut notices, stages)?;
+    let scripts = scripts::read(
+        tree,
+        files,
+        &marks.data,
+        &marks.generated,
+        duplication.lens(),
+        &mut notices,
+        stages,
+    )?;
+    let sheets = styles::read(tree, files, &marks.data, &marks.generated, duplication.lens());
     let resolver = stages.time("resolve", || Resolver::new(&listing, &packages, &configs));
     let resolutions = stages.time("resolve", || resolver.resolve(tree.root(), &scripts))?;
     let mut entries = stages.time("entries", || {
@@ -187,6 +200,7 @@ pub fn read(
         marks,
         packages,
         scripts,
+        sheets,
         resolved: resolutions,
         entries,
         uses,

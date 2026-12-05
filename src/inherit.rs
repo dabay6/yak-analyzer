@@ -10,9 +10,11 @@ use crate::complexity::{self, Scores};
 use crate::duplication::{self, Place};
 use crate::files::Kind;
 use crate::findings::{self, Baseline, Finding, Graph, Location, Rule};
+use crate::forms::{DIGEST, ListKind};
 use crate::git;
 use crate::notice::{Notice, SKIPPED};
 use crate::reading::Reading;
+use crate::styles;
 
 /// What the base gave: its commit, its reading, and the files renamed since.
 pub struct Base {
@@ -92,7 +94,7 @@ pub fn mark(working: &Reading, found: &mut [Finding], base: &Base) -> Vec<Notice
 
     // A copy depends on no other file, so a file skipped at the base leaves the duplication findings
     // compared, unless it is a script (duplication spec FRESH-4).
-    let (compared, notice) = duplicated(found, base, moved, &skipped);
+    let (compared, notice) = duplicated(working, found, base, moved, &skipped);
 
     notices.extend(notice);
 
@@ -222,8 +224,12 @@ fn complex(working: &Reading, found: &mut [Finding], base: &Base, moved: impl Fn
 /// at the base, a copy the branch took out of it cannot be seen there, so every duplication finding is
 /// new, and the notice says why. A script skipped at the base is always one the branch changed or
 /// removed: one left as it was would stop the working tree's reading (duplication spec FRESH-1 to
-/// FRESH-4). Gives whether the findings were compared, with the notice.
+/// FRESH-4). Where a template or style block could not be read at the base, in a file the branch changed
+/// or removed, a copy of markup or rules the branch took out of it cannot be seen there either, so every
+/// group of markup or rules is new, and the notice says why (duplication in Vue templates and CSS spec
+/// TELL-4). Gives whether the findings were compared, with the notice.
 fn duplicated(
+    working: &Reading,
     found: &mut [Finding],
     base: &Base,
     moved: impl Fn(&str) -> String,
@@ -268,6 +274,32 @@ fn duplicated(
         return (false, Some(notice));
     }
 
+    // The files with a block the base could not read that the branch changed or removed: a file the base
+    // could not read whole has no digest there, so it counts as changed.
+    let blind: BTreeSet<&str> = base
+        .reading
+        .scripts
+        .blocks
+        .iter()
+        .chain(&base.reading.sheets.unread)
+        .filter(|notice| notice.kind() == styles::UNREADABLE)
+        .filter_map(Notice::file)
+        .filter(|path| text(&base.reading, path).is_none_or(|digest| text(working, &moved(path)) != Some(digest)))
+        .collect();
+    let notice = (!blind.is_empty()).then(|| {
+        Notice::new(
+            "duplication-not-compared",
+            None,
+            format!(
+                "The branch changed or removed {} file(s) with a template or style block the base could not \
+                 read, where a copy it took out cannot be seen, so every duplication finding of markup or rules \
+                 is new: `{}`.",
+                blind.len(),
+                blind.iter().copied().collect::<Vec<&str>>().join("`, `")
+            ),
+        )
+    });
+
     // The base's groups before acceptance, with their copies in unreported files removed, by
     // fingerprint: each one's copies as their files on the branch with their exact forms, sorted
     // (duplication spec FRESH-1; ignoring spec DUPE-1).
@@ -288,6 +320,13 @@ fn duplicated(
         let Some(group) = &finding.group else {
             continue;
         };
+
+        if !blind.is_empty() && matches!(group.kind, ListKind::Rules | ListKind::Markup) {
+            finding.baseline = Some(Baseline::New);
+
+            continue;
+        }
+
         let at_base = held.get(&finding.fingerprint).map_or(&[][..], Vec::as_slice);
         let mut copies: Vec<(String, String)> = group
             .copies
@@ -315,7 +354,17 @@ fn duplicated(
         finding.baseline = Some(Baseline::New);
     }
 
-    (true, None)
+    (true, notice)
+}
+
+/// The digest of the text of a Vue component or stylesheet that a reading read where duplication is
+/// looked for (duplication in Vue templates and CSS spec TELL-4).
+fn text<'r>(reading: &'r Reading, path: &str) -> Option<&'r [u8; DIGEST]> {
+    reading
+        .scripts
+        .texts
+        .get(path)
+        .or_else(|| reading.sheets.texts.get(path))
 }
 
 /// Where a new group is placed and what its message adds: its copies, the first whose exact form no copy
