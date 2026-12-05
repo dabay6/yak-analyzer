@@ -140,6 +140,11 @@ fn head() -> Method {
     Method::Named("HEAD".to_owned())
 }
 
+/// The method PUT.
+fn put() -> Method {
+    Method::Named("PUT".to_owned())
+}
+
 /// The facts of one file of controllers in `Acme.Web`, `Controllers.cs`: its types and its methods, each
 /// method with its type, declared on the lines given, and the strings given.
 fn controllers_file(types: &[(&str, u32)], methods: &[(&str, &str, u32)], strings: Vec<StringUse>) -> Facts {
@@ -717,12 +722,14 @@ fn a_template_starting_with_a_root_marker_takes_no_prefix() {
             ("ItemsController", "Health", 4),
             ("ItemsController", "Root", 6),
             ("ItemsController", "List", 8),
+            ("ItemsController", "Put", 10),
         ],
         vec![
             web("ItemsController", "~/api/items", attribute_on("Route", 2), 1),
             web("ItemsController.Health", "/health", attribute_on("HttpGet", 4), 3),
             web("ItemsController.Root", "/", attribute_on("HttpGet", 6), 5),
             web("ItemsController.List", "all", attribute_on("HttpGet", 8), 7),
+            web("ItemsController.Put", "/x", attribute_on("HttpPut", 10), 9),
         ],
     );
 
@@ -744,6 +751,18 @@ fn a_template_starting_with_a_root_marker_takes_no_prefix() {
             mapped("ItemsController.Health", 3, get(), Some("~/api/items/health")),
             mapped("ItemsController.Root", 5, get(), Some("~/api/items")),
             mapped("ItemsController.List", 7, get(), Some("~/api/items/all")),
+        ]
+    );
+
+    // Markers do not pool: a decorator under another rule, which names none, has its `/` joined.
+    let puts = json!({ "kind": "httpRoute", "attributes": [{ "name": "HttpPut", "method": "PUT", "argument": 0 }] });
+    assert_eq!(
+        read_all(&facts, &[controllers(), puts]),
+        vec![
+            mapped("ItemsController.Health", 3, get(), Some("health")),
+            mapped("ItemsController.Root", 5, get(), Some("")),
+            mapped("ItemsController.List", 7, get(), Some("api/items/all")),
+            mapped("ItemsController.Put", 9, put(), Some("~/api/items/x")),
         ]
     );
 }
