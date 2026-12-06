@@ -29,6 +29,14 @@ mod git;
 mod glob;
 mod graph;
 mod hand_off;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
+    )
+)]
+mod impact;
 mod imports;
 mod inherit;
 mod launcher;
