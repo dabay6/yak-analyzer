@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.17.0](https://github.com/dabay6/yak-analyzer/compare/v0.16.0...v0.17.0) (2026-12-06)
+
+
+### Features
+
+* **graph:** answer what a change affects across a store ([91f6bf6](https://github.com/dabay6/yak-analyzer/commit/91f6bf66e7b44b5d8d61db0dcf1a05f2400116a8))
+* **graph:** compose an attribute route as its rule says ([daa261b](https://github.com/dabay6/yak-analyzer/commit/daa261bca4db15434b74ac7a4fc5d24268d1f5fb))
+* **graph:** give an exported object's members their own symbols and values ([9f9b151](https://github.com/dabay6/yak-analyzer/commit/9f9b151005dc66e87932d9334a00e038c29fb5e3))
+* **graph:** land a package import on the source its entry point leads to ([5db7e64](https://github.com/dabay6/yak-analyzer/commit/5db7e644242e08fac48d75612963d6ecc3526df7))
+* **graph:** let a reader say what it did not follow in a file ([35854a8](https://github.com/dabay6/yak-analyzer/commit/35854a85da96adecf25179acaf0978502cf771c4))
+* **graph:** match a rule's call name with a namespace by a call's chained name ([83afe71](https://github.com/dabay6/yak-analyzer/commit/83afe71bd79014ec4ca2e0740741b801b4ea6a08))
+* **graph:** name the call a helper call is passed to, and the helper call on its result ([6b5f87f](https://github.com/dabay6/yak-analyzer/commit/6b5f87f15480ad2b650bff49b2b3f33144b961f1))
+* **graph:** read a call's path through a choice or a helper (yak-graph plan 13) ([c5d4d37](https://github.com/dabay6/yak-analyzer/commit/c5d4d3771d61810de5618a4850db6329af2b8819))
+* **graph:** read how a route rule composes its attribute routes ([d535b59](https://github.com/dabay6/yak-analyzer/commit/d535b59385e9e04798265505c21835bdc8cac91a))
+* **graph:** read SQL scripts with a reader program of their own ([e4a55ef](https://github.com/dabay6/yak-analyzer/commit/e4a55ef2524bcfd0ce2539acd17d280b3329dbf2))
+* **graph:** report a string use for each branch of a conditional ([243e6c7](https://github.com/dabay6/yak-analyzer/commit/243e6c7950dee15b6351e46849ffeb5b2aa65840))
+* **graph:** take a format's argument as the path of the call it is passed to ([93bad33](https://github.com/dabay6/yak-analyzer/commit/93bad33206bb0320160cfa79e9717ba8b233c9a1))
+* **graph:** the facts a reader reports and the links between them ([2b6865b](https://github.com/dabay6/yak-analyzer/commit/2b6865be21e9c7348e5884af6c925decff97bddb))
+* **graph:** what a change affects over the links ([02c2f42](https://github.com/dabay6/yak-analyzer/commit/02c2f424c5ffa294ea3b37b8615f453f893b75f7))
+* **hand-off:** read and check a store's hand-off file (yak-graph 1/6) ([26d5600](https://github.com/dabay6/yak-analyzer/commit/26d56005eb701da3d3ccefaafc2e05e24200aa7f))
+
+
+### Bug Fixes
+
+* **ci:** trust the checkout where a container runs the job ([e1352ec](https://github.com/dabay6/yak-analyzer/commit/e1352ec981e234c715e8657e4e0b60a1f30fc860))
+* **graph:** cap the length of a reader's output lines ([d871f5b](https://github.com/dabay6/yak-analyzer/commit/d871f5b9bdf732a8dc9b9d0f2dd010db42f90b92))
+* **graph:** count only a project's own changes not committed ([06966a5](https://github.com/dabay6/yak-analyzer/commit/06966a50e04680803f5650d72ee754168cf3acec))
+* **graph:** give a read of a conditional constant every branch, and a template part a hole ([d1baae5](https://github.com/dabay6/yak-analyzer/commit/d1baae594c8fbef71f63a3f90e482fde12b58ee4))
+* **graph:** join a route to every rule's prefixes and match a name by its last parts ([cc57969](https://github.com/dabay6/yak-analyzer/commit/cc57969626e19c53924015e8db58c6fd7e18dd2b))
+* **graph:** keep a package link ambiguous outside an entry's namespace ([64595ef](https://github.com/dabay6/yak-analyzer/commit/64595ef3b0be52a68fb05cca5518108911f821ec))
+* **graph:** keep imports of two entry points of one package apart ([455bea5](https://github.com/dabay6/yak-analyzer/commit/455bea5dae98004f56f1de8cabc0fcba4c7d7849))
+* **graph:** land a namespace an entry point passes on on all of its file ([e820760](https://github.com/dabay6/yak-analyzer/commit/e820760e0629b327820293ab071c87712313c5a3))
+* **graph:** land a package import through re-exports on its declaring file ([4f8a5d1](https://github.com/dabay6/yak-analyzer/commit/4f8a5d1a73cbcaa595b3187562dad26877ea71d6))
+* **graph:** let files that give a name the same branch values in any order agree ([71daafc](https://github.com/dabay6/yak-analyzer/commit/71daafc1a8215dfab00b1375e64d255222775298))
+* **graph:** list calls made at run time among unmatched links ([7197571](https://github.com/dabay6/yak-analyzer/commit/719757197c8f97ee96749a12ee99642c9fb2e0da))
+* **graph:** step from a change onto its own package only ([6cd217d](https://github.com/dabay6/yak-analyzer/commit/6cd217d917f98fdb0d0ff83e9f5ca5c9c8cabbd8))
+* **graph:** take a line of the longest length ending in CRLF ([4d6a5d2](https://github.com/dabay6/yak-analyzer/commit/4d6a5d2da4f4107c4c687d871a928b3733b353e1))
+* **graph:** use map_or_default where clippy 1.100 asks for it ([5ec524c](https://github.com/dabay6/yak-analyzer/commit/5ec524c402ced58bd5ccb4c2e30e960bcdc974b2))
+* **read:** find an extends target through its package's exports ([fcc3c7c](https://github.com/dabay6/yak-analyzer/commit/fcc3c7c1b25f5da0a4eaaeb1b7adcfea73bfae26))
+* **release:** give each release's notes only its own packages ([e6b3157](https://github.com/dabay6/yak-analyzer/commit/e6b3157eb7cccdd0830ed56cbafc664f7a4c7f8f))
+* **tsconfig:** skip a broken base jsconfig without a crash ([c96080b](https://github.com/dabay6/yak-analyzer/commit/c96080bd4ac1563fb6ad525208eab15bac49ee8b))
+* **tsconfig:** skip a broken base jsconfig without a crash ([4892f17](https://github.com/dabay6/yak-analyzer/commit/4892f1775d3588e8ce9db6b3de76dc36784bdaf3))
+
 ## [0.16.0](https://github.com/dabay6/yak-analyzer/compare/v0.15.0...v0.16.0) (2026-12-03)
 
 
