@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.0](https://github.com/dabay6/yak-analyzer/compare/v0.16.0...v0.17.0) (2026-12-06)
+
+
+### Features
+
+* **graph:** the facts a reader reports and the links between them ([2b6865b](https://github.com/dabay6/yak-analyzer/commit/2b6865be21e9c7348e5884af6c925decff97bddb))
+* **graph:** what a change affects over the links ([02c2f42](https://github.com/dabay6/yak-analyzer/commit/02c2f424c5ffa294ea3b37b8615f453f893b75f7))
+* **hand-off:** read and check a store's hand-off file (yak-graph 1/6) ([26d5600](https://github.com/dabay6/yak-analyzer/commit/26d56005eb701da3d3ccefaafc2e05e24200aa7f))
+
+
+### Bug Fixes
+
+* **tsconfig:** skip a broken base jsconfig without a crash ([c96080b](https://github.com/dabay6/yak-analyzer/commit/c96080bd4ac1563fb6ad525208eab15bac49ee8b))
+* **tsconfig:** skip a broken base jsconfig without a crash ([4892f17](https://github.com/dabay6/yak-analyzer/commit/4892f1775d3588e8ce9db6b3de76dc36784bdaf3))
+
 ## [0.16.0](https://github.com/dabay6/yak-analyzer/compare/v0.15.0...v0.16.0) (2026-12-03)
 
 
