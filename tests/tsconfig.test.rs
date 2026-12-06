@@ -515,3 +515,105 @@ fn stops_on_a_config_field_of_a_form_it_does_not_have_after_any_config_it_cannot
         );
     }
 }
+
+#[test]
+fn reads_a_config_a_workspace_package_serves_through_its_exports() {
+    let project = Project::new("tsconfig-exports");
+
+    project
+        .write("package.json", r#"{ "name": "root", "private": true }"#)
+        .write("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - packages/*\n")
+        .write(
+            "packages/cfg/package.json",
+            r#"{ "name": "@acme/cfg", "exports": { "./lib": "./src/lib.json", "./*": { "types": "./src/*.json" } } }"#,
+        )
+        .write("packages/cfg/src/lib.json", r#"{ "extends": "./base.json" }"#)
+        .write(
+            "packages/cfg/src/base.json",
+            r#"{ "compilerOptions": { "paths": { "@shared/*": ["./shared/*"] } } }"#,
+        )
+        .write("packages/cfg/src/shared/util.ts", "export const util = 1;\n")
+        .write("apps/web/package.json", r#"{ "name": "web" }"#)
+        .write(
+            "apps/web/tsconfig.json",
+            r#"{ "extends": "@acme/cfg/lib", "include": ["src"] }"#,
+        )
+        .write("apps/web/src/main.ts", "import '@shared/util';\n")
+        .commit();
+
+    // The subpath is found through the package's `exports`, and the file it extends in turn is read as a
+    // tsconfig though its name is not one's (spec EXT-1).
+    let document = project.graph();
+
+    assert_eq!(
+        led(&document, "apps/web/src/main.ts", "@shared/util"),
+        files("paths", &["packages/cfg/src/shared/util.ts"])
+    );
+    assert_eq!(notices(&document), ["no-hand-off-file"]);
+
+    // A pattern key, through a condition other than `default`.
+    project.write(
+        "apps/web/tsconfig.json",
+        r#"{ "extends": "@acme/cfg/base", "include": ["src"] }"#,
+    );
+
+    let document = project.graph();
+
+    assert_eq!(
+        led(&document, "apps/web/src/main.ts", "@shared/util"),
+        files("paths", &["packages/cfg/src/shared/util.ts"])
+    );
+
+    // A subpath the `exports` does not name is a missing target, as before.
+    project.write(
+        "apps/web/tsconfig.json",
+        r#"{ "extends": "@acme/cfg/other/deep", "include": ["src"] }"#,
+    );
+
+    assert!(
+        stopped(&project.run(|_| {}))
+            .starts_with("yak-analyzer: the tsconfig apps/web/tsconfig.json extends `@acme/cfg/other/deep`"),
+    );
+}
+
+#[test]
+fn reads_a_config_of_a_workspace_package_without_exports_with_json_added() {
+    let project = Project::new("tsconfig-package-json");
+
+    project
+        .write(
+            "package.json",
+            r#"{ "name": "root", "private": true, "workspaces": ["apps/*", "packages/*"] }"#,
+        )
+        .write("packages/cfg/package.json", r#"{ "name": "@acme/cfg" }"#)
+        .write(
+            "packages/cfg/base.json",
+            r#"{ "compilerOptions": { "paths": { "@shared/*": ["./shared/*"] } } }"#,
+        )
+        .write("packages/cfg/shared/util.ts", "export const util = 1;\n")
+        .write(
+            "apps/web/tsconfig.json",
+            r#"{ "extends": "@acme/cfg/base", "include": ["src"] }"#,
+        )
+        .write("apps/web/src/main.ts", "import '@shared/util';\n")
+        .commit();
+
+    // With no `exports`, the subpath is a file of the package's folder, with `.json` added (spec EXT-1).
+    let document = project.graph();
+
+    assert_eq!(
+        led(&document, "apps/web/src/main.ts", "@shared/util"),
+        files("paths", &["packages/cfg/shared/util.ts"])
+    );
+    assert_eq!(notices(&document), ["no-hand-off-file"]);
+
+    // The file keeps its kind in the list (spec LIST-6).
+    let kind = document["files"]
+        .as_array()
+        .expect("a list of files")
+        .iter()
+        .find(|file| file["path"] == json!("packages/cfg/base.json"))
+        .map(|file| file["kind"].clone());
+
+    assert_eq!(kind, Some(json!("other")));
+}

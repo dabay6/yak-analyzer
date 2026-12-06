@@ -1,5 +1,9 @@
 //! Packages: the folders that hold a `package.json`, which of them the workspace names, and which
-//! package each file belongs to (spec PACK-1 to PACK-6).
+//! package each file belongs to (spec PACK-1 to PACK-6); and, for the graph, the version each states and
+//! whether it is private (yak-graph spec FACT-6).
+
+#[cfg(test)]
+mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -14,7 +18,7 @@ use crate::tree::Tree;
 use crate::yaml::{self, Node, Unread};
 
 /// The workspace's list that pnpm reads, at the root.
-const PNPM_LIST: &str = "pnpm-workspace.yaml";
+pub const PNPM_LIST: &str = "pnpm-workspace.yaml";
 
 /// One package.
 #[derive(Debug)]
@@ -40,11 +44,27 @@ pub struct Package {
     pub starts: Vec<(&'static str, String)>,
     /// The commands of its `scripts`, by the scripts' names (spec ENTRY-7).
     pub scripts: Vec<String>,
+    /// The `version` its `package.json` states, where it states one as text (yak-graph spec FACT-6).
+    pub version: Option<String>,
+    /// Whether its `package.json` sets `private` to `true`, so it is not published (yak-graph spec
+    /// FACT-6).
+    pub private: bool,
+    /// The line each key of its `package.json` first stands on, counted from one, by the key.
+    pub lines: KeyLines,
 }
+
+/// The line each key of a `package.json` first stands on, counted from one, by the key.
+type KeyLines = BTreeMap<String, u32>;
+
+/// A `package.json` read: the folder it lies in, its fields, and the line each of its keys first stands
+/// on.
+type Manifest = (String, Map<String, Value>, KeyLines);
 
 /// What a `package.json` states that a package keeps.
 struct Fields {
     name: Option<String>,
+    version: Option<String>,
+    private: bool,
     dependencies: BTreeMap<String, String>,
     exports: Option<Value>,
     imports: Option<Value>,
@@ -66,8 +86,9 @@ pub struct Packages {
 /// The `package.json` files that make packages and the workspace's list, read but not yet checked field
 /// by field, which RUN-4 asks for later, after the tsconfig files are read (spec RUN-4, steps 8 to 11).
 pub struct Loaded {
-    /// Each `package.json` by the folder it lies in, in the order of the list.
-    read: Vec<(String, Map<String, Value>)>,
+    /// Each `package.json` by the folder it lies in, in the order of the list, with the line each of its
+    /// keys first stands on.
+    read: Vec<Manifest>,
     /// The workspace's list that pnpm reads, where the list holds one.
     pnpm: Option<Rc<Node>>,
     /// Whether a file whose field does not have its form is skipped rather than stopping the run, as at
@@ -87,11 +108,11 @@ pub fn load(tree: &Tree, files: &[File], data: &BTreeSet<String>, notices: &mut 
 
     // Each `package.json` is read first, then the workspace's list, so that two faults always give the
     // same line (spec RUN-4).
-    let mut read: Vec<(String, Map<String, Value>)> = Vec::with_capacity(manifests.len());
+    let mut read: Vec<Manifest> = Vec::with_capacity(manifests.len());
 
     for manifest in &manifests {
-        if let Some(fields) = kept(tree, &manifest.path, object(tree, &manifest.path), notices)? {
-            read.push((folder_of(&manifest.path), fields));
+        if let Some((fields, lines)) = kept(tree, &manifest.path, object(tree, &manifest.path), notices)? {
+            read.push((folder_of(&manifest.path), fields, lines));
         }
     }
 
@@ -133,7 +154,7 @@ impl Loaded {
         notices: &mut Vec<Notice>,
     ) -> Result<Packages, Fault> {
         let mut faults = Vec::new();
-        let mut names: BTreeMap<&str, Fields> = BTreeMap::new();
+        let mut names: BTreeMap<&str, (Fields, &KeyLines)> = BTreeMap::new();
         // At the base, a fault skips its file with a notice rather than stopping the run (dead-code spec
         // COMMIT-4).
         let mut fault = |file: &str, stop: Stop| {
@@ -144,12 +165,12 @@ impl Loaded {
             }
         };
 
-        for (folder, fields) in &self.read {
+        for (folder, fields, lines) in &self.read {
             let file = manifest_path(folder);
 
             match self::fields(fields, &file) {
                 Ok(read) => {
-                    names.insert(folder, read);
+                    names.insert(folder, (read, lines));
                 }
                 Err(stop) => fault(&file, stop),
             }
@@ -158,7 +179,7 @@ impl Loaded {
         // Each source of the workspace's globs, with the file that states them.
         let mut sources = Vec::new();
 
-        if let Some((_, fields)) = self.read.iter().find(|(folder, _)| folder == ".") {
+        if let Some((_, fields, _)) = self.read.iter().find(|(folder, _, _)| folder == ".") {
             match workspaces(fields) {
                 Ok(patterns) => sources.push(("package.json", patterns)),
                 Err(stop) => fault("package.json", stop),
@@ -192,7 +213,7 @@ impl Loaded {
         let detection: Option<BTreeSet<&str>> = detection.map(|folders| folders.iter().map(String::as_str).collect());
         let mut list: Vec<Package> = names
             .into_iter()
-            .map(|(folder, fields)| {
+            .map(|(folder, (fields, lines))| {
                 let listed = folder != "."
                     && included.iter().any(|glob| glob.matches(folder))
                     && !excluded.iter().any(|glob| glob.matches(folder));
@@ -221,6 +242,9 @@ impl Loaded {
                     entries: fields.entries.into_iter().map(|(_, target)| target).collect(),
                     starts,
                     scripts: fields.scripts,
+                    version: fields.version,
+                    private: fields.private,
+                    lines: lines.clone(),
                 }
             })
             .collect();
@@ -242,6 +266,10 @@ impl Loaded {
 fn fields(fields: &Map<String, Value>, file: &str) -> Result<Fields, Stop> {
     Ok(Fields {
         name: name(fields, file)?,
+        // Read as text and never checked for their form, so a value the analyzer only passes on cannot
+        // stop a run (yak-graph spec FACT-6).
+        version: fields.get("version").and_then(Value::as_str).map(str::to_owned),
+        private: fields.get("private") == Some(&Value::Bool(true)),
         dependencies: dependencies(fields, file)?,
         exports: targets(fields, "exports", file)?,
         imports: imports(fields, file)?,
@@ -258,7 +286,7 @@ fn folder_of(path: &str) -> String {
 }
 
 /// The path of the `package.json` in a folder.
-fn manifest_path(folder: &str) -> String {
+pub fn manifest_path(folder: &str) -> String {
     if folder == "." {
         "package.json".to_owned()
     } else {
@@ -274,8 +302,8 @@ fn text(tree: &Tree, path: &str) -> Result<String, String> {
     String::from_utf8(bytes.to_vec()).map_err(|_| "it is not valid UTF-8".to_owned())
 }
 
-/// A `package.json` read as a JSON object (spec PACK-2).
-fn object(tree: &Tree, path: &str) -> Result<Map<String, Value>, Stop> {
+/// A `package.json` read as a JSON object (spec PACK-2), with the line each of its keys first stands on.
+fn object(tree: &Tree, path: &str) -> Result<(Map<String, Value>, KeyLines), Stop> {
     let refused = |why: String| {
         Stop::new(format!(
             "the package.json {path} cannot be read as a JSON object ({why}); fix it, or declare it as data \
@@ -285,10 +313,53 @@ fn object(tree: &Tree, path: &str) -> Result<Map<String, Value>, Stop> {
     let content = text(tree, path).map_err(refused)?;
 
     match serde_json::from_str::<Value>(&content) {
-        Ok(Value::Object(fields)) => Ok(fields),
+        Ok(Value::Object(fields)) => Ok((fields, key_lines(&content))),
         Ok(_) => Err(refused("it holds something other than an object".to_owned())),
         Err(error) => Err(refused(format!("line {}, column {}", error.line(), error.column()))),
     }
+}
+
+/// The line each key of a JSON text first stands on, counted from one: each string followed by a `:`,
+/// at any depth, read as written with each escaped character taken as itself.
+fn key_lines(text: &str) -> KeyLines {
+    let mut lines = BTreeMap::new();
+    let mut line = 1_u32;
+    let mut characters = text.chars().peekable();
+
+    while let Some(character) = characters.next() {
+        match character {
+            '\n' => line += 1,
+            '"' => {
+                let start = line;
+                let mut key = String::new();
+
+                while let Some(inner) = characters.next() {
+                    match inner {
+                        '"' => break,
+                        '\\' => key.extend(characters.next()),
+                        '\n' => {
+                            line += 1;
+                            key.push(inner);
+                        }
+                        _ => key.push(inner),
+                    }
+                }
+
+                while let Some(space) = characters.next_if(|next| next.is_whitespace()) {
+                    if space == '\n' {
+                        line += 1;
+                    }
+                }
+
+                if characters.peek() == Some(&':') {
+                    lines.entry(key).or_insert(start);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    lines
 }
 
 /// The workspace's list that pnpm reads, its first document, read within the YAML bounds; an empty

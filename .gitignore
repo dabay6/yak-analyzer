@@ -10,3 +10,6 @@ node_modules/
 /npm/platforms/*/LICENSE
 /npm/platforms/*/yak-analyzer
 /npm/platforms/*/yak-analyzer.exe
+/npm/readers/*/LICENSE
+/npm/readers/*/README.md
+/npm/readers/*/reader/

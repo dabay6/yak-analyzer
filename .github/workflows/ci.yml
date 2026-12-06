@@ -40,6 +40,38 @@ jobs:
           path: dist/*.tgz
           if-no-files-found: error
 
+  # The readers' packages, each a framework-dependent build that runs on the .NET runtime of every platform, so
+  # each is packed once (yak-graph spec VERS-2). A pull request first has each of its commits that changes what a
+  # reader is built from touch the reader's own folder, the only commits release-please releases the reader for.
+  pack-readers:
+    name: Pack the readers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.18.0
+          package-manager-cache: false
+      - name: Each commit that changes what a reader is built from touches the reader's folder
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-reader-commits.mjs "$BASE" "$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - run: node scripts/pack-readers.mjs
+      - run: node scripts/dry-run-publish.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-readers
+          path: dist/*.tgz
+          if-no-files-found: error
+
   target:
     name: ${{ matrix.target }}
     needs: pack-main
@@ -67,6 +99,11 @@ jobs:
         with:
           node-version: 22.18.0
           package-manager-cache: false
+      # The container's user does not own the checkout, so git refuses it unless told it is safe; the scripts'
+      # tests read the readers' commits with git.
+      - name: Trust the checkout where a container runs the job
+        if: matrix.image != ''
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install rustup where the image has none
         if: matrix.image != ''
         run: |
@@ -76,6 +113,15 @@ jobs:
         run: cargo fmt --check
       - name: Lint
         run: cargo clippy --release --all-targets --locked -- -D warnings
+      # The C# and SQL readers, built and tested; the Rust tests that start a reader find them built (spec TEST-4,
+      # AMD-2). The SDK runs without ICU, which the manylinux images lack.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: The readers' tests
+        run: dotnet test --solution readers/dotnet/Readers.slnx
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 'true'
       - name: Tests, on the release build that is packed
         run: cargo test --release --locked
       - name: What the binary asks of the system
@@ -98,11 +144,12 @@ jobs:
           path: dist/dabay6-yak-analyzer-${{ matrix.target }}-*.tgz
           if-no-files-found: error
 
-  # The publishing job's own steps, on every pull request and push, without publishing (spec PUB-17): the six
-  # packed files gathered as that job gathers them, and the dry run over all six in the order they are published.
+  # The publishing job's own steps, on every pull request and push, without publishing (spec PUB-17): every
+  # packed file gathered as that job gathers them, and the dry run over all of them in the order they are
+  # published.
   rehearse:
     name: Rehearse the publishing
-    needs: [pack-main, target]
+    needs: [pack-main, target, pack-readers]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,15 +208,15 @@ jobs:
   publish:
     name: Publish to npm
     if: needs.release-facts.outputs.publish == 'true'
-    needs: [release-facts, pack-main, target, rehearse]
+    needs: [release-facts, pack-main, target, pack-readers, rehearse]
     runs-on: ubuntu-24.04
     environment: npm
     permissions:
       contents: read
       id-token: write
     outputs:
-      tag: ${{ steps.publish.outputs.tag }}
-      line: ${{ steps.publish.outputs.line }}
+      tags: ${{ steps.publish.outputs.tags }}
+      lines: ${{ steps.publish.outputs.lines }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,31 +238,35 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           YAK_ANALYZER_PUBLISHING_JOB: 'true'
 
-  # Adds one line to the release's notes: the packages that run published, and whether a token was stored for
-  # it (spec PUB-13).
+  # Adds one line to the notes of each release the run published: the packages of that release it published, and
+  # whether a token was stored for it (spec PUB-13).
   release-notes:
     name: Say how it was published
-    if: needs.publish.outputs.line != ''
+    if: needs.publish.outputs.tags != ''
     needs: publish
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - run: |
-          gh release view "$TAG" --json body --jq .body > notes.md
-          printf '\n%s\n' "$LINE" >> notes.md
-          gh release edit "$TAG" --notes-file notes.md
+          for tag in $TAGS; do
+            gh release view "$tag" --json body --jq .body > notes.md
+            line=$(jq -r --arg tag "$tag" '.[$tag]' <<< "$LINES")
+            printf '\n%s\n' "$line" >> notes.md
+            gh release edit "$tag" --notes-file notes.md
+          done
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.publish.outputs.tag }}
-          LINE: ${{ needs.publish.outputs.line }}
+          TAGS: ${{ needs.publish.outputs.tags }}
+          LINES: ${{ needs.publish.outputs.lines }}
 
-  # Installs the published packages by name from npmjs.com on every target, as a user's npm will, and reads
-  # back their provenance (spec PUB-9, PUB-15). It waits up to 15 minutes for npmjs.com to serve the new version
-  # (spec WAIT-6). It runs when the tag is on this commit and this run published, or all six packages were already
-  # there, so running it again checks again; never when a failed job stopped the publish, since npm answers a
-  # version nobody published as it answers one it has not served yet (spec WAIT-6a).
+  # Installs the packages of each release made on this commit by name from npmjs.com on every target, as a user's
+  # npm will, starts a reader with the .NET runtime as the hand-off file does, and reads back their provenance
+  # (spec PUB-9, PUB-15; yak-graph spec VERS-2). It waits up to 15 minutes for npmjs.com to serve the new version
+  # (spec WAIT-6). It runs when a release's tag is on this commit and this run published, or every package was
+  # already there, so running it again checks again; never when a failed job stopped the publish, since npm answers
+  # a version nobody published as it answers one it has not served yet (spec WAIT-6a).
   check-published:
     name: Published ${{ matrix.target }}
     if: always() && needs.release-facts.outputs.tagged == 'true' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.release-facts.outputs.publish == 'false'))
@@ -242,4 +293,7 @@ jobs:
         with:
           node-version: 22.18.0
           package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
       - run: node scripts/check-published.mjs

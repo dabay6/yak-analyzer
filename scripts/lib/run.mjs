@@ -2,6 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { READERS } from './readers.mjs';
+
 /** The repository's root. */
 export const ROOT = join(import.meta.dirname, '..', '..');
 
@@ -29,6 +31,18 @@ export const PACKAGE_DIRS = [
     return join(ROOT, 'npm', 'platforms', target);
   }),
   MAIN_DIR,
+];
+
+/**
+ * Each release and its packages' folders, in the order they are published: the analyzer's, whose tag is `v` and
+ * the version, then each reader's, released on its own with a tag of its assembly's name, `-v` and the version
+ * (spec PUB-2a; yak-graph spec VERS-2).
+ */
+export const RELEASES = [
+  { dirs: PACKAGE_DIRS, tag: `v${manifest(MAIN_DIR).version}` },
+  ...READERS.map(({ assembly, dir }) => {
+    return { dirs: [dir], tag: `${assembly}-v${manifest(dir).version}` };
+  }),
 ];
 
 /** The binary's file name on this machine. */
@@ -66,6 +80,53 @@ export function packedFile(dir) {
   const { name, version } = manifest(dir);
 
   return join(DIST, `${name.replace('@', '').replace('/', '-')}-${version}.tgz`);
+}
+
+/**
+ * Runs git and gives what it printed.
+ *
+ * @param {readonly string[]} args - git's arguments.
+ * @returns {string} Its standard output, trimmed.
+ */
+export function git(args) {
+  const ended = spawnSync('git', args, { encoding: 'utf8' });
+
+  if (ended.status !== 0) {
+    fail(`git ${args.join(' ')} failed: ${ended.error?.message ?? ended.stderr}`);
+  }
+
+  return ended.stdout.trim();
+}
+
+/**
+ * The commit this run built.
+ *
+ * @returns {string} Its hash.
+ */
+export function thisCommit() {
+  return process.env.GITHUB_SHA ?? git(['rev-parse', 'HEAD']);
+}
+
+/**
+ * The commit a tag points at as the repository on GitHub has it, through a tag object when there is one. A tag
+ * is still on its commit when a job is run again, so it says whether a release was made there (spec PUB-2a).
+ *
+ * @param {string} tag - The tag.
+ * @returns {string | undefined} The commit's hash, or nothing when there is no such tag.
+ */
+export function taggedCommit(tag) {
+  const listed = git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`])
+    .split('\n')
+    .filter((line) => {
+      return line.length > 0;
+    })
+    .map((line) => {
+      const [sha, ref] = line.split('\t');
+
+      return { ref, sha };
+    });
+
+  return (listed.find(({ ref }) => ref.endsWith('^{}')) ?? listed[0])?.sha;
 }
 
 /**
@@ -134,6 +195,26 @@ export function isPublished(name, version) {
  */
 export function sleep(seconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
+}
+
+/**
+ * The line each release's notes get from one run of the publishing job: the packages of that release the run
+ * published, and whether a token was stored for it (spec PUB-13).
+ *
+ * @param {Map<string, string[]>} published - The packages the run published, by the tag of their release.
+ * @param {boolean} stored - Whether a token was stored for the run.
+ * @returns {Record<string, string>} Each release's line, by its tag.
+ */
+export function releaseLines(published, stored) {
+  const way = stored
+    ? 'A token was stored for this run, so it does not show which way npm took.'
+    : 'No token was stored for this run, so they were published by trusted publishing.';
+
+  return Object.fromEntries(
+    [...published].map(([tag, names]) => {
+      return [tag, `Published to npm by one run of the job: ${names.join(', ')}. ${way}`];
+    })
+  );
 }
 
 /**

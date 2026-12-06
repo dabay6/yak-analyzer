@@ -1,8 +1,9 @@
 //! What a change affects, through references, implementations and links, each place once at its
-//! shortest chain, and what only an ambiguous link reaches (yak-graph spec IMP-1, IMP-3, IMP-4).
+//! shortest chain, what only an ambiguous link reaches, and the one package a place is part of (yak-graph
+//! spec IMP-1, IMP-3, IMP-4, IMP-7, TEST-7).
 
 use super::{Affected, Answer, How, Question, Step, answer};
-use crate::facts::{Ecosystem, Facts, File, Reference, Relation, SymbolKind, Target};
+use crate::facts::{Dependency, Ecosystem, Facts, File, Reference, Relation, SymbolKind, Target};
 use crate::linking::sample::{declared, export, file, place, procedure, project, resolved, top_type};
 use crate::linking::{End, EndKind, Graph, Link, LinkKind, Place, Project, State};
 
@@ -539,6 +540,128 @@ fn a_package_is_affected_by_every_place_of_the_project_that_publishes_it() {
             reached(&then(&to_package, &dark, package()), false),
             reached(&[(&button, How::Changed), (&view, package())], false),
         ]
+    );
+}
+
+/// The publication end of a package of the ecosystem and name given, which the file given publishes.
+fn publication(project: &str, file: &str, ecosystem: Ecosystem, name: &str) -> End {
+    End {
+        place: place(project, file, None, 2),
+        kind: EndKind::Publication {
+            ecosystem,
+            name: name.to_owned(),
+            version: Some("1.0.0".to_owned()),
+        },
+    }
+}
+
+/// A package of the ecosystem and name given that the file given depends on.
+fn dependency(file: &str, ecosystem: Ecosystem, name: &str) -> Dependency {
+    Dependency {
+        ecosystem,
+        name: name.to_owned(),
+        range: Some("1.0.0".to_owned()),
+        file: file.to_owned(),
+        line: 4,
+    }
+}
+
+/// The places of the packages a change to the file given reaches, in the order of their places.
+fn packages_reached(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str) -> Vec<Place> {
+    ask(projects, graph, project, path, None)
+        .affected
+        .into_iter()
+        .filter(|affected| {
+            matches!(
+                affected.chain.last(),
+                Some(Step {
+                    how: How::Published,
+                    ..
+                })
+            )
+        })
+        .map(|affected| affected.place)
+        .collect()
+}
+
+#[test]
+fn a_change_reaches_only_the_package_of_the_workspace_folder_that_holds_its_file() {
+    // A workspace whose root publishes a tool, with two published packages and a private one, which
+    // the reader knows of by its dependency.
+    let shop = Facts {
+        files: vec![
+            file("packages/a/src/a.ts"),
+            file("packages/b/src/b.ts"),
+            file("packages/c/src/c.ts"),
+            file("tools/run.ts"),
+        ],
+        dependencies: vec![dependency("packages/c/package.json", Ecosystem::Npm, "@x/a")],
+        ..Facts::default()
+    };
+    let projects = [project("acme/shop", &[], &shop)];
+    let graph = Graph {
+        ends: vec![
+            publication("acme/shop", "package.json", Ecosystem::Npm, "@x/tools"),
+            publication("acme/shop", "packages/a/package.json", Ecosystem::Npm, "@x/a"),
+            publication("acme/shop", "packages/b/package.json", Ecosystem::Npm, "@x/b"),
+        ],
+        links: Vec::new(),
+        unmatched: Vec::new(),
+    };
+
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/shop", "packages/a/src/a.ts"),
+        vec![place("acme/shop", "packages/a/package.json", None, 0)]
+    );
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/shop", "tools/run.ts"),
+        vec![place("acme/shop", "package.json", None, 0)]
+    );
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/shop", "packages/c/src/c.ts"),
+        Vec::new()
+    );
+}
+
+#[test]
+fn a_change_reaches_only_the_package_of_the_csharp_project_whose_folder_holds_its_file() {
+    // Two C# projects that publish, and a test project under one of them, which publishes nothing and
+    // is known by its package reference.
+    let services = Facts {
+        files: vec![
+            file("Orders/Place.cs"),
+            file("Orders/Tests/PlaceTests.cs"),
+            file("Billing/Charge.cs"),
+        ],
+        dependencies: vec![dependency(
+            "Orders/Tests/Tests.csproj",
+            Ecosystem::NuGet,
+            "Acme.Testing",
+        )],
+        ..Facts::default()
+    };
+    let projects = [project("acme/services", &[], &services)];
+    let graph = Graph {
+        ends: vec![
+            publication("acme/services", "Orders/Orders.csproj", Ecosystem::NuGet, "Acme.Orders"),
+            publication(
+                "acme/services",
+                "Billing/Billing.csproj",
+                Ecosystem::NuGet,
+                "Acme.Billing",
+            ),
+        ],
+        links: Vec::new(),
+        unmatched: Vec::new(),
+    };
+
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/services", "Orders/Place.cs"),
+        vec![place("acme/services", "Orders/Orders.csproj", None, 0)]
+    );
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/services", "Orders/Tests/PlaceTests.cs"),
+        Vec::new()
     );
 }
 

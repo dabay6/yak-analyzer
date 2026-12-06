@@ -126,7 +126,7 @@ impl Kind {
 }
 
 /// One file of the list.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct File {
     /// Its path, relative to the root, with forward slashes.
     pub path: String,
@@ -210,7 +210,7 @@ enum Entry {
 }
 
 /// The file list, and the paths it leaves out that an import can still lead into.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Listing {
     /// The files, sorted by path, byte by byte.
     pub files: Vec<File>,

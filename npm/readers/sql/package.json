@@ -1,0 +1,26 @@
+{
+  "name": "@dabay6/yak-reader-sql",
+  "version": "0.1.0",
+  "description": "yak-analyzer's reader of T-SQL files, run on the .NET runtime",
+  "keywords": [
+    "yak-analyzer",
+    "yakshaver",
+    "sql"
+  ],
+  "homepage": "https://github.com/dabay6/yak-analyzer/tree/main/readers/dotnet/Sql#readme",
+  "bugs": {
+    "url": "https://github.com/dabay6/yak-analyzer/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dabay6/yak-analyzer.git",
+    "directory": "npm/readers/sql"
+  },
+  "license": "MIT",
+  "files": [
+    "reader"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

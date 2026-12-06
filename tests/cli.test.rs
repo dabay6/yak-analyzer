@@ -1,11 +1,15 @@
 //! Starts the built binary and checks its commands and how it refuses (spec RUN-1, RUN-2, RUN-3, RUN-7;
-//! dead-code spec CMD-1, CMD-3, CMD-5).
+//! dead-code spec CMD-1, CMD-3, CMD-5; yak-graph spec CMD-1, CMD-2, VERS-1).
 
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
 use serde_json::{Value, json};
+
+/// The end of every refusal: the commands the binary answers, the last of them.
+const ACCEPTED: &str = "impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json], and links \
+                        --hand-off <file>";
 
 /// Runs the built binary with the arguments given, without the timing switch a developer's environment
 /// may set (spec TEST-1a).
@@ -30,19 +34,21 @@ fn prints_its_version_on_standard_output_and_exits_zero() {
 }
 
 #[test]
-fn prints_its_interface_version_hand_off_formats_and_keys_as_one_line_of_json() {
+fn prints_its_interface_version_hand_off_formats_keys_protocols_and_rule_kinds_as_one_line_of_json() {
     let output = run(&["interface"]);
 
     assert!(output.status.success());
     // The keys let yak tell a project's key that is newer than the analyzer its pack pins (ignoring
-    // spec REFUSE-3).
+    // spec REFUSE-3); the formats, the reader protocols and the rule kinds let it tell a store's file, a
+    // reader or a pack's rule that the analyzer does not take (yak-graph spec VERS-1).
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "{\"declarationKeys\":[\"entries\",\"data\",\"generated\",\"unreported\",\"internal\",\
          \"cyclomaticLimit\",\"cognitiveLimit\",\"duplicationMinimum\",\"duplicationMinimumLines\",\
          \"duplicationCopies\",\"duplicationIgnore\",\"duplicationTestCallees\",\"duplicationAccepted\",\
-         \"configEntries\",\"scriptCommands\",\"commandFiles\"],\"handOffFormats\":[1],\
-         \"interfaceVersion\":1}\n"
+         \"configEntries\",\"scriptCommands\",\"commandFiles\"],\"handOffFormats\":[1,2],\
+         \"interfaceVersion\":1,\"readerProtocols\":[1],\
+         \"ruleKinds\":[\"httpRoute\",\"httpCall\",\"dispatch\",\"procedure\"]}\n"
     );
     assert_eq!(output.stderr, [] as [u8; 0]);
 }
@@ -120,8 +126,9 @@ fn audit_without_a_hand_off_file_prints_one_sarif_report_and_exits_zero() {
 
 #[test]
 fn refuses_anything_else_with_one_line_on_standard_error() {
-    // `graph` takes no base, and `audit` takes each option once, with its value.
-    let cases: [&[&str]; 10] = [
+    // `graph` takes no base, `audit` and `impact` take each option once, with its value, and `links`
+    // takes only its hand-off file.
+    let cases: [&[&str]; 17] = [
         &["analyze"],
         &["--version", "extra"],
         &["--help"],
@@ -132,6 +139,13 @@ fn refuses_anything_else_with_one_line_on_standard_error() {
         &["audit", "--base"],
         &["audit", "--base", "main", "--base", "main"],
         &["audit", "--hand-off", "a.json", "--hand-off", "b.json"],
+        &["impact", "extra"],
+        &["impact", "--project"],
+        &["impact", "--json", "--json"],
+        &["impact", "--symbol", "a", "--symbol", "b"],
+        &["links"],
+        &["links", "--hand-off"],
+        &["links", "--hand-off", "a.json", "--json"],
     ];
 
     for args in cases {
@@ -143,10 +157,7 @@ fn refuses_anything_else_with_one_line_on_standard_error() {
         assert_eq!(error.lines().count(), 1, "{args:?}");
         assert!(error.starts_with("yak-analyzer: cannot do `"), "{args:?}");
         assert!(error.contains(&args.join(" ")), "{args:?}");
-        assert!(
-            error.contains("complexity [--hand-off <file>] [--all], and duplication [--hand-off <file>] [--all]"),
-            "{args:?}"
-        );
+        assert!(error.contains(ACCEPTED), "{args:?}");
     }
 }
 
@@ -187,7 +198,33 @@ fn refuses_no_argument_at_all_the_same_way() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(output.stdout, [] as [u8; 0]);
     assert_eq!(error.lines().count(), 1);
-    assert!(error.contains("complexity [--hand-off <file>] [--all], and duplication [--hand-off <file>] [--all]"));
+    assert!(error.contains(ACCEPTED));
+}
+
+#[test]
+fn refuses_an_impact_without_the_hand_off_file_the_project_or_the_path() {
+    // Each is needed: a store's file, and the place the question changes (yak-graph spec CMD-1).
+    let cases: [&[&str]; 3] = [
+        &["impact", "--project", "acme/web", "--path", "src/app.ts"],
+        &["impact", "--hand-off", "a.json", "--path", "src/app.ts"],
+        &["impact", "--hand-off", "a.json", "--project", "acme/web", "--json"],
+    ];
+
+    for args in cases {
+        let output = run(args);
+        let error = String::from_utf8_lossy(&output.stderr);
+
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert_eq!(error.lines().count(), 1, "{args:?}");
+        assert!(
+            error.starts_with(
+                "yak-analyzer: `impact` needs `--hand-off <file>`, `--project <id>` and `--path <path>`; it answers"
+            ),
+            "{error}"
+        );
+        assert!(error.contains(ACCEPTED), "{error}");
+    }
 }
 
 #[test]

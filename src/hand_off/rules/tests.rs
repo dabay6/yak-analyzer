@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::{
     Argument, Call, Dispatch, Globbed, GroupType, Joins, Kind, Mapped, Marked, Method, Name, Position, Procedure,
-    Refusal, Route, Rule, Valued, read,
+    Refusal, Route, Rule, Source, Token, Valued, read,
 };
 
 /// The rule written in the test, read as the pack `generic` states it.
@@ -94,6 +94,49 @@ fn reads_a_route_rule_with_each_source_of_templates_and_prefixes() {
                 name: simple("MapGroup"),
                 argument: Position::Index(0),
             }],
+            ..Route::default()
+        })))
+    );
+}
+
+#[test]
+fn reads_how_a_route_rule_composes_its_attribute_routes() {
+    let rule = of(&json!({
+        "kind": "httpRoute",
+        "attributes": [{ "name": "HttpGet", "method": "GET", "argument": 0 }],
+        "lends": true,
+        "needsPrefix": true,
+        "tokens": [
+            { "text": "[controller]", "from": "type", "trim": ["Controller"] },
+            { "text": "[action]", "from": "handler" }
+        ],
+        "rootMarkers": ["/", "~/"]
+    }));
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Route(Route {
+            attributes: vec![Mapped {
+                name: simple("HttpGet"),
+                method: get(),
+                argument: Position::Index(0),
+            }],
+            lends: true,
+            needs_prefix: true,
+            tokens: vec![
+                Token {
+                    text: "[controller]".to_owned(),
+                    from: Source::Type,
+                    trim: vec!["Controller".to_owned()],
+                },
+                Token {
+                    text: "[action]".to_owned(),
+                    from: Source::Handler,
+                    trim: Vec::new(),
+                },
+            ],
+            root_markers: vec!["/".to_owned(), "~/".to_owned()],
+            ..Route::default()
         })))
     );
 }
@@ -128,6 +171,41 @@ fn reads_a_call_rule_with_each_source_of_paths() {
                 method: Method::Any,
                 argument: Position::Index(0),
             }],
+            formats: Vec::new(),
+        })))
+    );
+}
+
+#[test]
+fn reads_a_call_rule_with_the_helper_calls_that_build_a_path() {
+    let rule = of(&json!({
+        "kind": "httpCall",
+        "calls": [{ "name": "client.get", "method": "GET", "argument": 0 }],
+        "formats": [
+            { "name": "formatPath", "argument": 0 },
+            { "name": "Paths.Format", "argument": "template" }
+        ]
+    }));
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Call(Call {
+            calls: vec![Mapped {
+                name: name(Some("client"), "get", None),
+                method: get(),
+                argument: Position::Index(0),
+            }],
+            formats: vec![
+                Argument {
+                    name: simple("formatPath"),
+                    argument: Position::Index(0),
+                },
+                Argument {
+                    name: name(Some("Paths"), "Format", None),
+                    argument: Position::Name("template".to_owned()),
+                },
+            ],
+            ..Call::default()
         })))
     );
 }
@@ -169,6 +247,7 @@ fn reads_a_position_written_as_a_whole_number_with_a_fraction_of_zero() {
                 method: Method::Any,
                 argument: Position::Index(1),
             }],
+            formats: Vec::new(),
         })))
     );
     assert_eq!(
@@ -223,8 +302,22 @@ fn refuses_a_kind_it_does_not_know_as_one_a_newer_analyzer_may() {
     );
     assert_eq!(
         refusal.fix(),
-        "change it in the pack, or, if the kind is newer than this analyzer, update the analyzer's version \
-         pinned in the pack"
+        "change it in the pack, or, if the kind or a field of it is newer than this analyzer, update the \
+         analyzer's version pinned in the pack"
+    );
+}
+
+#[test]
+fn refuses_a_field_it_does_not_know_as_one_a_newer_analyzer_may() {
+    let refusal = of(&json!({ "kind": "httpRoute", "path": "items", "calls": [{ "name": "MapGet", "argument": 0 }] }))
+        .expect_err("the field is not known");
+
+    assert_eq!(
+        refusal,
+        Refusal {
+            why: "`path` is not a field of a rule of the kind `httpRoute`".to_owned(),
+            newer: true,
+        }
     );
 }
 
@@ -238,8 +331,33 @@ fn refuses_a_rule_whose_shape_is_wrong_saying_why() {
              `groupAttributes` and `groupCalls`",
         ),
         (
-            json!({ "kind": "httpRoute", "path": "items", "calls": [{ "name": "MapGet", "argument": 0 }] }),
-            "`path` is not a field of a rule of the kind `httpRoute`",
+            json!({ "kind": "httpRoute", "lends": true }),
+            "a rule of the kind `httpRoute` names at least one of `calls`, `attributes`, `groupTypes`, \
+             `groupAttributes` and `groupCalls`",
+        ),
+        (
+            json!({ "kind": "httpRoute", "attributes": [{ "name": "HttpGet", "argument": 0 }], "lends": "yes" }),
+            "`lends` must be `true` or `false`",
+        ),
+        (
+            json!({ "kind": "httpRoute", "attributes": [{ "name": "HttpGet", "argument": 0 }], "rootMarkers": [""] }),
+            "`rootMarkers` must be a list of text that is not empty",
+        ),
+        (
+            json!({
+                "kind": "httpRoute",
+                "attributes": [{ "name": "HttpGet", "argument": 0 }],
+                "tokens": [{ "text": "[controller]", "from": "base" }]
+            }),
+            "in `tokens[0]`, `from` must be `type` or `handler`",
+        ),
+        (
+            json!({
+                "kind": "httpRoute",
+                "attributes": [{ "name": "HttpGet", "argument": 0 }],
+                "tokens": [{ "text": "[action]", "from": "handler", "trim": [""] }]
+            }),
+            "in `tokens[0]`, `trim` must be a list of text that is not empty",
         ),
         (
             json!({ "kind": "httpRoute", "calls": [{ "name": "MapGet", "argument": 0, "verb": "GET" }] }),
@@ -269,6 +387,22 @@ fn refuses_a_rule_whose_shape_is_wrong_saying_why() {
         (
             json!({ "kind": "httpCall", "files": [{ "glob": "../api/**" }] }),
             "in `files[0]`, `glob`: the glob `../api/**` is absolute or steps out of its folder with `..`",
+        ),
+        (
+            json!({ "kind": "httpCall", "formats": [{ "name": "formatPath", "argument": 0 }] }),
+            "a rule of the kind `httpCall` names at least one of `exports`, `types`, `files` and `calls`",
+        ),
+        (
+            json!({ "kind": "httpCall", "calls": [{ "name": "get", "argument": 0 }], "formats": [{ "argument": 0 }] }),
+            "in `formats[0]`, `name` is missing",
+        ),
+        (
+            json!({
+                "kind": "httpCall",
+                "calls": [{ "name": "get", "argument": 0 }],
+                "formats": [{ "name": "formatPath", "argument": -1 }]
+            }),
+            "in `formats[0]`, `argument` must be an argument's position, from 0, or its name",
         ),
         (
             json!({ "kind": "dispatch", "message": 0, "handles": ["Handle"] }),

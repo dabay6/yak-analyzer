@@ -18,6 +18,31 @@ pub struct Facts {
     pub published: Vec<Published>,
     /// The packages the project depends on (yak-graph spec FACT-6).
     pub dependencies: Vec<Dependency>,
+    /// The files given that did not parse or could not be read, which are not among the files read
+    /// (yak-graph spec FACT-5).
+    pub unparsed: Vec<Unparsed>,
+    /// What a reader did not follow in the files it was given, each file's said once (yak-graph spec CS-2).
+    pub notes: Vec<Note>,
+}
+
+/// What a reader did not follow in a file it was given, as a project file's condition or import, said once
+/// for the file (yak-graph spec CS-2).
+#[derive(Debug, PartialEq)]
+pub struct Note {
+    /// The file's path from the project's root, with `/` between folders.
+    pub path: String,
+    /// What was not followed, as the reader says it.
+    pub text: String,
+}
+
+/// A file a reader was given and could not read: it does not parse, or cannot be read (yak-graph spec
+/// FACT-5).
+#[derive(Debug, PartialEq)]
+pub struct Unparsed {
+    /// The file's path from the project's root, with `/` between folders.
+    pub path: String,
+    /// Why, as the reader says it.
+    pub reason: String,
 }
 
 /// What one file holds.
@@ -92,7 +117,7 @@ pub struct Reference {
 }
 
 /// A symbol as a use names it, resolved where the reader could resolve it (yak-graph spec FACT-3).
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Target {
     /// The name as the code writes it, with the names before it that the code writes, as
     /// `CommandType.StoredProcedure`.
@@ -107,10 +132,13 @@ pub struct Target {
     /// The package that holds it, when it is nothing in the project and the project's files say which
     /// package it is in.
     pub package: Option<String>,
+    /// With a package, the entry point of it the use's import names, as a `package.json`'s `exports`
+    /// writes it: `.` for the package itself, `./utils` for its subpath `utils` (yak-graph spec LINK-4).
+    pub subpath: Option<String>,
 }
 
 /// The call a string or a reference is an argument of.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Argument {
     /// The method or function called.
     pub call: Target,
@@ -123,7 +151,7 @@ pub struct Argument {
 
 /// A call whose result another call is made on: a step of a chain such as
 /// `app.MapGroup("/v1").MapGroup("/items")`.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Receiver {
     /// The method or function called.
     pub call: Target,
@@ -134,7 +162,7 @@ pub struct Receiver {
 }
 
 /// A string argument of a receiver's call.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Given {
     /// Which argument.
     pub position: Position,
@@ -153,10 +181,27 @@ pub struct StringUse {
     pub site: Site,
     /// The line it is on.
     pub line: u32,
+    /// When it is an argument of a helper call, the call the helper call is passed to (yak-graph spec
+    /// FACT-13).
+    pub passed: Option<Argument>,
+    /// When it is a helper call's result, a value known only at run time, that helper call (yak-graph spec
+    /// FACT-13).
+    pub helper: Option<Helper>,
+}
+
+/// A helper call whose result is a call's argument (yak-graph spec FACT-13).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Helper {
+    /// The method or function called.
+    pub call: Target,
+    /// The call whose result it is made on, as an argument's.
+    pub receiver: Option<Box<Receiver>>,
+    /// The positions of its arguments that may be strings, each a string use of its own.
+    pub strings: Vec<Position>,
 }
 
 /// A string's value (yak-graph spec FACT-4).
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     /// A constant, with its value worked out where it is built from other constants.
     Constant(String),
@@ -167,7 +212,7 @@ pub enum Value {
 }
 
 /// A part of a template.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
     /// Constant text.
     Literal(String),
@@ -176,7 +221,7 @@ pub enum Piece {
 }
 
 /// How a string is used (yak-graph spec FACT-1).
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Site {
     /// As an argument of a call, by position or by name.
     Argument(Argument),
@@ -186,6 +231,9 @@ pub enum Site {
         name: Target,
         /// Which of its arguments.
         position: Position,
+        /// The line of the declaration the attribute is on, where the reader gives it, which tells a
+        /// method's overloads apart (yak-graph spec FACT-11).
+        on: Option<u32>,
     },
     /// As the value assigned to a member of this name, as `CommandText`, in an assignment or an object
     /// initializer.
@@ -220,6 +268,26 @@ pub struct Published {
     pub file: String,
     /// The line that names it.
     pub line: u32,
+    /// The source files each of its entry points leads to, where the reader can tell (yak-graph spec
+    /// LINK-4).
+    pub entries: Vec<Entry>,
+}
+
+/// An entry point of a published package, the source files it leads to, and the export that declares
+/// each name it offers (yak-graph spec LINK-4).
+#[derive(Debug, PartialEq)]
+pub struct Entry {
+    /// The entry point, as a `package.json`'s `exports` writes it: `.` for the package itself.
+    pub subpath: String,
+    /// The source files it leads to, by their paths from the root, sorted.
+    pub files: Vec<String>,
+    /// Each name an import of it may use, with the export that declares it, by its full name: in one of
+    /// its files, or in the file an `export … from` or `export *` of theirs passes it on from, renames
+    /// followed; a namespace passed on, with that file's `*` and each of its exports; sorted.
+    pub exports: Vec<(String, String)>,
+    /// Whether one of its files passes on a name from another file: an import of a name its exports do
+    /// not list then lands on no file of it.
+    pub passes: bool,
 }
 
 /// A package the project depends on.

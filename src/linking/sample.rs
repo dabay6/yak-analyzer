@@ -24,6 +24,7 @@ pub fn unresolved(name: &str, namespaces: &[&str]) -> Target {
         namespaces: namespaces.iter().map(|namespace| (*namespace).to_owned()).collect(),
         arity: 0,
         package: None,
+        subpath: None,
     }
 }
 
@@ -114,6 +115,8 @@ pub fn string(within: &str, value: Value, site: Site, line: u32) -> StringUse {
         value,
         site,
         line,
+        passed: None,
+        helper: None,
     }
 }
 

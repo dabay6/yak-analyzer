@@ -7,8 +7,8 @@
 
 # yak-analyzer
 
-A static analyzer for TypeScript and JavaScript, built for
-[yakshaver](https://github.com/dabay6/yakshaver). It is being written to take the place of the
+A static analyzer for TypeScript and JavaScript, and through reader programs for other
+languages, built for [yakshaver](https://github.com/dabay6/yakshaver). It is being written to take the place of the
 third-party analyzer yakshaver wraps today, so that yakshaver depends on an interface it designs.
 
 ## Status
@@ -25,6 +25,11 @@ unresolved imports, and circular dependencies, as one SARIF 2.1.0 report. With `
 it reads that commit from git as well, and marks each finding new or unchanged.
 `yak-analyzer graph` prints what it read, as JSON, and `yak-analyzer interface` prints the
 interface version and the hand-off formats it reads.
+
+It also reads a store: the projects yakshaver registers, each in its own repository, in C# and SQL
+as well as TypeScript and JavaScript. `yak-analyzer impact` says what changing a file or a symbol
+affects across them, through uses, HTTP routes and calls, dispatched messages, stored procedures and
+packages, and says what it could not see; `yak-analyzer links` prints how the projects link.
 
 ## Install
 
@@ -78,17 +83,21 @@ the Model Context Protocol (MCP).
 - **The same findings everywhere.** Results do not depend on whether dependencies are installed,
   the project is built, or a cache is warm.
 - **It only reads.** It never runs a project's code, writes nothing inside a checkout, and uses
-  no network. The one program it may start is `git`.
+  no network. The programs it may start are `git` and the reader programs a store's hand-off file
+  names. A reader it starts is trusted not to run the project's code or use the network: the C# and
+  SQL readers in `readers/` are tested for it. Since it starts the programs the hand-off file names,
+  the file is trusted as yakshaver's tool installs are.
 - **SARIF 2.1.0** is its report format.
 - **Shipped through npm:** one main package and one package per platform holding the binary.
 - **TypeScript and JavaScript,** and for duplication Vue template markup and plain CSS too: Vue
   components' templates, stylesheets, and Vue components' plain-CSS style blocks. It reads syntax,
-  scopes and imports; it is not type-aware.
+  scopes and imports; it is not type-aware. Other languages come through readers: a reader program,
+  such as the C# and SQL readers in `readers/`, reads its own language's files and hands the facts
+  over a protocol of their own.
 
 ## What it will not do
 
 - Fix code.
-- Analyze other languages.
 - Report unused class members, unused or unlisted dependencies, duplicate exports, or
   architecture boundaries.
 

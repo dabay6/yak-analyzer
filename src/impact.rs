@@ -121,7 +121,8 @@ pub enum How {
         /// Whether it is the one match, or one of several.
         state: State,
     },
-    /// It is the place of the package that the project of the place before publishes.
+    /// It is the place of the package that the one package the place before is part of publishes
+    /// (yak-graph spec IMP-7).
     Published,
 }
 

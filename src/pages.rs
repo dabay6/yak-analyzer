@@ -12,8 +12,9 @@ use std::ops::Range;
 use crate::duplication::Lens;
 use crate::forms::{self, List};
 use crate::functions;
-use crate::imports::{self, Broken, DEFAULT, EVERY, Form, Import, Name, Read, Used};
+use crate::imports::{self, Broken, DEFAULT, EVERY, Form, Import, Name, Named, Read, Refer, Used};
 use crate::markup;
+use crate::strings::Text;
 use crate::styles::{self, Unreadable};
 
 /// What reads the plain text of a template or a style block into its lists, or says why it can't.
@@ -58,7 +59,14 @@ pub enum Skipped {
 /// The component's default export is the component, which is never reported, so it is not among its
 /// exports. A name its template holds uses the export of that name, and the binding of that name that
 /// an import of a `<script setup>` block makes (spec USE-4).
-pub fn vue(text: &str, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Broken> {
+///
+/// With `facts`, the places its blocks name things and the strings they use are read too, each counted in
+/// the file, and its template and each `src` are places outside every export (yak-graph spec FACT-1).
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over a component's blocks reads both its duplication and its facts; splitting it would pass the same state between halves"
+)]
+pub fn vue(text: &str, lens: Option<&Lens>, facts: bool) -> Result<(Read, Vec<Skipped>), Broken> {
     let mut read = Read::default();
     let mut skipped = Vec::new();
     let blocks = blocks(text);
@@ -78,6 +86,16 @@ pub fn vue(text: &str, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Brok
 
         if let Some(src) = block.tag.attribute("src") {
             read.imports.push(source(src, line));
+            read.refers.push(Refer {
+                to: Named::Import {
+                    import: read.imports.len() - 1,
+                    name: None,
+                },
+                line,
+                within: Vec::new(),
+                call: None,
+                members: Vec::new(),
+            });
         }
 
         // The lines of the file above the block's content.
@@ -91,23 +109,27 @@ pub fn vue(text: &str, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Brok
             .count();
         let lang = block.tag.attribute("lang");
 
-        match imports::read_block(&text[block.content.clone()], lang, lens) {
+        match imports::read_block(&text[block.content.clone()], lang, lens, facts) {
             None => skipped.push(Skipped::Language {
                 line,
                 language: lang.unwrap_or_default().to_owned(),
             }),
             Some(Ok(found)) => {
                 let setup = block.tag.attribute("setup").is_some();
+                let before = read.imports.len();
 
-                read.imports.extend(found.imports.into_iter().map(|import| {
+                placed(&mut read, found.refers, found.strings, before, above);
+
+                for import in found.imports {
                     let mut import = moved(import, above);
 
                     if setup {
                         name_bindings(&mut import, &named);
+                        read.refers.extend(templated(&import, read.imports.len(), &named));
                     }
 
-                    import
-                }));
+                    read.imports.push(import);
+                }
                 read.computed += found.computed;
                 functions::append(&mut read.units, found.units, above, indent);
                 // A block's statements are counted in the file (duplication spec COPY-4).
@@ -126,6 +148,8 @@ pub fn vue(text: &str, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Brok
                         });
                     }
                 }
+
+                members(&mut read, found.members, above);
             }
             Some(Err(broken)) => {
                 return Err(Broken {
@@ -155,8 +179,78 @@ pub fn vue(text: &str, lens: Option<&Lens>) -> Result<(Read, Vec<Skipped>), Brok
             })
         })
         .collect();
+    // The template is the component's own code, outside every export.
+    read.refers.extend(read.named.iter().filter_map(|used| {
+        used.name.clone().map(|name| Refer {
+            to: Named::Own(name),
+            line: used.line,
+            within: Vec::new(),
+            call: None,
+            members: Vec::new(),
+        })
+    }));
 
     Ok((read, skipped))
+}
+
+/// Adds a block's members of exported objects to the component's, each once, with their lines counted in
+/// the file: `above` lines come before the block's (yak-graph spec FACT-9).
+fn members(read: &mut Read, members: Vec<imports::Member>, above: usize) {
+    for member in members {
+        if read.members.iter().all(|earlier| earlier.name != member.name) {
+            read.members.push(imports::Member {
+                line: member.line + above,
+                ..member
+            });
+        }
+    }
+}
+
+/// Adds a block's places that name things and its strings to the component's, with their lines and their
+/// imports' places counted in the file: `before` imports and `above` lines come before the block's
+/// (yak-graph spec FACT-1).
+fn placed(read: &mut Read, refers: Vec<Refer>, strings: Vec<Text>, before: usize, above: usize) {
+    read.refers.extend(refers.into_iter().map(|refer| Refer {
+        to: match refer.to {
+            Named::Import { import, name } => Named::Import {
+                import: import + before,
+                name,
+            },
+            own @ Named::Own(_) => own,
+        },
+        line: refer.line + above,
+        within: refer.within,
+        call: refer.call,
+        members: refer.members,
+    }));
+    read.strings.extend(strings.into_iter().map(|mut string| {
+        string.line += above;
+        string.imported = string.imported.map(|worked| worked.moved(before));
+        string
+    }));
+}
+
+/// The places a component's template names the bindings of a `<script setup>` block's import, at the
+/// place given in the component's list, each outside every export (yak-graph spec FACT-1).
+fn templated(import: &Import, index: usize, named: &BTreeMap<String, usize>) -> Vec<Refer> {
+    import
+        .names
+        .iter()
+        .filter_map(|Name { name, local, .. }| {
+            let line = local.as_ref().and_then(|local| named.get(local))?;
+
+            Some(Refer {
+                to: Named::Import {
+                    import: index,
+                    name: (name != EVERY).then(|| name.clone()),
+                },
+                line: *line,
+                within: Vec::new(),
+                call: None,
+                members: Vec::new(),
+            })
+        })
+        .collect()
 }
 
 /// A template's markup lists or a style block's rule lists added to the component's, with their lines and
@@ -348,6 +442,7 @@ pub fn mdx(text: &str) -> (Read, Vec<Skipped>) {
 
     (
         Read {
+            refers: imports::outside(&imports),
             imports,
             ..Read::default()
         },
@@ -394,6 +489,7 @@ pub fn html(text: &str) -> Read {
     }
 
     Read {
+        refers: imports::outside(&imports),
         imports,
         ..Read::default()
     }

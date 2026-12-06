@@ -7,21 +7,7 @@
 //! A store's hand-off file, format 2, is read by `store`, with the link rules it carries read by
 //! `rules`; each command takes one of the two formats and refuses the other (yak-graph spec HO-1, HO-4).
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
-    )
-)]
 pub mod rules;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the commands that read a store's file, `impact` and `links`, come with yak-graph's last plan"
-    )
-)]
 pub mod store;
 
 use std::fs;
@@ -53,7 +39,7 @@ pub struct HandOff {
 }
 
 /// One stack and the declarations it carries, the pack's kept apart from the project's.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Stack {
     /// The stack's name.
     pub name: String,

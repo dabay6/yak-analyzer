@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "yak-analyzer reader protocol, version 1",
+  "description": "One message of the reader protocol: one JSON object on one line, UTF-8, on a reader's standard input (from the analyzer: `hello`, `read`, `shutdown`) or its standard output (from the reader: `hello`, then for each `read` its facts and `done`, or `failed`). The reader's standard error is free text. The analyzer ignores a field it does not know; this schema, which the readers' own tests check what they print against, does not allow one.",
+  "oneOf": [
+    { "$ref": "#/$defs/analyzerHello" },
+    { "$ref": "#/$defs/read" },
+    { "$ref": "#/$defs/shutdown" },
+    { "$ref": "#/$defs/readerHello" },
+    { "$ref": "#/$defs/file" },
+    { "$ref": "#/$defs/unparsed" },
+    { "$ref": "#/$defs/published" },
+    { "$ref": "#/$defs/dependency" },
+    { "$ref": "#/$defs/note" },
+    { "$ref": "#/$defs/done" },
+    { "$ref": "#/$defs/failed" }
+  ],
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "optionalText": {
+      "type": ["string", "null"]
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "A line, from 1."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "analyzerHello": {
+      "type": "object",
+      "description": "From the analyzer, first: the protocol version it speaks.",
+      "properties": {
+        "type": { "const": "hello" },
+        "protocol": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["type", "protocol"],
+      "additionalProperties": false
+    },
+    "read": {
+      "type": "object",
+      "description": "From the analyzer: read these files of one project, each by its path from the project's root with `/` between folders. The reader answers with the files' facts, then `done`, or with `failed`.",
+      "properties": {
+        "type": { "const": "read" },
+        "root": { "$ref": "#/$defs/text", "description": "The project's root, an absolute path." },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+      },
+      "required": ["type", "root", "files"],
+      "additionalProperties": false
+    },
+    "shutdown": {
+      "type": "object",
+      "description": "From the analyzer, last: the reader exits.",
+      "properties": {
+        "type": { "const": "shutdown" }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "readerHello": {
+      "type": "object",
+      "description": "From the reader, first: the protocol versions it speaks, its name and version, and the extensions it reads.",
+      "properties": {
+        "type": { "const": "hello" },
+        "protocols": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 1 } },
+        "name": { "$ref": "#/$defs/text" },
+        "version": { "$ref": "#/$defs/text" },
+        "extensions": { "type": "array", "items": { "type": "string", "pattern": "^\\.[^/\\\\\\s]+$" } }
+      },
+      "required": ["type", "protocols", "name", "version", "extensions"],
+      "additionalProperties": false
+    },
+    "file": {
+      "type": "object",
+      "description": "The facts of one file the reader was given and read. A list left out is empty.",
+      "properties": {
+        "type": { "const": "file" },
+        "path": { "$ref": "#/$defs/text" },
+        "declarations": { "type": "array", "items": { "$ref": "#/$defs/declaration" } },
+        "references": { "type": "array", "items": { "$ref": "#/$defs/reference" } },
+        "strings": { "type": "array", "items": { "$ref": "#/$defs/stringUse" } },
+        "relations": { "type": "array", "items": { "$ref": "#/$defs/relation" } }
+      },
+      "required": ["type", "path"],
+      "additionalProperties": false
+    },
+    "unparsed": {
+      "type": "object",
+      "description": "A file the reader was given and could not read, with why.",
+      "properties": {
+        "type": { "const": "unparsed" },
+        "path": { "$ref": "#/$defs/text" },
+        "reason": { "$ref": "#/$defs/text" }
+      },
+      "required": ["type", "path", "reason"],
+      "additionalProperties": false
+    },
+    "published": {
+      "type": "object",
+      "description": "A package the project publishes.",
+      "properties": {
+        "type": { "const": "published" },
+        "ecosystem": { "$ref": "#/$defs/ecosystem" },
+        "name": { "$ref": "#/$defs/text" },
+        "version": { "$ref": "#/$defs/optionalText" },
+        "file": { "$ref": "#/$defs/text" },
+        "line": { "$ref": "#/$defs/line" }
+      },
+      "required": ["type", "ecosystem", "name", "file", "line"],
+      "additionalProperties": false
+    },
+    "dependency": {
+      "type": "object",
+      "description": "A package the project depends on.",
+      "properties": {
+        "type": { "const": "dependency" },
+        "ecosystem": { "$ref": "#/$defs/ecosystem" },
+        "name": { "$ref": "#/$defs/text" },
+        "range": { "$ref": "#/$defs/optionalText" },
+        "file": { "$ref": "#/$defs/text" },
+        "line": { "$ref": "#/$defs/line" }
+      },
+      "required": ["type", "ecosystem", "name", "file", "line"],
+      "additionalProperties": false
+    },
+    "note": {
+      "type": "object",
+      "description": "What the reader did not follow in a file it was given, said once for the file (yak-graph spec CS-2).",
+      "properties": {
+        "type": { "const": "note" },
+        "path": { "$ref": "#/$defs/text" },
+        "text": { "$ref": "#/$defs/text" }
+      },
+      "required": ["type", "path", "text"],
+      "additionalProperties": false
+    },
+    "done": {
+      "type": "object",
+      "description": "The end of a `read`'s facts.",
+      "properties": {
+        "type": { "const": "done" }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "failed": {
+      "type": "object",
+      "description": "The reader could not read the project, with one line saying why.",
+      "properties": {
+        "type": { "const": "failed" },
+        "reason": { "$ref": "#/$defs/text" }
+      },
+      "required": ["type", "reason"],
+      "additionalProperties": false
+    },
+    "ecosystem": {
+      "enum": ["npm", "nuget"]
+    },
+    "declaration": {
+      "type": "object",
+      "description": "A symbol the file declares.",
+      "properties": {
+        "kind": { "enum": ["type", "member", "procedure", "object", "export"] },
+        "name": { "$ref": "#/$defs/text" },
+        "namespace": { "$ref": "#/$defs/optionalText", "description": "For a symbol declared in no other, its namespace or, in SQL, its schema." },
+        "within": { "$ref": "#/$defs/optionalText", "description": "The full name of the symbol it is declared in." },
+        "arity": { "$ref": "#/$defs/count", "description": "How many type parameters it takes; 0 when left out." },
+        "line": { "$ref": "#/$defs/line" }
+      },
+      "required": ["kind", "name", "line"],
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "description": "A symbol as a use names it, resolved where the reader could resolve it.",
+      "properties": {
+        "name": { "$ref": "#/$defs/text", "description": "The name as the code writes it." },
+        "full": { "$ref": "#/$defs/optionalText", "description": "Its full name, when resolved." },
+        "namespaces": { "type": "array", "items": { "$ref": "#/$defs/text" }, "description": "When not resolved, the namespaces its file brings in." },
+        "arity": { "$ref": "#/$defs/count" },
+        "package": { "$ref": "#/$defs/optionalText", "description": "The package that holds it, when it is nothing in the project." }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "position": {
+      "oneOf": [
+        { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        { "$ref": "#/$defs/text" }
+      ],
+      "description": "An argument's position, from 0, or its name."
+    },
+    "value": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "null" },
+        { "type": "array", "items": { "type": ["string", "null"] } }
+      ],
+      "description": "A string's value: text for a constant; a list of text and `null` holes for a template; `null` for a value known only at run time."
+    },
+    "argument": {
+      "type": "object",
+      "description": "The call a string or a reference is an argument of.",
+      "properties": {
+        "call": { "$ref": "#/$defs/target" },
+        "position": { "$ref": "#/$defs/position" },
+        "receiver": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] },
+        "passed": {
+          "oneOf": [{ "$ref": "#/$defs/argument" }, { "type": "null" }],
+          "description": "For a string that is an argument of a helper call, the call the helper call is passed to."
+        }
+      },
+      "required": ["call", "position"],
+      "additionalProperties": false
+    },
+    "receiver": {
+      "type": "object",
+      "description": "The call whose result a call is made on, with its string arguments and its own receiver.",
+      "properties": {
+        "call": { "$ref": "#/$defs/target" },
+        "strings": { "type": "array", "items": { "$ref": "#/$defs/given" } },
+        "outer": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] }
+      },
+      "required": ["call"],
+      "additionalProperties": false
+    },
+    "given": {
+      "type": "object",
+      "properties": {
+        "position": { "$ref": "#/$defs/position" },
+        "value": { "$ref": "#/$defs/value" }
+      },
+      "required": ["position", "value"],
+      "additionalProperties": false
+    },
+    "helper": {
+      "type": "object",
+      "description": "A helper call whose result is a call's argument, with the positions of its arguments that may be strings.",
+      "properties": {
+        "call": { "$ref": "#/$defs/target" },
+        "receiver": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] },
+        "strings": { "type": "array", "items": { "$ref": "#/$defs/position" } }
+      },
+      "required": ["call"],
+      "additionalProperties": false
+    },
+    "reference": {
+      "type": "object",
+      "description": "A use of a symbol.",
+      "properties": {
+        "within": { "$ref": "#/$defs/optionalText", "description": "The full name of the symbol the use is in; `null` or left out outside every symbol." },
+        "to": { "$ref": "#/$defs/target" },
+        "call": { "oneOf": [{ "$ref": "#/$defs/argument" }, { "type": "null" }] },
+        "line": { "$ref": "#/$defs/line" }
+      },
+      "required": ["to", "line"],
+      "additionalProperties": false
+    },
+    "stringUse": {
+      "type": "object",
+      "description": "A string constant the code uses, and where.",
+      "properties": {
+        "within": { "$ref": "#/$defs/optionalText" },
+        "value": { "$ref": "#/$defs/value" },
+        "site": { "$ref": "#/$defs/site" },
+        "line": { "$ref": "#/$defs/line" },
+        "helper": {
+          "oneOf": [{ "$ref": "#/$defs/helper" }, { "type": "null" }],
+          "description": "For a value known only at run time that is a helper call's result, that helper call."
+        }
+      },
+      "required": ["value", "site", "line"],
+      "additionalProperties": false
+    },
+    "site": {
+      "description": "How a string is used: as a call's argument, as an attribute's argument, as the value assigned to a member, or as a declared value.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "argument": { "$ref": "#/$defs/argument" } },
+          "required": ["argument"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "attribute": {
+              "type": "object",
+              "properties": {
+                "name": { "$ref": "#/$defs/target" },
+                "position": { "$ref": "#/$defs/position" },
+                "on": { "$ref": "#/$defs/line" }
+              },
+              "required": ["name", "position"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["attribute"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "assigned": { "$ref": "#/$defs/text" } },
+          "required": ["assigned"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "declared": { "$ref": "#/$defs/text" } },
+          "required": ["declared"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "relation": {
+      "type": "object",
+      "description": "A type's relation to a type it implements or extends, or a member's to the member it implements or overrides.",
+      "properties": {
+        "from": { "$ref": "#/$defs/text" },
+        "to": { "$ref": "#/$defs/target" },
+        "arguments": { "type": "array", "items": { "$ref": "#/$defs/target" } }
+      },
+      "required": ["from", "to"],
+      "additionalProperties": false
+    }
+  }
+}

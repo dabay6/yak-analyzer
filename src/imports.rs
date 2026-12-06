@@ -1,25 +1,32 @@
 //! What an import is, and what a script's names are: parsing a script and finding every import in it,
 //! the names each brings in, what the script exports, and what of each import's target it uses (spec
-//! PARSE-1 to PARSE-4, IMP-1 to IMP-4, USE-1, USE-2; comparison spec DYN-1 to DYN-3).
+//! PARSE-1 to PARSE-4, IMP-1 to IMP-4, USE-1, USE-2; comparison spec DYN-1 to DYN-3); and, for the
+//! graph, each place its code names an import's binding or one of its own exports (yak-graph spec
+//! FACT-1).
+
+#[cfg(test)]
+mod tests;
 
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
     Argument, BindingIdentifier, BindingPattern, CallExpression, Declaration, ExportAllDeclaration,
     ExportDefaultDeclarationKind, ExportFromDeclaration, Expression, ImportDeclaration, ImportDeclarationSpecifier,
-    ImportExpression, JSXMemberExpressionObject, ModuleExportName, ObjectPattern, Program, Statement, StringLiteral,
-    TSImportEqualsDeclaration, TSImportType, TSImportTypeQualifier, TSModuleReference, TSTypeName, UnaryOperator,
-    VariableDeclarator,
+    ImportExpression, JSXMemberExpressionObject, ModuleExportName, ObjectExpression, ObjectPattern, ObjectPropertyKind,
+    Program, PropertyKey, PropertyKind, Statement, StringLiteral, TSImportEqualsDeclaration, TSImportType,
+    TSImportTypeQualifier, TSModuleReference, TSTypeName, UnaryOperator, VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
 use oxc_parser::config::RuntimeParserConfig;
-use oxc_semantic::{NodeId, Semantic, SemanticBuilder, SymbolId};
+use oxc_semantic::{AstNodes, NodeId, Semantic, SemanticBuilder, SymbolId};
 use oxc_span::{GetSpan, SourceType, Span};
 
 use crate::duplication::Lens;
+use crate::facts::Argument as Call;
 use crate::forms::{self, List};
 use crate::functions::{self, Unit};
+use crate::strings::{self, Text};
 
 /// The name an import or an export has for the whole of a file: its namespace, or all it exports.
 pub const EVERY: &str = "*";
@@ -149,6 +156,87 @@ pub struct Read {
     pub units: Vec<Unit>,
     /// Its statement lists, where duplication is looked for; none otherwise (duplication spec COPY-5).
     pub lists: Vec<List>,
+    /// Each place its code names an import's binding or one of its own exports, where its facts are read
+    /// (yak-graph spec FACT-1).
+    pub refers: Vec<Refer>,
+    /// The strings its code uses, and where, where its facts are read (yak-graph spec FACT-1, FACT-4).
+    pub strings: Vec<Text>,
+    /// The members of its exported object literals, at any depth, each once, where its facts are read
+    /// (yak-graph spec FACT-9).
+    pub members: Vec<Member>,
+}
+
+/// A member of an exported object literal, a symbol of its own (yak-graph spec FACT-9).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Member {
+    /// Its path from the export, the export's name first, as `Uri.billing.run`.
+    pub name: String,
+    /// The line its key is on, counted from one.
+    pub line: usize,
+}
+
+/// One place a script's code names an import's binding, or one of the script's own exports (yak-graph
+/// spec FACT-1).
+#[derive(Debug, PartialEq)]
+pub struct Refer {
+    /// What it names.
+    pub to: Named,
+    /// The line it is on, counted from one.
+    pub line: usize,
+    /// The script's own exports whose declaration holds it, each as the innermost member of an exported
+    /// object that holds it where one does; none when it lies outside every one (yak-graph spec FACT-9).
+    pub within: Vec<String>,
+    /// When it is an argument of a call, that call.
+    pub call: Option<Call>,
+    /// The members read off it by name, one after another, as `billing` and `run` in `Uri.billing.run`;
+    /// for a namespace, those after the export read off it (yak-graph spec FACT-9).
+    pub members: Vec<String>,
+}
+
+/// What a place in a script's code names.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Named {
+    /// An export of what the import at this place in the list leads to, by its name, or none for every
+    /// export.
+    Import {
+        /// The import's place in the list of imports.
+        import: usize,
+        /// The export's name, or none for every export.
+        name: Option<String>,
+    },
+    /// The script's own export of this name.
+    Own(String),
+}
+
+/// The script's own exports, each with the code of its declaration.
+#[derive(Debug, Default)]
+pub struct Holders(Vec<(Span, String)>);
+
+impl Holders {
+    /// The names of the exports whose declaration holds the offset given, each once, in the order of the
+    /// exports; where a member of an exported object holds it, the innermost such member in place of its
+    /// export (yak-graph spec FACT-9).
+    pub fn of(&self, offset: u32) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+
+        for (span, name) in &self.0 {
+            if span.start <= offset && offset < span.end && !names.contains(name) {
+                names.push(name.clone());
+            }
+        }
+
+        names
+            .iter()
+            .filter(|name| {
+                !names.iter().any(|other| {
+                    other
+                        .strip_prefix(name.as_str())
+                        .is_some_and(|rest| rest.starts_with('.'))
+                })
+            })
+            .cloned()
+            .collect()
+    }
 }
 
 /// Why a script did not parse: the line of the first syntax error, where there is one, and its message.
@@ -161,14 +249,15 @@ pub struct Broken {
 }
 
 /// Parses a script, as a module first and then as a script, and finds its imports and its names (spec
-/// PARSE-1), and its statement lists through the lens where one is given (duplication spec COPY-5).
-pub fn read(path: &str, text: &str, lens: Option<&Lens>) -> Result<Read, Broken> {
-    read_as(text, source_type(path), false, lens)
+/// PARSE-1), its statement lists through the lens where one is given (duplication spec COPY-5), and, when
+/// `facts` says so, where its code names things and the strings it uses (yak-graph spec FACT-1).
+pub fn read(path: &str, text: &str, lens: Option<&Lens>, facts: bool) -> Result<Read, Broken> {
+    read_as(text, source_type(path), false, lens, facts)
 }
 
 /// Parses a Vue component's script block in the language its `lang` names: `ts`, `tsx`, `js` or
 /// `jsx`, and JavaScript when it names none; nothing for a block in any other language (spec PARSE-3).
-pub fn read_block(text: &str, lang: Option<&str>, lens: Option<&Lens>) -> Option<Result<Read, Broken>> {
+pub fn read_block(text: &str, lang: Option<&str>, lens: Option<&Lens>, facts: bool) -> Option<Result<Read, Broken>> {
     let source_type = match lang {
         None | Some("js" | "jsx") => SourceType::jsx(),
         Some("ts") => SourceType::ts(),
@@ -176,13 +265,41 @@ pub fn read_block(text: &str, lang: Option<&str>, lens: Option<&Lens>) -> Option
         Some(_) => return None,
     };
 
-    Some(read_as(text, source_type, true, lens))
+    Some(read_as(text, source_type, true, lens, facts))
+}
+
+/// The places each import given is used, as its uses say, each outside every export, with an import that
+/// brings in no name using all of its target: for a file whose code is not parsed whole, as an MDX
+/// document's or an HTML page's (yak-graph spec FACT-1).
+pub fn outside(imports: &[Import]) -> Vec<Refer> {
+    let mut refers = Vec::new();
+
+    for (index, import) in imports.iter().enumerate() {
+        let every = import.names.is_empty() && import.uses.is_empty();
+
+        refers.extend(
+            import
+                .uses
+                .iter()
+                .map(|used| (used.name.clone(), used.line))
+                .chain(every.then_some((None, import.line)))
+                .map(|(name, line)| Refer {
+                    to: Named::Import { import: index, name },
+                    line,
+                    within: Vec::new(),
+                    call: None,
+                    members: Vec::new(),
+                }),
+        );
+    }
+
+    refers
 }
 
 /// Parses statements of an MDX document as a JavaScript module and keeps the `import` and `export …
 /// from` statements among them, and nothing else (spec PARSE-4).
 pub fn read_statements(text: &str) -> Result<Vec<Import>, Broken> {
-    parse(text, SourceType::jsx().with_module(true), false, None).map(|read| {
+    parse(text, SourceType::jsx().with_module(true), false, None, false).map(|read| {
         read.imports
             .into_iter()
             .filter(|import| matches!(import.form, Form::Import | Form::Export | Form::ExportAll))
@@ -191,12 +308,18 @@ pub fn read_statements(text: &str) -> Result<Vec<Import>, Broken> {
 }
 
 /// Parses as a module first and then as a script.
-fn read_as(text: &str, source_type: SourceType, component: bool, lens: Option<&Lens>) -> Result<Read, Broken> {
+fn read_as(
+    text: &str,
+    source_type: SourceType,
+    component: bool,
+    lens: Option<&Lens>,
+    facts: bool,
+) -> Result<Read, Broken> {
     let module = source_type.with_module(true);
 
-    match parse(text, module, component, lens) {
+    match parse(text, module, component, lens, facts) {
         Ok(read) => Ok(read),
-        Err(broken) => parse(text, module.with_script(true), component, lens).map_err(|_| broken),
+        Err(broken) => parse(text, module.with_script(true), component, lens, facts).map_err(|_| broken),
     }
 }
 
@@ -225,8 +348,15 @@ fn source_type(path: &str) -> SourceType {
 
 /// Parses once with the source type given. In a Vue component's block, the default export is the
 /// component itself, so what it names is used and not passed on (spec USE-4). With a lens, the parser
-/// keeps its tokens, and the statement lists are read too (duplication spec COPY-5).
-fn parse(text: &str, source_type: SourceType, component: bool, lens: Option<&Lens>) -> Result<Read, Broken> {
+/// keeps its tokens, and the statement lists are read too (duplication spec COPY-5). With `facts`, the
+/// places its code names things and the strings it uses are read too (yak-graph spec FACT-1).
+fn parse(
+    text: &str,
+    source_type: SourceType,
+    component: bool,
+    lens: Option<&Lens>,
+    facts: bool,
+) -> Result<Read, Broken> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, text, source_type)
         .with_config(RuntimeParserConfig::new(lens.is_some()))
@@ -262,6 +392,9 @@ fn parse(text: &str, source_type: SourceType, component: bool, lens: Option<&Len
         computed: 0,
         bound: Vec::new(),
         loads: Vec::new(),
+        holders: Vec::new(),
+        named: Vec::new(),
+        members: Vec::new(),
     };
 
     finder.visit_program(&parsed.program);
@@ -270,6 +403,33 @@ fn parse(text: &str, source_type: SourceType, component: bool, lens: Option<&Len
 
     finder.followed();
     finder.used();
+
+    let holders = Holders(std::mem::take(&mut finder.holders));
+    let (refers, strings, members) = if facts {
+        let refers = std::mem::take(&mut finder.named)
+            .into_iter()
+            .map(|(to, offset, call, members)| Refer {
+                to,
+                line: lines.at(offset),
+                within: holders.of(offset),
+                call,
+                members,
+            })
+            .collect();
+        let imported = finder
+            .bound
+            .iter()
+            .map(|(symbol, import, name)| (*symbol, (*import, finder.imports[*import].names[*name].name.clone())))
+            .collect();
+
+        (
+            refers,
+            strings::find(&parsed.program, &semantic, &lines, &holders, &imported),
+            std::mem::take(&mut finder.members),
+        )
+    } else {
+        (Vec::new(), Vec::new(), Vec::new())
+    };
 
     // The functions are found and scored in the same parse (complexity spec FN-3), and the statements
     // read (duplication spec COPY-5).
@@ -283,6 +443,9 @@ fn parse(text: &str, source_type: SourceType, component: bool, lens: Option<&Len
         named: Vec::new(),
         units,
         lists,
+        refers,
+        strings,
+        members,
     })
 }
 
@@ -340,13 +503,21 @@ struct Finder<'s, 'a> {
     /// whether its result is a promise of the module, as an `import()`'s is, rather than the module
     /// (spec DYN-1).
     loads: Vec<(usize, NodeId, bool)>,
+    /// The code of each of the script's own exports' declarations, with the export's name (yak-graph spec
+    /// FACT-1).
+    holders: Vec<(Span, String)>,
+    /// Each place the code names an import's binding or an own export, by its offset, with the call it
+    /// is an argument of and the members read off it by name (yak-graph spec FACT-1, FACT-9).
+    named: Vec<(Named, u32, Option<Call>, Vec<String>)>,
+    /// The members of the exported object literals (yak-graph spec FACT-9).
+    members: Vec<Member>,
 }
 
 /// What the uses of what an `import()` or a `require()` loads read off it (spec DYN-1, DYN-2).
 #[derive(Default)]
 struct Reads {
-    /// Each export read by its name, with the offset of the read.
-    names: Vec<(String, u32)>,
+    /// Each export read by its name, with the offset of the read and the call it is an argument of.
+    names: Vec<(String, u32, Option<Call>)>,
     /// Whether a use passes the result on, or reads it in a way that can't be followed, so that it
     /// uses every export.
     every: bool,
@@ -566,12 +737,54 @@ impl<'a> Finder<'_, 'a> {
         }
 
         let scoping = self.semantic.scoping();
+        let nodes = self.semantic.nodes();
         let is_type = symbol.is_some_and(|symbol| !scoping.symbol_flags(symbol).is_value());
         let used_in_file = symbol.is_some_and(|symbol| {
             scoping
                 .get_resolved_references(symbol)
                 .any(|reference| !self.exporting(reference.node_id()))
         });
+
+        // The export's declaration holds the code it is made of, and each other place that names it is a
+        // place the file uses it (yak-graph spec FACT-1).
+        // A class's decorators, written before it, are part of its declaration.
+        let holder = symbol.map_or(span, |symbol| match nodes.kind(scoping.symbol_declaration(symbol)) {
+            AstKind::Class(class) => Span::new(
+                class
+                    .decorators
+                    .iter()
+                    .map(|decorator| decorator.span.start)
+                    .fold(class.span.start, u32::min),
+                class.span.end,
+            ),
+            declaration => declaration.span(),
+        });
+
+        self.holders.push((holder, name.clone()));
+
+        for reference in symbol
+            .into_iter()
+            .flat_map(|symbol| scoping.get_resolved_references(symbol))
+        {
+            if !self.exporting(reference.node_id()) {
+                self.named.push((
+                    Named::Own(name.clone()),
+                    nodes.kind(reference.node_id()).span().start,
+                    strings::argument_of(nodes, reference.node_id()),
+                    read_off(nodes, reference.node_id(), 0),
+                ));
+            }
+        }
+
+        // Each member of an exported object literal is a symbol of its own (yak-graph spec FACT-9).
+        if let Some(symbol) = symbol
+            && let AstKind::VariableDeclarator(declarator) = nodes.kind(scoping.symbol_declaration(symbol))
+            && declarator.id.get_binding_identifier().is_some()
+            && let Some(Expression::ObjectExpression(object)) =
+                declarator.init.as_ref().map(Expression::get_inner_expression)
+        {
+            self.object_members(object, &name);
+        }
 
         if let Some(export) = found.iter_mut().find(|export| export.name == name) {
             export.is_type &= is_type;
@@ -586,6 +799,41 @@ impl<'a> Finder<'_, 'a> {
                 column,
                 used_in_file,
             });
+        }
+    }
+
+    /// Records the members of an object literal an export holds, each named by its path from the export, and
+    /// the code of each as its holder; an object a member holds is followed in turn. A member whose key is
+    /// computed, or is not a name or a string, is not one (yak-graph spec FACT-9).
+    fn object_members(&mut self, object: &ObjectExpression<'a>, path: &str) {
+        for property in &object.properties {
+            let ObjectPropertyKind::ObjectProperty(property) = property else {
+                continue;
+            };
+
+            if property.computed || property.kind != PropertyKind::Init {
+                continue;
+            }
+
+            let key = match &property.key {
+                PropertyKey::StaticIdentifier(identifier) => identifier.name.to_string(),
+                PropertyKey::StringLiteral(literal) => Self::text(literal),
+                _ => continue,
+            };
+            let named = format!("{path}.{key}");
+
+            if self.members.iter().all(|earlier| earlier.name != named) {
+                self.members.push(Member {
+                    name: named.clone(),
+                    line: self.lines.at(property.span.start),
+                });
+            }
+
+            self.holders.push((property.span, named.clone()));
+
+            if let Expression::ObjectExpression(inner) = property.value.get_inner_expression() {
+                self.object_members(inner, &named);
+            }
         }
     }
 
@@ -613,6 +861,18 @@ impl<'a> Finder<'_, 'a> {
                 } else {
                     Some(imported.clone())
                 };
+                // A namespace's first member is the export it reads.
+                let skip = usize::from(imported == EVERY && used_name.is_some());
+
+                self.named.push((
+                    Named::Import {
+                        import,
+                        name: used_name.clone(),
+                    },
+                    nodes.kind(node).span().start,
+                    strings::argument_of(nodes, node),
+                    read_off(nodes, node, skip),
+                ));
 
                 if uses.iter().all(|earlier| earlier.name != used_name) {
                     uses.push(Used {
@@ -651,11 +911,28 @@ impl<'a> Finder<'_, 'a> {
 
             if reads.every {
                 self.uses_every(import);
+                self.named.push((
+                    Named::Import { import, name: None },
+                    self.semantic.nodes().kind(node).span().start,
+                    strings::argument_of(self.semantic.nodes(), node),
+                    Vec::new(),
+                ));
                 continue;
             }
 
-            for (name, offset) in reads.names {
+            for (name, offset, call) in reads.names {
                 let line = self.lines.at(offset);
+
+                self.named.push((
+                    Named::Import {
+                        import,
+                        name: Some(name.clone()),
+                    },
+                    offset,
+                    call,
+                    Vec::new(),
+                ));
+
                 let uses = &mut self.imports[import].uses;
 
                 if uses
@@ -726,13 +1003,19 @@ impl<'a> Finder<'_, 'a> {
     fn module_at(&self, node: NodeId, reads: &mut Reads) {
         match self.user(node) {
             (span, _, AstKind::StaticMemberExpression(member)) if member.object.span() == span => {
-                reads
-                    .names
-                    .push((member.property.name.to_string(), member.property.span.start));
+                reads.names.push((
+                    member.property.name.to_string(),
+                    member.property.span.start,
+                    strings::argument_of(self.semantic.nodes(), node),
+                ));
             }
             (span, _, AstKind::ComputedMemberExpression(member)) if member.object.span() == span => {
                 match Self::literal(&member.expression) {
-                    Some(name) => reads.names.push((name, member.expression.span().start)),
+                    Some(name) => reads.names.push((
+                        name,
+                        member.expression.span().start,
+                        strings::argument_of(self.semantic.nodes(), node),
+                    )),
                     None => reads.every = true,
                 }
             }
@@ -781,7 +1064,9 @@ impl<'a> Finder<'_, 'a> {
             } else {
                 match member(nodes.parent_kind(node), node) {
                     Some(name) => {
-                        reads.names.push((name, nodes.kind(node).span().start));
+                        reads
+                            .names
+                            .push((name, nodes.kind(node).span().start, strings::argument_of(nodes, node)));
                         true
                     }
                     None => false,
@@ -831,7 +1116,7 @@ impl<'a> Finder<'_, 'a> {
             match property.key.static_name() {
                 Some(name) => reads
                     .names
-                    .push((name.display().to_string(), property.key.span().start)),
+                    .push((name.display().to_string(), property.key.span().start, None)),
                 None => reads.every = true,
             }
         }
@@ -874,6 +1159,27 @@ fn member(parent: AstKind<'_>, reference: NodeId) -> Option<String> {
     }
 }
 
+/// The members read off a use by name, one after another, as `billing` and `run` in `Uri.billing.run`, all
+/// but the first `skip`: a member read with a computed key, or anything else done with the value, ends
+/// them (yak-graph spec FACT-9).
+fn read_off(nodes: &AstNodes<'_>, node: NodeId, skip: usize) -> Vec<String> {
+    let mut at = nodes.kind(node).span();
+    let mut names = Vec::new();
+
+    for ancestor in nodes.ancestors(node) {
+        match ancestor.kind() {
+            AstKind::ParenthesizedExpression(_) | AstKind::TSNonNullExpression(_) => at = ancestor.kind().span(),
+            AstKind::StaticMemberExpression(member) if member.object.span() == at => {
+                names.push(member.property.name.to_string());
+                at = member.span;
+            }
+            _ => break,
+        }
+    }
+
+    names.split_off(skip.min(names.len()))
+}
+
 /// Whether an expression is the reference with the node given.
 fn is_reference(expression: &Expression<'_>, reference: NodeId) -> bool {
     matches!(expression, Expression::Identifier(identifier) if identifier.node_id.get() == reference)
@@ -898,6 +1204,16 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
             declaration.import_kind.is_type() || types_alone,
             declaration.span,
         );
+
+        // An import that brings in no name loads its target for what running it does, which uses all of it.
+        if declaration.specifiers.is_none() {
+            self.named.push((
+                Named::Import { import, name: None },
+                declaration.span.start,
+                None,
+                Vec::new(),
+            ));
+        }
 
         for specifier in declaration.specifiers.iter().flatten() {
             let name = match specifier {
@@ -1014,6 +1330,23 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
         while let Some(TSImportTypeQualifier::QualifiedName(qualified)) = qualifier {
             qualifier = Some(&qualified.left);
         }
+
+        // The place names what it reads off the file, or all of the file (yak-graph spec FACT-1).
+        let read = if let Some(TSImportTypeQualifier::Identifier(identifier)) = qualifier {
+            Some(identifier.name.to_string())
+        } else {
+            None
+        };
+
+        self.named.push((
+            Named::Import {
+                import: found,
+                name: read,
+            },
+            import.span.start,
+            None,
+            Vec::new(),
+        ));
 
         match qualifier {
             Some(TSImportTypeQualifier::Identifier(identifier)) => {

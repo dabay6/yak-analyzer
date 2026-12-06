@@ -22,7 +22,11 @@ contract is made in the spec first.
   than yakshaver, which this program is built for; and nothing copies a private repository's
   code. That includes the repositories the analyzer is checked against.
 - **It only reads.** A change that makes the analyzer run a project's code, write inside a
-  checkout, or use the network is not accepted.
+  checkout, or use the network is not accepted. The programs it may start are `git` and the reader
+  programs a store's hand-off file names. A reader is held to the same rule: it reads the files it
+  is given, and never runs the project's code, writes inside a checkout or uses the network. The
+  readers in `readers/` have a test each that reading a project changes no file in it; a reader
+  that breaks the rule is not accepted.
 - **Dependencies are pinned to exact versions.** oxc changes in ordinary weekly releases.
 
 ## Toolchain
@@ -31,20 +35,34 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
+- The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`. `global.json` runs
+  their tests on Microsoft.Testing.Platform, and their packages are pinned in
+  `readers/dotnet/Directory.Packages.props`.
+
+`readers/` holds one folder for each runtime a reader is written for. `readers/dotnet/` holds the
+.NET readers: their solution `Readers.slnx`, their shared `Directory.Build.props` and
+`Directory.Packages.props`, the protocol library, each reader's project and their tests. A reader
+written in another language goes in a folder of its own beside it, such as `readers/python/`, with
+its own build and its own tests, so no reader's build reaches another's.
 
 Every dependency in `Cargo.toml` is pinned to one exact version, written with `=`, and
 `Cargo.lock` is committed.
 
 ## The gates
 
-Four commands. All four pass before a change is reviewable.
+Five commands. All five pass before a change is reviewable.
 
 ```bash
 cargo fmt --check
 cargo clippy --release --all-targets --locked -- -D warnings
+dotnet test --solution readers/dotnet/Readers.slnx
 cargo test --release --locked
 node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"
 ```
+
+`dotnet test` builds the readers and leaves them under `target/readers/`, where the Rust tests
+that start a reader look for them, so it runs before `cargo test`. A Rust test that needs a reader
+and finds none built fails with one line naming that command; it never skips.
 
 CI runs them on all five targets, each on a runner of its own operating system and processor. It
 then packs the npm packages, installs the packed files into a new folder with no registry to
@@ -101,7 +119,8 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
 
 - `yak-analyzer --version` prints the version.
 - `yak-analyzer interface` prints one line of JSON: the interface version, the hand-off formats
-  the analyzer reads, and the declaration keys it knows.
+  the analyzer reads, the declaration keys it knows, the reader protocol versions it speaks, and the
+  kinds of link rule it knows.
 - `yak-analyzer graph` reads the project in the folder it is started in and prints what it read,
   as one JSON document: the packages, the files, each file's imports and where each leads, the
   entry points with what made each one, the files they reach, the uses of each export, and the
@@ -126,6 +145,20 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
   lists the groups a person accepted too. A command line it refuses exits 2. yak never runs it: it is
   for a person or an agent, and its name, options and document are a draft until the analyzer's
   stage 5.
+- `yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json]`
+  reads every project of the store a format 2 hand-off file describes, with the built-in reader and
+  the reader programs the file names, links them with the rules it carries, and prints what changing
+  the file, or the symbol in it, affects: each place once, with the chain that reaches it, and the
+  call sites that may reach it, to check by hand. It also prints what it could not see: each
+  project's folder, commit and changes not committed, its files not read with why and the fix, the
+  files that did not parse, the names not resolved, and the call ends that matched nothing. It
+  prints text for a person, or with `--json` one JSON document for yak. A question the store cannot
+  answer, such as a path no project holds, stops the run with one line and exit 1; a command line it
+  refuses exits 2.
+- `yak-analyzer links --hand-off <file>` reads the store as `impact` does and prints one JSON
+  document: every link end, every link with its state, and every end that matched nothing. It is the
+  builder's, the tests' and a person's view of what the rules made, as `graph` is of a reading, and
+  is outside the interface version.
 
 Interface version 1 covers what yak relies on, fixed when the analyzer's stage 2 ended on
 2026-11-17: the hand-off format the analyzer reads; the declaration keys and their shapes,
@@ -168,6 +201,15 @@ project states a key newer than the analyzer its pack pins. `audit`, `complexity
 say in notices of the kind `findings-unreported` how many findings each glob left out; a notice's
 kind is not part of the interface. The analyzer release that knows a new key comes before any
 project writes it, and the pack pins that release first.
+
+A store adds to interface version 1 and breaks nothing in it: hand-off format 2, which describes
+a store's projects, its reader programs and the link rules each project's packs state; the reader
+protocol, version 1; the rule kinds `httpRoute`, `httpCall`, `dispatch` and `procedure`; and the
+`impact` command and its options. `interface` lists the hand-off formats, 1 and 2, the reader
+protocol versions and the rule kinds, from which yak can tell what the analyzer its pack pins takes.
+`impact`'s JSON document is part of the interface from the release that yak first reads it in;
+until then it is a draft, and changing it raises nothing. The commands that read a checkout refuse
+a store's file, and `impact` and `links` refuse a checkout's.
 
 What `graph` prints is the builder's and the tests' view of a reading, not part of the interface
 version; its form may change. When it does, the fixtures' written-down output changes in the same
@@ -218,6 +260,34 @@ carries it, and the notes.
 A package's setup stands once that package has been published by trusted publishing. A package
 that is new, a later platform's for one, cannot start this way, since a setup needs a package
 that exists: it is first published with a token, as the first six were.
+
+### The readers' releases
+
+The C# and SQL readers are released on their own, apart from the analyzer and from each other, as
+the npm packages `@dabay6/yak-reader-csharp` and `@dabay6/yak-reader-sql`. Each holds the reader's
+framework-dependent build, which runs on the .NET runtime of any platform, started as
+`dotnet <package>/reader/<assembly>.dll`. Each reader's folder, `readers/dotnet/CSharp` and
+`readers/dotnet/Sql`, is a release component of its own: release-please gives it its own version,
+written into its project file and its package under `npm/readers/`, its own notes, its own entry in
+the release pull request, and its own tag, `yak-reader-csharp-v0.1.0` for one. The analyzer's release leaves out
+`readers/` and `npm/readers/`, so a reader's release never moves the analyzer's version.
+
+release-please releases a reader only for the commits that touch its folder. A commit that changes
+what a reader is built from, the protocol library in `readers/dotnet/Protocol`, the readers' shared
+`Directory.Build.props` and `Directory.Packages.props`, or the reader's package under
+`npm/readers/`, touches the reader's folder too, such as a line in its `README.md` on what the
+change brings. A pull request with a commit that does not is stopped by the job that packs the
+readers.
+
+A reader's release is made as the analyzer's is: the merge of the release pull request and the
+approval of the publishing job, which publishes each release whose tag is on the merged commit,
+and nothing else. Five jobs then install each reader published, start it with the .NET runtime and
+read its `hello` back. A reader's first release is the first publish of a new package, so it is made
+with a token, before npm stops publishing with tokens in January 2027: make an access token that can
+write to `@dabay6`, with "Bypass 2FA" chosen and a life of days, and store it as the secret
+`NPM_TOKEN` of the environment `npm` before approving the job. Afterwards delete the token, on
+GitHub and on npmjs.com, set up trusted publishing for the new package as step 3 says, and set it
+to refuse tokens.
 
 ### When a release fails
 

@@ -149,7 +149,7 @@ fn stops_on_a_format_it_does_not_read_and_says_which_side_to_update() {
     assert_eq!(
         stopped(&["graph", "--hand-off", &file]),
         format!(
-            "yak-analyzer: the hand-off file {file} is format 3, newer than any this analyzer reads (1); update \
+            "yak-analyzer: the hand-off file {file} is format 3, newer than any this analyzer reads (1, 2); update \
              the analyzer's version pinned in the pack"
         )
     );
@@ -159,7 +159,7 @@ fn stops_on_a_format_it_does_not_read_and_says_which_side_to_update() {
     assert_eq!(
         stopped(&["graph", "--hand-off", &file]),
         format!(
-            "yak-analyzer: the hand-off file {file} is format 0, older than any this analyzer reads (1); update \
+            "yak-analyzer: the hand-off file {file} is format 0, older than any this analyzer reads (1, 2); update \
              yak"
         )
     );

@@ -89,7 +89,11 @@ fn every_kind() -> Value {
             "attributes": [{ "name": "HttpGet", "method": "GET", "argument": 0 }],
             "groupTypes": [{ "implements": "IEndpointGroup", "member": "Prefix", "joins": "namespace" }],
             "groupAttributes": [{ "name": "Route", "argument": "template" }],
-            "groupCalls": [{ "name": "MapGroup", "argument": 0 }]
+            "groupCalls": [{ "name": "MapGroup", "argument": 0 }],
+            "lends": true,
+            "needsPrefix": true,
+            "tokens": [{ "text": "[controller]", "from": "type", "trim": ["Controller"] }],
+            "rootMarkers": ["/", "~/"]
         },
         {
             "pack": "generic",
@@ -263,14 +267,14 @@ fn refuses_a_checkouts_file_and_a_format_it_does_not_read() {
     assert_eq!(
         refused(&newer),
         format!(
-            "yak-analyzer: the hand-off file {SHOWN} is format 3, newer than any this analyzer reads (1); update \
+            "yak-analyzer: the hand-off file {SHOWN} is format 3, newer than any this analyzer reads (1, 2); update \
              the analyzer's version pinned in the pack"
         )
     );
     assert_eq!(
         refused(&older),
         format!(
-            "yak-analyzer: the hand-off file {SHOWN} is format 0, older than any this analyzer reads (1); update yak"
+            "yak-analyzer: the hand-off file {SHOWN} is format 0, older than any this analyzer reads (1, 2); update yak"
         )
     );
 }
@@ -459,8 +463,8 @@ fn stops_on_a_rule_it_cannot_use_naming_the_pack_the_project_and_the_rules_place
         format!(
             "yak-analyzer: cannot use the rule `rules[0]` that the pack `generic` states for the project \
              `acme/api` in {SHOWN}: `grpcService` is not a kind of rule this analyzer knows, which are \
-             `httpRoute`, `httpCall`, `dispatch` and `procedure`; change it in the pack, or, if the kind is \
-             newer than this analyzer, update the analyzer's version pinned in the pack"
+             `httpRoute`, `httpCall`, `dispatch` and `procedure`; change it in the pack, or, if the kind or a \
+             field of it is newer than this analyzer, update the analyzer's version pinned in the pack"
         )
     );
 }
@@ -486,7 +490,7 @@ fn the_schema_accepts_what_the_analyzer_reads_and_refuses_what_it_refuses() {
         assert!(checked(&handed, SHOWN).is_ok(), "{name}");
     }
 
-    let wrong: [(&str, Change); 10] = [
+    let wrong: [(&str, Change); 11] = [
         ("a checkout's format", |handed| {
             handed["formatVersion"] = json!(1);
         }),
@@ -516,6 +520,9 @@ fn the_schema_accepts_what_the_analyzer_reads_and_refuses_what_it_refuses() {
         }),
         ("a field a rule does not have", |handed| {
             handed["projects"][0]["rules"][0]["path"] = json!("items");
+        }),
+        ("an empty root marker", |handed| {
+            handed["projects"][0]["rules"][0]["rootMarkers"] = json!([""]);
         }),
     ];
 

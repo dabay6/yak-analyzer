@@ -76,6 +76,24 @@ test('the guide says what interface version 1 covers, and that a change that bre
   }
 });
 
+test("the guide says how a reader is released on its own, and how its first release is made (yak-graph spec VERS-2)", () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '### The readers\' releases',
+    '`@dabay6/yak-reader-csharp` and `@dabay6/yak-reader-sql`',
+    '`dotnet <package>/reader/<assembly>.dll`',
+    '`yak-reader-csharp-v0.1.0`',
+    'The analyzer\'s release leaves out\n`readers/` and `npm/readers/`',
+    'touches the reader\'s folder too',
+    'before npm stops publishing with tokens in January 2027',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+
+  assert.ok(text.indexOf('### The readers\' releases') < text.indexOf('### When a release fails'));
+});
+
 test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC-2, LINT-5)', () => {
   for (const said of [
     "turns on clippy's pedantic group",
@@ -91,4 +109,36 @@ test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC
 
 test("the gates it names run the scripts' tests as well as the launcher's (spec GATE-2)", () => {
   assert.ok(guide.includes('node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"'));
+});
+
+test('the gates build and test the readers before the Rust tests, and the toolchain names the .NET SDK (yak-graph spec AMD-2)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+  const readers = text.indexOf('dotnet test --solution readers/dotnet/Readers.slnx\n');
+
+  assert.ok(text.includes('- The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`.'));
+  assert.ok(readers > 0);
+  assert.ok(readers < text.indexOf('cargo test --release --locked\n'));
+});
+
+test('the guide names the store commands and what a store adds to interface version 1 (yak-graph spec CMD-1, CMD-2, VERS-1)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '`yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json]`',
+    '`yak-analyzer links --hand-off <file>` reads the store as `impact` does',
+    'the reader protocol versions it speaks, and the\n  kinds of link rule it knows',
+    'A store adds to interface version 1 and breaks nothing in it',
+    '`httpRoute`, `httpCall`, `dispatch` and `procedure`',
+    "`impact`'s JSON document is part of the interface from the release that yak first reads it in",
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
+test('the rule that the analyzer only reads names the readers it starts, and holds them to it (yak-graph spec AMD-1, AMD-2)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  assert.ok(text.includes('The programs it may start are `git` and the reader\n  programs a store\'s hand-off file names.'));
+  assert.ok(text.includes('A reader is held to the same rule'));
+  assert.ok(text.includes('fails with one line naming that command; it never skips.'));
 });

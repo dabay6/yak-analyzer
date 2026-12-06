@@ -84,6 +84,14 @@ name = "duplication"
 path = "tests/duplication.test.rs"
 
 [[test]]
+name = "store"
+path = "tests/store.rs"
+
+[[test]]
+name = "proof"
+path = "tests/proof.rs"
+
+[[test]]
 name = "pieces"
 path = "tests/pieces.rs"
 

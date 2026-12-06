@@ -1,5 +1,5 @@
 //! The graph's links: the rules a project's packs state make link ends of its facts, and the ends are
-//! matched into links, inside one project or across projects (yak-graph spec RULE-1 to RULE-7, LINK-1
+//! matched into links, inside one project or across projects (yak-graph spec RULE-1 to RULE-10, LINK-1
 //! to LINK-6).
 //!
 //! A reference a reader reports is a link of its own, inside its project, and stays in the facts
@@ -12,6 +12,7 @@
 
 mod calls;
 mod dispatch;
+pub mod json;
 mod names;
 mod packages;
 mod paths;
@@ -28,7 +29,7 @@ use paths::Path;
 use procedures::ObjectName;
 
 use crate::facts::{Declaration, Ecosystem, Facts, File, SymbolKind};
-use crate::hand_off::rules::{Kind, Method, Rule};
+use crate::hand_off::rules::{Kind, Method, Route, Rule};
 use crate::hand_off::store::Supply;
 
 /// One project as the graph links it.
@@ -65,6 +66,17 @@ pub struct End {
     pub place: Place,
     /// What it means.
     pub kind: EndKind,
+}
+
+impl End {
+    /// Whether it is a call made at run time: an HTTP call with no constant path, or a procedure call
+    /// with no constant name. Such a call has nothing to match, so it matches nothing.
+    pub const fn made_at_run_time(&self) -> bool {
+        matches!(
+            self.kind,
+            EndKind::Call { path: None, .. } | EndKind::ProcedureCall { name: None }
+        )
+    }
 }
 
 /// What a link end means.
@@ -195,10 +207,24 @@ pub fn link(projects: &[Project<'_>]) -> Graph {
 
     for index in &indexes {
         // A rule applies to the facts of the projects it is listed under, and to no others (yak-graph
-        // spec RULE-7).
+        // spec RULE-7); a route takes the prefixes of every route rule of its project (yak-graph spec
+        // RULE-9).
+        let route_rules: Vec<&Route> = index
+            .project
+            .rules
+            .iter()
+            .filter_map(|rule| match &rule.kind {
+                Kind::Route(route) => Some(route),
+                _ => None,
+            })
+            .collect();
+
+        ends.extend(routes::ends(index, &route_rules));
+
         for rule in index.project.rules {
             match &rule.kind {
-                Kind::Route(route) => ends.extend(routes::ends(index, route)),
+                // Made above, of every route rule at once.
+                Kind::Route(_) => {}
                 Kind::Call(call) => ends.extend(calls::ends(index, call)),
                 Kind::Procedure(procedure) => ends.extend(procedures::ends(index, procedure)),
                 Kind::Dispatch(dispatch) => links.extend(dispatch::links(index, dispatch)),

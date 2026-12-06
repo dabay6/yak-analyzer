@@ -24,10 +24,25 @@ const ruleset = (name) => JSON.parse(readFileSync(join(ROOT, '.github', 'ruleset
  */
 const count = (text) => workflow.split(text).length - 1;
 
-/** The two jobs a pull request runs that are not a target's. */
-const NAMED = ['Pack the main package', 'Rehearse the publishing'];
+/** The three jobs a pull request runs that are not a target's. */
+const NAMED = ['Pack the main package', 'Pack the readers', 'Rehearse the publishing'];
 
-test('the checks required on main are the seven jobs a pull request runs (spec PROT-1, PUB-17)', () => {
+/**
+ * A job's text in the workflow: from its key to the next job's.
+ *
+ * @param {string} key - The job's key.
+ * @returns {string} Its text.
+ */
+const job = (key) => {
+  const start = workflow.indexOf(`\n  ${key}:`);
+  const next = workflow.slice(start + 1).search(/\n  [\w-]+:\r?\n/u);
+
+  assert.ok(start >= 0, `the job ${key} is in the workflow`);
+
+  return next < 0 ? workflow.slice(start) : workflow.slice(start, start + 1 + next);
+};
+
+test('the checks required on main are the eight jobs a pull request runs (spec PROT-1, PUB-17)', () => {
   const required = ruleset('main.json').rules[0].parameters.required_status_checks.map(({ context }) => context);
   const built = [...workflow.matchAll(/- \{ target: ([\w-]+), runner: [\w.-]+, image: /gu)].map(([, target]) => target);
 
@@ -101,7 +116,8 @@ test('only administrators can make, move or delete a release tag (spec PROT-1a)'
 
   assert.equal(tags.target, 'tag');
   assert.equal(tags.enforcement, 'active');
-  assert.deepEqual(tags.conditions.ref_name.include, ['refs/tags/v*']);
+  // The analyzer's tags, and each reader's (yak-graph spec VERS-2).
+  assert.deepEqual(tags.conditions.ref_name.include, ['refs/tags/v*', 'refs/tags/yak-reader-*']);
   assert.deepEqual(tags.bypass_actors, [{ actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'always' }]);
 
   for (const rule of ['creation', 'update', 'deletion']) {
@@ -110,4 +126,52 @@ test('only administrators can make, move or delete a release tag (spec PROT-1a)'
       rule
     );
   }
+});
+
+test("every target builds and tests the readers, with the .NET SDK, before the Rust tests (yak-graph spec TEST-4, AMD-2)", () => {
+  const target = job('target');
+  const sdk = target.indexOf('uses: actions/setup-dotnet@');
+  const readers = target.indexOf('run: dotnet test --solution readers/dotnet/Readers.slnx');
+  const cargo = target.indexOf('run: cargo test --release --locked');
+
+  assert.equal(count('run: dotnet test --solution readers/dotnet/Readers.slnx'), 1);
+  assert.ok(sdk >= 0, 'the .NET SDK is set up in the target job');
+  assert.ok(sdk < readers, 'the .NET SDK is set up before the readers are tested');
+  assert.ok(readers < cargo, 'the readers are tested before the Rust tests');
+});
+
+test("the readers are packed once, after a pull request's commits are checked against their release components (yak-graph spec VERS-2)", () => {
+  const packing = job('pack-readers');
+  const checked = packing.indexOf('run: node scripts/check-reader-commits.mjs "$BASE" "$HEAD"');
+  const packed = packing.indexOf('run: node scripts/pack-readers.mjs');
+
+  // The check reads the pull request's commits, so the checkout has the whole history.
+  assert.match(packing, /\n {10}fetch-depth: 0\r?\n/u);
+  assert.match(packing, /\n {8}if: github\.event_name == 'pull_request'\r?\n {8}run: node scripts\/check-reader-commits\.mjs/u);
+  assert.ok(packing.includes('BASE: ${{ github.event.pull_request.base.sha }}'));
+  assert.ok(packing.includes('HEAD: ${{ github.event.pull_request.head.sha }}'));
+  assert.ok(checked >= 0 && checked < packed, 'the commits are checked before the readers are packed');
+  assert.ok(packing.indexOf('uses: actions/setup-dotnet@') < packed, 'the .NET SDK is set up before the readers are packed');
+  assert.ok(packing.includes('run: node scripts/dry-run-publish.mjs\n') || packing.includes('run: node scripts/dry-run-publish.mjs\r\n'));
+  assert.ok(packing.includes('name: pkg-readers'));
+});
+
+test("the rehearsal and the publishing take the readers' packed files too, and the check of a published reader starts it with .NET", () => {
+  assert.match(job('rehearse'), /needs: \[pack-main, target, pack-readers\]/u);
+  assert.match(job('publish'), /needs: \[release-facts, pack-main, target, pack-readers, rehearse\]/u);
+  assert.ok(job('check-published').includes('uses: actions/setup-dotnet@'));
+  assert.equal(count('uses: actions/setup-dotnet@'), 3);
+});
+
+test("each release it published gets the publishing job's line for that release in its notes (spec PUB-13)", () => {
+  const notes = job('release-notes');
+
+  assert.ok(notes.includes("if: needs.publish.outputs.tags != ''"));
+  assert.ok(notes.includes('TAGS: ${{ needs.publish.outputs.tags }}'));
+  assert.ok(notes.includes('LINES: ${{ needs.publish.outputs.lines }}'));
+  assert.ok(notes.includes('for tag in $TAGS; do'));
+  assert.ok(notes.includes(`line=$(jq -r --arg tag "$tag" '.[$tag]' <<< "$LINES")`));
+  assert.ok(notes.includes(`printf '\\n%s\\n' "$line" >> notes.md`));
+  assert.ok(job('publish').includes('tags: ${{ steps.publish.outputs.tags }}'));
+  assert.ok(job('publish').includes('lines: ${{ steps.publish.outputs.lines }}'));
 });
