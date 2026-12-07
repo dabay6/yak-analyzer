@@ -5,6 +5,10 @@
 //! lands on the source file its entry point leads to in the publisher, by the existing reading's mapping
 //! of build output back to source.
 //!
+//! A Python import of a module outside the project lands in each publisher whose top-level modules
+//! hold the first name of the module it names: on the symbol of its dotted name there, else the class
+//! or module that holds it, else the package as a whole (yak-graph Python spec PKG-4).
+//!
 //! Two projects that publish one name make the link ambiguous, both listed. A package's name compares
 //! as its ecosystem compares it: npm's exactly, `NuGet`'s without regard to letter case. A project's
 //! dependency on a package it publishes itself is not a package link: inside one project, the reader's
@@ -16,7 +20,7 @@ mod tests;
 use std::collections::BTreeSet;
 
 use super::{End, EndKind, Index, Link, LinkKind, Place, linked, projects};
-use crate::facts::{Dependency, Ecosystem, Entry, Published};
+use crate::facts::{Dependency, Ecosystem, Entry, File, Published, Reference};
 use crate::imports::EVERY;
 
 /// The packages the project depends on and those it publishes, as link ends.
@@ -121,6 +125,12 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
     for file in index.files() {
         for reference in &file.references {
             let to = &reference.to;
+
+            if let Some(module) = &to.module {
+                links.extend(module_landed(index, file, reference, module, dependency, publishers));
+                continue;
+            }
+
             let Some(holder) = &to.package else {
                 continue;
             };
@@ -213,6 +223,66 @@ fn landed(index: &Index<'_>, dependency: &Dependency, publishers: &[(&Index<'_>,
     }
 
     links
+}
+
+/// Where a Python reference to a module outside the project lands, when a publisher of the dependency
+/// given holds the module's first name among its top-level modules: in each such publisher, on the symbol
+/// of the reference's dotted name, else the nearest symbol that holds it, out to the module, else the
+/// package as a whole. One publisher is exact, several ambiguous (yak-graph Python spec PKG-4).
+fn module_landed(
+    index: &Index<'_>,
+    file: &File,
+    reference: &Reference,
+    module: &str,
+    dependency: &Dependency,
+    publishers: &[(&Index<'_>, &Published)],
+) -> Vec<Link> {
+    let top = module.split('.').next().unwrap_or(module);
+    let mut targets: Vec<(Place, LinkKind)> = publishers
+        .iter()
+        .filter(|(_, published)| published.ecosystem == Ecosystem::Python)
+        .filter_map(|(other, published)| {
+            let base = provided(published, top)?;
+            // The reference's dotted name and its module's, as the publisher names them from its root.
+            let full = format!("{base}{}", reference.to.name.strip_prefix(top).unwrap_or_default());
+            let outermost = format!("{base}{}", module.strip_prefix(top).unwrap_or_default());
+            let place = std::iter::successors(Some(full.as_str()), |name| {
+                name.rfind('.')
+                    .map(|dot| &name[..dot])
+                    .filter(|name| name.len() >= outermost.len())
+            })
+            .find_map(|name| {
+                other
+                    .find(name)
+                    .map(|(path, declaration)| other.place(path, Some(name), declaration.line))
+            })
+            .unwrap_or_else(|| other.place(&published.file, None, published.line));
+
+            Some((place, package(dependency, published)))
+        })
+        .collect();
+
+    targets.sort();
+    targets.dedup();
+
+    let ambiguous = projects(targets.iter().map(|(place, _)| place)) > 1;
+
+    linked(
+        &index.place(&file.path, reference.within.as_deref(), reference.line),
+        targets,
+        ambiguous,
+    )
+}
+
+/// The dotted name, from the publisher's root, of its top-level module of the name given, as `src.shared`
+/// for `shared` under `src/` (yak-graph Python spec PKG-1, PYF-1a).
+fn provided(published: &Published, top: &str) -> Option<String> {
+    published.modules.iter().find_map(|path| {
+        let path = path.strip_suffix(".py").unwrap_or(path);
+        let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+
+        (name == top).then(|| path.replace('/', "."))
+    })
 }
 
 /// The entry point of a package an import names, in its publisher's source, where the import names one

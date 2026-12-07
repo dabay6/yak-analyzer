@@ -667,6 +667,32 @@ fn a_change_reaches_only_the_package_of_the_csharp_project_whose_folder_holds_it
 }
 
 #[test]
+fn a_change_to_a_python_file_reaches_the_python_package_of_its_project_and_not_its_npm_package() {
+    let app = Facts {
+        files: vec![file("src/shared/models.py"), file("web/main.ts")],
+        ..Facts::default()
+    };
+    let projects = [project("acme/app", &[], &app)];
+    let graph = Graph {
+        ends: vec![
+            publication("acme/app", "pyproject.toml", Ecosystem::Python, "acme-shared"),
+            publication("acme/app", "package.json", Ecosystem::Npm, "@acme/web"),
+        ],
+        links: Vec::new(),
+        unmatched: Vec::new(),
+    };
+
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/app", "src/shared/models.py"),
+        vec![place("acme/app", "pyproject.toml", None, 0)]
+    );
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/app", "web/main.ts"),
+        vec![place("acme/app", "package.json", None, 0)]
+    );
+}
+
+#[test]
 fn a_link_to_an_export_reaches_from_its_own_file_and_not_from_another_file_exporting_its_name() {
     let web = Facts {
         files: vec![

@@ -575,3 +575,91 @@ fn lands_a_reference_once_when_several_manifests_name_its_package() {
         ]
     );
 }
+
+#[test]
+fn lands_a_python_import_on_the_member_class_or_module_of_its_dotted_name_or_on_the_package() {
+    // `shared.models.Item.save` is declared; `shared.models.Item.gone` is not, so it lands on its class;
+    // `shared.models.missing` on its module; `shared.absent.thing` on the package; and an import of a
+    // module no publisher holds lands nowhere.
+    let reference = |module: &str, name: &str, line: u32| Reference {
+        within: Some("app.jobs.run".to_owned()),
+        to: Target {
+            module: Some(module.to_owned()),
+            ..unresolved(name, &[])
+        },
+        call: None,
+        line,
+        candidates: Vec::new(),
+    };
+    let app = Facts {
+        files: vec![File {
+            references: vec![
+                reference("shared.models", "shared.models.Item.save", 5),
+                reference("shared.models", "shared.models.Item.gone", 6),
+                reference("shared.models", "shared.models.missing", 7),
+                reference("shared.absent", "shared.absent.thing", 8),
+                reference("other.models", "other.models.Item", 9),
+            ],
+            ..file("app/jobs.py")
+        }],
+        dependencies: vec![dependency(
+            Ecosystem::Python,
+            "Acme-Shared",
+            ">=1.0",
+            "requirements.txt",
+            2,
+        )],
+        ..Facts::default()
+    };
+    let module = Declaration {
+        kind: SymbolKind::Module,
+        name: "src.shared.models".to_owned(),
+        namespace: None,
+        within: None,
+        arity: 0,
+        line: 1,
+    };
+    let shared = Facts {
+        files: vec![File {
+            declarations: vec![
+                module,
+                top_type("src.shared.models", "Item", 3),
+                Declaration {
+                    kind: SymbolKind::Member,
+                    name: "save".to_owned(),
+                    namespace: None,
+                    within: Some("src.shared.models.Item".to_owned()),
+                    arity: 0,
+                    line: 4,
+                },
+            ],
+            ..file("src/shared/models.py")
+        }],
+        published: vec![Published {
+            modules: vec!["src/shared".to_owned()],
+            ..published(Ecosystem::Python, "acme_shared", "1.0.0", "pyproject.toml", 2)
+        }],
+        ..Facts::default()
+    };
+    let graph = link(&[project("acme/app", &[], &app), project("acme/shared", &[], &shared)]);
+    let run = |line: u32| place("acme/app", "app/jobs.py", Some("app.jobs.run"), line);
+    let models = |symbol: &str, line: u32| place("acme/shared", "src/shared/models.py", Some(symbol), line);
+    let exact = |from: Place, to: Place| Link {
+        from,
+        to,
+        kind: package(">=1.0", "1.0.0"),
+        state: State::Exact,
+    };
+    let pyproject = place("acme/shared", "pyproject.toml", None, 2);
+
+    assert_eq!(
+        graph.links,
+        vec![
+            exact(run(5), models("src.shared.models.Item.save", 4)),
+            exact(run(6), models("src.shared.models.Item", 3)),
+            exact(run(7), models("src.shared.models", 1)),
+            exact(run(8), pyproject.clone()),
+            exact(place("acme/app", "requirements.txt", None, 2), pyproject),
+        ]
+    );
+}

@@ -286,16 +286,18 @@ fn keys(chain: &[Step]) -> impl Iterator<Item = ((&str, &str, u32, Option<&str>)
     chain.iter().map(|step| (order(&step.place), &step.how))
 }
 
-/// The ecosystem whose package a file is part of: `NuGet`'s for C#'s files, npm's for every other.
+/// The ecosystem whose package a file is part of: `NuGet`'s for C#'s files, Python's for Python's files and
+/// a `pyproject.toml` (yak-graph Python spec PKG-1), npm's for every other.
 fn ecosystem_of(file: &str) -> Ecosystem {
-    let extension = file
-        .rsplit_once('/')
-        .map_or(file, |(_, name)| name)
+    let name = file.rsplit_once('/').map_or(file, |(_, name)| name);
+    let extension = name
         .rsplit_once('.')
         .map(|(_, extension)| extension.to_ascii_lowercase());
 
     match extension.as_deref() {
         Some("cs" | "csproj" | "props") => Ecosystem::NuGet,
+        Some("py") => Ecosystem::Python,
+        _ if name == "pyproject.toml" => Ecosystem::Python,
         _ => Ecosystem::Npm,
     }
 }
