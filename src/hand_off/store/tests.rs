@@ -517,6 +517,21 @@ fn keeps_file_names_that_cannot_name_one_file_and_one_that_names_another_readers
 }
 
 #[test]
+fn keeps_one_readers_file_names_that_can_name_one_file() {
+    let mut handed = document();
+
+    // Only the names of two different readers are compared (yak-graph Python spec HOX-2).
+    handed["readers"][1]["fileNames"] = json!(["requirements*.txt", "requirements-dev.txt"]);
+
+    let store = checked(&handed, SHOWN).expect("the file can be used");
+
+    assert_eq!(
+        store.readers[1].file_names,
+        words(&["requirements*.txt", "requirements-dev.txt"])
+    );
+}
+
+#[test]
 fn a_file_name_with_a_star_names_each_name_with_its_start_and_its_end() {
     assert!(names_file("requirements*.txt", "requirements.txt"));
     assert!(names_file("requirements*.txt", "requirements-dev.txt"));

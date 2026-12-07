@@ -526,7 +526,10 @@ fn distinct(projects: &[Listed<'_>], readers: &[Reader]) -> Result<(), String> {
                 ));
             }
 
-            if let Some((other, given)) = named.iter().find(|(_, given)| overlap(name, given)) {
+            if let Some((other, given)) = named
+                .iter()
+                .find(|(other, given)| *other != reader.name && overlap(name, given))
+            {
                 return Err(format!(
                     "the readers `{other}` and `{}` name the file names `{given}` and `{name}`, which can name one \
                      file",
