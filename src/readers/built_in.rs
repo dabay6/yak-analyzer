@@ -173,6 +173,7 @@ fn file<'s>(
                     site: text.site.clone(),
                     line: line(text.line),
                     passed: text.passed.clone(),
+                    decorator: false,
                     helper: text.helper.clone(),
                 })
             })
@@ -232,6 +233,7 @@ impl References {
                 to,
                 call: call.cloned(),
                 line,
+                candidates: Vec::new(),
             });
         }
     }
@@ -466,6 +468,7 @@ fn resolved(path: &str, read: &Read, name: &str) -> Target {
         arity: 0,
         package: None,
         subpath: None,
+        module: None,
     }
 }
 
@@ -490,6 +493,7 @@ fn refined(path: &str, read: &Read, name: &str, members: &[String]) -> Target {
                 arity: 0,
                 package: None,
                 subpath: None,
+                module: None,
             },
         )
 }
@@ -503,6 +507,7 @@ fn unresolved(name: &str, package: Option<String>) -> Target {
         arity: 0,
         package,
         subpath: None,
+        module: None,
     }
 }
 
@@ -573,6 +578,7 @@ fn packaged<'s>(reading: &'s Reading, landing: &Landing<'s>) -> (Vec<Published>,
                     .flatten()
                     .map(|(subpath, files)| entry(reading, landing, subpath, files))
                     .collect(),
+                modules: Vec::new(),
             });
         }
 

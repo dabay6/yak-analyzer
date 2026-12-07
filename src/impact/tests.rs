@@ -14,6 +14,7 @@ fn reference(within: Option<&str>, to: Target, line: u32) -> Reference {
         to,
         call: None,
         line,
+        candidates: Vec::new(),
     }
 }
 

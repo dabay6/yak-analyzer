@@ -224,10 +224,12 @@ fn takes_a_formats_argument_as_the_path_of_the_call_the_helper_call_is_passed_to
     };
     let result = |line: u32, made_by: Option<Helper>| StringUse {
         helper: made_by,
+        decorator: false,
         ..string("load", Value::Unknown, Site::Argument(get()), line)
     };
     let given = |value: Value, call: &str, position: u32, line: u32, to: Argument| StringUse {
         passed: Some(to),
+        decorator: false,
         ..string("load", value, argument(unresolved(call, &[]), position), line)
     };
     let facts = Facts {
@@ -297,6 +299,7 @@ fn a_call_named_with_a_namespace_matches_a_chained_call_and_a_bare_name_any_call
         call: unresolved("client.extend", &[]),
         strings: Vec::new(),
         outer: None,
+        bound: None,
     }));
     let facts = Facts {
         files: vec![File {

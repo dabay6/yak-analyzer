@@ -249,10 +249,30 @@ fn same_package(published: &Published, dependency: &Dependency) -> bool {
     published.ecosystem == dependency.ecosystem && same_name(dependency.ecosystem, &published.name, &dependency.name)
 }
 
-/// Whether two package names are one, as the ecosystem compares them.
+/// Whether two package names are one, as the ecosystem compares them: Python's as PEP 503 normalises them
+/// (yak-graph Python spec PKG-3).
 fn same_name(ecosystem: Ecosystem, one: &str, other: &str) -> bool {
     match ecosystem {
         Ecosystem::Npm => one == other,
         Ecosystem::NuGet => one.eq_ignore_ascii_case(other),
+        Ecosystem::Python => normalised(one) == normalised(other),
     }
+}
+
+/// A Python package's name as PEP 503 normalises it: in lower case, with each run of `-`, `_` and `.` as one
+/// `-`.
+fn normalised(name: &str) -> String {
+    let mut normal = String::with_capacity(name.len());
+
+    for character in name.chars() {
+        if matches!(character, '-' | '_' | '.') {
+            if !normal.ends_with('-') {
+                normal.push('-');
+            }
+        } else {
+            normal.extend(character.to_lowercase());
+        }
+    }
+
+    normal
 }

@@ -344,6 +344,7 @@ fn orders(grouped: bool) -> Facts {
                 value: constant("v1"),
             }],
             outer: None,
+            bound: None,
         })
     });
 

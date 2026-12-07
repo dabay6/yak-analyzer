@@ -15,6 +15,7 @@ fn published(ecosystem: Ecosystem, name: &str, version: &str, file: &str, line: 
         file: file.to_owned(),
         line,
         entries: Vec::new(),
+        modules: Vec::new(),
     }
 }
 
@@ -114,6 +115,41 @@ fn links_a_dependency_to_the_project_that_publishes_it_with_both_versions() {
 }
 
 #[test]
+fn links_a_python_dependency_to_its_publisher_by_the_name_pep_503_normalises() {
+    let app = Facts {
+        dependencies: vec![
+            dependency(Ecosystem::Python, "Acme_Shared.Models", ">=1.0", "requirements.txt", 3),
+            // An npm package of the same name is another package.
+            dependency(Ecosystem::Npm, "acme-shared-models", "^1.0.0", "package.json", 4),
+        ],
+        ..Facts::default()
+    };
+    let shared = Facts {
+        published: vec![published(
+            Ecosystem::Python,
+            "acme--shared-models",
+            "1.2.0",
+            "pyproject.toml",
+            2,
+        )],
+        ..Facts::default()
+    };
+    let graph = link(&[project("acme/app", &[], &app), project("acme/shared", &[], &shared)]);
+
+    assert_eq!(
+        graph.links,
+        vec![Link {
+            from: place("acme/app", "requirements.txt", None, 3),
+            to: place("acme/shared", "pyproject.toml", None, 2),
+            kind: package(">=1.0", "1.2.0"),
+            state: State::Exact,
+        }]
+    );
+    assert_eq!(graph.unmatched.len(), 1);
+    assert_eq!(graph.unmatched[0].end.place, place("acme/app", "package.json", None, 4));
+}
+
+#[test]
 fn marks_a_dependency_ambiguous_when_two_projects_publish_its_name() {
     let (web, ui, next) = (web(), ui("1.4.0"), ui("2.0.0"));
     let graph = link(&[
@@ -155,6 +191,7 @@ fn lands_a_reference_into_a_package_on_the_symbol_of_its_name_or_on_the_package(
         },
         call: None,
         line,
+        candidates: Vec::new(),
     };
     let client = Facts {
         files: vec![File {
@@ -220,6 +257,7 @@ fn lands_an_import_of_an_entry_point_on_the_export_that_declares_its_name_or_on_
         },
         call: None,
         line,
+        candidates: Vec::new(),
     };
     let export = |path: &str, name: &str, line: u32| Declaration {
         kind: SymbolKind::Export,
@@ -278,6 +316,7 @@ fn lands_an_import_of_an_entry_point_on_the_export_that_declares_its_name_or_on_
                 ),
                 entry("./button", "src/button.ts", &[("Button", "src/button.ts.Button")]),
             ],
+            modules: Vec::new(),
             ..published(Ecosystem::Npm, "@acme/ui", "1.2.3", "package.json", 2)
         }],
         ..Facts::default()
@@ -334,6 +373,7 @@ fn lands_an_import_of_a_namespace_an_entry_point_passes_on_on_all_of_its_file() 
                 },
                 call: None,
                 line: 3,
+                candidates: Vec::new(),
             }],
             ..file("src/app.ts")
         }],
@@ -354,6 +394,7 @@ fn lands_an_import_of_a_namespace_an_entry_point_passes_on_on_all_of_its_file() 
                 ],
                 passes: true,
             }],
+            modules: Vec::new(),
             ..published(Ecosystem::Npm, "@acme/ui", "1.2.3", "package.json", 2)
         }],
         ..Facts::default()
@@ -395,6 +436,7 @@ fn marks_a_reference_into_a_package_ambiguous_between_two_symbols_of_one_file() 
                 },
                 call: None,
                 line: 14,
+                candidates: Vec::new(),
             }],
             ..file("Client/Loader.cs")
         }],
@@ -498,6 +540,7 @@ fn lands_a_reference_once_when_several_manifests_name_its_package() {
                 },
                 call: None,
                 line: 15,
+                candidates: Vec::new(),
             }],
             ..file("Client/Loader.cs")
         }],

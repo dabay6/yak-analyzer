@@ -112,7 +112,12 @@
         "name": { "$ref": "#/$defs/text" },
         "version": { "$ref": "#/$defs/optionalText" },
         "file": { "$ref": "#/$defs/text" },
-        "line": { "$ref": "#/$defs/line" }
+        "line": { "$ref": "#/$defs/line" },
+        "modules": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/text" },
+          "description": "For a Python package, its top-level modules, each by its path from the project's root: a folder holding a package, or a module's `.py` file."
+        }
       },
       "required": ["type", "ecosystem", "name", "file", "line"],
       "additionalProperties": false
@@ -162,13 +167,13 @@
       "additionalProperties": false
     },
     "ecosystem": {
-      "enum": ["npm", "nuget"]
+      "enum": ["npm", "nuget", "python"]
     },
     "declaration": {
       "type": "object",
       "description": "A symbol the file declares.",
       "properties": {
-        "kind": { "enum": ["type", "member", "procedure", "object", "export"] },
+        "kind": { "enum": ["type", "member", "procedure", "object", "export", "module", "function"] },
         "name": { "$ref": "#/$defs/text" },
         "namespace": { "$ref": "#/$defs/optionalText", "description": "For a symbol declared in no other, its namespace or, in SQL, its schema." },
         "within": { "$ref": "#/$defs/optionalText", "description": "The full name of the symbol it is declared in." },
@@ -186,7 +191,11 @@
         "full": { "$ref": "#/$defs/optionalText", "description": "Its full name, when resolved." },
         "namespaces": { "type": "array", "items": { "$ref": "#/$defs/text" }, "description": "When not resolved, the namespaces its file brings in." },
         "arity": { "$ref": "#/$defs/count" },
-        "package": { "$ref": "#/$defs/optionalText", "description": "The package that holds it, when it is nothing in the project." }
+        "package": { "$ref": "#/$defs/optionalText", "description": "The package that holds it, when it is nothing in the project." },
+        "module": {
+          "$ref": "#/$defs/optionalText",
+          "description": "For a use outside the project reached through a Python import, the module the import names, dotted; `name` is then the full dotted name as imported. Such a use is never unresolved."
+        }
       },
       "required": ["name"],
       "additionalProperties": false
@@ -216,6 +225,10 @@
         "passed": {
           "oneOf": [{ "$ref": "#/$defs/argument" }, { "type": "null" }],
           "description": "For a string that is an argument of a helper call, the call the helper call is passed to."
+        },
+        "decorator": {
+          "type": "boolean",
+          "description": "For a string, whether the call is a decorator, as Python's `@bp.route(\"/x\")`; false when left out."
         }
       },
       "required": ["call", "position"],
@@ -227,7 +240,11 @@
       "properties": {
         "call": { "$ref": "#/$defs/target" },
         "strings": { "type": "array", "items": { "$ref": "#/$defs/given" } },
-        "outer": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] }
+        "outer": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] },
+        "bound": {
+          "$ref": "#/$defs/optionalText",
+          "description": "When the call's result is bound to a name bound once, the full name of the symbol that name is."
+        }
       },
       "required": ["call"],
       "additionalProperties": false
@@ -259,7 +276,12 @@
         "within": { "$ref": "#/$defs/optionalText", "description": "The full name of the symbol the use is in; `null` or left out outside every symbol." },
         "to": { "$ref": "#/$defs/target" },
         "call": { "oneOf": [{ "$ref": "#/$defs/argument" }, { "type": "null" }] },
-        "line": { "$ref": "#/$defs/line" }
+        "line": { "$ref": "#/$defs/line" },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/text" },
+          "description": "When the reader could not pin the symbol down, the full name of each symbol of the project it may be, sorted; such a use is always ambiguous, even with one left, and `to.full` is then `null`."
+        }
       },
       "required": ["to", "line"],
       "additionalProperties": false

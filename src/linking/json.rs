@@ -149,5 +149,6 @@ pub const fn ecosystem_text(ecosystem: Ecosystem) -> &'static str {
     match ecosystem {
         Ecosystem::Npm => "npm",
         Ecosystem::NuGet => "nuget",
+        Ecosystem::Python => "python",
     }
 }

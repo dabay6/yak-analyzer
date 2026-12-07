@@ -23,6 +23,7 @@ fn named(name: &str) -> Target {
         arity: 0,
         package: None,
         subpath: None,
+        module: None,
     }
 }
 
@@ -304,6 +305,7 @@ export function routes(app: App) {
                 value: constant(prefix),
             }],
             outer,
+            bound: None,
         }))
     };
     let get = |receiver: Option<Box<Receiver>>| {
@@ -330,6 +332,7 @@ export function routes(app: App) {
                         value: constant("/items"),
                     }],
                     outer: group("/v1", None),
+                    bound: None,
                 }))),
                 3,
                 &["routes"]

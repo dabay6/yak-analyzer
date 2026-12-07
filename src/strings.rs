@@ -325,6 +325,7 @@ impl<'a> Finder<'_, 'a> {
             call: target(written(&call.callee)?),
             strings: self.given(&call.arguments),
             outer: self.receiver(&call.callee, depth + 1),
+            bound: None,
         }))
     }
 
@@ -919,6 +920,7 @@ fn target(name: String) -> Target {
         arity: 0,
         package: None,
         subpath: None,
+        module: None,
     }
 }
 

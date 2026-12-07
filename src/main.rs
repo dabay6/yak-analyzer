@@ -69,8 +69,8 @@ const INTERFACE_VERSION: u64 = 1;
 const HAND_OFF_FORMATS: [u32; 2] = [1, 2];
 
 /// What the analyzer reads that yak checks for before it hands a reader's entry over: a reader entry's
-/// file names (yak-graph Python spec HOX-3).
-const READER_FEATURES: [&str; 1] = ["fileNames"];
+/// file names, and the Python reader's facts (yak-graph Python spec HOX-3).
+const READER_FEATURES: [&str; 2] = ["fileNames", "python"];
 
 /// The stack of each thread that reads a project: far more than the deepest nesting of a file or the
 /// longest chain of files needs, so none runs out of it, on Windows' small main thread least of all

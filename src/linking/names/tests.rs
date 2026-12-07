@@ -95,6 +95,7 @@ fn a_name_with_a_namespace_matches_a_calls_chained_name_compared_whole() {
         call,
         strings: Vec::new(),
         outer,
+        bound: None,
     };
     let extend = on(unresolved("client.extend", &[]), None);
     let post = unresolved("post", &[]);

@@ -60,6 +60,7 @@ fn api() -> Facts {
                         receiver: None,
                     }),
                     line: 8,
+                    candidates: Vec::new(),
                 }],
                 ..file("Items/GetItemEndpoint.cs")
             },
@@ -73,6 +74,7 @@ fn api() -> Facts {
                     to: query(),
                     call: None,
                     line: 12,
+                    candidates: Vec::new(),
                 }],
                 ..file("Tests/GetItemTests.cs")
             },

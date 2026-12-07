@@ -34,6 +34,7 @@ fn named(name: &str) -> Target {
         arity: 0,
         package: None,
         subpath: None,
+        module: None,
     }
 }
 
@@ -77,11 +78,13 @@ fn strings_of_items() -> Vec<StringUse> {
                         value: Value::Constant("/v1".to_owned()),
                     }],
                     outer: None,
+                    bound: None,
                 })),
             }),
             line: 4,
             passed: None,
             helper: None,
+            decorator: false,
         },
         StringUse {
             within: Some("Api.Items".to_owned()),
@@ -94,6 +97,7 @@ fn strings_of_items() -> Vec<StringUse> {
             line: 2,
             passed: None,
             helper: None,
+            decorator: false,
         },
         StringUse {
             within: Some("Api.Items.Get".to_owned()),
@@ -102,6 +106,7 @@ fn strings_of_items() -> Vec<StringUse> {
             line: 7,
             passed: None,
             helper: None,
+            decorator: false,
         },
         StringUse {
             within: Some("Api.Items".to_owned()),
@@ -110,6 +115,7 @@ fn strings_of_items() -> Vec<StringUse> {
             line: 8,
             passed: None,
             helper: None,
+            decorator: false,
         },
     ]
 }
@@ -167,6 +173,7 @@ fn reads_a_files_facts_of_every_kind() {
                     receiver: None,
                 }),
                 line: 6,
+                candidates: Vec::new(),
             }],
             strings: strings_of_items(),
             relations: vec![Relation {
@@ -219,6 +226,7 @@ fn reads_the_readers_other_messages() {
                 file: "Api.csproj".to_owned(),
                 line: 4,
                 entries: Vec::new(),
+                modules: Vec::new(),
             })),
             Ok(Message::Dependency(Dependency {
                 ecosystem: Ecosystem::Npm,
@@ -273,8 +281,8 @@ fn names_the_field_a_line_that_breaks_the_protocol_gets_wrong() {
             Err("`goodbye` is not a message of protocol version 1".to_owned()),
             Err("in a `hello` message, `protocols` must be a list of at least one whole number".to_owned()),
             Err(
-                "in a `file` message, in `declarations[0]`, `kind` must be `type`, `member`, `procedure`, `object` \
-                 or `export`"
+                "in a `file` message, in `declarations[0]`, `kind` must be `type`, `member`, `procedure`, `object`, \
+                 `export`, `module` or `function`"
                     .to_owned()
             ),
             Err("in a `file` message, in `references[0]`, in `to`, `name` must be text that is not empty".to_owned()),
@@ -288,9 +296,120 @@ fn names_the_field_a_line_that_breaks_the_protocol_gets_wrong() {
                  `assigned` and `declared`"
                     .to_owned()
             ),
-            Err("in a `published` message, `ecosystem` must be `npm` or `nuget`".to_owned()),
+            Err("in a `published` message, `ecosystem` must be `npm`, `nuget` or `python`".to_owned()),
             Err("in a `dependency` message, `line` must be a whole number from 1".to_owned()),
         ]
+    );
+}
+
+#[test]
+fn reads_a_python_files_modules_functions_candidates_bound_receivers_and_decorators() {
+    let line = concat!(
+        r#"{"type":"file","path":"app/views.py","#,
+        r#""declarations":[{"kind":"module","name":"app.views","line":1},"#,
+        r#"{"kind":"function","name":"show","within":"app.views","line":5}],"#,
+        r#""references":[{"within":"app.views.show","to":{"name":"save"},"line":6,"#,
+        r#""candidates":["app.models.Item.save","app.models.User.save"]},"#,
+        r#"{"within":"app.views.show","to":{"name":"shared.models.Foo.save","module":"shared.models"},"line":7}],"#,
+        r#""strings":[{"within":"app.views.show","value":"/items","site":{"argument":{"call":{"name":"route"},"#,
+        r#""position":0,"receiver":{"call":{"name":"flask.Blueprint"},"strings":[],"bound":"app.views.bp"},"#,
+        r#""decorator":true}},"line":4}]}"#
+    );
+
+    assert!(valid(line));
+    assert_eq!(
+        message(line),
+        Ok(Message::File(File {
+            path: "app/views.py".to_owned(),
+            declarations: vec![
+                Declaration {
+                    kind: SymbolKind::Module,
+                    name: "app.views".to_owned(),
+                    namespace: None,
+                    within: None,
+                    arity: 0,
+                    line: 1,
+                },
+                Declaration {
+                    kind: SymbolKind::Function,
+                    name: "show".to_owned(),
+                    namespace: None,
+                    within: Some("app.views".to_owned()),
+                    arity: 0,
+                    line: 5,
+                },
+            ],
+            references: vec![
+                Reference {
+                    within: Some("app.views.show".to_owned()),
+                    to: named("save"),
+                    call: None,
+                    line: 6,
+                    candidates: vec!["app.models.Item.save".to_owned(), "app.models.User.save".to_owned()],
+                },
+                Reference {
+                    within: Some("app.views.show".to_owned()),
+                    to: Target {
+                        module: Some("shared.models".to_owned()),
+                        ..named("shared.models.Foo.save")
+                    },
+                    call: None,
+                    line: 7,
+                    candidates: Vec::new(),
+                },
+            ],
+            strings: vec![StringUse {
+                within: Some("app.views.show".to_owned()),
+                value: Value::Constant("/items".to_owned()),
+                site: Site::Argument(Argument {
+                    call: named("route"),
+                    position: Position::Index(0),
+                    receiver: Some(Box::new(Receiver {
+                        call: named("flask.Blueprint"),
+                        strings: Vec::new(),
+                        outer: None,
+                        bound: Some("app.views.bp".to_owned()),
+                    })),
+                }),
+                line: 4,
+                passed: None,
+                helper: None,
+                decorator: true,
+            }],
+            relations: Vec::new(),
+        }))
+    );
+}
+
+#[test]
+fn reads_a_python_packages_modules_and_refuses_a_decorator_that_is_not_true_or_false() {
+    let published = concat!(
+        r#"{"type":"published","ecosystem":"python","name":"shared","version":"dynamic","#,
+        r#""file":"pyproject.toml","line":2,"modules":["src/shared","src/tool.py"]}"#
+    );
+
+    assert!(valid(published));
+    assert_eq!(
+        message(published),
+        Ok(Message::Published(Published {
+            ecosystem: Ecosystem::Python,
+            name: "shared".to_owned(),
+            version: Some("dynamic".to_owned()),
+            file: "pyproject.toml".to_owned(),
+            line: 2,
+            entries: Vec::new(),
+            modules: vec!["src/shared".to_owned(), "src/tool.py".to_owned()],
+        }))
+    );
+    assert_eq!(
+        message(concat!(
+            r#"{"type":"file","path":"a.py","strings":[{"value":"a","site":{"argument":{"#,
+            r#""call":{"name":"route"},"position":0,"decorator":"yes"}},"line":1}]}"#
+        )),
+        Err(
+            "in a `file` message, in `strings[0]`, in `site`, in `argument`, `decorator` must be true or false"
+                .to_owned()
+        )
     );
 }
 
@@ -325,6 +444,7 @@ fn reads_the_call_a_helper_call_is_passed_to_and_the_helper_call_on_its_result()
                     line: 2,
                     passed: Some(site("client.get")),
                     helper: None,
+                    decorator: false,
                 },
                 StringUse {
                     within: Some("load".to_owned()),
@@ -337,6 +457,7 @@ fn reads_the_call_a_helper_call_is_passed_to_and_the_helper_call_on_its_result()
                         receiver: None,
                         strings: vec![Position::Index(0), Position::Name("values".to_owned())],
                     }),
+                    decorator: false,
                 },
             ],
             relations: Vec::new(),
