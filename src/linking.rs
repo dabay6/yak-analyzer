@@ -308,11 +308,11 @@ fn http_calls(ends: &[End]) -> (Vec<Link>, Vec<End>) {
             continue;
         }
 
-        // Two routes of one project whose methods agree are one method and path declared twice.
-        let twice = matched.iter().enumerate().any(|(position, (place, route, _))| {
+        // Two routes of one project of one path whose methods agree are one method and path declared twice.
+        let twice = matched.iter().enumerate().any(|(position, (place, route, at))| {
             matched[position + 1..]
                 .iter()
-                .any(|(other, again, _)| other.project == place.project && agree(route, again))
+                .any(|(other, again, there)| other.project == place.project && at == there && agree(route, again))
         });
         let targets: Vec<(Place, LinkKind)> = matched
             .iter()

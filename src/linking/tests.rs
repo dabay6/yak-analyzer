@@ -219,6 +219,26 @@ fn marks_a_call_ambiguous_when_one_project_maps_its_method_and_path_twice() {
 }
 
 #[test]
+fn links_a_call_exactly_to_two_routes_of_one_project_whose_paths_differ() {
+    let (api_rules, web_rules) = (api_rules(), web_rules());
+    // `files/{name}` and `files/{p:path}` both take `files/{0}`, but are two paths (yak-graph spec LINK-5).
+    let api = api(&[("MapGet", "files/{name}", 6), ("MapGet", "files/{p:path}", 9)]);
+    let web = web(vec![("request", constant("files/{0}"), 3)]);
+    let graph = link(&[
+        project("acme/api", &api_rules, &api),
+        project("acme/web", &web_rules, &web),
+    ]);
+
+    assert_eq!(
+        graph.links,
+        vec![
+            exact(call_at(3), route_at("acme/api", 6), LinkKind::Http),
+            exact(call_at(3), route_at("acme/api", 9), LinkKind::Http),
+        ]
+    );
+}
+
+#[test]
 fn lists_a_call_that_matched_nothing_apart_and_links_none_made_at_run_time() {
     let (api_rules, web_rules) = (api_rules(), web_rules());
     let api = api(&[("MapGet", "items/{id}", 6)]);
