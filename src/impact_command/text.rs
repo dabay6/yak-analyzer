@@ -146,6 +146,13 @@ fn how(how: &How) -> String {
             "uses {member}, which the step before implements or overrides{}",
             if *ambiguous { ", one of several matches" } else { "" }
         ),
+        How::Candidate { others } if others.is_empty() => {
+            "may reference the step before, the one candidate the reader could not confirm".to_owned()
+        }
+        How::Candidate { others } => format!(
+            "may reference the step before, one of several candidates with {}",
+            others.iter().map(shown).collect::<Vec<_>>().join(", ")
+        ),
         How::Link { kind, state } => format!("{} to the step before, {}", link(kind), linked(state)),
         How::Published => "the package the step before is part of".to_owned(),
     }

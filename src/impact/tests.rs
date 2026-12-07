@@ -4,7 +4,7 @@
 
 use super::{Affected, Answer, How, Question, Step, answer};
 use crate::facts::{Dependency, Ecosystem, Facts, File, Reference, Relation, SymbolKind, Target};
-use crate::linking::sample::{declared, export, file, place, procedure, project, resolved, top_type};
+use crate::linking::sample::{declared, export, file, place, procedure, project, resolved, top_type, unresolved};
 use crate::linking::{End, EndKind, Graph, Link, LinkKind, Place, Project, State};
 
 /// A use of a symbol, in the symbol of the full name given or outside every symbol.
@@ -854,6 +854,78 @@ fn a_use_of_the_interface_through_an_ambiguous_link_is_reached_from_an_implement
             others: vec![place("acme/other", "IStore.cs", Some("Acme.Store.IStore.Save"), 5)],
         }),
         vec![reached(&[(&saved, How::Changed), (&run, ambiguous)], true)]
+    );
+}
+
+#[test]
+fn a_use_with_several_candidates_reaches_each_as_ambiguous_naming_the_others() {
+    let candidates = |within: &str, line: u32, names: &[&str]| Reference {
+        candidates: names.iter().map(|name| (*name).to_owned()).collect(),
+        ..reference(Some(within), unresolved("save", &[]), line)
+    };
+    let app = Facts {
+        files: vec![
+            File {
+                declarations: vec![
+                    top_type("app.models", "Base", 1),
+                    declared(SymbolKind::Member, "app.models.Base", "save", 2),
+                    top_type("app.models", "A", 4),
+                    declared(SymbolKind::Member, "app.models.A", "save", 5),
+                    top_type("app.models", "B", 7),
+                    declared(SymbolKind::Member, "app.models.B", "save", 8),
+                ],
+                relations: vec![relation("app.models.A.save", resolved("save", "app.models.Base.save"))],
+                ..file("app/models.py")
+            },
+            File {
+                declarations: vec![
+                    declared(SymbolKind::Function, "app.jobs", "run", 3),
+                    declared(SymbolKind::Function, "app.jobs", "other", 7),
+                ],
+                references: vec![
+                    candidates("app.jobs.run", 4, &["app.models.A.save", "app.models.B.save"]),
+                    candidates("app.jobs.other", 8, &["app.models.Base.save"]),
+                ],
+                ..file("app/jobs.py")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/app", &[], &app)];
+    let none = graph(Vec::new());
+    let saved = place("acme/app", "app/models.py", Some("app.models.A.save"), 5);
+    let run = place("acme/app", "app/jobs.py", Some("app.jobs.run"), 3);
+    let other = place("acme/app", "app/jobs.py", Some("app.jobs.other"), 7);
+
+    assert_eq!(
+        ask(&projects, &none, "acme/app", "app/models.py", Some("A.save")).affected,
+        vec![
+            reached(
+                &[
+                    (&saved, How::Changed),
+                    (
+                        &run,
+                        How::Candidate {
+                            others: vec![place("acme/app", "app/models.py", Some("app.models.B.save"), 8)],
+                        }
+                    )
+                ],
+                true
+            ),
+            reached(
+                &[
+                    (&saved, How::Changed),
+                    (
+                        &other,
+                        How::Through {
+                            member: "app.models.Base.save".to_owned(),
+                            ambiguous: true,
+                        }
+                    )
+                ],
+                true
+            ),
+        ]
     );
 }
 

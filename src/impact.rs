@@ -12,7 +12,8 @@
 //! The answer follows uses backwards: a place depends on what it references; on what it implements,
 //! extends or overrides; on each member that implements an interface or base member it uses; and
 //! on the place a link from it reaches. Each place is listed once, at the shortest chain that reaches it,
-//! and a place only an ambiguous link reaches is marked so (yak-graph spec IMP-1, IMP-3, IMP-4). The call
+//! and a place only an ambiguous link, or a use with several candidates, reaches is marked so (yak-graph
+//! spec IMP-1, IMP-3, IMP-4; yak-graph Python spec LNK-3). The call
 //! sites that may reach a changed or affected route or procedure are listed apart, and the answer is cut
 //! at its limit (yak-graph spec IMP-4, IMP-6).
 
@@ -113,6 +114,12 @@ pub enum How {
         /// Whether its use of that member is one of several matches of an ambiguous link (yak-graph
         /// spec IMP-4).
         ambiguous: bool,
+    },
+    /// It may reference the place before: one of the symbols the reader could not choose between
+    /// (yak-graph Python spec PYF-7, LNK-3).
+    Candidate {
+        /// The other candidates' places.
+        others: Vec<Place>,
     },
     /// A link joins it to the place before.
     Link {

@@ -54,7 +54,8 @@ fn step(step: &Step) -> Value {
 }
 
 /// How a step's place was reached: `changed`, `reference`, `implements`, `through` an interface or base
-/// member, a `link` of a kind and state, or `published` as the package the step before is part of.
+/// member, a `candidate` with the other candidates' places, a `link` of a kind and state, or `published`
+/// as the package the step before is part of.
 fn how(how: &How) -> Value {
     match how {
         How::Changed => json!({ "kind": "changed" }),
@@ -64,6 +65,10 @@ fn how(how: &How) -> Value {
             "kind": "through",
             "member": member,
             "ambiguous": ambiguous,
+        }),
+        How::Candidate { others } => json!({
+            "kind": "candidate",
+            "others": others.iter().map(json::place).collect::<Vec<_>>(),
         }),
         How::Link { kind, state } => json!({
             "kind": "link",

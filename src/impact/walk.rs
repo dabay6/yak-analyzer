@@ -52,6 +52,21 @@ impl Dependents {
             };
             for file in &project.facts.files {
                 for reference in &file.references {
+                    // A use the reader could not pin down to one symbol may depend on each candidate
+                    // (yak-graph Python spec LNK-3).
+                    if !reference.candidates.is_empty() {
+                        let from = place(&file.path, reference.within.as_deref(), reference.line);
+                        let candidates = candidates(own, &file.path, &reference.candidates, place);
+
+                        for candidate in &candidates {
+                            let others = candidates.iter().filter(|other| *other != candidate).cloned().collect();
+
+                            dependents.add(candidate.clone(), from.clone(), How::Candidate { others });
+                        }
+
+                        continue;
+                    }
+
                     // Only a use the reader resolved to a symbol of the project names one; a use of a
                     // package's symbol reaches its publisher by a package link (yak-graph spec LINK-4).
                     let Some(full) = reference
@@ -104,7 +119,8 @@ impl Dependents {
 
         // A place that uses an interface or base member, in its own project or through a link from
         // another, depends on each member that implements or overrides it; read once every use and link
-        // is in. A use through an ambiguous link stays ambiguous (yak-graph spec IMP-4).
+        // is in. A use through an ambiguous link, or one of several candidates, stays ambiguous (yak-graph
+        // spec IMP-4; yak-graph Python spec LNK-3).
         for (member, base, full) in implementations {
             let users: Vec<(Place, bool)> = dependents
                 .on
@@ -114,6 +130,7 @@ impl Dependents {
                 .filter_map(|(user, how)| match how {
                     How::Reference => Some((user.clone(), false)),
                     How::Link { state, .. } => Some((user.clone(), matches!(state, State::Ambiguous { .. }))),
+                    How::Candidate { .. } => Some((user.clone(), true)),
                     _ => None,
                 })
                 .collect();
@@ -202,6 +219,7 @@ impl Dependents {
                             state: State::Ambiguous { .. },
                             ..
                         } | How::Through { ambiguous: true, .. }
+                            | How::Candidate { .. }
                     );
 
                     if (exact && ambiguous) || chains.contains_key(&place) {
@@ -278,6 +296,26 @@ impl Dependents {
             self.on.entry(to).or_default().push((from, how));
         }
     }
+}
+
+/// The places of the candidates of a use in the file given that the project declares, each at its
+/// declaration (yak-graph Python spec LNK-3).
+fn candidates(
+    own: &Symbols<'_>,
+    file: &str,
+    names: &[String],
+    place: impl Fn(&str, Option<&str>, u32) -> Place,
+) -> Vec<Place> {
+    names
+        .iter()
+        .filter(|full| own.kind(full).is_some())
+        .flat_map(|full| {
+            own.used(file, full)
+                .into_iter()
+                .map(|declaring| place(declaring, Some(full), 0))
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 /// A chain's steps as keys that compare step by step: each place in an answer's order, then how it was

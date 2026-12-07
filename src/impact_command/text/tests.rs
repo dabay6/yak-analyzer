@@ -1,9 +1,11 @@
 //! An answer as text: its places grouped by project and file, each chain a step a line, what was read,
 //! and that nothing else depends on a place only when nothing was missed (yak-graph spec CMD-1, IMP-5).
 
-use super::printed;
+use super::{how, printed};
 use crate::facts::Note;
+use crate::impact::How;
 use crate::impact_command::sample::{answer, checkout, report, seen};
+use crate::linking::sample::place;
 use crate::readers::run::Skip;
 use crate::store_reading::{Seen, Unmatched};
 
@@ -101,4 +103,18 @@ fn says_when_git_could_not_tell_a_commit() {
     let text = printed(&report(&answer, vec![seen(&checkout)], Unmatched::default()));
 
     assert!(text.contains("    git could not tell its commit\n"), "{text}");
+}
+
+#[test]
+fn names_a_candidates_others_or_says_it_is_the_one_left() {
+    assert_eq!(
+        how(&How::Candidate {
+            others: vec![place("acme/app", "app/models.py", Some("app.models.B.save"), 8)],
+        }),
+        "may reference the step before, one of several candidates with acme/app app/models.py:8 app.models.B.save"
+    );
+    assert_eq!(
+        how(&How::Candidate { others: Vec::new() }),
+        "may reference the step before, the one candidate the reader could not confirm"
+    );
 }
