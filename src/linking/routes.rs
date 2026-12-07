@@ -17,6 +17,13 @@
 //! A route whose template or one of whose prefixes is not a constant, whose group type's prefix cannot
 //! be read, whose group call does not give the argument the rule names, or whose token has no name to
 //! take, is an end with no path, which matches nothing.
+//!
+//! A rule may say that only decorators map its routes, and name a call's argument whose strings are its
+//! methods (yak-graph Python spec RT-2, RT-4). A route mapped on a receiver bound to a name takes, for each
+//! call that registers that name, the prefixes of the receiver it is registered on, then the
+//! registration's, then its own unless the registration replaces them; with none, its own (yak-graph Python
+//! spec RT-3). A call's arguments are told apart from another call's by the call they are given to, its
+//! receiver, the symbol they are in and the line, which a reader gives as the call's own.
 
 #[cfg(test)]
 mod tests;
@@ -25,7 +32,7 @@ use super::names::{names, names_call};
 use super::paths::{Path, joined};
 use super::{End, EndKind, Index};
 use crate::facts::{Argument, File, Piece, Receiver, Site, StringUse, SymbolKind, Value};
-use crate::hand_off::rules::{self, GroupType, Joins, Method, Route, Source, Token};
+use crate::hand_off::rules::{self, GroupType, Joins, Mapped, Method, Position, Registration, Route, Source, Token};
 
 /// A type that supplies a prefix to the routes it groups.
 struct Group<'a> {
@@ -98,8 +105,25 @@ impl Names<'_> {
     }
 }
 
+/// A call that registers a route receiver bound to a name, with the prefix it gives (yak-graph Python spec
+/// RT-3).
+struct Registered<'a> {
+    /// The full name of the symbol the receiver registered is bound to.
+    bound: &'a str,
+    /// The receiver it is registered on.
+    on: Option<&'a Receiver>,
+    /// The prefix it gives, where the call gives the argument the rule names.
+    prefix: Option<&'a Value>,
+    /// Whether that prefix replaces the registered receiver's own.
+    replaces: bool,
+}
+
+/// The prefixes a route is mapped under, outermost first, or nothing when one of them cannot be read.
+type Prefixes<'a> = Option<Vec<&'a Value>>;
+
 /// What every route rule of a project gives the routes it maps, each once: the group types, the
-/// attributes and calls that give prefixes, and the tokens (yak-graph spec RULE-9, RULE-13).
+/// attributes and calls that give prefixes, the registrations, and the tokens (yak-graph spec RULE-9,
+/// RULE-13; yak-graph Python spec RT-3).
 struct Linker<'a> {
     /// The project's facts.
     index: &'a Index<'a>,
@@ -111,6 +135,8 @@ struct Linker<'a> {
     group_attributes: Vec<&'a rules::Argument>,
     /// The calls whose argument is a prefix.
     group_calls: Vec<&'a rules::Argument>,
+    /// The calls that register a receiver bound to a name, in the order of the files and their uses.
+    registered: Vec<Registered<'a>>,
     /// The tokens, the first rule's where two rules name one text, ignoring the case of ASCII letters.
     tokens: Vec<&'a Token>,
 }
@@ -154,43 +180,100 @@ impl<'a> Linker<'a> {
             groups: groups(index, &group_types),
             group_attributes: distinct(rules.iter().flat_map(|rule| &rule.group_attributes)),
             group_calls: distinct(rules.iter().flat_map(|rule| &rule.group_calls)),
+            registered: registered(index, &distinct(rules.iter().flat_map(|rule| &rule.registrations))),
             tokens,
         }
     }
 
-    /// The route ends a call's argument makes, with the method of each rule's call that names it, under
-    /// its type's groups and its receiver chain's group calls.
+    /// The route ends a call's argument makes, with the methods of each rule's call that names it, under
+    /// its type's groups and its receiver chain's group calls, once for each registration of its receiver.
     fn called(&self, file: &File, string: &StringUse, argument: &Argument) -> Vec<End> {
-        // Each rule maps the string by the first of its calls that names it; the same call in two rules
-        // maps it once.
-        let mapped = distinct(self.rules.iter().filter_map(|rule| {
-            rule.calls.iter().find(|mapped| {
-                names_call(&mapped.name, &argument.call, argument.receiver.as_deref())
-                    && mapped.argument == argument.position
-            })
-        }));
+        // Each rule maps the string by the first of its calls that names it, a rule of decorators only when
+        // the call is a decorator; the same call in two rules maps it once.
+        let mapped = distinct(
+            self.rules
+                .iter()
+                .filter(|rule| string.decorator || !rule.decorators_only)
+                .filter_map(|rule| {
+                    rule.calls.iter().find(|mapped| {
+                        names_call(&mapped.name, &argument.call, argument.receiver.as_deref())
+                            && mapped.argument == argument.position
+                    })
+                }),
+        );
 
         if mapped.is_empty() {
             return Vec::new();
         }
 
         let within = string.within.as_deref();
-        let inner = called(&self.group_calls, argument.receiver.as_deref());
-        let path = self
-            .outer(within)
-            .zip(inner)
-            .and_then(|(outer, inner)| joined(outer.into_iter().chain(inner).chain([&string.value])));
+        let outer = self.outer(within);
+        let mut ends: Vec<End> = Vec::new();
 
-        mapped
+        for inner in self.prefixes(argument.receiver.as_deref(), &mut Vec::new()) {
+            let path = outer
+                .clone()
+                .zip(inner)
+                .and_then(|(outer, inner)| joined(outer.into_iter().chain(inner).chain([&string.value])));
+
+            for method in mapped.iter().flat_map(|mapped| methods(file, string, argument, mapped)) {
+                let end = End {
+                    place: self.index.place(&file.path, within, string.line),
+                    kind: EndKind::Route {
+                        method,
+                        path: path.clone(),
+                    },
+                };
+
+                if !ends.contains(&end) {
+                    ends.push(end);
+                }
+            }
+        }
+
+        ends
+    }
+
+    /// The prefixes a receiver chain gives a route, outermost first, once for each way its receiver is
+    /// registered: the prefixes of the receiver each registration is on, its own, then the chain's own
+    /// unless it replaces them; the chain's own alone when its receiver is registered nowhere. A receiver
+    /// already being followed is not followed again, so registrations in a circle end (yak-graph Python
+    /// spec RT-3).
+    fn prefixes(&self, receiver: Option<&'a Receiver>, following: &mut Vec<&'a str>) -> Vec<Prefixes<'a>> {
+        let own = called(&self.group_calls, receiver);
+        let Some(bound) = receiver.and_then(|receiver| receiver.bound.as_deref()) else {
+            return vec![own];
+        };
+        let registrations: Vec<&Registered<'a>> = self
+            .registered
             .iter()
-            .map(|mapped| End {
-                place: self.index.place(&file.path, within, string.line),
-                kind: EndKind::Route {
-                    method: mapped.method.clone(),
-                    path: path.clone(),
-                },
-            })
-            .collect()
+            .filter(|registered| registered.bound == bound)
+            .collect();
+
+        if registrations.is_empty() || following.contains(&bound) {
+            return vec![own];
+        }
+
+        following.push(bound);
+
+        let mut every = Vec::new();
+
+        for registration in registrations {
+            for outer in self.prefixes(registration.on, following) {
+                every.push(outer.and_then(|mut prefixes| {
+                    prefixes.extend(registration.prefix);
+
+                    if !(registration.replaces && registration.prefix.is_some()) {
+                        prefixes.extend(own.clone()?);
+                    }
+
+                    Some(prefixes)
+                }));
+            }
+        }
+
+        following.pop();
+        every
     }
 
     /// The prefixes of the group types whose routes include those mapped in a symbol's type; none for a
@@ -380,6 +463,95 @@ impl<'a> Linker<'a> {
 
         Some(replaced)
     }
+}
+
+/// The methods a call's route answers: with a method argument, one for each string the call gives it, a
+/// string of no constant value meaning every method, or the rule's method when the call gives none; else
+/// the rule's method (yak-graph Python spec RT-4).
+fn methods(file: &File, string: &StringUse, argument: &Argument, mapped: &Mapped) -> Vec<Method> {
+    let Some(position) = &mapped.method_argument else {
+        return vec![mapped.method.clone()];
+    };
+    let mut given: Vec<Method> = Vec::new();
+
+    for value in alongside(file, string, argument, position) {
+        let method = match value {
+            Value::Constant(text) => Method::Named(text.to_ascii_uppercase()),
+            _ => Method::Any,
+        };
+
+        if !given.contains(&method) {
+            given.push(method);
+        }
+    }
+
+    if given.is_empty() {
+        vec![mapped.method.clone()]
+    } else {
+        given
+    }
+}
+
+/// The values of the strings a file gives at a position of the same call as a string's argument: the same
+/// call and receiver, in the same symbol, on the same line.
+fn alongside<'a>(
+    file: &'a File,
+    string: &StringUse,
+    argument: &Argument,
+    position: &Position,
+) -> impl Iterator<Item = &'a Value> {
+    file.strings
+        .iter()
+        .filter(move |other| {
+            other.line == string.line
+                && other.within == string.within
+                && matches!(&other.site, Site::Argument(other) if other.position == *position
+                    && other.call == argument.call
+                    && other.receiver == argument.receiver)
+        })
+        .map(|other| &other.value)
+}
+
+/// The calls that register a receiver bound to a name: each use of that name's symbol as the argument a
+/// registration rule names, with the prefix the same call gives, in the order of the files and their uses
+/// (yak-graph Python spec RT-3).
+fn registered<'a>(index: &Index<'a>, registrations: &[&'a Registration]) -> Vec<Registered<'a>> {
+    let mut found = Vec::new();
+
+    for file in index.files() {
+        for reference in &file.references {
+            let (Some(bound), Some(call)) = (reference.to.full.as_deref(), reference.call.as_ref()) else {
+                continue;
+            };
+
+            for registration in registrations.iter().filter(|registration| {
+                names_call(&registration.name, &call.call, call.receiver.as_deref())
+                    && registration.receiver == call.position
+            }) {
+                let prefix = file
+                    .strings
+                    .iter()
+                    .find(|string| {
+                        string.line == reference.line
+                            && string.within == reference.within
+                            && matches!(&string.site, Site::Argument(argument) if argument.position
+                                == registration.argument
+                                && argument.call == call.call
+                                && argument.receiver == call.receiver)
+                    })
+                    .map(|string| &string.value);
+
+                found.push(Registered {
+                    bound,
+                    on: call.receiver.as_deref(),
+                    prefix,
+                    replaces: registration.replaces,
+                });
+            }
+        }
+    }
+
+    found
 }
 
 /// The path of a template under its groups' prefixes and one prefix attribute's, where there is one;
