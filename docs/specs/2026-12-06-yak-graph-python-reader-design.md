@@ -420,8 +420,8 @@ Terms, beyond the first slice's:
   page came from (a browser's `fetch`, a client given no base URL). Only those calls take LNK-2's own
   project first; a rule without it, as for `requests`, `httpx` and C#'s `HttpClient`, whose base address
   may be set where the reader cannot see it, keeps today's matching. The generic pack sets it on the
-  browser's `fetch` (OWE-2). The schema gains it as an optional field (RT-6). Session's call, from the
-  spec's critic review: a client with a base URL set elsewhere would otherwise link a call to another
+  browser's `fetch` (OWE-2). The schema gains it as an optional field (RT-6). Owner, on the session's
+  proposal from the spec's critic review, open to change later: a client with a base URL set elsewhere would otherwise link a call to another
   repository's route to the caller's own copy, marked exact.
 
 ### Links
