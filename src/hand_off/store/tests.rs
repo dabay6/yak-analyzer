@@ -98,11 +98,25 @@ fn every_kind() -> Value {
         },
         {
             "pack": "generic",
+            "kind": "httpRoute",
+            "calls": [{ "name": "flask.Blueprint.route", "method": "GET", "argument": 0, "methodArgument": "methods" }],
+            "groupCalls": [{ "name": "flask.Blueprint", "argument": "url_prefix" }],
+            "decoratorsOnly": true,
+            "registrations": [{ "name": "register_blueprint", "receiver": 0, "argument": "url_prefix", "replaces": true }]
+        },
+        {
+            "pack": "generic",
             "kind": "httpCall",
             "exports": [{ "name": "routes" }],
             "types": [{ "name": "Routes", "method": "GET" }],
             "files": [{ "glob": "src/api/**" }],
-            "calls": [{ "name": "fetch", "argument": 0 }]
+            "calls": [{ "name": "fetch", "argument": 0 }],
+            "sameOrigin": true
+        },
+        {
+            "pack": "generic",
+            "kind": "httpCall",
+            "calls": [{ "name": "requests.request", "argument": 1, "methodArgument": 0 }]
         },
         {
             "pack": "acme",
@@ -184,6 +198,7 @@ fn reads_a_stores_file_it_can_use() {
                             },
                             method: Method::Named("GET".to_owned()),
                             argument: Position::Index(0),
+                            method_argument: None,
                         }],
                         ..Route::default()
                     }),
@@ -586,7 +601,7 @@ fn the_schema_accepts_what_the_analyzer_reads_and_refuses_what_it_refuses() {
         assert!(checked(&handed, SHOWN).is_ok(), "{name}");
     }
 
-    let wrong: [(&str, Change); 12] = [
+    let wrong: [(&str, Change); 14] = [
         ("a checkout's format", |handed| {
             handed["formatVersion"] = json!(1);
         }),
@@ -622,6 +637,13 @@ fn the_schema_accepts_what_the_analyzer_reads_and_refuses_what_it_refuses() {
         }),
         ("an empty root marker", |handed| {
             handed["projects"][0]["rules"][0]["rootMarkers"] = json!([""]);
+        }),
+        ("a registration with no receiver", |handed| {
+            handed["projects"][0]["rules"][0]["registrations"] = json!([{ "name": "include_router", "argument": 1 }]);
+        }),
+        ("a method argument on an attribute", |handed| {
+            handed["projects"][0]["rules"][0]["attributes"] =
+                json!([{ "name": "HttpGet", "argument": 0, "methodArgument": 1 }]);
         }),
     ];
 

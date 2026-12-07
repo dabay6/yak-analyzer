@@ -186,6 +186,20 @@
       "required": ["name", "argument"],
       "additionalProperties": false
     },
+    "mappedCall": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "method": { "$ref": "#/$defs/method", "description": "With a method argument, the method when that argument is absent." },
+        "argument": { "$ref": "#/$defs/argument" },
+        "methodArgument": {
+          "$ref": "#/$defs/argument",
+          "description": "The argument whose string uses are the call's methods: a route's list of methods, or a call's one method. A use of no value means every method."
+        }
+      },
+      "required": ["name", "argument"],
+      "additionalProperties": false
+    },
     "named": {
       "type": "object",
       "properties": {
@@ -217,7 +231,7 @@
       "properties": {
         "pack": { "$ref": "#/$defs/text" },
         "kind": { "const": "httpRoute" },
-        "calls": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
+        "calls": { "type": "array", "items": { "$ref": "#/$defs/mappedCall" } },
         "attributes": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
         "groupTypes": {
           "type": "array",
@@ -249,7 +263,26 @@
             "additionalProperties": false
           }
         },
-        "rootMarkers": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+        "rootMarkers": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "decoratorsOnly": {
+          "type": "boolean",
+          "description": "Only a decorator call makes the rule's routes, never a call in a function's body."
+        },
+        "registrations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "receiver": { "$ref": "#/$defs/argument", "description": "The argument that is the route receiver registered." },
+              "argument": { "$ref": "#/$defs/argument", "description": "The argument that is the prefix." },
+              "replaces": { "type": "boolean", "description": "The prefix replaces the registered receiver's own, as Flask's does; else it goes before it, as FastAPI's does." }
+            },
+            "required": ["name", "receiver", "argument"],
+            "additionalProperties": false
+          },
+          "description": "The calls that register a group call's result on another, giving its routes a prefix."
+        }
       },
       "required": ["pack", "kind"],
       "additionalProperties": false
@@ -273,8 +306,12 @@
             "additionalProperties": false
           }
         },
-        "calls": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
-        "formats": { "type": "array", "items": { "$ref": "#/$defs/named" } }
+        "calls": { "type": "array", "items": { "$ref": "#/$defs/mappedCall" } },
+        "formats": { "type": "array", "items": { "$ref": "#/$defs/named" } },
+        "sameOrigin": {
+          "type": "boolean",
+          "description": "A call with no host goes to the server the page came from, so it matches its own project's routes first."
+        }
       },
       "required": ["pack", "kind"],
       "additionalProperties": false
