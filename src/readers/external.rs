@@ -207,10 +207,16 @@ impl<'e> External<'e> {
         let read: Vec<String> = hello
             .extensions
             .iter()
-            .map(|extension| extension.to_lowercase())
+            .chain(&hello.file_names)
+            .map(|given| given.to_lowercase())
             .collect();
 
-        match entry.extensions.iter().find(|extension| !read.contains(extension)) {
+        match entry
+            .extensions
+            .iter()
+            .chain(&entry.file_names)
+            .find(|given| !read.contains(given))
+        {
             Some(missing) => Err(format!(
                 "it does not read `{missing}`, which the hand-off file gives it"
             )),

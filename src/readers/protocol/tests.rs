@@ -185,7 +185,7 @@ fn reads_a_files_facts_of_every_kind() {
 #[test]
 fn reads_the_readers_other_messages() {
     let lines = [
-        r#"{"type":"hello","protocols":[1],"name":"csharp","version":"1.0.0","extensions":[".cs"]}"#,
+        r#"{"type":"hello","protocols":[1],"name":"csharp","version":"1.0.0","extensions":[".cs"],"fileNames":["pyproject.toml"]}"#,
         r#"{"type":"unparsed","path":"src/Broken.cs","reason":"line 3: ; expected"}"#,
         r#"{"type":"published","ecosystem":"nuget","name":"Acme.Api","version":"2.1.0","file":"Api.csproj","line":4}"#,
         r#"{"type":"dependency","ecosystem":"npm","name":"left-pad","range":null,"file":"package.json","line":9}"#,
@@ -206,6 +206,7 @@ fn reads_the_readers_other_messages() {
                 name: "csharp".to_owned(),
                 version: "1.0.0".to_owned(),
                 extensions: vec![".cs".to_owned()],
+                file_names: vec!["pyproject.toml".to_owned()],
             })),
             Ok(Message::Unparsed(Unparsed {
                 path: "src/Broken.cs".to_owned(),

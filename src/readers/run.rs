@@ -5,9 +5,10 @@
 //!
 //! The built-in reader takes every file the existing reading takes, with each `package.json`, tsconfig and
 //! the root's workspace list, which no other reader is given. Every other file goes to the reader entry
-//! with the longest extension its name ends with, letter case aside; a file no entry takes, or one the
-//! declarations mark as data, is not in the graph. A project whose files git cannot list is skipped whole;
-//! a reader that cannot read a project skips the files it takes, and the project is skipped in part.
+//! one of whose file names names it, else to the one with the longest extension its name ends with, letter
+//! case aside; a file no entry takes, or one the declarations mark as data, is not in the graph. A project
+//! whose files git cannot list is skipped whole; a reader that cannot read a project skips the files it
+//! takes, and the project is skipped in part.
 
 #[cfg(test)]
 mod tests;
@@ -222,10 +223,18 @@ fn listed(project: &Project, store: &Store) -> Result<Listed, String> {
     Ok(Listed { all, taken })
 }
 
-/// The reader entry that takes a file: the one with the longest extension its name ends with, letter case
-/// aside (yak-graph spec READ-4).
+/// The reader entry that takes a file: the one one of whose file names names it, else the one with the
+/// longest extension its name ends with, letter case aside (yak-graph spec READ-4; yak-graph Python spec
+/// HOX-1).
 fn taker(readers: &[store::Reader], path: &str) -> Option<usize> {
     let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
+
+    if let Some(index) = readers
+        .iter()
+        .position(|reader| reader.file_names.iter().any(|given| store::names_file(given, &name)))
+    {
+        return Some(index);
+    }
 
     readers
         .iter()

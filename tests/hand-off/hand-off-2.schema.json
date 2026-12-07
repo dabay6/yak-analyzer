@@ -112,6 +112,12 @@
           "items": { "type": "string", "pattern": "^\\.[^/\\\\\\s]+$" },
           "description": "The extensions of the files the reader takes, compared without regard to letter case. No two readers take one, and none takes one the analyzer's own reader takes."
         },
+        "fileNames": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[^/\\\\\\s?\\[*]*(\\*[^/\\\\\\s?\\[*]*)?$", "not": { "enum": ["", "*"] } },
+          "description": "The names of the files the reader takes besides those of its extensions, each exact or with one `*` standing for any characters, compared with a file's last path part without regard to letter case. A file one of them names goes to this reader even when another takes its extension. No two readers' names can name one file, and none can name a file the analyzer's own reader takes. An analyzer whose `interface` lists `fileNames` among its `readerFeatures` reads them."
+        },
         "runtime": {
           "$ref": "#/$defs/text",
           "description": "The runtime the reader needs, as a person names it: `.NET 10 runtime`."

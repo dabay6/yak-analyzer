@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
-use super::{Project, Reader, Start, Store, Supply, checked, read};
+use super::{Project, Reader, Start, Store, Supply, checked, names_file, read};
 use crate::hand_off::Stack;
 use crate::hand_off::rules::{Kind, Mapped, Method, Name, Position, Route, Rule};
 
@@ -71,6 +71,7 @@ fn document() -> Value {
                 "name": "python",
                 "version": "0.0.0",
                 "extensions": [".py"],
+                "fileNames": ["pyproject.toml", "Requirements*.txt"],
                 "runtime": "Python 3",
                 "supplies": ["route", "call", "procedure"],
                 "unavailable": { "reason": "no reader exists yet for Python" }
@@ -203,6 +204,7 @@ fn reads_a_stores_file_it_can_use() {
                 version: "0.1.0".to_owned(),
                 // An extension is kept in lower case, since files are given to readers by it whatever its case.
                 extensions: words(&[".cs", ".csproj", ".props"]),
+                file_names: Vec::new(),
                 runtime: ".NET 10 runtime".to_owned(),
                 supplies: vec![Supply::Route, Supply::Package],
                 start: Start::Command {
@@ -214,6 +216,8 @@ fn reads_a_stores_file_it_can_use() {
                 name: "python".to_owned(),
                 version: "0.0.0".to_owned(),
                 extensions: words(&[".py"]),
+                // A file name is kept in lower case too.
+                file_names: words(&["pyproject.toml", "requirements*.txt"]),
                 runtime: "Python 3".to_owned(),
                 supplies: vec![Supply::Route, Supply::Call, Supply::Procedure],
                 start: Start::Unavailable {
@@ -417,6 +421,98 @@ fn stops_on_a_reader_that_is_misshapen_repeated_or_takes_another_readers_files_a
 }
 
 #[test]
+fn stops_on_a_readers_file_names_that_are_misshapen_or_could_name_another_readers_file() {
+    let misshapen = "in `readers[1]`, `fileNames[0]` must be a file's name with no `/`, `\\`, space, `?` or `[`, and \
+                     at most one `*`";
+
+    stops_with(&[
+        (
+            |handed| handed["readers"][1]["fileNames"] = json!("pyproject.toml"),
+            "in `readers[1]`, `fileNames` must be a list of file names",
+        ),
+        (
+            |handed| handed["readers"][1]["fileNames"] = json!(["requirements/*.txt"]),
+            misshapen,
+        ),
+        (
+            |handed| handed["readers"][1]["fileNames"] = json!(["*-*.txt"]),
+            misshapen,
+        ),
+        (|handed| handed["readers"][1]["fileNames"] = json!(["*"]), misshapen),
+        (
+            |handed| handed["readers"][1]["fileNames"] = json!(["setup.cfg", "SETUP.CFG"]),
+            "in `readers[1]`, `fileNames[1]` takes `setup.cfg` a second time",
+        ),
+        (
+            |handed| handed["readers"][1]["fileNames"] = json!(["Package.json"]),
+            "the reader `python` names the file name `package.json`, which can name a file the analyzer's own \
+             reader takes",
+        ),
+        (
+            |handed| handed["readers"][1]["fileNames"] = json!(["tsconfig.base.json"]),
+            "the reader `python` names the file name `tsconfig.base.json`, which can name a file the analyzer's \
+             own reader takes",
+        ),
+        (
+            |handed| handed["readers"][1]["fileNames"] = json!(["*-workspace.yaml"]),
+            "the reader `python` names the file name `*-workspace.yaml`, which can name a file the analyzer's own \
+             reader takes",
+        ),
+        (
+            |handed| handed["readers"][1]["fileNames"] = json!(["gen*.ts"]),
+            "the reader `python` names the file name `gen*.ts`, which can name a file the analyzer's own reader \
+             takes",
+        ),
+        (
+            // `*s` names `app.ts`.
+            |handed| handed["readers"][1]["fileNames"] = json!(["*s"]),
+            "the reader `python` names the file name `*s`, which can name a file the analyzer's own reader takes",
+        ),
+        (
+            |handed| handed["readers"][0]["fileNames"] = json!(["requirements.txt"]),
+            "the readers `csharp` and `python` name the file names `requirements.txt` and `requirements*.txt`, \
+             which can name one file",
+        ),
+        (
+            |handed| handed["readers"][0]["fileNames"] = json!(["Req*.txt"]),
+            "the readers `csharp` and `python` name the file names `req*.txt` and `requirements*.txt`, which can \
+             name one file",
+        ),
+        (
+            |handed| handed["readers"][0]["fileNames"] = json!(["*-dev.txt"]),
+            "the readers `csharp` and `python` name the file names `*-dev.txt` and `requirements*.txt`, which can \
+             name one file",
+        ),
+    ]);
+}
+
+#[test]
+fn keeps_file_names_that_cannot_name_one_file_and_one_that_names_another_readers_extension() {
+    let mut handed = document();
+
+    // `requirements*.txt` names files of an extension another reader takes, and the name wins (yak-graph
+    // Python spec HOX-2); it and `constraints*.txt` start differently.
+    handed["readers"][0]["extensions"] = json!([".cs", ".txt"]);
+    handed["readers"][0]["fileNames"] = json!(["constraints*.txt", "setup.cfg"]);
+
+    let store = checked(&handed, SHOWN).expect("the file can be used");
+
+    assert_eq!(store.readers[0].file_names, words(&["constraints*.txt", "setup.cfg"]));
+    assert!(accepted(&handed));
+}
+
+#[test]
+fn a_file_name_with_a_star_names_each_name_with_its_start_and_its_end() {
+    assert!(names_file("requirements*.txt", "requirements.txt"));
+    assert!(names_file("requirements*.txt", "requirements-dev.txt"));
+    assert!(names_file("pyproject.toml", "pyproject.toml"));
+    // The start and the end may not share their letters: `ab*ba` does not name `aba`.
+    assert!(!names_file("ab*ba", "aba"));
+    assert!(!names_file("requirements*.txt", "requirements.in"));
+    assert!(!names_file("pyproject.toml", "pyproject.toml.bak"));
+}
+
+#[test]
 fn checks_each_stacks_interface_version_and_declarations_as_a_checkouts_file_does() {
     let mut newer = document();
     let mut wrong = document();
@@ -490,7 +586,7 @@ fn the_schema_accepts_what_the_analyzer_reads_and_refuses_what_it_refuses() {
         assert!(checked(&handed, SHOWN).is_ok(), "{name}");
     }
 
-    let wrong: [(&str, Change); 11] = [
+    let wrong: [(&str, Change); 12] = [
         ("a checkout's format", |handed| {
             handed["formatVersion"] = json!(1);
         }),
@@ -505,6 +601,9 @@ fn the_schema_accepts_what_the_analyzer_reads_and_refuses_what_it_refuses() {
         }),
         ("an extension with no dot", |handed| {
             handed["readers"][0]["extensions"] = json!(["cs"]);
+        }),
+        ("a file name with two stars", |handed| {
+            handed["readers"][0]["fileNames"] = json!(["*-*.txt"]);
         }),
         ("a supply the format does not name", |handed| {
             handed["readers"][0]["supplies"] = json!(["table"]);

@@ -54,6 +54,8 @@ pub struct Hello {
     pub version: String,
     /// The extensions it reads, as it writes them.
     pub extensions: Vec<String>,
+    /// The names of the files it reads besides, as it writes them (yak-graph Python spec HOX-2a).
+    pub file_names: Vec<String>,
 }
 
 /// The analyzer's `hello`, which gives the protocol version it speaks.
@@ -110,6 +112,7 @@ fn reader_hello(fields: &Map<String, Json>) -> Result<Hello, String> {
         name: text(fields, "name")?,
         version: text(fields, "version")?,
         extensions: texts(fields, "extensions")?,
+        file_names: texts(fields, "fileNames")?,
     })
 }
 
