@@ -31,6 +31,10 @@ fn get_item() -> ObjectName {
 #[test]
 fn writes_a_path_with_each_parameter_as_braces() {
     assert_eq!(path_text(&items()), "api/items/{}");
+    assert_eq!(
+        path_text(&Path(vec![Segment::Constant("files".to_owned()), Segment::Spanning])),
+        "files/{*}"
+    );
     assert_eq!(name_text(&get_item()), "dbo.getitem");
     assert_eq!(method_text(&Method::Any), None);
     assert_eq!(method_text(&Method::Named("GET".to_owned())), Some("GET"));

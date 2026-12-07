@@ -119,13 +119,14 @@ pub fn unmatched(unmatched: &Unmatched) -> Value {
     })
 }
 
-/// A path's text: its segments joined by `/`, a parameter written `{}`.
+/// A path's text: its segments joined by `/`, a parameter written `{}` and one that spans segments `{*}`.
 pub fn path_text(path: &Path) -> String {
     path.0
         .iter()
         .map(|segment| match segment {
             Segment::Constant(text) => text.as_str(),
             Segment::Parameter => "{}",
+            Segment::Spanning => "{*}",
         })
         .collect::<Vec<_>>()
         .join("/")

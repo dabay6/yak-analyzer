@@ -25,7 +25,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use paths::Path;
+use paths::{Path, reaches};
 use procedures::ObjectName;
 
 use crate::facts::{Declaration, Ecosystem, Facts, File, SymbolKind};
@@ -296,7 +296,7 @@ fn http_calls(ends: &[End]) -> (Vec<Link>, Vec<End>) {
         };
         let mut matched: Vec<&(&Place, &Method, &Path)> = routes
             .iter()
-            .filter(|(_, route, at)| agree(method, route) && *at == path)
+            .filter(|(_, route, at)| agree(method, route) && reaches(path, at))
             .collect();
 
         if *same_origin && matched.iter().any(|(place, _, _)| place.project == end.place.project) {
