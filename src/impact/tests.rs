@@ -693,6 +693,35 @@ fn a_change_to_a_python_file_reaches_the_python_package_of_its_project_and_not_i
 }
 
 #[test]
+fn a_requirements_file_does_not_shadow_the_python_package_and_a_change_to_one_reaches_it() {
+    let app = Facts {
+        files: vec![file("src/shared/models.py"), file("src/requirements.txt")],
+        dependencies: vec![dependency("src/requirements.txt", Ecosystem::Python, "flask")],
+        ..Facts::default()
+    };
+    let projects = [project("acme/app", &[], &app)];
+    let graph = Graph {
+        ends: vec![publication(
+            "acme/app",
+            "pyproject.toml",
+            Ecosystem::Python,
+            "acme-shared",
+        )],
+        links: Vec::new(),
+        unmatched: Vec::new(),
+    };
+
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/app", "src/shared/models.py"),
+        vec![place("acme/app", "pyproject.toml", None, 0)]
+    );
+    assert_eq!(
+        packages_reached(&projects, &graph, "acme/app", "src/requirements.txt"),
+        vec![place("acme/app", "pyproject.toml", None, 0)]
+    );
+}
+
+#[test]
 fn a_link_to_an_export_reaches_from_its_own_file_and_not_from_another_file_exporting_its_name() {
     let web = Facts {
         files: vec![

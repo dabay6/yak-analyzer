@@ -267,8 +267,8 @@ impl Dependents {
 
     /// The places of the packages that the one package a place is part of publishes: the package file
     /// of its file's ecosystem whose folder is the deepest that holds the file, as `package.json` for npm
-    /// (the reading spec's PACK-1) and a `.csproj` for C# (yak-graph spec CS-2); none when that package
-    /// publishes nothing, and never another package of the project (yak-graph spec IMP-7).
+    /// (the reading spec's PACK-1), a `.csproj` for C# (yak-graph spec CS-2) and a `pyproject.toml` for
+    /// Python (yak-graph Python spec PKG-1); none when that package publishes nothing, and never another package of the project (yak-graph spec IMP-7).
     fn packages_of(&self, place: &Place) -> Vec<&Place> {
         let ecosystem = ecosystem_of(&place.file);
         let holding: Vec<&str> = self
@@ -276,7 +276,7 @@ impl Dependents {
             .get(&place.project)
             .into_iter()
             .flatten()
-            .filter(|(of, file)| *of == ecosystem && holds(folder(file), &place.file))
+            .filter(|(of, file)| *of == ecosystem && is_package_file(*of, file) && holds(folder(file), &place.file))
             .map(|(_, file)| file.as_str())
             .collect();
         let deepest = holding.iter().map(|file| folder(file).len()).max();
@@ -324,8 +324,8 @@ fn keys(chain: &[Step]) -> impl Iterator<Item = ((&str, &str, u32, Option<&str>)
     chain.iter().map(|step| (order(&step.place), &step.how))
 }
 
-/// The ecosystem whose package a file is part of: `NuGet`'s for C#'s files, Python's for Python's files and
-/// a `pyproject.toml` (yak-graph Python spec PKG-1), npm's for every other.
+/// The ecosystem whose package a file is part of: `NuGet`'s for C#'s files, Python's for Python's files, a
+/// `pyproject.toml` and a `requirements*.txt` (yak-graph Python spec PKG-1, PKG-2), npm's for every other.
 fn ecosystem_of(file: &str) -> Ecosystem {
     let name = file.rsplit_once('/').map_or(file, |(_, name)| name);
     let extension = name
@@ -336,8 +336,16 @@ fn ecosystem_of(file: &str) -> Ecosystem {
         Some("cs" | "csproj" | "props") => Ecosystem::NuGet,
         Some("py") => Ecosystem::Python,
         _ if name == "pyproject.toml" => Ecosystem::Python,
+        Some("txt") if name.starts_with("requirements") => Ecosystem::Python,
         _ => Ecosystem::Npm,
     }
+}
+
+/// Whether a package file of the ecosystem given is one a package is: for Python only a `pyproject.toml`,
+/// since a `requirements*.txt` lists dependencies and publishes nothing (yak-graph Python spec PKG-1,
+/// PKG-2); every package file of the other ecosystems.
+fn is_package_file(ecosystem: Ecosystem, file: &str) -> bool {
+    ecosystem != Ecosystem::Python || file.rsplit_once('/').map_or(file, |(_, name)| name) == "pyproject.toml"
 }
 
 /// The folder a file is in, from the project's root: the empty path for the root itself.
