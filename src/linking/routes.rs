@@ -678,8 +678,10 @@ fn grouped<'a>(index: &Index<'_>, groups: &[Group<'a>], owner: &str) -> Option<V
         .collect()
 }
 
-/// The prefixes the group calls along a receiver chain supply, outermost first; nothing when one of
-/// them does not give the argument the rule names.
+/// The prefixes the group calls along a receiver chain supply, outermost first. A group call that leaves
+/// out the named argument the rule names supplies none, as `APIRouter()` has no prefix (yak-graph Python
+/// spec RT-1); nothing when one of them does not give the positional argument the rule names, which a
+/// reader leaves out when it cannot read its value.
 fn called<'a>(group_calls: &[&rules::Argument], receiver: Option<&'a Receiver>) -> Option<Vec<&'a Value>> {
     let mut prefixes = Vec::new();
     let mut step = receiver;
@@ -689,12 +691,15 @@ fn called<'a>(group_calls: &[&rules::Argument], receiver: Option<&'a Receiver>) 
             .iter()
             .filter(|group_call| names_call(&group_call.name, &receiver.call, receiver.outer.as_deref()))
         {
-            let given = receiver
+            match receiver
                 .strings
                 .iter()
-                .find(|given| given.position == group_call.argument)?;
-
-            prefixes.push(&given.value);
+                .find(|given| given.position == group_call.argument)
+            {
+                Some(given) => prefixes.push(&given.value),
+                None if matches!(group_call.argument, Position::Name(_)) => {}
+                None => return None,
+            }
         }
 
         step = receiver.outer.as_deref();

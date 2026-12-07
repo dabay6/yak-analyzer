@@ -1131,3 +1131,80 @@ fn a_receiver_registered_through_a_call_no_rule_names_keeps_its_own_prefix() {
         vec![route("app/items.py", "app.items.list", 3, get(), Some("items/list"))]
     );
 }
+
+#[test]
+fn a_router_given_no_prefix_takes_its_registrations_prefix_alone() {
+    let app = *bound("fastapi.FastAPI", "app.main.app", None);
+    let items = bound("fastapi.APIRouter", "app.items.router", None);
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                python(
+                    "app.items.show",
+                    constant("/{id}"),
+                    "get",
+                    &items,
+                    Position::Index(0),
+                    3,
+                ),
+                registered_with("include_router", &app, "prefix", "/items", 8),
+            ],
+            references: vec![registering("app.items.router", "include_router", &app, 8)],
+            ..file("app/main.py")
+        }],
+        ..Facts::default()
+    };
+    let fastapi = json!({
+        "kind": "httpRoute",
+        "calls": [{ "name": "fastapi.APIRouter.get", "method": "GET", "argument": 0 }],
+        "groupCalls": [{ "name": "fastapi.APIRouter", "argument": "prefix" }],
+        "decoratorsOnly": true,
+        "registrations": [{ "name": "include_router", "receiver": 0, "argument": "prefix" }]
+    });
+
+    // A named prefix argument left out is no prefix, not an unknown one (yak-graph Python spec RT-1).
+    assert_eq!(
+        read(&facts, &fastapi),
+        vec![route("app/main.py", "app.items.show", 3, get(), Some("items/{id}"))]
+    );
+}
+
+/// A Flask blueprint given no `url_prefix`, with one route.
+fn unprefixed_blueprint(references: Vec<Reference>) -> Facts {
+    let items = bound("flask.Blueprint", "app.items.bp", None);
+
+    Facts {
+        files: vec![File {
+            strings: vec![python(
+                "app.items.list",
+                constant("/list"),
+                "route",
+                &items,
+                Position::Index(0),
+                3,
+            )],
+            references,
+            ..file("app/items.py")
+        }],
+        ..Facts::default()
+    }
+}
+
+#[test]
+fn a_blueprint_given_no_prefix_and_registered_with_none_maps_its_template_alone() {
+    let app = *bound("flask.Flask", "app.main.app", None);
+    let facts = unprefixed_blueprint(vec![registering("app.items.bp", "register_blueprint", &app, 8)]);
+
+    assert_eq!(
+        read(&facts, &flask()),
+        vec![route("app/items.py", "app.items.list", 3, get(), Some("list"))]
+    );
+}
+
+#[test]
+fn a_blueprint_given_no_prefix_and_never_registered_maps_its_template_alone() {
+    assert_eq!(
+        read(&unprefixed_blueprint(Vec::new()), &flask()),
+        vec![route("app/items.py", "app.items.list", 3, get(), Some("list"))]
+    );
+}
