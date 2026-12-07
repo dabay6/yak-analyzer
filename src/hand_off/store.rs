@@ -507,9 +507,9 @@ fn distinct(projects: &[Listed<'_>], readers: &[Reader]) -> Result<(), String> {
         }
     }
 
-    let mut named: Vec<(&str, &str)> = Vec::new();
+    let mut named: Vec<(usize, &str, &str)> = Vec::new();
 
-    for reader in readers {
+    for (index, reader) in readers.iter().enumerate() {
         for name in &reader.file_names {
             let built_in = BUILT_IN_NAMES.iter().any(|built_in| overlap(name, built_in))
                 || SCRIPT_ENDINGS
@@ -526,9 +526,9 @@ fn distinct(projects: &[Listed<'_>], readers: &[Reader]) -> Result<(), String> {
                 ));
             }
 
-            if let Some((other, given)) = named
+            if let Some((_, other, given)) = named
                 .iter()
-                .find(|(other, given)| *other != reader.name && overlap(name, given))
+                .find(|(entry, _, given)| *entry != index && overlap(name, given))
             {
                 return Err(format!(
                     "the readers `{other}` and `{}` name the file names `{given}` and `{name}`, which can name one \
@@ -537,7 +537,7 @@ fn distinct(projects: &[Listed<'_>], readers: &[Reader]) -> Result<(), String> {
                 ));
             }
 
-            named.push((&reader.name, name));
+            named.push((index, &reader.name, name));
         }
     }
 

@@ -498,6 +498,15 @@ fn stops_on_a_readers_file_names_that_are_misshapen_or_could_name_another_reader
             "the readers `csharp` and `python` name the file names `*-dev.txt` and `requirements*.txt`, which can \
              name one file",
         ),
+        (
+            // Two entries are two readers, though they share a name.
+            |handed| {
+                handed["readers"][0]["name"] = json!("python");
+                handed["readers"][0]["fileNames"] = json!(["requirements.txt"]);
+            },
+            "the readers `python` and `python` name the file names `requirements.txt` and `requirements*.txt`, \
+             which can name one file",
+        ),
     ]);
 }
 
