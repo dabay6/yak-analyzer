@@ -468,7 +468,7 @@ impl<'a> Linker<'a> {
 /// The methods a call's route answers: with a method argument, one for each string the call gives it, a
 /// string of no constant value meaning every method, or the rule's method when the call gives none; else
 /// the rule's method (yak-graph Python spec RT-4).
-fn methods(file: &File, string: &StringUse, argument: &Argument, mapped: &Mapped) -> Vec<Method> {
+pub fn methods(file: &File, string: &StringUse, argument: &Argument, mapped: &Mapped) -> Vec<Method> {
     let Some(position) = &mapped.method_argument else {
         return vec![mapped.method.clone()];
     };

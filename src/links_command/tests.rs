@@ -44,6 +44,7 @@ fn prints_a_call_made_at_run_time_as_an_end_that_matched_nothing() {
         kind: EndKind::Call {
             method: Method::Any,
             path: None,
+            same_origin: false,
         },
     };
     let graph = Graph {

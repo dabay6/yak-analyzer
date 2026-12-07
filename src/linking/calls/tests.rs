@@ -28,6 +28,7 @@ fn call(file: &str, symbol: &str, line: u32, method: Method, path: Option<&str>)
         kind: EndKind::Call {
             method,
             path: path.and_then(|written| form(&constant(written))),
+            same_origin: false,
         },
     }
 }
@@ -329,5 +330,54 @@ fn a_call_named_with_a_namespace_matches_a_chained_call_and_a_bare_name_any_call
             call("src/files.ts", "upload", 2, posted(), Some("files")),
             call("src/files.ts", "mock", 3, posted(), Some("files")),
         ]
+    );
+}
+
+#[test]
+fn takes_a_calls_method_from_its_method_argument_and_sends_a_call_with_no_host_to_its_own_server() {
+    let request = |position: u32| argument(unresolved("request", &[]), position);
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                string("load", constant("post"), request(0), 4),
+                string("load", constant("/items"), request(1), 4),
+                string("load", Value::Unknown, request(0), 5),
+                string("load", constant("https://api.example.com/items"), request(1), 5),
+                string("load", template(&[None, Some("/items")]), request(1), 6),
+            ],
+            ..file("src/client.py")
+        }],
+        ..Facts::default()
+    };
+    let sent = |line: u32, method: Method, same_origin: bool| End {
+        place: place("acme/web", "src/client.py", Some("load"), line),
+        kind: EndKind::Call {
+            method,
+            path: form(&constant("items")),
+            same_origin,
+        },
+    };
+
+    assert_eq!(
+        read(
+            &facts,
+            &json!({
+                "kind": "httpCall",
+                "calls": [{ "name": "request", "method": "GET", "argument": 1, "methodArgument": 0 }],
+                "sameOrigin": true
+            })
+        ),
+        vec![
+            sent(4, Method::Named("POST".to_owned()), true),
+            sent(5, Method::Any, false),
+            sent(6, Method::Named("GET".to_owned()), false),
+        ]
+    );
+    assert_eq!(
+        read(
+            &facts,
+            &json!({ "kind": "httpCall", "calls": [{ "name": "request", "argument": 1, "methodArgument": 0 }] })
+        )[0],
+        sent(4, Method::Named("POST".to_owned()), false)
     );
 }

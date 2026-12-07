@@ -183,6 +183,7 @@ fn call(possible: &Possible) -> String {
         EndKind::Call {
             method,
             path: Some(path),
+            ..
         } => format!(
             "an HTTP call to {}{} that matched no route",
             method_text(method).map_or_default(|method| format!("{method} ")),

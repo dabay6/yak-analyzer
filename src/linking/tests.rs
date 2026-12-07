@@ -6,7 +6,7 @@ use serde_json::json;
 use super::paths::{Path, form};
 use super::procedures::ObjectName;
 use super::sample::{
-    argument, constant, declared, file, place, procedure, project, rule, string, top_type, unresolved,
+    argument, constant, declared, file, place, procedure, project, rule, string, template, top_type, unresolved,
 };
 use super::{End, EndKind, Graph, Link, LinkKind, Place, Project, State, Unmatched, link};
 use crate::facts::{Argument, Facts, File, Given, Receiver, Relation, Site, SymbolKind, Value};
@@ -146,6 +146,7 @@ fn links_a_call_to_every_route_of_its_path_in_one_project_exactly() {
                     kind: EndKind::Call {
                         method: Method::Any,
                         path: path("items/{id}"),
+                        same_origin: false,
                     },
                 },
             ],
@@ -237,6 +238,7 @@ fn lists_a_call_that_matched_nothing_apart_and_links_none_made_at_run_time() {
         kind: EndKind::Call {
             method: Method::Any,
             path: None,
+            same_origin: false,
         },
     }));
     assert_eq!(
@@ -248,6 +250,7 @@ fn lists_a_call_that_matched_nothing_apart_and_links_none_made_at_run_time() {
                     kind: EndKind::Call {
                         method: method("POST"),
                         path: path("items/{id}"),
+                        same_origin: false,
                     },
                 },
                 unknown: Vec::new(),
@@ -258,6 +261,7 @@ fn lists_a_call_that_matched_nothing_apart_and_links_none_made_at_run_time() {
                     kind: EndKind::Call {
                         method: Method::Any,
                         path: path("orders"),
+                        same_origin: false,
                     },
                 },
                 unknown: Vec::new(),
@@ -296,6 +300,7 @@ fn marks_a_call_that_matched_nothing_unknown_when_a_project_whose_routes_went_un
                 kind: EndKind::Call {
                     method: Method::Any,
                     path: path("items/{id}"),
+                    same_origin: false,
                 },
             },
             unknown: vec!["acme/api".to_owned()],
@@ -626,4 +631,71 @@ fn marks_a_procedure_call_that_matched_nothing_unknown_when_a_projects_scripts_w
             unknown: vec!["acme/db".to_owned()],
         }]
     );
+}
+
+#[test]
+fn links_a_same_origin_call_with_no_host_to_its_own_projects_route_alone_and_others_across_projects() {
+    let api_rules = api_rules();
+    let shop_rules: Vec<Rule> = [
+        self::api_rules(),
+        web_rules(),
+        vec![rule(&json!({
+            "kind": "httpCall",
+            "calls": [{ "name": "fetch", "argument": 0 }],
+            "sameOrigin": true
+        }))],
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let other = api(&[("MapGet", "items/{id}", 6), ("MapGet", "orders", 7)]);
+    let shop = Facts {
+        files: [
+            api(&[("MapGet", "items/{id}", 6)]).files,
+            web(vec![
+                ("fetch", template(&[Some("/items/"), None]), 3),
+                ("fetch", template(&[None, Some("/items/"), None]), 4),
+                ("fetch", constant("orders"), 5),
+                ("request", template(&[Some("/items/"), None]), 6),
+            ])
+            .files,
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        ..Facts::default()
+    };
+    let graph = link(&[
+        project("acme/api", &api_rules, &other),
+        project("acme/web", &shop_rules, &shop),
+    ]);
+    let both = |line: u32| {
+        [
+            ambiguous(
+                call_at(line),
+                route_at("acme/api", 6),
+                LinkKind::Http,
+                vec![route_at("acme/web", 6)],
+            ),
+            ambiguous(
+                call_at(line),
+                route_at("acme/web", 6),
+                LinkKind::Http,
+                vec![route_at("acme/api", 6)],
+            ),
+        ]
+    };
+    let expected: Vec<Link> = [
+        vec![exact(call_at(3), route_at("acme/web", 6), LinkKind::Http)],
+        Vec::from(both(4)),
+        vec![exact(call_at(5), route_at("acme/api", 7), LinkKind::Http)],
+        Vec::from(both(6)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+
+    // The front end's call with no host goes to its own server; one built on a base URL, one its own
+    // project declares no route for, and one of a rule without same origin are matched across projects.
+    assert_eq!(graph.links, expected);
 }

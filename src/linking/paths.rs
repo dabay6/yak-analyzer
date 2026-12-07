@@ -41,6 +41,23 @@ enum Token {
 /// The form of a string's value, or nothing when it has none: a value from run time, or a template
 /// that could be any path.
 pub fn form(value: &Value) -> Option<Path> {
+    path(&tokens(value)?)
+}
+
+/// Whether a value has no host: it is a constant or a template with no scheme, no `//` host and no hole
+/// before its first constant `/`, as `/api/items` or `api/items` (yak-graph Python spec LNK-2).
+pub fn hostless(value: &Value) -> bool {
+    tokens(value).is_some_and(|tokens| {
+        let slash = tokens.iter().position(|token| *token == SLASH);
+
+        scheme(&tokens).is_none()
+            && !tokens.starts_with(&[SLASH, SLASH])
+            && !tokens[..slash.unwrap_or(tokens.len())].contains(&Token::Hole)
+    })
+}
+
+/// A value's constant characters and holes, or nothing for a value from run time.
+fn tokens(value: &Value) -> Option<Vec<Token>> {
     let mut tokens = Vec::new();
 
     match value {
@@ -56,7 +73,7 @@ pub fn form(value: &Value) -> Option<Path> {
         Value::Unknown => return None,
     }
 
-    path(&tokens)
+    Some(tokens)
 }
 
 /// The form of several values joined, outermost first, as a route's prefixes and its template; nothing

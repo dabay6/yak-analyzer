@@ -1,6 +1,6 @@
 //! Each step of the form both sides of an HTTP link are compared in (yak-graph spec LINK-2, TEST-3).
 
-use super::{Path, Segment, form, joined};
+use super::{Path, Segment, form, hostless, joined};
 use crate::facts::Value;
 use crate::linking::sample::{constant, template};
 
@@ -99,4 +99,24 @@ fn joins_prefixes_and_a_template_outermost_first() {
         Some(path(&[Some("v1"), Some("items"), None]))
     );
     assert_eq!(joined([&constant("/v1"), &Value::Unknown]), None);
+}
+
+#[test]
+fn a_value_has_no_host_without_a_scheme_a_double_slash_or_a_hole_before_its_first_slash() {
+    for written in [
+        constant("/api/items"),
+        constant("api/items"),
+        template(&[Some("api/items/"), None]),
+    ] {
+        assert!(hostless(&written), "{written:?}");
+    }
+
+    for written in [
+        constant("https://api.example.com/items"),
+        constant("//api.example.com/items"),
+        template(&[None, Some("/items")]),
+        Value::Unknown,
+    ] {
+        assert!(!hostless(&written), "{written:?}");
+    }
 }

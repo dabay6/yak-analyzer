@@ -38,7 +38,7 @@ pub fn end(end: &End) -> Value {
             "method": method_text(method),
             "path": path.as_ref().map(path_text),
         }),
-        EndKind::Call { method, path } => json!({
+        EndKind::Call { method, path, .. } => json!({
             "place": at,
             "kind": "call",
             "method": method_text(method),

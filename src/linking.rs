@@ -96,6 +96,9 @@ pub enum EndKind {
         method: Method,
         /// Its path, or nothing when it is not a constant: a call made at run time.
         path: Option<Path>,
+        /// Whether it goes to the server the page came from: a call with no host, of a rule that sets
+        /// same origin (yak-graph Python spec CALL-3, LNK-2).
+        same_origin: bool,
     },
     /// A procedure call (yak-graph spec RULE-5).
     ProcedureCall {
@@ -261,7 +264,9 @@ pub fn link(projects: &[Project<'_>]) -> Graph {
 }
 
 /// Matches each call end with a path to every route end of the same path whose method agrees, and
-/// gives the call ends that matched none (yak-graph spec LINK-2, LINK-5).
+/// gives the call ends that matched none (yak-graph spec LINK-2, LINK-5). A call that goes to the server
+/// the page came from matches its own project's routes alone, when it declares any it matches
+/// (yak-graph Python spec LNK-2).
 fn http_calls(ends: &[End]) -> (Vec<Link>, Vec<End>) {
     let routes: Vec<(&Place, &Method, &Path)> = ends
         .iter()
@@ -284,14 +289,19 @@ fn http_calls(ends: &[End]) -> (Vec<Link>, Vec<End>) {
         let EndKind::Call {
             method,
             path: Some(path),
+            same_origin,
         } = &end.kind
         else {
             continue;
         };
-        let matched: Vec<&(&Place, &Method, &Path)> = routes
+        let mut matched: Vec<&(&Place, &Method, &Path)> = routes
             .iter()
             .filter(|(_, route, at)| agree(method, route) && *at == path)
             .collect();
+
+        if *same_origin && matched.iter().any(|(place, _, _)| place.project == end.place.project) {
+            matched.retain(|(place, _, _)| place.project == end.place.project);
+        }
 
         if matched.is_empty() {
             unmatched.push(end.clone());

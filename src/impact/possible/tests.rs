@@ -174,6 +174,7 @@ fn cut_at(affected: u32, unknown: u32) -> Answer {
             kind: EndKind::Call {
                 method: Method::Any,
                 path: None,
+                same_origin: false,
             },
         }))
         .collect(),

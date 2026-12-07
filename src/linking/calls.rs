@@ -12,16 +12,22 @@
 //! and the helper call's result makes none, so each such call makes one end. Where the helper's argument
 //! at that position is not a string the reader reported, the result stays a call end of no value
 //! (yak-graph spec RULE-17).
+//!
+//! A call of the rule that names a method argument sends the method the same call gives there, any when
+//! it is not a constant (yak-graph Python spec CALL-2). A call with no host, of a rule that sets same
+//! origin, goes to the server the page came from, so it is matched in its own project first (yak-graph
+//! Python spec CALL-3, LNK-2).
 
 #[cfg(test)]
 mod tests;
 
 use super::names::{declares, names_call};
-use super::paths::form;
+use super::paths::{form, hostless};
+use super::routes::methods;
 use super::{End, EndKind, Index};
 use crate::facts::{Argument, Declaration, Site, StringUse, SymbolKind};
 use crate::glob::Glob;
-use crate::hand_off::rules::{Call, Method};
+use crate::hand_off::rules::{Call, Mapped, Method};
 
 /// The call ends the rule makes of the project's facts.
 pub fn ends(index: &Index<'_>, rule: &Call) -> Vec<End> {
@@ -35,20 +41,26 @@ pub fn ends(index: &Index<'_>, rule: &Call) -> Vec<End> {
 
     for file in index.files() {
         for string in &file.strings {
-            let method = match &string.site {
-                Site::Argument(argument) => called(rule, string, argument),
+            let sent: Vec<Method> = match &string.site {
+                Site::Argument(argument) => called(rule, string, argument)
+                    .map_or_else(Vec::new, |(mapped, call)| methods(file, string, call, mapped)),
                 Site::Declared(_) if form(&string.value).is_some() => {
                     held(index, rule, &globs, &file.path, string.within.as_deref())
+                        .into_iter()
+                        .cloned()
+                        .collect()
                 }
-                Site::Attribute { .. } | Site::Assigned(_) | Site::Declared(_) => None,
+                Site::Attribute { .. } | Site::Assigned(_) | Site::Declared(_) => Vec::new(),
             };
+            let same_origin = rule.same_origin && hostless(&string.value);
 
-            if let Some(method) = method {
+            for method in sent {
                 ends.push(End {
                     place: index.place(&file.path, string.within.as_deref(), string.line),
                     kind: EndKind::Call {
-                        method: method.clone(),
+                        method,
                         path: form(&string.value),
+                        same_origin,
                     },
                 });
             }
@@ -58,18 +70,18 @@ pub fn ends(index: &Index<'_>, rule: &Call) -> Vec<End> {
     ends
 }
 
-/// The method of a call's argument the rule says is a path: an argument at the position a call of the rule
-/// names, unless it is the result of a helper call the rule names as a format whose argument at the
-/// format's position is a string; or that argument, when the helper call is passed at such a position
-/// (yak-graph spec RULE-3, RULE-17).
-fn called<'r>(rule: &'r Call, string: &StringUse, argument: &Argument) -> Option<&'r Method> {
-    let mapped = |call: &Argument| {
+/// The call of the rule a call's argument is the path of, and the call it names: an argument at the
+/// position a call of the rule names, unless it is the result of a helper call the rule names as a format
+/// whose argument at the format's position is a string; or that argument, when the helper call is passed at
+/// such a position, with the call it is passed to (yak-graph spec RULE-3, RULE-17).
+fn called<'r, 'a>(rule: &'r Call, string: &'a StringUse, argument: &'a Argument) -> Option<(&'r Mapped, &'a Argument)> {
+    let mapped = |call: &'a Argument| {
         rule.calls
             .iter()
             .find(|mapped| {
                 names_call(&mapped.name, &call.call, call.receiver.as_deref()) && mapped.argument == call.position
             })
-            .map(|mapped| &mapped.method)
+            .map(|mapped| (mapped, call))
     };
     // The helper call's result, when the helper is a format given a string at the format's position.
     let result_of_format = string.helper.as_ref().is_some_and(|helper| {

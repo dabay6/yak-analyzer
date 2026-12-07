@@ -58,6 +58,7 @@ fn writes_each_kind_of_end() {
         kind: EndKind::Call {
             method: Method::Any,
             path: None,
+            same_origin: false,
         },
     };
     let procedure = End {

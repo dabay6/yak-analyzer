@@ -107,6 +107,7 @@ fn counts_the_calls_made_at_run_time_and_the_ends_that_matched_nothing_by_kind()
             end(EndKind::Call {
                 method: Method::Any,
                 path: None,
+                same_origin: false,
             }),
             end(EndKind::ProcedureCall { name: None }),
             end(EndKind::Route {
