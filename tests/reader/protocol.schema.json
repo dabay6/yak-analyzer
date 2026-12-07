@@ -239,7 +239,11 @@
       "description": "The call whose result a call is made on, with its string arguments and its own receiver.",
       "properties": {
         "call": { "$ref": "#/$defs/target" },
-        "strings": { "type": "array", "items": { "$ref": "#/$defs/given" } },
+        "strings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/given" },
+          "description": "The call's string arguments. A positional argument the reader could not read may be left out. Every argument the call gives by name is reported, with a `null` value when the reader could not read it, so a named argument left out is one the call did not give."
+        },
         "outer": { "oneOf": [{ "$ref": "#/$defs/receiver" }, { "type": "null" }] },
         "bound": {
           "$ref": "#/$defs/optionalText",

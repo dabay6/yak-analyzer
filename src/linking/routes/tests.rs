@@ -1169,6 +1169,48 @@ fn a_router_given_no_prefix_takes_its_registrations_prefix_alone() {
     );
 }
 
+#[test]
+fn a_router_given_a_prefix_that_cannot_be_read_maps_no_path() {
+    let app = *bound("fastapi.FastAPI", "app.main.app", None);
+    let mut items = bound("fastapi.APIRouter", "app.items.router", None);
+    items.strings = vec![Given {
+        position: Position::Name("prefix".to_owned()),
+        value: Value::Unknown,
+    }];
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                python(
+                    "app.items.show",
+                    constant("/{id}"),
+                    "get",
+                    &items,
+                    Position::Index(0),
+                    3,
+                ),
+                registered_with("include_router", &app, "prefix", "/items", 8),
+            ],
+            references: vec![registering("app.items.router", "include_router", &app, 8)],
+            ..file("app/main.py")
+        }],
+        ..Facts::default()
+    };
+    let fastapi = json!({
+        "kind": "httpRoute",
+        "calls": [{ "name": "fastapi.APIRouter.get", "method": "GET", "argument": 0 }],
+        "groupCalls": [{ "name": "fastapi.APIRouter", "argument": "prefix" }],
+        "decoratorsOnly": true,
+        "registrations": [{ "name": "include_router", "receiver": 0, "argument": "prefix" }]
+    });
+
+    // A named prefix argument given but not read is reported with an unknown value, as
+    // `APIRouter(prefix=PREFIX)`, so the route's path is unknown rather than its registration's alone.
+    assert_eq!(
+        read(&facts, &fastapi),
+        vec![route("app/main.py", "app.items.show", 3, get(), None)]
+    );
+}
+
 /// A Flask blueprint given no `url_prefix`, with one route.
 fn unprefixed_blueprint(references: Vec<Reference>) -> Facts {
     let items = bound("flask.Blueprint", "app.items.bp", None);
