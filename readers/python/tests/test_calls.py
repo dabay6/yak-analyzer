@@ -90,6 +90,27 @@ class ValueTests(unittest.TestCase):
             [None, None],
         )
 
+    def test_a_name_assigned_through_its_class_inside_a_tuple_for_or_with_target_has_no_value(self):
+        files = {
+            "app/calls.py": (
+                "class Config:\n"
+                "    BASE = '/c'\n"
+                "    ROOT = '/r'\n"
+                "    HOME = '/h'\n"
+                "Config.BASE, other = '/d', 'x'\n"
+                "for Config.ROOT in []: pass\n"
+                "with g() as (Config.HOME, y): pass\n"
+                "send(Config.BASE)\n"
+                "send(Config.ROOT)\n"
+                "send(Config.HOME)\n"
+            )
+        }
+
+        self.assertEqual(
+            [value for value, *_ in argument_uses(files, "app/calls.py", "send")],
+            [None, None, None],
+        )
+
     def test_a_list_of_strings_is_a_use_for_each_element_with_the_arguments_name(self):
         files = {"app.py": "send(methods=['GET', 'POST'])\nsend(methods=['GET', make()])\n"}
 

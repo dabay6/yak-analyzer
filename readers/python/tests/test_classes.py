@@ -110,6 +110,17 @@ class ClassOfTests(unittest.TestCase):
             ],
         )
 
+    def test_attributes_a_method_assigns_through_self_in_a_tuple_target_are_declared_and_resolve(self):
+        source = (
+            "class Pair:\n"  # 3
+            "    def __init__(self, left, right):\n"  # 4
+            "        self.left, self.right = left, right\n"  # 5
+            "    def go(self):\n"  # 6
+            "        return self.left\n"  # 7
+        )
+
+        self.assertEqual(uses(source), [("self.left", "app.jobs.Pair.left", 7)])
+
     def test_a_member_on_no_class_of_a_known_class_is_unresolved_unless_a_base_is_outside(self):
         source = (
             "class Session(requests.Session):\n"  # 3
