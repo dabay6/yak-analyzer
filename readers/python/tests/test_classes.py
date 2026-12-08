@@ -121,6 +121,28 @@ class ClassOfTests(unittest.TestCase):
 
         self.assertEqual(uses(source), [("self.left", "app.jobs.Pair.left", 7)])
 
+    def test_attributes_a_method_assigns_through_self_by_with_for_or_augmented_assignment_are_declared(self):
+        source = (
+            "class Counter:\n"  # 3
+            "    def run(self, items):\n"  # 4
+            "        with items as self.handle:\n"  # 5
+            "            pass\n"  # 6
+            "        for self.item in items:\n"  # 7
+            "            pass\n"  # 8
+            "        self.count += 1\n"  # 9
+            "    def go(self):\n"  # 10
+            "        return self.handle, self.item, self.count\n"  # 11
+        )
+
+        self.assertEqual(
+            [use for use in uses(source) if use[2] == 11],
+            [
+                ("self.handle", "app.jobs.Counter.handle", 11),
+                ("self.item", "app.jobs.Counter.item", 11),
+                ("self.count", "app.jobs.Counter.count", 11),
+            ],
+        )
+
     def test_a_member_on_no_class_of_a_known_class_is_unresolved_unless_a_base_is_outside(self):
         source = (
             "class Session(requests.Session):\n"  # 3

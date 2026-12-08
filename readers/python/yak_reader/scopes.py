@@ -193,7 +193,7 @@ class Binder:
             if isinstance(node.target, ast.Name):
                 scope.spoil(node.target.id, node.lineno, declares=True)
             else:
-                self.expressions([node.target])
+                self.target(node.target, node.lineno, None, None)
         elif isinstance(node, (ast.For, ast.AsyncFor)):
             self.expressions([node.iter])
             self.spoil_all(node.target, node.lineno, declares=True)
