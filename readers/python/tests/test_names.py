@@ -1,6 +1,7 @@
 """What a Python file's names, attributes and imports resolve to, and the relations of its classes (yak-graph
 Python spec PYF-2, PYF-3, PYF-8)."""
 
+import sys
 import unittest
 
 from tests.projects import facts, file_of
@@ -248,6 +249,35 @@ class NameTests(unittest.TestCase):
                 exact("models.Config.BASE", "app.models.Config.BASE", 3),
                 unresolved("models.Config.GONE", 4),
                 unresolved("models.gone", 5),
+            ],
+        )
+
+    @unittest.skipIf(sys.version_info < (3, 12), "type parameters and `type` aliases are Python 3.12 syntax")
+    def test_a_type_parameter_and_a_type_alias_are_bound_where_they_are_used(self):
+        files = {
+            "app.py": (
+                "class Base:\n"
+                "    pass\n"
+                "type Pair[T] = tuple[T, T]\n"
+                "class Box[T: Base](list[T]):\n"
+                "    def get(self) -> T:\n"
+                "        item: T = self[0]\n"
+                "        return item\n"
+                "def first[T, *Ts, **P](items: list[T]) -> T:\n"
+                "    return items[0]\n"
+                "value: Pair[int] = (1, 2)\n"
+            )
+        }
+
+        self.assertEqual(
+            references(files, "app.py"),
+            [
+                {"to": {"name": "tuple", "package": "stdlib"}, "line": 3},
+                exact("Base", "app.Base", 4, "app.Box"),
+                {"within": "app.Box", "to": {"name": "list", "package": "stdlib"}, "line": 4},
+                {"within": "app.first", "to": {"name": "list", "package": "stdlib"}, "line": 8},
+                exact("Pair", "app.Pair", 10),
+                {"to": {"name": "int", "package": "stdlib"}, "line": 10},
             ],
         )
 

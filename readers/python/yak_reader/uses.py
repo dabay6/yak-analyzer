@@ -28,7 +28,7 @@ from .resolve import (
     Sym,
     Value,
 )
-from .scopes import COMPREHENSIONS, FUNCTIONS
+from .scopes import COMPREHENSIONS, FUNCTIONS, TYPE_ALIAS
 from .symbols import Module, Symbol
 from .values import NOT_STRING, Strings
 
@@ -77,6 +77,8 @@ class Uses:
                 self.expression(child, context, within)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             self.imports(node, context, within)
+        elif isinstance(node, TYPE_ALIAS):
+            self.expression(node.value, self.generic(node, context, within), within)
         else:
             for child in ast.iter_child_nodes(node):
                 if isinstance(child, ast.stmt):
@@ -98,7 +100,7 @@ class Uses:
 
     def definition(self, node: ast.stmt, context: Context, within: str | None) -> None:
         """Walks a `def` or a `class`: what it is decorated, given and annotated with in its symbol, then its
-        body in its own scope."""
+        body in its own scope. Its bases and annotations see its type parameters."""
         symbol = self.resolver.index.node_symbols.get(id(node))
         inner = symbol.full if symbol is not None else within
 
@@ -108,12 +110,14 @@ class Uses:
             else:
                 self.expression(decorator, context, inner)
 
+        generic = self.generic(node, context, inner)
+
         if isinstance(node, ast.ClassDef):
             for value in [*node.bases, *(keyword.value for keyword in node.keywords)]:
-                self.expression(value, context, inner)
+                self.expression(value, generic, inner)
 
             if symbol is not None:
-                self.extends(node, symbol.full, context)
+                self.extends(node, symbol.full, generic)
 
                 if node is symbol.nodes[0]:
                     self.overrides(symbol)
@@ -127,12 +131,28 @@ class Uses:
 
             for argument in every:
                 if argument is not None and argument.annotation is not None:
-                    self.expression(argument.annotation, context, inner)
+                    self.expression(argument.annotation, generic, inner)
 
             if node.returns is not None:
-                self.expression(node.returns, context, inner)
+                self.expression(node.returns, generic, inner)
 
         self.body(node.body, Context(self.module, self.module.scopes.of(node)), inner)
+
+    def generic(self, node: ast.AST, context: Context, within: str | None) -> Context:
+        """Where a generic `def`, `class` or `type` alias sees its type parameters, their bounds and defaults
+        walked there; the context given when it has none."""
+        scope = self.module.scopes.generic(node, context.scope)
+
+        if scope is context.scope:
+            return context
+
+        inner = Context(self.module, scope)
+
+        for param in node.type_params:
+            for value in ast.iter_child_nodes(param):
+                self.expression(value, inner, within)
+
+        return inner
 
     def extends(self, node: ast.ClassDef, full: str, context: Context) -> None:
         """A class's relation to each base class of the project (yak-graph Python spec PYF-8)."""

@@ -1,7 +1,8 @@
 """The scopes of a Python file, and the names each binds: which are bound once, and how (yak-graph Python spec,
 the Terms' "bound once").
 
-A scope is a module, a class body, a function or a lambda, or a comprehension. A name is bound once in a scope
+A scope is a module, a class body, a function or a lambda, a comprehension, or the type parameters of a generic
+`def`, `class` or `type` alias (Python 3.12+), which are a function's scope around it. A name is bound once in a scope
 when exactly one binding in it gives the name, counting every branch: one `=` assignment to the plain name
 (an annotated one with a value included), one `def` or `class`, one import, one `with ... as`, or a
 function's parameter. A second binding of any of these kinds, or a `for` or comprehension target,
@@ -16,6 +17,8 @@ from dataclasses import dataclass, field
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+TYPE_ALIAS = getattr(ast, "TypeAlias", ())
+"""A `type X = ...` statement, on Python 3.12+; nothing before."""
 
 
 @dataclass(eq=False)
@@ -115,6 +118,13 @@ class Scopes:
         """The scope a node makes."""
         return self.by_node[id(node)]
 
+    def generic(self, node: ast.AST, scope: Scope) -> Scope:
+        """The scope a generic `def`, `class` or `type` alias's type parameters are bound in, or the scope given
+        when it has none."""
+        params = getattr(node, "type_params", None)
+
+        return self.of(params[0]) if params else scope
+
 
 def scopes_of(tree: ast.Module) -> Scopes:
     """A file's scopes, with the names each binds."""
@@ -145,14 +155,21 @@ class Binder:
         scope = self.scope
 
         if isinstance(node, FUNCTIONS):
-            self.expressions([*node.decorator_list, *defaults(node.args), *annotations_of(node)])
+            self.expressions([*node.decorator_list, *defaults(node.args)])
             scope.bind(node.name, Binding("def", node, node.lineno))
-            self.function(node)
+            generic = self.generic(node)
+            generic.expressions(annotations_of(node))
+            generic.function(node, scope)
         elif isinstance(node, ast.ClassDef):
-            self.expressions([*node.decorator_list, *node.bases, *(keyword.value for keyword in node.keywords)])
+            self.expressions(node.decorator_list)
             scope.bind(node.name, Binding("class", node, node.lineno))
-            inner = self.start(node, "class")
+            generic = self.generic(node)
+            generic.expressions([*node.bases, *(keyword.value for keyword in node.keywords)])
+            inner = generic.start(node, "class")
             Binder(self.scopes, inner).body(node.body)
+        elif isinstance(node, TYPE_ALIAS):
+            scope.bind(node.name.id, Binding("assign", node, node.lineno))
+            self.generic(node).expressions([node.value])
         elif isinstance(node, ast.Assign):
             self.expressions([node.value])
 
@@ -296,8 +313,28 @@ class Binder:
             name = alias.asname or (alias.name if isinstance(node, ast.ImportFrom) else alias.name.split(".")[0])
             self.scope.bind(name, Binding("import", node, node.lineno))
 
-    def function(self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> None:
-        """Starts a function's scope with its parameters, and walks its body."""
+    def generic(self, node: ast.AST) -> "Binder":
+        """The binder for what a generic `def`, `class` or `type` alias sees its type parameters in: a scope of
+        its own that binds them, with their bounds and defaults walked in it; or this one when it has none."""
+        params = getattr(node, "type_params", None)
+
+        if not params:
+            return self
+
+        inner = self.start(params[0], "function")
+
+        for param in params:
+            inner.bind(param.name, Binding("param", param, param.lineno))
+
+        binder = Binder(self.scopes, inner)
+        binder.expressions([value for param in params for value in ast.iter_child_nodes(param)])
+
+        return binder
+
+    def function(self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda, owner: Scope | None = None) -> None:
+        """Starts a function's scope with its parameters, and walks its body; `owner` is the scope the `def` is
+        in, when its type parameters' scope is between them."""
+        owner = owner or self.scope
         inner = self.start(node, "function")
         arguments = node.args
         every = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
@@ -311,8 +348,8 @@ class Binder:
 
         positional = [*arguments.posonlyargs, *arguments.args]
 
-        if self.scope.kind == "class" and not isinstance(node, ast.Lambda):
-            inner.method_of = self.scope
+        if owner.kind == "class" and not isinstance(node, ast.Lambda):
+            inner.method_of = owner
             static = any(decorator_name(decorator) == "staticmethod" for decorator in node.decorator_list)
             inner.first = positional[0].arg if positional and not static else None
 
