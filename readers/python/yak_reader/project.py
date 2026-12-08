@@ -5,7 +5,9 @@ import ast
 
 from .packages import read_packages
 from .source import OUTSIDE, Outside, parse, why
+from .resolve import Resolver
 from .symbols import Index, Module
+from .uses import Uses
 
 
 def read_project(root: str, files: list[str]) -> list[dict]:
@@ -34,15 +36,25 @@ def read_project(root: str, files: list[str]) -> list[dict]:
             said[path] = [{"type": "unparsed", "path": path, "reason": why(error)}]
             del trees[path]
 
+    resolver = Resolver(index, packages.depended)
+
     for path in trees:
         try:
-            said[path] = [file_facts(index, index.modules[path])]
+            said[path] = [file_facts(resolver, index.modules[path])]
         except Exception as error:  # noqa: BLE001 - a failure of any kind is the file's (PYR-4)
             said[path] = [{"type": "unparsed", "path": path, "reason": why(error)}]
 
     return [message for path in files for message in said.pop(path, [])]
 
 
-def file_facts(index: Index, module: Module) -> dict:
+def file_facts(resolver: Resolver, module: Module) -> dict:
     """One Python file's facts: its module, and what it declares, uses and relates."""
-    return {"type": "file", "path": module.path, "declarations": index.declarations(module)}
+    uses = Uses(resolver, module).run()
+
+    return {
+        "type": "file",
+        "path": module.path,
+        "declarations": resolver.index.declarations(module),
+        "references": uses.references,
+        "relations": uses.relations,
+    }

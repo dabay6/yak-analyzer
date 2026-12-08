@@ -18,7 +18,7 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
-@dataclass
+@dataclass(eq=False)
 class Binding:
     """One binding of a name: its kind (`assign`, `def`, `class`, `import`, `with` or `param`), the node that
     gives it, its line, and the value and annotation it gives where it gives them."""
@@ -28,9 +28,11 @@ class Binding:
     line: int
     value: ast.expr | None = None
     annotation: ast.expr | None = None
+    scope: "Scope | None" = None
+    """For an instance attribute, the method's scope that assigns it."""
 
 
-@dataclass
+@dataclass(eq=False)
 class Scope:
     """One scope and the names it binds."""
 
@@ -266,7 +268,7 @@ class Binder:
 
                 if owner is not None and scope.first is not None and target.value.id == scope.first:
                     owner.instance.setdefault(target.attr, []).append(
-                        Binding("assign", target, line, value, annotation)
+                        Binding("assign", target, line, value, annotation, scope)
                     )
         else:
             self.expressions([target])

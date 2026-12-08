@@ -17,9 +17,9 @@ VALUED = ("assign", "with")
 """The binding kinds that give a name a value a module or a class declares."""
 
 
-@dataclass
+@dataclass(eq=False)
 class Symbol:
-    """A symbol a file declares."""
+    """A symbol a file declares; two are the same only when they are one."""
 
     full: str
     name: str
@@ -74,6 +74,10 @@ class Index:
     dotted: dict[str, Module] = field(default_factory=dict)
     """Each module by its dotted name, the first given of a name."""
     symbols: dict[str, Symbol] = field(default_factory=dict)
+    node_symbols: dict[int, Symbol] = field(default_factory=dict)
+    """Each symbol a `def` or `class` gives, by the node."""
+    scope_symbols: dict[int, Symbol] = field(default_factory=dict)
+    """Each class, by its body's scope."""
 
     def add(self, path: str, tree: ast.Module) -> Module:
         """Adds a file's module and its symbols."""
@@ -104,8 +108,12 @@ class Index:
                 symbol.nodes = nodes
                 symbol.scopes = [module.scopes.of(node) for node in nodes]
 
+                for node in nodes:
+                    self.node_symbols[id(node)] = symbol
+
                 if kind == "type":
                     for body in symbol.scopes:
+                        self.scope_symbols[id(body)] = symbol
                         self.declare(module, body, symbol)
 
                     self.attributes(module, symbol)
