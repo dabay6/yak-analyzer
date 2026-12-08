@@ -194,7 +194,7 @@ class Resolver:
 
             outer = outer.parent
 
-        star = self.starred(name, context.module)
+        star = self.starred(name, context.module, bare=True)
 
         if star is not None:
             return star
@@ -507,9 +507,10 @@ class Resolver:
 
         return self.calls[id(scope)]
 
-    def starred(self, name: str, module: Module) -> Found | None:
+    def starred(self, name: str, module: Module, bare: bool = False) -> Found | None:
         """A name a module's `from ... import *` may give: what a module of the project the import names holds
-        of that name, or what a module outside the project may hold."""
+        of that name, or what a module outside the project may hold. `bare` is for a name used on its own, which
+        may also be a built-in's."""
         for node in module.scopes.module.stars:
             if id(node) in self.busy:
                 continue
@@ -522,8 +523,9 @@ class Resolver:
                 self.busy.discard(id(node))
 
             # A module outside the project may hold any name, which is no reason to think it holds a built-in's,
-            # so a later `*` of the project may still give it (yak-graph Python spec PYF-3).
-            if name in BUILTINS and isinstance(found, Ext):
+            # so a later `*` of the project may still give a name used on its own (yak-graph Python spec PYF-3). A
+            # module's attribute never falls back to a built-in, so there the outside module's `*` gives it.
+            if bare and name in BUILTINS and isinstance(found, Ext):
                 continue
 
             if not isinstance(found, Missing):

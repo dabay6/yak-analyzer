@@ -147,6 +147,21 @@ class ImportTests(unittest.TestCase):
 
         self.assertEqual(references(files, "app/views.py")[2:], [exact("len", "app.util.len", 4)])
 
+    def test_a_built_in_s_name_as_a_member_of_a_module_an_outside_star_import_gives_is_not_counted(self):
+        files = {
+            "app/jobs.py": "from app import helpers\nfrom app.helpers import len\n\nhelpers.len\n",
+            "app/helpers.py": "from os import *\n",
+        }
+
+        self.assertEqual(
+            references(files, "app/jobs.py"),
+            [
+                exact("app.helpers", "app.helpers", 1),
+                outside("os.len", "os", "stdlib", 2),
+                outside("os.len", "os", "stdlib", 4),
+            ],
+        )
+
     def test_a_star_import_of_a_module_also_in_the_standard_library_gives_its_names(self):
         files = {
             "app/jobs.py": "from string import *\n\nFailed\nOther\n",
