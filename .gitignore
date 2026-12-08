@@ -13,3 +13,6 @@ node_modules/
 /npm/readers/*/LICENSE
 /npm/readers/*/README.md
 /npm/readers/*/reader/
+
+# Python bytecode, from running the Python reader or its tests
+__pycache__/
