@@ -173,6 +173,28 @@ class CallTests(unittest.TestCase):
         )
 
 
+    def test_a_receivers_call_is_named_from_the_file_it_is_in_whichever_file_reports_it(self):
+        files = {
+            "app/parts.py": (
+                "def make_part(name):\n"
+                "    return name\n"
+                "part = make_part('items')\n"
+                "@part.route('/a')\n"
+                "def one():\n"
+                "    pass\n"
+            ),
+            "app/main.py": "from app.parts import part\n@part.route('/b')\ndef two():\n    pass\n",
+        }
+
+        self.assertEqual(
+            argument_uses(files, "app/parts.py", "route") + argument_uses(files, "app/main.py", "route"),
+            [
+                ("/a", 0, ["make_part"], "app.parts.part", True, 4),
+                ("/b", 0, ["make_part"], "app.parts.part", True, 2),
+            ],
+        )
+
+
 class GetattrTests(unittest.TestCase):
     def test_a_getattr_whose_name_is_not_a_constant_is_unresolved(self):
         files = {"app.py": "NAME = 'save'\ndef run(thing, name):\n    getattr(thing, name)\n    getattr(thing, NAME)\n"}

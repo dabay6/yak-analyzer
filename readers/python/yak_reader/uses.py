@@ -329,13 +329,13 @@ class Uses:
 
             if isinstance(found, Ext):
                 name = found.name
-            elif isinstance(found, Sym) and found.symbol.path != self.module.path:
+            elif isinstance(found, Sym) and found.symbol.path != context.module.path:
                 name = found.symbol.full
         elif isinstance(func, ast.Attribute):
             if self.origin(func.value, context) is not None:
                 name = func.attr
             else:
-                head = written_head(func, context, resolver, self.module.path)
+                head = written_head(func, context, resolver, context.module.path)
                 name = f"{head}.{func.attr}" if head else func.attr
         else:
             return None
