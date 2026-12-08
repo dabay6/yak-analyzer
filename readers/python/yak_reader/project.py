@@ -3,13 +3,15 @@ noted and skipped (yak-graph spec FACT-1, FACT-5; yak-graph Python spec PYR-2, P
 
 import ast
 
+from .packages import read_packages
 from .source import OUTSIDE, Outside, dotted, parse, why
 
 
 def read_project(root: str, files: list[str]) -> list[dict]:
     """The facts of a project's files given, as the reader's messages, in the order the files were given."""
     trees: dict[str, ast.Module] = {}
-    said: dict[str, list[dict]] = {}
+    packages = read_packages(root, files)
+    said: dict[str, list[dict]] = dict(packages.said)
 
     for path in files:
         if not path.lower().endswith(".py"):
