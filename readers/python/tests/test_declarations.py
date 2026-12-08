@@ -7,6 +7,7 @@ import unittest
 
 from tests.projects import facts, file_of
 from yak_reader.scopes import scopes_of
+from yak_reader.symbols import Index
 
 
 def declared(files: dict[str, str], path: str) -> list[tuple]:
@@ -133,6 +134,30 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(
             declared({"a.py": "import os\nfrom x import y\ny = 1\n"}, "a.py"),
             [("module", "a", 1), ("member", "a.y", 2)],
+        )
+
+    def test_a_member_each_body_of_a_class_given_twice_gives_is_one_symbol_at_its_first_line(self):
+        source = (
+            "if flag:\n"  # 1
+            "    class Shape:\n"  # 2
+            "        def area(self):\n"  # 3
+            "            pass\n"  # 4
+            "else:\n"  # 5
+            "    class Shape:\n"  # 6
+            "        def area(self):\n"  # 7
+            "            pass\n"  # 8
+        )
+        index = Index()
+        index.add("a.py", ast.parse(source))
+        symbol = index.symbols["a.Shape.area"]
+        defs = [node for node in ast.walk(index.modules["a.py"].tree) if isinstance(node, ast.FunctionDef)]
+
+        self.assertEqual(symbol.line, 3)
+        self.assertEqual([node.lineno for node in symbol.nodes], [3, 7])
+        self.assertEqual([index.node_symbols[id(node)] for node in defs], [symbol, symbol])
+        self.assertEqual(
+            declared({"a.py": source}, "a.py"),
+            [("module", "a", 1), ("type", "a.Shape", 2), ("member", "a.Shape.area", 3)],
         )
 
 

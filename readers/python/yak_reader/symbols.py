@@ -100,23 +100,35 @@ class Index:
             shaped = [binding for binding in bindings if binding.kind in ("def", "class")]
             valued = [binding for binding in bindings if binding.kind in VALUED] or name in scope.declares
             line = scope.first_line(name)
+            # For a class given more than once in its scope, the symbol an earlier body gives the name, which a
+            # later body's binding of it joins, so it stays one symbol at its first line.
+            existing = owner.members.get(name)
 
             if shaped:
                 kind = "type" if shaped[0].kind == "class" else ("member" if in_class else "function")
                 nodes = [binding.node for binding in shaped if binding.kind == shaped[0].kind]
-                symbol = self.symbol(module, owner, name, kind, line)
-                symbol.nodes = nodes
-                symbol.scopes = [module.scopes.of(node) for node in nodes]
+                scopes = [module.scopes.of(node) for node in nodes]
+
+                if existing is not None and existing.kind == kind:
+                    symbol = existing
+                    symbol.binding = None
+                else:
+                    symbol = self.symbol(module, owner, name, kind, line)
+
+                symbol.nodes = [*symbol.nodes, *nodes]
+                symbol.scopes = [*symbol.scopes, *scopes]
 
                 for node in nodes:
                     self.node_symbols[id(node)] = symbol
 
                 if kind == "type":
-                    for body in symbol.scopes:
+                    for body in scopes:
                         self.scope_symbols[id(body)] = symbol
                         self.declare(module, body, symbol)
 
                     self.attributes(module, symbol)
+            elif valued and existing is not None:
+                existing.binding = None
             elif valued:
                 symbol = self.symbol(module, owner, name, "member", line)
                 symbol.binding = scope.once(name)
