@@ -139,6 +139,14 @@ class ImportTests(unittest.TestCase):
             [{"to": {"name": "len", "package": "stdlib"}, "line": 3}, outside("flask.render", "flask", None, 4)],
         )
 
+    def test_a_built_in_s_name_a_later_star_import_of_the_project_gives_is_the_project_s(self):
+        files = {
+            "app/views.py": "from flask import *\nfrom app.util import *\n\nlen\n",
+            "app/util.py": "def len(items):\n    pass\n",
+        }
+
+        self.assertEqual(references(files, "app/views.py")[2:], [exact("len", "app.util.len", 4)])
+
     def test_a_star_import_of_a_module_also_in_the_standard_library_gives_its_names(self):
         files = {
             "app/jobs.py": "from string import *\n\nFailed\nOther\n",

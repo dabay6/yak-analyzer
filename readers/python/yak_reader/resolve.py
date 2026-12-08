@@ -196,9 +196,7 @@ class Resolver:
 
         star = self.starred(name, context.module)
 
-        # A module outside the project given by `*` may hold any name, which is no reason to think it holds a
-        # built-in's (yak-graph Python spec PYF-3).
-        if star is not None and not (name in BUILTINS and isinstance(star.refers, Ext)):
+        if star is not None:
             return star
 
         if name in BUILTINS:
@@ -522,6 +520,11 @@ class Resolver:
                 found = self.attribute_of(self.module_of(node, module), name)
             finally:
                 self.busy.discard(id(node))
+
+            # A module outside the project may hold any name, which is no reason to think it holds a built-in's,
+            # so a later `*` of the project may still give it (yak-graph Python spec PYF-3).
+            if name in BUILTINS and isinstance(found, Ext):
+                continue
 
             if not isinstance(found, Missing):
                 return Found(found, self.held(found))
