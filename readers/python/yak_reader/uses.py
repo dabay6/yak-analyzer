@@ -18,14 +18,17 @@ from .resolve import (
     Context,
     Ext,
     Folder,
+    Inst,
+    Lit,
     Missing,
     Resolver,
     Several,
+    Super,
     Sym,
     Value,
 )
 from .scopes import COMPREHENSIONS, FUNCTIONS
-from .symbols import Module
+from .symbols import Module, Symbol
 
 
 @dataclass
@@ -99,6 +102,9 @@ class Uses:
 
             if symbol is not None:
                 self.extends(node, symbol.full, context)
+
+                if node is symbol.nodes[0]:
+                    self.overrides(symbol)
         else:
             arguments = node.args
             every = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs, arguments.vararg, arguments.kwarg]
@@ -127,6 +133,22 @@ class Uses:
                 if relation not in self.relations:
                     self.relations.append(relation)
 
+    def overrides(self, cls: Symbol) -> None:
+        """Each method's relation to the method of the same name it overrides, in the nearest class of the
+        project after its own in its method order (yak-graph Python spec PYF-8)."""
+        later = [entry for entry in self.resolver.order(cls)[1:] if isinstance(entry, Symbol)]
+
+        for name, member in cls.members.items():
+            if member.kind != "member" or not member.nodes:
+                continue
+
+            base = next((entry for entry in later if name in entry.members), None)
+
+            if base is not None:
+                self.relations.append(
+                    {"from": member.full, "to": {"name": f"{base.name}.{name}", "full": base.members[name].full}}
+                )
+
     def imports(self, node: ast.Import | ast.ImportFrom, context: Context, within: str | None) -> None:
         """An import's use of each module or symbol it names."""
         if isinstance(node, ast.ImportFrom) and node.module == "__future__":
@@ -152,7 +174,15 @@ class Uses:
 
     def expression(self, node: ast.expr, context: Context, within: str | None) -> None:
         """Walks an expression."""
-        if isinstance(node, (ast.Name, ast.Attribute)):
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, (ast.Name, ast.Attribute)):
+                self.report(self.chain(node.func, context, within, called=True), node.func.lineno, within)
+            else:
+                self.expression(node.func, context, within)
+
+            for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
+                self.expression(argument, context, within)
+        elif isinstance(node, (ast.Name, ast.Attribute)):
             if isinstance(node.ctx, ast.Load):
                 self.report(self.chain(node, context, within), node.lineno, within)
             elif isinstance(node, ast.Attribute):
@@ -188,8 +218,9 @@ class Uses:
                 else:
                     self.parts(child, context, within)
 
-    def chain(self, node: ast.expr, context: Context, within: str | None) -> Resolved:
-        """What a name or an attribute chain resolves to, its parts' references gathered to report first."""
+    def chain(self, node: ast.expr, context: Context, within: str | None, called: bool = False) -> Resolved:
+        """What a name or an attribute chain resolves to, its parts' references gathered to report first;
+        `called` when it is a call's callee."""
         resolver = self.resolver
 
         if isinstance(node, ast.Name):
@@ -209,18 +240,41 @@ class Uses:
             before += self.target(base.refers, base.written, node.lineno, within)
 
         written = f"{base.written}.{node.attr}" if base.written else node.attr
-        refers = self.attribute(base.holds, node.attr)
+        refers = self.attribute(base.holds, node.attr, called, node.value, context)
 
         return Resolved(refers, resolver.held(refers) if refers is not None else UNKNOWN, written, before)
 
-    def attribute(self, base: Value, name: str) -> Value | None:
-        """What an attribute of a value refers to: a module's, a namespace package's, a class's or something
-        outside the project's member; nothing for an attribute of a value the reader cannot follow, or of a
+    def attribute(self, base: Value, name: str, called: bool, receiver: ast.expr, context: Context) -> Value | None:
+        """What an attribute of a value refers to: a module's, a namespace package's, a class's, an instance's
+        or something outside the project's member (yak-graph Python spec PYF-6, PYF-7); for a method called on
+        a value of unknown class, each candidate; nothing for a value the reader cannot follow otherwise, or a
         name already unresolved."""
-        if is_namespace(base):
-            return self.resolver.attribute_of(base, name)
+        resolver = self.resolver
+
+        if is_namespace(base) or isinstance(base, (Inst, Super, Lit, Ext)):
+            found = resolver.attribute_of(base, name)
+            return None if found == UNKNOWN else found
+
+        if called and base == UNKNOWN:
+            names = resolver.candidates(name, self.others(receiver, context, name))
+            return Several(tuple(Sym(resolver.index.symbols[full]) for full in names), False) if names else None
 
         return None
+
+    def others(self, receiver: ast.expr, context: Context, name: str) -> set[str]:
+        """The other methods a function calls on a name bound once in it, which narrow a call's candidates."""
+        if not isinstance(receiver, ast.Name):
+            return set()
+
+        scope = context.scope
+
+        while scope is not None and not scope.binds(receiver.id):
+            scope = scope.parent
+
+        if scope is None or scope.kind != "function" or scope.once(receiver.id) is None:
+            return set()
+
+        return self.resolver.called_on(scope).get(receiver.id, set()) - {name}
 
     def report(self, resolved: Resolved, line: int, within: str | None) -> None:
         """Reports a chain's references: its parts' first, then its own."""

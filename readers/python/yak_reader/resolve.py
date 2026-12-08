@@ -22,6 +22,9 @@ from .symbols import Index, Module, Symbol
 BUILTINS = frozenset(dir(builtins))
 """The names the running Python's `builtins` module holds."""
 
+OBJECT = frozenset(dir(object)) | frozenset(dir(type))
+"""The members every class and its instances have from Python itself, as `__class__` or `mro`."""
+
 STDLIB = frozenset(sys.stdlib_module_names)
 """The running Python's standard library's top-level modules."""
 
@@ -106,12 +109,32 @@ class Local:
     """A function's own name, a parameter or a local, which names no symbol."""
 
 
-Value = Sym | Folder | Ext | Several | Builtin | Lit | Unknown | Missing | Local
+@dataclass(frozen=True)
+class Inst:
+    """An instance of a class of the project (yak-graph Python spec PYF-6)."""
+
+    cls: Symbol
+
+
+@dataclass(frozen=True)
+class Super:
+    """`super()` in a method of a class of the project."""
+
+    cls: Symbol
+
+
+@dataclass(frozen=True)
+class Opened:
+    """A base class the reader cannot follow, which may hold any member."""
+
+
+Value = Sym | Folder | Ext | Several | Builtin | Lit | Unknown | Missing | Local | Inst | Super
 
 UNKNOWN = Unknown()
 LITERAL = Lit()
 MISSING = Missing()
 LOCAL = Local()
+OPEN = Opened()
 
 
 @dataclass(frozen=True)
@@ -139,6 +162,9 @@ class Resolver:
         self.depended = depended
         self.folders: set[str] = set()
         self.busy: set[int] = set()
+        self.orders: dict[int, list] = {}
+        self.calls: dict[int, dict[str, set[str]]] = {}
+        self.types: list[Symbol] | None = None
 
         for path in index.modules:
             parts = path.split("/")[:-1]
@@ -192,7 +218,7 @@ class Resolver:
             return Found(value, self.held(value))
 
         if scope.kind in ("function", "comprehension"):
-            return Found(LOCAL, UNKNOWN)
+            return Found(LOCAL, self.local(name, context))
 
         owner = self.owner(context)
         symbol = owner.members.get(name) if owner is not None else None
@@ -211,19 +237,256 @@ class Resolver:
 
     def held(self, value: Value) -> Value:
         """The value a symbol or what an import names holds: a name bound once holds what its one binding
-        gives, and any other name nothing known."""
-        if isinstance(value, Sym) and value.symbol.kind == "member" and not value.symbol.nodes:
-            binding = value.symbol.binding
+        gives, or what its hint names; an instance attribute what its class's `__init__` binds it to once; and
+        any other name nothing known."""
+        if not isinstance(value, Sym) or value.symbol.kind != "member" or value.symbol.nodes:
+            return value
 
-            if binding is None or binding.value is None:
+        symbol = value.symbol
+        context = self.defining(symbol)
+
+        if symbol.owner.kind == "type":
+            found = self.initialised(symbol)
+
+            if found is not None:
+                return found
+
+        binding = symbol.binding
+
+        if binding is not None and binding.value is not None:
+            return self.typed(binding.value, binding.annotation, context)
+
+        hint = context.scope.annotations.get(symbol.name)
+
+        return self.hinted(hint, context) if hint is not None else UNKNOWN
+
+    def defining(self, symbol: Symbol) -> Context:
+        """Where a symbol is declared: its module's scope, or its class's body."""
+        module = self.index.modules[symbol.path]
+        owner = symbol.owner
+
+        if owner is None or owner.kind == "module":
+            return Context(module, module.scopes.module)
+
+        return Context(module, owner.scopes[0])
+
+    def local(self, name: str, context: Context) -> Value:
+        """The value a function's own name holds (yak-graph Python spec PYF-6): a method's `self` its class's
+        instance, or `cls` its class; a name bound once what its binding gives; else what its hint names."""
+        scope = context.scope
+
+        if name == scope.first and scope.method_of is not None:
+            cls = self.index.scope_symbols.get(id(scope.method_of))
+
+            if cls is not None:
+                return Sym(cls) if is_classmethod(scope.node) else Inst(cls)
+
+        binding = scope.once(name)
+        hint = scope.annotations.get(name)
+
+        if binding is not None and binding.value is not None:
+            return self.typed(binding.value, hint, context)
+
+        return self.hinted(hint, context) if hint is not None else UNKNOWN
+
+    def typed(self, value: ast.expr, hint: ast.expr | None, context: Context) -> Value:
+        """What a name bound to a value holds: the instance of the class it calls, else what its hint names,
+        else the value's own, such as what a function's return hint names."""
+        found = self.evaluate(value, context)
+
+        if hint is None:
+            return found
+
+        if isinstance(value, ast.Call):
+            callee = self.evaluate(value.func, context)
+
+            if isinstance(callee, Sym) and callee.symbol.kind == "type":
+                return found
+
+        hinted = self.hinted(hint, context)
+
+        return found if hinted == UNKNOWN else hinted
+
+    def hinted(self, hint: ast.expr, context: Context) -> Value:
+        """What a type hint names: an instance of a class, written plain, quoted, or as `Optional[...]` or
+        `... | None`; a class outside the project's; or nothing known."""
+        if isinstance(hint, ast.Constant) and isinstance(hint.value, str):
+            try:
+                hint = ast.parse(hint.value.strip(), mode="eval").body
+            except SyntaxError:
                 return UNKNOWN
 
-            module = self.index.modules[value.symbol.path]
-            scope = module.scopes.module if value.symbol.owner.kind == "module" else value.symbol.owner.scopes[0]
+        if isinstance(hint, ast.BinOp) and isinstance(hint.op, ast.BitOr):
+            sides = [side for side in (hint.left, hint.right) if not is_none(side)]
+            return self.hinted(sides[0], context) if len(sides) == 1 else UNKNOWN
 
-            return self.evaluate(binding.value, Context(module, scope))
+        if isinstance(hint, ast.Subscript):
+            outer = self.evaluate(hint.value, context)
+            optional = isinstance(outer, Ext) and outer.name == "typing.Optional"
+            return self.hinted(hint.slice, context) if optional else UNKNOWN
 
-        return value
+        found = self.evaluate(hint, context)
+
+        if isinstance(found, Sym) and found.symbol.kind == "type":
+            return Inst(found.symbol)
+
+        if isinstance(found, Ext) and not found.instance:
+            return Ext(found.name, found.module, found.package, True)
+
+        if isinstance(found, Builtin):
+            return LITERAL
+
+        return UNKNOWN
+
+    def initialised(self, symbol: Symbol) -> Value | None:
+        """What an instance attribute holds when its class's `__init__` binds it once: what its hint names, or
+        what its value is."""
+        module = self.index.modules[symbol.path]
+
+        for body in symbol.owner.scopes:
+            made = [
+                binding
+                for binding in body.instance.get(symbol.name, [])
+                if binding.scope is not None and getattr(binding.scope.node, "name", None) == "__init__"
+            ]
+
+            if len(made) == 1:
+                context = Context(module, made[0].scope)
+                return (
+                    self.typed(made[0].value, made[0].annotation, context)
+                    if made[0].value is not None
+                    else (self.hinted(made[0].annotation, context) if made[0].annotation is not None else UNKNOWN)
+                )
+
+        return None
+
+    def returns(self, symbol: Symbol) -> Value:
+        """What a call of a function or method gives: what its return hint names, or the instance of the one
+        class its every `return` calls (yak-graph Python spec PYF-6)."""
+        node = symbol.nodes[0]
+
+        if node.returns is not None:
+            return self.hinted(node.returns, self.defining(symbol))
+
+        module = self.index.modules[symbol.path]
+        classes = set()
+        count = 0
+
+        for scope in symbol.scopes:
+            for value in scope.returns:
+                count += 1
+
+                if not isinstance(value, ast.Call):
+                    return UNKNOWN
+
+                callee = self.evaluate(value.func, Context(module, scope))
+
+                if not isinstance(callee, Sym) or callee.symbol.kind != "type":
+                    return UNKNOWN
+
+                classes.add(callee.symbol)
+
+        return Inst(classes.pop()) if count and len(classes) == 1 else UNKNOWN
+
+    def order(self, cls: Symbol) -> list:
+        """A class's method order, as Python's C3 works it out: the project's classes, what is outside the
+        project, and `OPEN` for a base the reader cannot follow."""
+        if id(cls) in self.orders:
+            return self.orders[id(cls)]
+
+        self.orders[id(cls)] = [cls]
+        context = self.defining(cls)
+        bases: list = []
+
+        for base in cls.nodes[0].bases:
+            found = self.evaluate(base, context)
+
+            if isinstance(found, Sym) and found.symbol.kind == "type":
+                bases.append(found.symbol)
+            elif isinstance(found, Builtin):
+                if found.name != "object":
+                    bases.append(Ext(found.name, "builtins", "stdlib"))
+            elif isinstance(found, Ext) and not found.instance:
+                bases.append(found)
+            else:
+                bases.append(OPEN)
+
+        orders = [self.order(base) if isinstance(base, Symbol) else [base] for base in bases]
+        self.orders[id(cls)] = [cls, *merged([*orders, bases])]
+
+        return self.orders[id(cls)]
+
+    def lookup(self, cls: Symbol, name: str, skip: int = 0) -> Value:
+        """A class's member of a name, through its method order: the project's first class that has it; else
+        what is outside the project, when a base is; else unresolved (yak-graph Python spec PYF-6)."""
+        order = self.order(cls)[skip:]
+
+        for entry in order:
+            if isinstance(entry, Symbol) and name in entry.members:
+                return Sym(entry.members[name])
+
+        for entry in order:
+            if isinstance(entry, Ext):
+                return Ext(f"{entry.name}.{name}", entry.module, entry.package)
+
+            if entry is OPEN:
+                return UNKNOWN
+
+        if name in OBJECT:
+            return Ext(f"object.{name}", "builtins", "stdlib")
+
+        return MISSING
+
+    def candidates(self, name: str, others: set[str]) -> list[str]:
+        """The full name of each member of a name a call on a value of unknown class may reach: the method of
+        every class of the project that has one, its own or a base's, named once; a class whose method order
+        is all the project's and lacks one of the other methods called on the same name is left out
+        (yak-graph Python spec PYF-7)."""
+        if self.types is None:
+            self.types = [symbol for symbol in self.index.symbols.values() if symbol.kind == "type"]
+
+        found = set()
+
+        for cls in self.types:
+            order = self.order(cls)
+            owner = next((entry for entry in order if isinstance(entry, Symbol) and name in entry.members), None)
+
+            if owner is None:
+                continue
+
+            project = [entry for entry in order if isinstance(entry, Symbol)]
+            closed = len(project) == len(order)
+
+            if closed and not all(any(other in entry.members for entry in project) for other in others):
+                continue
+
+            found.add(owner.members[name].full)
+
+        return sorted(found, key=str.encode)
+
+    def called_on(self, scope: Scope) -> dict[str, set[str]]:
+        """Each name a function calls methods on, with the methods' names."""
+        if id(scope) not in self.calls:
+            found: dict[str, set[str]] = {}
+            pending = list(ast.iter_child_nodes(scope.node))
+
+            while pending:
+                node = pending.pop()
+
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                    continue
+
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    receiver = node.func.value
+
+                    if isinstance(receiver, ast.Name):
+                        found.setdefault(receiver.id, set()).add(node.func.attr)
+
+                pending.extend(ast.iter_child_nodes(node))
+
+            self.calls[id(scope)] = found
+
+        return self.calls[id(scope)]
 
     def starred(self, name: str, module: Module) -> Found | None:
         """A name a module's `from ... import *` may give: the project module's that declares it, or what an
@@ -328,7 +591,10 @@ class Resolver:
     def attribute_of(self, base: Value, name: str) -> Value:
         """What an attribute of a module, a namespace package, a class or something outside the project names."""
         if isinstance(base, Sym):
-            if base.symbol.kind in ("module", "type"):
+            if base.symbol.kind == "type":
+                return self.lookup(base.symbol, name)
+
+            if base.symbol.kind == "module":
                 found = self.member(base.symbol, name)
 
                 if found is None and base.symbol.kind == "module":
@@ -338,6 +604,15 @@ class Resolver:
                 return MISSING if found is None else found
 
             return UNKNOWN
+
+        if isinstance(base, Inst):
+            return self.lookup(base.cls, name)
+
+        if isinstance(base, Super):
+            return self.lookup(base.cls, name, 1)
+
+        if isinstance(base, Lit):
+            return Builtin(name)
 
         if isinstance(base, Folder):
             found = self.at(f"{base.path}/{name}" if base.path else name)
@@ -350,7 +625,7 @@ class Resolver:
         if isinstance(base, Several):
             return self.attribute_of_several(base, name)
 
-        if isinstance(base, (Missing, Lit)):
+        if isinstance(base, Missing):
             return base
 
         return UNKNOWN
@@ -422,7 +697,19 @@ class Resolver:
             return self.held(self.attribute_of(base, node.attr))
 
         if isinstance(node, ast.Call):
-            return self.called(self.evaluate(node.func, context))
+            callee = self.evaluate(node.func, context)
+
+            if callee == Builtin("super") and not node.args:
+                scope = context.scope
+
+                while scope.kind == "comprehension" and scope.parent is not None:
+                    scope = scope.parent
+
+                cls = self.index.scope_symbols.get(id(scope.method_of)) if scope.method_of is not None else None
+
+                return Super(cls) if cls is not None else UNKNOWN
+
+            return self.called(callee)
 
         if isinstance(node, (ast.Constant, ast.JoinedStr, ast.List, ast.Tuple, ast.Dict, ast.Set)):
             return LITERAL
@@ -439,6 +726,12 @@ class Resolver:
 
         if isinstance(callee, Builtin):
             return LITERAL
+
+        if isinstance(callee, Sym) and callee.symbol.kind == "type":
+            return Inst(callee.symbol)
+
+        if isinstance(callee, Sym) and callee.symbol.nodes and callee.symbol.kind in ("function", "member"):
+            return self.returns(callee.symbol)
 
         return UNKNOWN
 
@@ -480,3 +773,42 @@ def several(found: list[Value]) -> Value:
     outside = any(isinstance(value, Ext) or (isinstance(value, Several) and value.outside) for value in found)
 
     return Several(tuple(inside), outside)
+
+
+def merged(orders: list[list]) -> list:
+    """C3's merge of method orders; when they cannot be merged, each entry once in the order first met."""
+    pending = [list(order) for order in orders if order]
+    found: list = []
+
+    while pending:
+        for order in pending:
+            head = order[0]
+
+            if not any(head in other[1:] for other in pending):
+                break
+        else:
+            for order in pending:
+                for entry in order:
+                    if entry not in found:
+                        found.append(entry)
+
+            return found
+
+        found.append(head)
+        pending = [[entry for entry in order if entry != head] for order in pending]
+        pending = [order for order in pending if order]
+
+    return found
+
+
+def is_none(node: ast.expr) -> bool:
+    """Whether an expression is `None`."""
+    return isinstance(node, ast.Constant) and node.value is None
+
+
+def is_classmethod(node: ast.AST) -> bool:
+    """Whether a function is a class method, whose first parameter is its class."""
+    return any(
+        isinstance(decorator, ast.Name) and decorator.id == "classmethod"
+        for decorator in getattr(node, "decorator_list", [])
+    )
