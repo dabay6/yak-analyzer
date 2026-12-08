@@ -187,6 +187,25 @@ class BoundOnceTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertFalse(self.once(source, "x"))
 
+    def test_a_name_only_read_inside_a_tuple_for_or_with_target_stays_once(self):
+        cases = [
+            "x = []\nx[0], x[1] = x[1], x[0]",
+            "x = f()\nx.a, x.b = 1, 2",
+            "x = {}\nfor x['k'] in []: pass",
+            "x = f()\nwith g() as (x.a, y): pass",
+            "x = []\ni = 0\na, *x[i:] = 1, 2",
+        ]
+
+        for source in cases:
+            with self.subTest(source=source):
+                self.assertTrue(self.once(source, "x"))
+
+    def test_an_imported_module_assigned_through_in_a_tuple_target_is_not_declared(self):
+        self.assertEqual(
+            declared({"a.py": "import config\nconfig.a, config.b = 1, 2\n"}, "a.py"),
+            [("module", "a", 1)],
+        )
+
     def test_a_comprehensions_own_target_does_not_spoil_the_modules_name(self):
         self.assertTrue(self.once("x = 1\n[x for x in []]", "x"))
 

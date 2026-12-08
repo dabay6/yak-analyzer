@@ -274,12 +274,17 @@ class Binder:
             self.expressions([target])
 
     def spoil_all(self, target: ast.expr, line: int, declares: bool = False) -> None:
-        """Spoils every plain name in a target, and walks the rest of it."""
-        for inner in ast.walk(target):
-            if isinstance(inner, ast.Name):
-                self.scope.spoil(inner.id, line, declares)
-            elif isinstance(inner, ast.Attribute):
-                self.expressions([inner.value])
+        """Spoils every plain name a target binds, through its tuples, lists and starred parts, and walks the
+        rest of it: an attribute or a subscript binds no name, so the names inside it are only read."""
+        if isinstance(target, ast.Name):
+            self.scope.spoil(target.id, line, declares)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for element in target.elts:
+                self.spoil_all(element, line, declares)
+        elif isinstance(target, ast.Starred):
+            self.spoil_all(target.value, line, declares)
+        else:
+            self.expressions([target])
 
     def imports(self, node: ast.Import | ast.ImportFrom) -> None:
         """Records the names an import binds, and a `from ... import *`."""
