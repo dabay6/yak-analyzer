@@ -4,7 +4,8 @@ noted and skipped (yak-graph spec FACT-1, FACT-5; yak-graph Python spec PYR-2, P
 import ast
 
 from .packages import read_packages
-from .source import OUTSIDE, Outside, dotted, parse, why
+from .source import OUTSIDE, Outside, parse, why
+from .symbols import Index, Module
 
 
 def read_project(root: str, files: list[str]) -> list[dict]:
@@ -24,17 +25,24 @@ def read_project(root: str, files: list[str]) -> list[dict]:
         except Exception as error:  # noqa: BLE001 - a failure of any kind is the file's (PYR-4)
             said[path] = [{"type": "unparsed", "path": path, "reason": why(error)}]
 
-    for path, tree in trees.items():
+    index = Index()
+
+    for path, tree in list(trees.items()):
         try:
-            said[path] = [file_facts(path, tree)]
+            index.add(path, tree)
+        except Exception as error:  # noqa: BLE001 - a failure of any kind is the file's (PYR-4)
+            said[path] = [{"type": "unparsed", "path": path, "reason": why(error)}]
+            del trees[path]
+
+    for path in trees:
+        try:
+            said[path] = [file_facts(index, index.modules[path])]
         except Exception as error:  # noqa: BLE001 - a failure of any kind is the file's (PYR-4)
             said[path] = [{"type": "unparsed", "path": path, "reason": why(error)}]
 
     return [message for path in files for message in said.pop(path, [])]
 
 
-def file_facts(path: str, tree: ast.Module) -> dict:
+def file_facts(index: Index, module: Module) -> dict:
     """One Python file's facts: its module, and what it declares, uses and relates."""
-    declarations = [{"kind": "module", "name": dotted(path), "line": 1}]
-
-    return {"type": "file", "path": path, "declarations": declarations}
+    return {"type": "file", "path": module.path, "declarations": index.declarations(module)}
