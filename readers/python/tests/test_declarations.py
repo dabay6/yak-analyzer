@@ -160,6 +160,28 @@ class DeclarationTests(unittest.TestCase):
             [("module", "a", 1), ("type", "a.Shape", 2), ("member", "a.Shape.area", 3)],
         )
 
+    def test_a_name_the_bodies_of_a_class_given_twice_give_in_different_ways_is_one_symbol_of_the_first(self):
+        source = (
+            "if flag:\n"  # 1
+            "    class Shape:\n"  # 2
+            "        def area(self):\n"  # 3
+            "            pass\n"  # 4
+            "else:\n"  # 5
+            "    class Shape:\n"  # 6
+            "        class area:\n"  # 7
+            "            pass\n"  # 8
+        )
+        index = Index()
+        index.add("a.py", ast.parse(source))
+        symbol = index.symbols["a.Shape.area"]
+
+        self.assertIs(index.symbols["a.Shape"].members["area"], symbol)
+        self.assertEqual((symbol.kind, symbol.line, [node.lineno for node in symbol.nodes]), ("member", 3, [3]))
+        self.assertEqual(
+            declared({"a.py": source}, "a.py"),
+            [("module", "a", 1), ("type", "a.Shape", 2), ("member", "a.Shape.area", 3)],
+        )
+
 
 class BoundOnceTests(unittest.TestCase):
     def once(self, source: str, name: str, function: bool = False) -> bool:

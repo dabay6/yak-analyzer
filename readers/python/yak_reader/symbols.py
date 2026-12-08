@@ -105,15 +105,19 @@ class Index:
             existing = owner.members.get(name)
 
             if shaped:
-                kind = "type" if shaped[0].kind == "class" else ("member" if in_class else "function")
-                nodes = [binding.node for binding in shaped if binding.kind == shaped[0].kind]
-                scopes = [module.scopes.of(node) for node in nodes]
-
-                if existing is not None and existing.kind == kind:
+                if existing is not None:
+                    # The earlier body's way of giving the name stands, as the first binding's does in one body.
                     symbol = existing
                     symbol.binding = None
+                    kind = symbol.kind
+                    shape = "class" if kind == "type" else "def"
                 else:
+                    shape = shaped[0].kind
+                    kind = "type" if shape == "class" else ("member" if in_class else "function")
                     symbol = self.symbol(module, owner, name, kind, line)
+
+                nodes = [binding.node for binding in shaped if binding.kind == shape]
+                scopes = [module.scopes.of(node) for node in nodes]
 
                 symbol.nodes = [*symbol.nodes, *nodes]
                 symbol.scopes = [*symbol.scopes, *scopes]

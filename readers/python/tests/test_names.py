@@ -131,6 +131,14 @@ class ImportTests(unittest.TestCase):
             ],
         )
 
+    def test_a_built_in_used_where_only_an_outside_star_import_could_give_it_is_the_built_in(self):
+        files = {"app/views.py": "from flask import *\n\nlen\nrender\n"}
+
+        self.assertEqual(
+            references(files, "app/views.py")[1:],
+            [{"to": {"name": "len", "package": "stdlib"}, "line": 3}, outside("flask.render", "flask", None, 4)],
+        )
+
     def test_a_star_import_of_a_module_also_in_the_standard_library_gives_its_names(self):
         files = {
             "app/jobs.py": "from string import *\n\nFailed\nOther\n",
@@ -293,6 +301,32 @@ class RelationTests(unittest.TestCase):
             file_of(facts(files), "app/models.py")["relations"],
             [{"from": "app.models.User", "to": {"name": "Base", "full": "app.base.Base"}}],
         )
+
+    def test_a_base_class_given_type_arguments_is_followed(self):
+        files = {
+            "app/repos.py": (
+                "from typing import Generic, TypeVar\n"
+                "\n"
+                'T = TypeVar("T")\n'
+                "\n"
+                "\n"
+                "class Repository(Generic[T]):\n"
+                "    def find(self):\n"
+                "        pass\n"
+                "\n"
+                "\n"
+                "class Users(Repository[int]):\n"
+                "    def load(self):\n"
+                "        self.find()\n"
+            ),
+        }
+        found = file_of(facts(files), "app/repos.py")
+
+        self.assertEqual(
+            found["relations"],
+            [{"from": "app.repos.Users", "to": {"name": "Repository", "full": "app.repos.Repository"}}],
+        )
+        self.assertIn(exact("self.find", "app.repos.Repository.find", 13, "app.repos.Users.load"), found["references"])
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ from .resolve import (
     Super,
     Sym,
     Value,
+    unsubscripted,
 )
 from .scopes import COMPREHENSIONS, FUNCTIONS, TYPE_ALIAS
 from .symbols import Module, Symbol
@@ -156,7 +157,7 @@ class Uses:
 
     def extends(self, node: ast.ClassDef, full: str, context: Context) -> None:
         """A class's relation to each base class of the project (yak-graph Python spec PYF-8)."""
-        for base in node.bases:
+        for base in map(unsubscripted, node.bases):
             value = self.resolver.evaluate(base, context)
 
             if isinstance(value, Sym) and value.symbol.kind == "type":

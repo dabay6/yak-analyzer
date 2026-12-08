@@ -193,7 +193,6 @@ class CallTests(unittest.TestCase):
             ],
         )
 
-
     def test_a_receivers_call_is_named_from_the_file_it_is_in_whichever_file_reports_it(self):
         files = {
             "app/parts.py": (

@@ -196,7 +196,9 @@ class Resolver:
 
         star = self.starred(name, context.module)
 
-        if star is not None:
+        # A module outside the project given by `*` may hold any name, which is no reason to think it holds a
+        # built-in's (yak-graph Python spec PYF-3).
+        if star is not None and not (name in BUILTINS and isinstance(star.refers, Ext)):
             return star
 
         if name in BUILTINS:
@@ -417,7 +419,7 @@ class Resolver:
         context = self.defining(cls)
         bases: list = []
 
-        for base in cls.nodes[0].bases:
+        for base in map(unsubscripted, cls.nodes[0].bases):
             found = self.evaluate(base, context)
 
             if isinstance(found, Sym) and found.symbol.kind == "type":
@@ -833,3 +835,9 @@ def is_classmethod(node: ast.AST) -> bool:
         isinstance(decorator, ast.Name) and decorator.id == "classmethod"
         for decorator in getattr(node, "decorator_list", [])
     )
+
+
+def unsubscripted(base: ast.expr) -> ast.expr:
+    """A base class as its class, without the type arguments it is given (`Repository[User]` is
+    `Repository`)."""
+    return base.value if isinstance(base, ast.Subscript) else base
