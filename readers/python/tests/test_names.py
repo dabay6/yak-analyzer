@@ -130,6 +130,17 @@ class ImportTests(unittest.TestCase):
             ],
         )
 
+    def test_a_star_import_of_a_module_also_in_the_standard_library_gives_its_names(self):
+        files = {
+            "app/jobs.py": "from string import *\n\nFailed\nOther\n",
+            "string.py": "class Failed(Exception):\n    pass\n",
+        }
+
+        self.assertEqual(
+            references(files, "app/jobs.py")[1:],
+            [{"to": {"name": "Failed"}, "line": 3, "candidates": ["string.Failed"]}],
+        )
+
     def test_a_namespace_package_is_no_module_but_holds_modules(self):
         files = {"app.py": "import space\nfrom space import loose\n", "space/loose.py": ""}
 
@@ -204,7 +215,8 @@ class NameTests(unittest.TestCase):
             [
                 {"within": "app.run", "to": {"name": "print", "package": "stdlib"}, "line": 2},
                 {"within": "app.run", "to": {"name": "len", "package": "stdlib"}, "line": 2},
-                unresolved("missing", 2, "app.run"),
+                # A use passed to a call names the call and its position.
+                {**unresolved("missing", 2, "app.run"), "call": {"call": {"name": "print"}, "position": 2}},
             ],
         )
 

@@ -204,6 +204,25 @@ class Resolver:
 
         return Found(MISSING, MISSING)
 
+    def local_scope(self, name: str, context: Context) -> Scope | None:
+        """The function or comprehension scope a name used in a scope is local to, or nothing when it is a
+        module's, a class's or a built-in."""
+        scope = context.scope
+
+        if name in scope.globals:
+            return None
+
+        first = True
+
+        while scope is not None:
+            if (first or scope.kind != "class") and scope.binds(name):
+                return scope if scope.kind in ("function", "comprehension") else None
+
+            first = False
+            scope = scope.parent
+
+        return None
+
     def bound(self, name: str, context: Context) -> Found:
         """What a name a scope binds resolves to. A name only imports give names what they import: one import's
         target, or, for imports in more than one place, each of them as a candidate (yak-graph Python spec
@@ -489,19 +508,21 @@ class Resolver:
         return self.calls[id(scope)]
 
     def starred(self, name: str, module: Module) -> Found | None:
-        """A name a module's `from ... import *` may give: the project module's that declares it, or what an
-        import from outside the project may hold."""
+        """A name a module's `from ... import *` may give: what a module of the project the import names holds
+        of that name, or what a module outside the project may hold."""
         for node in module.scopes.module.stars:
-            found = self.module_of(node, module)
+            if id(node) in self.busy:
+                continue
 
-            if isinstance(found, Sym) and found.symbol.kind == "module":
-                member = self.member(found.symbol, name)
+            self.busy.add(id(node))
 
-                if member is not None:
-                    return Found(member, self.held(member))
-            elif isinstance(found, Ext):
-                outside = self.attribute_of(found, name)
-                return Found(outside, outside)
+            try:
+                found = self.attribute_of(self.module_of(node, module), name)
+            finally:
+                self.busy.discard(id(node))
+
+            if not isinstance(found, Missing):
+                return Found(found, self.held(found))
 
         return None
 

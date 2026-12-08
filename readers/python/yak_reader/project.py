@@ -56,5 +56,6 @@ def file_facts(resolver: Resolver, module: Module) -> dict:
         "path": module.path,
         "declarations": resolver.index.declarations(module),
         "references": uses.references,
+        "strings": uses.strings,
         "relations": uses.relations,
     }
