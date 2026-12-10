@@ -66,6 +66,26 @@
           "jsonpath": "$.version"
         }
       ]
+    },
+    "readers/python": {
+      "release-type": "simple",
+      "package-name": "yak-reader-python",
+      "component": "yak-reader-python",
+      "include-component-in-tag": true,
+      "include-v-in-tag": true,
+      "bump-minor-pre-major": true,
+      "initial-version": "0.1.0",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "yak_reader/__init__.py"
+        },
+        {
+          "type": "json",
+          "path": "/npm/readers/python/package.json",
+          "jsonpath": "$.version"
+        }
+      ]
     }
   }
 }

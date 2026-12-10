@@ -35,13 +35,13 @@ export const PACKAGE_DIRS = [
 
 /**
  * Each release and its packages' folders, in the order they are published: the analyzer's, whose tag is `v` and
- * the version, then each reader's, released on its own with a tag of its assembly's name, `-v` and the version
+ * the version, then each reader's, released on its own with a tag of its component's name, `-v` and the version
  * (spec PUB-2a; yak-graph spec VERS-2).
  */
 export const RELEASES = [
   { dirs: PACKAGE_DIRS, tag: `v${manifest(MAIN_DIR).version}` },
-  ...READERS.map(({ assembly, dir }) => {
-    return { dirs: [dir], tag: `${assembly}-v${manifest(dir).version}` };
+  ...READERS.map(({ component, dir }) => {
+    return { dirs: [dir], tag: `${component}-v${manifest(dir).version}` };
   }),
 ];
 

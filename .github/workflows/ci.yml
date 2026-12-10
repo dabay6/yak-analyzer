@@ -276,8 +276,8 @@ jobs:
           LINES: ${{ needs.publish.outputs.lines }}
 
   # Installs the packages of each release made on this commit by name from npmjs.com on every target, as a user's
-  # npm will, starts a reader with the .NET runtime as the hand-off file does, and reads back their provenance
-  # (spec PUB-9, PUB-15; yak-graph spec VERS-2). It waits up to 15 minutes for npmjs.com to serve the new version
+  # npm will, starts a reader with the .NET runtime or Python as the hand-off file does, and reads back their
+  # provenance (spec PUB-9, PUB-15; yak-graph spec VERS-2; yak-graph Python spec REL-2). It waits up to 15 minutes for npmjs.com to serve the new version
   # (spec WAIT-6). It runs when a release's tag is on this commit and this run published, or every package was
   # already there, so running it again checks again; never when a failed job stopped the publish, since npm answers
   # a version nobody published as it answers one it has not served yet (spec WAIT-6a).
@@ -310,4 +310,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
       - run: node scripts/check-published.mjs

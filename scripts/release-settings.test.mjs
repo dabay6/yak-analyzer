@@ -62,20 +62,26 @@ test("the analyzer's release leaves out the readers' folders, which are released
   );
 });
 
-test("each reader is a release component of its own folder: its tag is its assembly's name and the version, and it bumps the project file and the npm package", () => {
+test("each reader is a release component of its own folder: its tag is its component's name and the version, and it bumps the project file and the npm package", () => {
+  /** How release-please bumps each runtime's project file: a .NET project's `<Version>`, the Python reader's marked line. */
+  const bumps = {
+    dotnet: (path) => ({ path, type: 'xml', xpath: '//Project/PropertyGroup/Version' }),
+    python: (path) => ({ path, type: 'generic' }),
+  };
+
   for (const reader of READERS) {
     const component = JSON.parse(read('release-please-config.json')).packages[reader.folder];
 
     assert.equal(component['release-type'], 'simple');
-    assert.equal(component.component, reader.assembly);
-    assert.equal(component['package-name'], reader.assembly);
+    assert.equal(component.component, reader.component);
+    assert.equal(component['package-name'], reader.component);
     assert.equal(component['include-component-in-tag'], true);
     assert.equal(component['include-v-in-tag'], true);
     assert.equal(component['bump-minor-pre-major'], true);
     // A component release-please has never released starts at 1.0.0 unless it is told otherwise.
     assert.equal(component['initial-version'], '0.1.0');
     assert.deepEqual(component['extra-files'], [
-      { path: reader.project.slice(reader.folder.length + 1), type: 'xml', xpath: '//Project/PropertyGroup/Version' },
+      bumps[reader.runtime](reader.project.slice(reader.folder.length + 1)),
       { jsonpath: '$.version', path: `/${reader.package}/package.json`, type: 'json' },
     ]);
   }

@@ -53,7 +53,7 @@ test("the analyzer's release is published first, then each reader's on its own, 
     RELEASES.map(({ dirs, tag }) => ({ dirs, tag })),
     [
       { dirs: PACKAGE_DIRS, tag: `v${manifest(MAIN_DIR).version}` },
-      ...READERS.map(({ assembly, dir }) => ({ dirs: [dir], tag: `${assembly}-v${manifest(dir).version}` })),
+      ...READERS.map(({ component, dir }) => ({ dirs: [dir], tag: `${component}-v${manifest(dir).version}` })),
     ]
   );
 });

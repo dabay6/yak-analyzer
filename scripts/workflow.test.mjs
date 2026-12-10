@@ -174,11 +174,13 @@ test("the readers are packed once, after a pull request's commits are checked ag
   assert.ok(packing.includes('name: pkg-readers'));
 });
 
-test("the rehearsal and the publishing take the readers' packed files too, and the check of a published reader starts it with .NET", () => {
+test("the rehearsal and the publishing take the readers' packed files too, and the check of a published reader starts it with .NET or Python", () => {
   assert.match(job('rehearse'), /needs: \[pack-main, target, pack-readers\]/u);
   assert.match(job('publish'), /needs: \[release-facts, pack-main, target, pack-readers, rehearse\]/u);
   assert.ok(job('check-published').includes('uses: actions/setup-dotnet@'));
   assert.equal(count('uses: actions/setup-dotnet@'), 3);
+  assert.match(job('check-published'), /uses: actions\/setup-python@\S+ # v\S+\r?\n {8}with:\r?\n {10}python-version: '3\.11'\r?\n/u);
+  assert.equal(count('uses: actions/setup-python@'), 2);
 });
 
 test("each release it published gets the publishing job's line for that release in its notes (spec PUB-13)", () => {
