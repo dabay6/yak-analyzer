@@ -112,6 +112,12 @@
           "items": { "type": "string", "pattern": "^\\.[^/\\\\\\s]+$" },
           "description": "The extensions of the files the reader takes, compared without regard to letter case. No two readers take one, and none takes one the analyzer's own reader takes."
         },
+        "fileNames": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[^/\\\\\\s?\\[*]*(\\*[^/\\\\\\s?\\[*]*)?$", "not": { "enum": ["", "*"] } },
+          "description": "The names of the files the reader takes besides those of its extensions, each exact or with one `*` standing for any characters, compared with a file's last path part without regard to letter case. A file one of them names goes to this reader even when another takes its extension. No two readers' names can name one file, and none can name a file the analyzer's own reader takes. An analyzer whose `interface` lists `fileNames` among its `readerFeatures` reads them."
+        },
         "runtime": {
           "$ref": "#/$defs/text",
           "description": "The runtime the reader needs, as a person names it: `.NET 10 runtime`."
@@ -180,6 +186,20 @@
       "required": ["name", "argument"],
       "additionalProperties": false
     },
+    "mappedCall": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "method": { "$ref": "#/$defs/method", "description": "With a method argument, the method when that argument is absent." },
+        "argument": { "$ref": "#/$defs/argument" },
+        "methodArgument": {
+          "$ref": "#/$defs/argument",
+          "description": "The argument whose string uses are the call's methods: a route's list of methods, or a call's one method. A use of no value means every method."
+        }
+      },
+      "required": ["name", "argument"],
+      "additionalProperties": false
+    },
     "named": {
       "type": "object",
       "properties": {
@@ -211,7 +231,7 @@
       "properties": {
         "pack": { "$ref": "#/$defs/text" },
         "kind": { "const": "httpRoute" },
-        "calls": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
+        "calls": { "type": "array", "items": { "$ref": "#/$defs/mappedCall" } },
         "attributes": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
         "groupTypes": {
           "type": "array",
@@ -243,7 +263,26 @@
             "additionalProperties": false
           }
         },
-        "rootMarkers": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+        "rootMarkers": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "decoratorsOnly": {
+          "type": "boolean",
+          "description": "Only a decorator call makes the rule's routes, never a call in a function's body."
+        },
+        "registrations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "receiver": { "$ref": "#/$defs/argument", "description": "The argument that is the route receiver registered." },
+              "argument": { "$ref": "#/$defs/argument", "description": "The argument that is the prefix." },
+              "replaces": { "type": "boolean", "description": "The prefix replaces the registered receiver's own, as Flask's does; else it goes before it, as FastAPI's does." }
+            },
+            "required": ["name", "receiver", "argument"],
+            "additionalProperties": false
+          },
+          "description": "The calls that register a group call's result on another, giving its routes a prefix."
+        }
       },
       "required": ["pack", "kind"],
       "additionalProperties": false
@@ -267,8 +306,12 @@
             "additionalProperties": false
           }
         },
-        "calls": { "type": "array", "items": { "$ref": "#/$defs/mapped" } },
-        "formats": { "type": "array", "items": { "$ref": "#/$defs/named" } }
+        "calls": { "type": "array", "items": { "$ref": "#/$defs/mappedCall" } },
+        "formats": { "type": "array", "items": { "$ref": "#/$defs/named" } },
+        "sameOrigin": {
+          "type": "boolean",
+          "description": "A call with no host goes to the server the page came from, so it matches its own project's routes first."
+        }
       },
       "required": ["pack", "kind"],
       "additionalProperties": false

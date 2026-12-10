@@ -125,6 +125,7 @@ fn reference(within: &str, to: Target, line: u32) -> Reference {
         to,
         call: None,
         line,
+        candidates: Vec::new(),
     }
 }
 
@@ -149,6 +150,7 @@ fn resolved(name: &str, full: &str) -> Target {
         arity: 0,
         package: None,
         subpath: None,
+        module: None,
     }
 }
 
@@ -161,6 +163,7 @@ fn unresolved(name: &str, package: Option<&str>) -> Target {
         arity: 0,
         package: package.map(str::to_owned),
         subpath: None,
+        module: None,
     }
 }
 
@@ -414,6 +417,7 @@ fn reports_the_strings_each_export_uses() {
         line,
         passed: None,
         helper: None,
+        decorator: false,
     };
 
     assert_eq!(
@@ -459,6 +463,7 @@ fn reports_the_packages_published_and_those_depended_on() {
             file: "package.json".to_owned(),
             line: 2,
             entries: Vec::new(),
+            modules: Vec::new(),
         }]
     );
     assert_eq!(

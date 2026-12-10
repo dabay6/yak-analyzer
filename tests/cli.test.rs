@@ -47,7 +47,7 @@ fn prints_its_interface_version_hand_off_formats_keys_protocols_and_rule_kinds_a
          \"cyclomaticLimit\",\"cognitiveLimit\",\"duplicationMinimum\",\"duplicationMinimumLines\",\
          \"duplicationCopies\",\"duplicationIgnore\",\"duplicationTestCallees\",\"duplicationAccepted\",\
          \"configEntries\",\"scriptCommands\",\"commandFiles\"],\"handOffFormats\":[1,2],\
-         \"interfaceVersion\":1,\"readerProtocols\":[1],\
+         \"interfaceVersion\":1,\"readerFeatures\":[\"fileNames\",\"python\"],\"readerProtocols\":[1],\
          \"ruleKinds\":[\"httpRoute\",\"httpCall\",\"dispatch\",\"procedure\"]}\n"
     );
     assert_eq!(output.stderr, [] as [u8; 0]);

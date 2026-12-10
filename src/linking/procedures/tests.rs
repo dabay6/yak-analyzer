@@ -30,6 +30,7 @@ fn repository() -> Facts {
         to: unresolved("CommandType.StoredProcedure", &["System", "System.Data"]),
         call: None,
         line,
+        candidates: Vec::new(),
     };
     let run = |value: Value, line: u32| {
         string(

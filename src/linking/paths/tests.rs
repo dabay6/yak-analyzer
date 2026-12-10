@@ -1,6 +1,6 @@
 //! Each step of the form both sides of an HTTP link are compared in (yak-graph spec LINK-2, TEST-3).
 
-use super::{Path, Segment, form, joined};
+use super::{Path, Segment, form, hostless, joined, reaches};
 use crate::facts::Value;
 use crate::linking::sample::{constant, template};
 
@@ -99,4 +99,61 @@ fn joins_prefixes_and_a_template_outermost_first() {
         Some(path(&[Some("v1"), Some("items"), None]))
     );
     assert_eq!(joined([&constant("/v1"), &Value::Unknown]), None);
+}
+
+#[test]
+fn a_value_has_no_host_without_a_scheme_a_double_slash_or_a_hole_before_its_first_slash() {
+    for written in [
+        constant("/api/items"),
+        constant("api/items"),
+        template(&[Some("api/items/"), None]),
+    ] {
+        assert!(hostless(&written), "{written:?}");
+    }
+
+    for written in [
+        constant("https://api.example.com/items"),
+        constant("//api.example.com/items"),
+        template(&[None, Some("/items")]),
+        Value::Unknown,
+    ] {
+        assert!(!hostless(&written), "{written:?}");
+    }
+}
+
+#[test]
+fn makes_flasks_placeholders_one_parameter_and_a_path_placeholder_one_that_spans_segments() {
+    for written in ["items/<id>", "items/<int:id>"] {
+        assert_eq!(
+            form(&constant(written)),
+            Some(path(&[Some("items"), None])),
+            "{written}"
+        );
+    }
+
+    for written in ["files/<path:rest>", "files/{rest:path}"] {
+        assert_eq!(
+            form(&constant(written)),
+            Some(Path(vec![Segment::Constant("files".to_owned()), Segment::Spanning])),
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn a_spanning_parameter_reaches_one_or_more_segments_of_a_calls_path() {
+    let reached = |call: &str, route: &str| {
+        reaches(
+            &form(&constant(call)).unwrap_or_else(|| panic!("{call} has a form")),
+            &form(&constant(route)).unwrap_or_else(|| panic!("{route} has a form")),
+        )
+    };
+
+    assert!(reached("files/a", "files/<path:rest>"));
+    assert!(reached("files/a/b", "files/{rest:path}"));
+    assert!(!reached("files", "files/<path:rest>"));
+    assert!(reached("files/a/b/raw", "files/<path:rest>/raw"));
+    assert!(!reached("files/raw", "files/<path:rest>/raw"));
+    assert!(reached("items/{0}", "items/<int:id>"));
+    assert!(!reached("items/7/more", "items/<int:id>"));
 }

@@ -2,8 +2,10 @@
 
 use serde_json::json;
 
-use super::printed;
+use super::{how, printed};
+use crate::impact::How;
 use crate::impact_command::sample::{answer, checkout, report, seen};
+use crate::linking::sample::place;
 use crate::readers::run::Skip;
 use crate::store_reading::{Seen, Unmatched};
 
@@ -77,4 +79,17 @@ fn holds_null_for_a_commit_git_could_not_tell() {
 
     assert_eq!(document["projects"][0]["commit"], json!(null));
     assert_eq!(document["projects"][0]["changed"], json!(null));
+}
+
+#[test]
+fn holds_a_candidates_others_by_their_places() {
+    assert_eq!(
+        how(&How::Candidate {
+            others: vec![place("acme/app", "app/models.py", Some("app.models.B.save"), 8)],
+        }),
+        json!({
+            "kind": "candidate",
+            "others": [{ "project": "acme/app", "file": "app/models.py", "symbol": "app.models.B.save", "line": 8 }],
+        })
+    );
 }

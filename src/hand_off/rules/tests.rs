@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::{
     Argument, Call, Dispatch, Globbed, GroupType, Joins, Kind, Mapped, Marked, Method, Name, Position, Procedure,
-    Refusal, Route, Rule, Source, Token, Valued, read,
+    Refusal, Registration, Route, Rule, Source, Token, Valued, read,
 };
 
 /// The rule written in the test, read as the pack `generic` states it.
@@ -62,17 +62,20 @@ fn reads_a_route_rule_with_each_source_of_templates_and_prefixes() {
                     name: simple("MapGet"),
                     method: get(),
                     argument: Position::Index(0),
+                    method_argument: None,
                 },
                 Mapped {
                     name: simple("Map"),
                     method: Method::Any,
                     argument: Position::Name("pattern".to_owned()),
+                    method_argument: None,
                 },
             ],
             attributes: vec![Mapped {
                 name: simple("HttpGet"),
                 method: get(),
                 argument: Position::Index(0),
+                method_argument: None,
             }],
             group_types: vec![
                 GroupType {
@@ -120,6 +123,7 @@ fn reads_how_a_route_rule_composes_its_attribute_routes() {
                 name: simple("HttpGet"),
                 method: get(),
                 argument: Position::Index(0),
+                method_argument: None,
             }],
             lends: true,
             needs_prefix: true,
@@ -137,6 +141,75 @@ fn reads_how_a_route_rule_composes_its_attribute_routes() {
             ],
             root_markers: vec!["/".to_owned(), "~/".to_owned()],
             ..Route::default()
+        })))
+    );
+}
+
+#[test]
+fn reads_a_python_route_rule_with_its_decorators_registrations_and_methods_argument() {
+    let rule = of(&json!({
+        "kind": "httpRoute",
+        "calls": [{ "name": "flask.Blueprint.route", "method": "GET", "argument": 0, "methodArgument": "methods" }],
+        "groupCalls": [{ "name": "flask.Blueprint", "argument": "url_prefix" }],
+        "decoratorsOnly": true,
+        "registrations": [
+            { "name": "register_blueprint", "receiver": 0, "argument": "url_prefix", "replaces": true },
+            { "name": "include_router", "receiver": 0, "argument": "prefix" }
+        ]
+    }));
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Route(Route {
+            calls: vec![Mapped {
+                name: name(Some("flask.Blueprint"), "route", None),
+                method: get(),
+                argument: Position::Index(0),
+                method_argument: Some(Position::Name("methods".to_owned())),
+            }],
+            group_calls: vec![Argument {
+                name: name(Some("flask"), "Blueprint", None),
+                argument: Position::Name("url_prefix".to_owned()),
+            }],
+            decorators_only: true,
+            registrations: vec![
+                Registration {
+                    name: simple("register_blueprint"),
+                    receiver: Position::Index(0),
+                    argument: Position::Name("url_prefix".to_owned()),
+                    replaces: true,
+                },
+                Registration {
+                    name: simple("include_router"),
+                    receiver: Position::Index(0),
+                    argument: Position::Name("prefix".to_owned()),
+                    replaces: false,
+                },
+            ],
+            ..Route::default()
+        })))
+    );
+}
+
+#[test]
+fn reads_a_call_rule_with_a_method_argument_whose_calls_go_to_the_pages_own_server() {
+    let rule = of(&json!({
+        "kind": "httpCall",
+        "calls": [{ "name": "requests.request", "argument": 1, "methodArgument": 0 }],
+        "sameOrigin": true
+    }));
+
+    assert_eq!(
+        rule,
+        Ok(generic(Kind::Call(Call {
+            calls: vec![Mapped {
+                name: name(Some("requests"), "request", None),
+                method: Method::Any,
+                argument: Position::Index(1),
+                method_argument: Some(Position::Index(0)),
+            }],
+            same_origin: true,
+            ..Call::default()
         })))
     );
 }
@@ -170,8 +243,10 @@ fn reads_a_call_rule_with_each_source_of_paths() {
                 name: simple("fetch"),
                 method: Method::Any,
                 argument: Position::Index(0),
+                method_argument: None,
             }],
             formats: Vec::new(),
+            same_origin: false,
         })))
     );
 }
@@ -194,6 +269,7 @@ fn reads_a_call_rule_with_the_helper_calls_that_build_a_path() {
                 name: name(Some("client"), "get", None),
                 method: get(),
                 argument: Position::Index(0),
+                method_argument: None,
             }],
             formats: vec![
                 Argument {
@@ -205,6 +281,7 @@ fn reads_a_call_rule_with_the_helper_calls_that_build_a_path() {
                     argument: Position::Name("template".to_owned()),
                 },
             ],
+            same_origin: false,
             ..Call::default()
         })))
     );
@@ -246,8 +323,10 @@ fn reads_a_position_written_as_a_whole_number_with_a_fraction_of_zero() {
                 name: simple("fetch"),
                 method: Method::Any,
                 argument: Position::Index(1),
+                method_argument: None,
             }],
             formats: Vec::new(),
+            same_origin: false,
         })))
     );
     assert_eq!(
@@ -379,6 +458,43 @@ fn refuses_a_rule_whose_shape_is_wrong_saying_why() {
         (
             json!({ "kind": "httpRoute", "groupTypes": [{ "implements": "IGroup", "member": "Prefix", "joins": "folder" }] }),
             "in `groupTypes[0]`, `joins` must be `namespace` or `nested`",
+        ),
+        (
+            json!({ "kind": "httpRoute", "registrations": [{ "name": "include_router", "receiver": 0, "argument": "prefix" }] }),
+            "a rule of the kind `httpRoute` names at least one of `calls`, `attributes`, `groupTypes`, \
+             `groupAttributes` and `groupCalls`",
+        ),
+        (
+            json!({ "kind": "httpRoute", "calls": [{ "name": "route", "argument": 0 }], "decoratorsOnly": 1 }),
+            "`decoratorsOnly` must be `true` or `false`",
+        ),
+        (
+            json!({
+                "kind": "httpRoute",
+                "calls": [{ "name": "route", "argument": 0 }],
+                "registrations": [{ "name": "include_router", "argument": "prefix" }]
+            }),
+            "in `registrations[0]`, `receiver` is missing",
+        ),
+        (
+            json!({
+                "kind": "httpRoute",
+                "calls": [{ "name": "route", "argument": 0 }],
+                "registrations": [{ "name": "include_router", "receiver": 0, "argument": "prefix", "replaces": "no" }]
+            }),
+            "in `registrations[0]`, `replaces` must be `true` or `false`",
+        ),
+        (
+            json!({ "kind": "httpRoute", "calls": [{ "name": "route", "argument": 0, "methodArgument": -1 }] }),
+            "in `calls[0]`, `methodArgument` must be an argument's position, from 0, or its name",
+        ),
+        (
+            json!({ "kind": "httpRoute", "attributes": [{ "name": "HttpGet", "argument": 0, "methodArgument": 1 }] }),
+            "in `attributes[0]`, `methodArgument` is not a field of this entry",
+        ),
+        (
+            json!({ "kind": "httpCall", "calls": [{ "name": "fetch", "argument": 0 }], "sameOrigin": "yes" }),
+            "`sameOrigin` must be `true` or `false`",
         ),
         (
             json!({ "kind": "httpCall" }),

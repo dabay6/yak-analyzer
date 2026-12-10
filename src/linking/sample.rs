@@ -25,6 +25,7 @@ pub fn unresolved(name: &str, namespaces: &[&str]) -> Target {
         arity: 0,
         package: None,
         subpath: None,
+        module: None,
     }
 }
 
@@ -117,6 +118,7 @@ pub fn string(within: &str, value: Value, site: Site, line: u32) -> StringUse {
         line,
         passed: None,
         helper: None,
+        decorator: false,
     }
 }
 

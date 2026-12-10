@@ -63,6 +63,7 @@ fn argument(refer: Refer, call: &str, position: u32) -> Refer {
                 arity: 0,
                 package: None,
                 subpath: None,
+                module: None,
             },
             position: Position::Index(position),
             receiver: None,

@@ -19,11 +19,16 @@ use super::{
 };
 use crate::declarations;
 use crate::files::{DECLARATION_ENDINGS, SCRIPT_ENDINGS};
+use crate::packages::PNPM_LIST;
 use crate::stop::Stop;
 
 /// The endings the built-in reader takes besides a script's and a type declaration's, which no reader
 /// entry may name (yak-graph spec HO-2).
 const PAGE_ENDINGS: [&str; 3] = [".vue", ".mdx", ".html"];
+
+/// The file names the built-in reader takes, as a reader entry's file names are written, which no reader
+/// entry's file names may match (yak-graph Python spec HOX-2).
+const BUILT_IN_NAMES: [&str; 4] = ["package.json", "tsconfig*.json", "jsconfig.json", PNPM_LIST];
 
 /// The words for what a reader's files supply, in the order the format lists them (yak-graph spec
 /// LINK-6).
@@ -71,6 +76,9 @@ pub struct Reader {
     pub version: String,
     /// The extensions of the files it takes, in lower case.
     pub extensions: Vec<String>,
+    /// The names of the files it takes besides, each exact or with one `*`, in lower case (yak-graph Python
+    /// spec HOX-1).
+    pub file_names: Vec<String>,
     /// The runtime it needs, as a person names it.
     pub runtime: String,
     /// The kinds of link end its files supply.
@@ -269,6 +277,7 @@ fn readers(fields: &Map<String, Value>) -> Result<Vec<Reader>, String> {
             name: text(reader, "name").map_err(within)?,
             version: text(reader, "version").map_err(within)?,
             extensions: extensions(reader).map_err(within)?,
+            file_names: file_names(reader).map_err(within)?,
             runtime: text(reader, "runtime").map_err(within)?,
             supplies: supplies(reader).map_err(within)?,
             start: start(reader).map_err(within)?,
@@ -310,6 +319,83 @@ fn extensions(reader: &Map<String, Value>) -> Result<Vec<String>, String> {
 /// Whether text is an extension: `.` and a name with no `/`, `\` or white space.
 fn is_extension(text: &str) -> bool {
     text.len() > 1 && text.starts_with('.') && !text.contains(['/', '\\']) && !text.chars().any(char::is_whitespace)
+}
+
+/// A reader's file names, which it may leave out: each a file's name, or one with a `*` in it, kept in
+/// lower case, none twice (yak-graph Python spec HOX-1).
+fn file_names(reader: &Map<String, Value>) -> Result<Vec<String>, String> {
+    let Some(listed) = reader.get("fileNames") else {
+        return Ok(Vec::new());
+    };
+    let listed = listed
+        .as_array()
+        .ok_or_else(|| "`fileNames` must be a list of file names".to_owned())?;
+    let mut names: Vec<String> = Vec::with_capacity(listed.len());
+
+    for (index, name) in listed.iter().enumerate() {
+        let name = name
+            .as_str()
+            .filter(|name| is_file_name(name))
+            .map(str::to_lowercase)
+            .ok_or_else(|| {
+                format!(
+                    "`fileNames[{index}]` must be a file's name with no `/`, `\\`, space, `?` or `[`, and at most \
+                     one `*`"
+                )
+            })?;
+
+        if names.contains(&name) {
+            return Err(format!("`fileNames[{index}]` takes `{name}` a second time"));
+        }
+
+        names.push(name);
+    }
+
+    Ok(names)
+}
+
+/// Whether text is a file name a reader entry may give: not empty and not only a `*`, with no `/`, `\`,
+/// white space, `?` or `[`, and at most one `*`.
+fn is_file_name(text: &str) -> bool {
+    !text.is_empty()
+        && text != "*"
+        && !text.contains(['/', '\\', '?', '['])
+        && !text.chars().any(char::is_whitespace)
+        && text.matches('*').count() <= 1
+}
+
+/// Whether a file's name, in lower case, is one a reader entry's file name gives: the same name, or, for
+/// a name with a `*`, one that starts with what is before it and ends with what is after it (yak-graph
+/// Python spec HOX-1).
+pub fn names_file(given: &str, name: &str) -> bool {
+    match given.split_once('*') {
+        Some((start, end)) => name.len() >= start.len() + end.len() && name.starts_with(start) && name.ends_with(end),
+        None => given == name,
+    }
+}
+
+/// Whether two file names a reader entry gives could both match one file's name, each in lower case: two
+/// exact names that are the same, an exact name the other matches, or two names with a `*` whose starts
+/// agree and whose ends agree, one starting or ending the other (yak-graph Python spec HOX-2).
+fn overlap(one: &str, other: &str) -> bool {
+    match (one.split_once('*'), other.split_once('*')) {
+        (None, None) => one == other,
+        (None, Some(_)) => names_file(other, one),
+        (Some(_), None) => names_file(one, other),
+        (Some((one_start, one_end)), Some((other_start, other_end))) => {
+            (one_start.starts_with(other_start) || other_start.starts_with(one_start))
+                && (one_end.ends_with(other_end) || other_end.ends_with(one_end))
+        }
+    }
+}
+
+/// Whether a file name a reader entry gives could match a file whose name ends with the ending given: an
+/// exact name that ends with it, or a name with a `*` whose end ends with it or ends it.
+fn ends_with(given: &str, ending: &str) -> bool {
+    match given.split_once('*') {
+        Some((_, end)) => end.ends_with(ending) || ending.ends_with(end),
+        None => given.ends_with(ending),
+    }
 }
 
 /// What a reader's files supply, each word once.
@@ -385,8 +471,9 @@ fn start(reader: &Map<String, Value>) -> Result<Start, String> {
     }
 }
 
-/// Refuses two projects with one id, a reader naming an extension the built-in reader takes, and two
-/// readers taking one extension (yak-graph spec HO-2, HO-3).
+/// Refuses two projects with one id, a reader naming an extension or a file name the built-in reader
+/// takes, two readers taking one extension, and two readers' file names that could match one file
+/// (yak-graph spec HO-2, HO-3; yak-graph Python spec HOX-2).
 fn distinct(projects: &[Listed<'_>], readers: &[Reader]) -> Result<(), String> {
     let mut ids = BTreeSet::new();
 
@@ -417,6 +504,40 @@ fn distinct(projects: &[Listed<'_>], readers: &[Reader]) -> Result<(), String> {
                     reader.name
                 ));
             }
+        }
+    }
+
+    let mut named: Vec<(usize, &str, &str)> = Vec::new();
+
+    for (index, reader) in readers.iter().enumerate() {
+        for name in &reader.file_names {
+            let built_in = BUILT_IN_NAMES.iter().any(|built_in| overlap(name, built_in))
+                || SCRIPT_ENDINGS
+                    .iter()
+                    .chain(&DECLARATION_ENDINGS)
+                    .chain(&PAGE_ENDINGS)
+                    .any(|ending| ends_with(name, ending));
+
+            if built_in {
+                return Err(format!(
+                    "the reader `{}` names the file name `{name}`, which can name a file the analyzer's own reader \
+                     takes",
+                    reader.name
+                ));
+            }
+
+            if let Some((_, other, given)) = named
+                .iter()
+                .find(|(entry, _, given)| *entry != index && overlap(name, given))
+            {
+                return Err(format!(
+                    "the readers `{other}` and `{}` name the file names `{given}` and `{name}`, which can name one \
+                     file",
+                    reader.name
+                ));
+            }
+
+            named.push((index, &reader.name, name));
         }
     }
 

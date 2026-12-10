@@ -33,6 +33,7 @@ fn store_api() -> Facts {
                     to: resolved("repository.GetItem", "Acme.Api.Items.ItemRepository.GetItem"),
                     call: None,
                     line: 7,
+                    candidates: Vec::new(),
                 }],
                 strings: vec![string(
                     "Acme.Api.Items.Endpoints.Map",
@@ -173,6 +174,7 @@ fn cut_at(affected: u32, unknown: u32) -> Answer {
             kind: EndKind::Call {
                 method: Method::Any,
                 path: None,
+                same_origin: false,
             },
         }))
         .collect(),

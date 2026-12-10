@@ -97,6 +97,7 @@ fn entry(command: &[&str]) -> store::Reader {
         name: "csharp".to_owned(),
         version: "1.0.0".to_owned(),
         extensions: vec![".cs".to_owned()],
+        file_names: Vec::new(),
         runtime: ".NET 10 runtime".to_owned(),
         supplies: vec![Supply::Route, Supply::Package],
         start: Start::Command {
@@ -201,6 +202,7 @@ fn reads_each_project_in_one_session_and_shuts_it_down_after_the_last() {
                 file: "Api.csproj".to_owned(),
                 line: 4,
                 entries: Vec::new(),
+                modules: Vec::new(),
             }],
             dependencies: Vec::new(),
             unparsed: vec![Unparsed {
@@ -443,6 +445,30 @@ fn refuses_a_reader_whose_hello_does_not_match_its_entry() {
         Outcome::Skipped(format!(
             "the reader `csharp` cannot be used: it says it is `csharp` 2.0.0, and the hand-off file names `csharp` \
              1.0.0; {UPDATE}"
+        ))
+    );
+}
+
+#[test]
+fn refuses_a_reader_that_does_not_read_a_file_name_its_entry_gives_it() {
+    let entry = store::Reader {
+        file_names: vec!["pyproject.toml".to_owned(), "requirements*.txt".to_owned()],
+        ..entry(&["csharp-reader"])
+    };
+    let (session, _) = played(|reader| {
+        reader.hear();
+        reader.say(
+            r#"{"type":"hello","protocols":[1],"name":"csharp","version":"1.0.0","extensions":[".cs"],"fileNames":["PyProject.toml"]}"#,
+        );
+        reader.hear_to_the_end();
+    });
+    let mut reader = external(&entry, session, Limits::STANDARD);
+
+    assert_eq!(
+        ask(&mut reader, &["src/Items.cs"]),
+        Outcome::Skipped(format!(
+            "the reader `csharp` cannot be used: it does not read `requirements*.txt`, which the hand-off file \
+             gives it; {UPDATE}"
         ))
     );
 }

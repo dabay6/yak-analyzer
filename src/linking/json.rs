@@ -38,7 +38,7 @@ pub fn end(end: &End) -> Value {
             "method": method_text(method),
             "path": path.as_ref().map(path_text),
         }),
-        EndKind::Call { method, path } => json!({
+        EndKind::Call { method, path, .. } => json!({
             "place": at,
             "kind": "call",
             "method": method_text(method),
@@ -119,13 +119,14 @@ pub fn unmatched(unmatched: &Unmatched) -> Value {
     })
 }
 
-/// A path's text: its segments joined by `/`, a parameter written `{}`.
+/// A path's text: its segments joined by `/`, a parameter written `{}` and one that spans segments `{*}`.
 pub fn path_text(path: &Path) -> String {
     path.0
         .iter()
         .map(|segment| match segment {
             Segment::Constant(text) => text.as_str(),
             Segment::Parameter => "{}",
+            Segment::Spanning => "{*}",
         })
         .collect::<Vec<_>>()
         .join("/")
@@ -149,5 +150,6 @@ pub const fn ecosystem_text(ecosystem: Ecosystem) -> &'static str {
     match ecosystem {
         Ecosystem::Npm => "npm",
         Ecosystem::NuGet => "nuget",
+        Ecosystem::Python => "python",
     }
 }

@@ -17,6 +17,7 @@ fn reference(to: Target) -> Reference {
         to,
         call: None,
         line: 1,
+        candidates: Vec::new(),
     }
 }
 
@@ -72,12 +73,41 @@ fn counts_the_uses_resolved_neither_to_a_name_nor_to_a_package() {
 }
 
 #[test]
+fn counts_no_python_use_of_a_module_outside_the_project_nor_one_with_several_candidates() {
+    let mut outside = unresolved_target("yaml.safe_load", &[]);
+
+    outside.module = Some("yaml".to_owned());
+
+    let mut guessed = reference(unresolved_target("save", &[]));
+
+    guessed.candidates = vec!["app.models.Item.save".to_owned()];
+
+    let mut views = file("app/views.py");
+
+    views.references = vec![
+        reference(outside),
+        guessed,
+        reference(unresolved_target("missing", &[])),
+    ];
+
+    let facts = Facts {
+        files: vec![views],
+        ..Facts::default()
+    };
+
+    // A name used in a module that nothing gives should have been the project's (yak-graph Python spec
+    // PYF-7).
+    assert_eq!(unresolved(&facts), 1);
+}
+
+#[test]
 fn counts_the_calls_made_at_run_time_and_the_ends_that_matched_nothing_by_kind() {
     let graph = Graph {
         ends: vec![
             end(EndKind::Call {
                 method: Method::Any,
                 path: None,
+                same_origin: false,
             }),
             end(EndKind::ProcedureCall { name: None }),
             end(EndKind::Route {

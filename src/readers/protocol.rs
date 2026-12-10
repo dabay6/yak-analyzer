@@ -54,6 +54,8 @@ pub struct Hello {
     pub version: String,
     /// The extensions it reads, as it writes them.
     pub extensions: Vec<String>,
+    /// The names of the files it reads besides, as it writes them (yak-graph Python spec HOX-2a).
+    pub file_names: Vec<String>,
 }
 
 /// The analyzer's `hello`, which gives the protocol version it speaks.
@@ -110,6 +112,7 @@ fn reader_hello(fields: &Map<String, Json>) -> Result<Hello, String> {
         name: text(fields, "name")?,
         version: text(fields, "version")?,
         extensions: texts(fields, "extensions")?,
+        file_names: texts(fields, "fileNames")?,
     })
 }
 
@@ -149,6 +152,7 @@ fn published(fields: &Map<String, Json>) -> Result<Published, String> {
         file: text(fields, "file")?,
         line: line(fields)?,
         entries: Vec::new(),
+        modules: texts(fields, "modules")?,
     })
 }
 
@@ -171,7 +175,13 @@ fn declaration(fields: &Map<String, Json>) -> Result<Declaration, String> {
         Some("procedure") => SymbolKind::Procedure,
         Some("object") => SymbolKind::Object,
         Some("export") => SymbolKind::Export,
-        _ => return Err("`kind` must be `type`, `member`, `procedure`, `object` or `export`".to_owned()),
+        Some("module") => SymbolKind::Module,
+        Some("function") => SymbolKind::Function,
+        _ => {
+            return Err(
+                "`kind` must be `type`, `member`, `procedure`, `object`, `export`, `module` or `function`".to_owned(),
+            );
+        }
     };
 
     Ok(Declaration {
@@ -191,6 +201,7 @@ fn reference(fields: &Map<String, Json>) -> Result<Reference, String> {
         to: nested(fields, "to", target)?,
         call: optional(fields, "call", argument)?,
         line: line(fields)?,
+        candidates: texts(fields, "candidates")?,
     })
 }
 
@@ -203,6 +214,7 @@ fn target(fields: &Map<String, Json>) -> Result<Target, String> {
         arity: count(fields, "arity")?,
         package: optional_text(fields, "package")?,
         subpath: None,
+        module: optional_text(fields, "module")?,
     })
 }
 
@@ -221,6 +233,7 @@ fn receiver(fields: &Map<String, Json>) -> Result<Receiver, String> {
         call: nested(fields, "call", target)?,
         strings: each(fields, "strings", given)?,
         outer: optional(fields, "outer", receiver)?.map(Box::new),
+        bound: optional_text(fields, "bound")?,
     })
 }
 
@@ -241,7 +254,22 @@ fn string_use(fields: &Map<String, Json>) -> Result<StringUse, String> {
         line: line(fields)?,
         passed: passed(fields)?,
         helper: optional(fields, "helper", helper)?,
+        decorator: decorator(fields)?,
     })
+}
+
+/// Whether the call a string is an argument of is a decorator, which an argument site may say (yak-graph
+/// Python spec PYF-9).
+fn decorator(fields: &Map<String, Json>) -> Result<bool, String> {
+    match fields
+        .get("site")
+        .and_then(|site| site.get("argument"))
+        .and_then(|argument| argument.get("decorator"))
+    {
+        None => Ok(false),
+        Some(Json::Bool(decorator)) => Ok(*decorator),
+        Some(_) => Err("in `site`, in `argument`, `decorator` must be true or false".to_owned()),
+    }
 }
 
 /// The call the helper call a string is an argument of is passed to, which an argument site may name
@@ -343,7 +371,8 @@ fn ecosystem(fields: &Map<String, Json>) -> Result<Ecosystem, String> {
     match fields.get("ecosystem").and_then(Json::as_str) {
         Some("npm") => Ok(Ecosystem::Npm),
         Some("nuget") => Ok(Ecosystem::NuGet),
-        _ => Err("`ecosystem` must be `npm` or `nuget`".to_owned()),
+        Some("python") => Ok(Ecosystem::Python),
+        _ => Err("`ecosystem` must be `npm`, `nuget` or `python`".to_owned()),
     }
 }
 

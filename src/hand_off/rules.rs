@@ -18,9 +18,10 @@ pub const KINDS: [&str; 4] = ["httpRoute", "httpCall", "dispatch", "procedure"];
 /// The lists a route rule may name, of which it names at least one (yak-graph spec RULE-2).
 const ROUTE_LISTS: [&str; 5] = ["calls", "attributes", "groupTypes", "groupAttributes", "groupCalls"];
 
-/// The fields of a route rule: its lists, and how its attribute routes are composed (yak-graph spec RULE-2,
-/// RULE-15).
-const ROUTE_FIELDS: [&str; 9] = [
+/// The fields of a route rule: its lists, how its attribute routes are composed, whether only decorators
+/// make its routes, and the calls that register a group (yak-graph spec RULE-2, RULE-15; yak-graph Python
+/// spec RT-2, RT-3).
+const ROUTE_FIELDS: [&str; 11] = [
     "calls",
     "attributes",
     "groupTypes",
@@ -30,14 +31,16 @@ const ROUTE_FIELDS: [&str; 9] = [
     "needsPrefix",
     "tokens",
     "rootMarkers",
+    "decoratorsOnly",
+    "registrations",
 ];
 
 /// The lists a call rule may name, of which it names at least one (yak-graph spec RULE-3).
 const CALL_LISTS: [&str; 4] = ["exports", "types", "files", "calls"];
 
-/// The fields of a call rule: its lists, and the helper calls that build a path (yak-graph spec RULE-3,
-/// RULE-17).
-const CALL_FIELDS: [&str; 5] = ["exports", "types", "files", "calls", "formats"];
+/// The fields of a call rule: its lists, the helper calls that build a path, and whether its calls go to
+/// the page's own server (yak-graph spec RULE-3, RULE-17; yak-graph Python spec CALL-3).
+const CALL_FIELDS: [&str; 6] = ["exports", "types", "files", "calls", "formats", "sameOrigin"];
 
 /// The fields of a dispatch rule (yak-graph spec RULE-4).
 const DISPATCH_FIELDS: [&str; 4] = ["handler", "message", "sends", "handles"];
@@ -90,6 +93,27 @@ pub struct Route {
     pub tokens: Vec<Token>,
     /// The texts at a template's start that make its route start from the root (yak-graph spec RULE-14).
     pub root_markers: Vec<String>,
+    /// Whether only a decorator call makes the rule's routes, never a call in a function's body
+    /// (yak-graph Python spec RT-2).
+    pub decorators_only: bool,
+    /// The calls that register a group call's result on another, with a prefix (yak-graph Python spec
+    /// RT-3).
+    pub registrations: Vec<Registration>,
+}
+
+/// A call that registers a route receiver on another, with a prefix, as Flask's `register_blueprint` and
+/// `FastAPI`'s `include_router` (yak-graph Python spec RT-3).
+#[derive(Debug, PartialEq)]
+pub struct Registration {
+    /// The call's name.
+    pub name: Name,
+    /// The argument that is the receiver registered.
+    pub receiver: Position,
+    /// The argument that is the prefix.
+    pub argument: Position,
+    /// Whether the prefix replaces the registered receiver's own, as Flask's does, rather than going before
+    /// it, as `FastAPI`'s does.
+    pub replaces: bool,
 }
 
 /// Which string uses are request paths (yak-graph spec RULE-3).
@@ -106,6 +130,9 @@ pub struct Call {
     /// Helper calls whose argument at a position is the path of the call they are passed to (yak-graph spec
     /// RULE-17).
     pub formats: Vec<Argument>,
+    /// Whether a call with no host goes to the server the page came from, as a browser's `fetch` does
+    /// (yak-graph Python spec CALL-3).
+    pub same_origin: bool,
 }
 
 /// A mediator's handler type, and how its messages are sent and handled (yak-graph spec RULE-4).
@@ -138,10 +165,13 @@ pub struct Procedure {
 pub struct Mapped {
     /// The call's or attribute's name.
     pub name: Name,
-    /// The HTTP method it means.
+    /// The HTTP method it means; with a method argument, the method when that argument is absent.
     pub method: Method,
     /// Which of its arguments.
     pub argument: Position,
+    /// For a call, the argument whose string uses are its methods, where the rule names one (yak-graph
+    /// Python spec RT-4, CALL-2).
+    pub method_argument: Option<Position>,
 }
 
 /// A call or attribute whose argument is a prefix or a procedure's name.
@@ -346,7 +376,7 @@ pub fn read(pack: &str, rule: &Map<String, Value>) -> Result<Rule, Refusal> {
 /// RULE-15).
 fn route(rule: &Map<String, Value>) -> Result<Route, String> {
     let route = Route {
-        calls: entries(rule, "calls", mapped)?,
+        calls: entries(rule, "calls", mapped_call)?,
         attributes: entries(rule, "attributes", mapped)?,
         group_types: entries(rule, "groupTypes", group_type)?,
         group_attributes: entries(rule, "groupAttributes", argument)?,
@@ -355,6 +385,8 @@ fn route(rule: &Map<String, Value>) -> Result<Route, String> {
         needs_prefix: flag(rule, "needsPrefix")?,
         tokens: entries(rule, "tokens", token)?,
         root_markers: filled(rule, "rootMarkers")?,
+        decorators_only: flag(rule, "decoratorsOnly")?,
+        registrations: entries(rule, "registrations", registration)?,
     };
     let names_no_list = route.calls.is_empty()
         && route.attributes.is_empty()
@@ -375,8 +407,9 @@ fn call(rule: &Map<String, Value>) -> Result<Call, String> {
         exports: entries(rule, "exports", valued)?,
         types: entries(rule, "types", valued)?,
         files: entries(rule, "files", globbed)?,
-        calls: entries(rule, "calls", mapped)?,
+        calls: entries(rule, "calls", mapped_call)?,
         formats: entries(rule, "formats", argument)?,
+        same_origin: flag(rule, "sameOrigin")?,
     };
     let names_no_list =
         call.exports.is_empty() && call.types.is_empty() && call.files.is_empty() && call.calls.is_empty();
@@ -501,7 +534,7 @@ fn entries<T>(
         .collect()
 }
 
-/// A call or attribute whose argument is a template or a path.
+/// An attribute whose argument is a template or a path.
 fn mapped(entry: &Map<String, Value>) -> Result<Mapped, String> {
     only_in(entry, &["name", "method", "argument"])?;
 
@@ -509,6 +542,36 @@ fn mapped(entry: &Map<String, Value>) -> Result<Mapped, String> {
         name: name_of(entry, "name")?,
         method: method(entry)?,
         argument: position(entry)?,
+        method_argument: None,
+    })
+}
+
+/// A call whose argument is a template or a path, with the argument that gives its methods where it names
+/// one (yak-graph Python spec RT-4, CALL-2).
+fn mapped_call(entry: &Map<String, Value>) -> Result<Mapped, String> {
+    only_in(entry, &["name", "method", "argument", "methodArgument"])?;
+
+    Ok(Mapped {
+        name: name_of(entry, "name")?,
+        method: method(entry)?,
+        argument: position(entry)?,
+        method_argument: entry
+            .contains_key("methodArgument")
+            .then(|| position_in(entry, "methodArgument"))
+            .transpose()?,
+    })
+}
+
+/// A call that registers a route receiver, with its receiver's and its prefix's arguments and how the
+/// prefix joins the receiver's own (yak-graph Python spec RT-3).
+fn registration(entry: &Map<String, Value>) -> Result<Registration, String> {
+    only_in(entry, &["name", "receiver", "argument", "replaces"])?;
+
+    Ok(Registration {
+        name: name_of(entry, "name")?,
+        receiver: position_in(entry, "receiver")?,
+        argument: position(entry)?,
+        replaces: flag(entry, "replaces")?,
     })
 }
 
@@ -650,9 +713,12 @@ fn method(entry: &Map<String, Value>) -> Result<Method, String> {
 
 /// Which argument an entry means: a position from 0, or a name.
 fn position(entry: &Map<String, Value>) -> Result<Position, String> {
-    let written = entry
-        .get("argument")
-        .ok_or_else(|| "`argument` is missing".to_owned())?;
+    position_in(entry, "argument")
+}
+
+/// Which argument a field of an entry means: a position from 0, or a name.
+fn position_in(entry: &Map<String, Value>, field: &str) -> Result<Position, String> {
+    let written = entry.get(field).ok_or_else(|| format!("`{field}` is missing"))?;
 
     whole(written)
         .map(Position::Index)
@@ -662,7 +728,7 @@ fn position(entry: &Map<String, Value>) -> Result<Position, String> {
                 .filter(|text| is_identifier(text))
                 .map(|text| Position::Name(text.to_owned()))
         })
-        .ok_or_else(|| "`argument` must be an argument's position, from 0, or its name".to_owned())
+        .ok_or_else(|| format!("`{field}` must be an argument's position, from 0, or its name"))
 }
 
 /// A whole number from 0 that fits in 32 bits, written as JSON Schema's `integer` allows: `0` or `0.0`.

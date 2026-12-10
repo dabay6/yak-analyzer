@@ -54,6 +54,7 @@ pub fn answer(affected: bool, cut: bool) -> Answer {
                     kind: EndKind::Call {
                         method: Method::Any,
                         path: None,
+                        same_origin: false,
                     },
                 },
                 unknown: vec!["acme/api".to_owned()],

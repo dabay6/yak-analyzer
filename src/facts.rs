@@ -60,7 +60,8 @@ pub struct File {
     pub relations: Vec<Relation>,
 }
 
-/// A symbol a file declares.
+/// A symbol a file declares. A Python module is named by its dotted name, and a symbol at its top level
+/// has that name as its namespace (yak-graph Python spec PYF-1a).
 #[derive(Debug, PartialEq)]
 pub struct Declaration {
     /// What kind of symbol it is.
@@ -101,6 +102,10 @@ pub enum SymbolKind {
     Object,
     /// A script's export.
     Export,
+    /// A Python module, which is its file (yak-graph Python spec PYF-1a).
+    Module,
+    /// A Python function at a module's top level (yak-graph Python spec PYF-1a).
+    Function,
 }
 
 /// A use of a symbol.
@@ -114,6 +119,9 @@ pub struct Reference {
     pub call: Option<Argument>,
     /// The line it is on.
     pub line: u32,
+    /// When the reader could not pin the symbol down to one, the full name of each symbol of the project
+    /// it may be, sorted: such a use is always ambiguous, even with one left (yak-graph Python spec PYF-7).
+    pub candidates: Vec<String>,
 }
 
 /// A symbol as a use names it, resolved where the reader could resolve it (yak-graph spec FACT-3).
@@ -135,6 +143,11 @@ pub struct Target {
     /// With a package, the entry point of it the use's import names, as a `package.json`'s `exports`
     /// writes it: `.` for the package itself, `./utils` for its subpath `utils` (yak-graph spec LINK-4).
     pub subpath: Option<String>,
+    /// For a use outside the project reached through a Python import, the module the import names, by its
+    /// dotted name, as `shared.models`; the name is then the use's full dotted name as imported, as
+    /// `shared.models.Foo.save`, the module and the path within it. Such a use is never unresolved
+    /// (yak-graph Python spec PYF-3, PKG-4).
+    pub module: Option<String>,
 }
 
 /// The call a string or a reference is an argument of.
@@ -159,6 +172,9 @@ pub struct Receiver {
     pub strings: Vec<Given>,
     /// The call whose result this one is made on, in turn.
     pub outer: Option<Box<Receiver>>,
+    /// When the call's result is bound to a name that is bound once, the full name of the symbol that name
+    /// is, as a Python module's `bp` (yak-graph Python spec PYF-5).
+    pub bound: Option<String>,
 }
 
 /// A string argument of a receiver's call.
@@ -187,6 +203,9 @@ pub struct StringUse {
     /// When it is a helper call's result, a value known only at run time, that helper call (yak-graph spec
     /// FACT-13).
     pub helper: Option<Helper>,
+    /// Whether the call it is an argument of is a decorator, as Python's `@bp.route("/x")` (yak-graph
+    /// Python spec PYF-9).
+    pub decorator: bool,
 }
 
 /// A helper call whose result is a call's argument (yak-graph spec FACT-13).
@@ -271,6 +290,9 @@ pub struct Published {
     /// The source files each of its entry points leads to, where the reader can tell (yak-graph spec
     /// LINK-4).
     pub entries: Vec<Entry>,
+    /// For a Python package, its top-level modules, each by its path from the root: a folder holding a
+    /// package, or a module's `.py` file, sorted (yak-graph Python spec PKG-1).
+    pub modules: Vec<String>,
 }
 
 /// An entry point of a published package, the source files it leads to, and the export that declares
@@ -312,4 +334,6 @@ pub enum Ecosystem {
     Npm,
     /// `NuGet`'s, named in a `.csproj`.
     NuGet,
+    /// Python's, named in a `pyproject.toml` or a requirements file (yak-graph Python spec PKG-3).
+    Python,
 }

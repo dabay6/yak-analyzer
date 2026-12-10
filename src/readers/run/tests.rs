@@ -111,6 +111,7 @@ fn entry(name: &str, extensions: &[&str], supplies: &[Supply]) -> store::Reader 
         name: name.to_owned(),
         version: "1.0.0".to_owned(),
         extensions: extensions.iter().map(|extension| (*extension).to_owned()).collect(),
+        file_names: Vec::new(),
         runtime: ".NET 10 runtime".to_owned(),
         supplies: supplies.to_vec(),
         start: Start::Command {
@@ -275,6 +276,55 @@ fn skips_a_project_whole_when_git_cannot_list_its_files() {
         }]
     );
     assert!(built_in.asked.is_empty() && sql.asked.is_empty());
+}
+
+#[test]
+fn gives_a_file_a_readers_file_names_name_to_that_reader_before_any_that_takes_its_extension() {
+    let api = Repository::new(
+        "takes-names",
+        &[
+            ("pyproject.toml", "[project]\nname = \"api\"\n"),
+            ("requirements.txt", "flask\n"),
+            ("deploy/Requirements-Dev.TXT", "pytest\n"),
+            ("Cargo.toml", "[package]\n"),
+            ("notes.txt", "notes"),
+            ("app.py", "print('api')\n"),
+        ],
+    );
+    let python = store::Reader {
+        file_names: vec!["pyproject.toml".to_owned(), "requirements*.txt".to_owned()],
+        ..entry("python", &[".py"], &[])
+    };
+    let store = store(
+        vec![project("acme/api", api.0.clone())],
+        vec![entry("text", &[".txt", ".toml"], &[]), python],
+    );
+    let mut built_in = Fake::new(nothing);
+    let mut readers: Vec<Fake> = (0..2).map(|_| Fake::new(nothing)).collect();
+
+    {
+        let mut asked: Vec<&mut dyn Reader> = readers.iter_mut().map(|reader| reader as &mut dyn Reader).collect();
+
+        read_with(&store, &mut built_in, &mut asked);
+    }
+
+    // A name is compared letter case aside, and wins over an extension another entry takes (yak-graph
+    // Python spec HOX-1).
+    assert_eq!(
+        readers.iter().map(|reader| reader.asked.clone()).collect::<Vec<_>>(),
+        [
+            vec![asked("acme/api", &["Cargo.toml", "notes.txt"])],
+            vec![asked(
+                "acme/api",
+                &[
+                    "app.py",
+                    "deploy/Requirements-Dev.TXT",
+                    "pyproject.toml",
+                    "requirements.txt"
+                ]
+            )],
+        ]
+    );
 }
 
 #[test]

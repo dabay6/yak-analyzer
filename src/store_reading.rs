@@ -150,14 +150,20 @@ impl Seen<'_> {
     }
 }
 
-/// How many uses of a symbol the readers could not resolve: neither to a symbol's full name nor to a
-/// package (yak-graph spec IMP-5, CS-2).
+/// How many uses of a symbol the readers could not resolve: neither to a symbol's full name, to a package,
+/// to a module outside the project, nor to several symbols of the project (yak-graph spec IMP-5, CS-2;
+/// yak-graph Python spec PYF-3, PYF-7).
 pub fn unresolved(facts: &Facts) -> usize {
     facts
         .files
         .iter()
         .flat_map(|file| &file.references)
-        .filter(|reference| reference.to.full.is_none() && reference.to.package.is_none())
+        .filter(|reference| {
+            reference.to.full.is_none()
+                && reference.to.package.is_none()
+                && reference.to.module.is_none()
+                && reference.candidates.is_empty()
+        })
         .count()
 }
 

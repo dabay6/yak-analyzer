@@ -3,7 +3,9 @@
 use serde_json::{Value as Json, json};
 
 use super::ends;
-use crate::facts::{Argument, Declaration, Facts, File, Given, Receiver, Relation, Site, StringUse, SymbolKind, Value};
+use crate::facts::{
+    Argument, Declaration, Facts, File, Given, Receiver, Reference, Relation, Site, StringUse, SymbolKind, Value,
+};
 use crate::hand_off::rules::{Kind, Method, Position, Route};
 use crate::linking::paths::form;
 use crate::linking::sample::{
@@ -183,6 +185,7 @@ fn on(call: &str, strings: Vec<Given>, outer: Option<Box<Receiver>>) -> Box<Rece
         call: unresolved(call, &[]),
         strings,
         outer,
+        bound: None,
     })
 }
 
@@ -858,5 +861,392 @@ fn each_prefix_attribute_of_a_type_or_a_type_it_extends_is_a_prefix_of_its_own()
             mapped("ItemsController.List", 4, get(), Some("v2/items/all")),
             mapped("PartsController.List", 17, get(), Some("api/Parts")),
         ]
+    );
+}
+
+/// A Python route receiver: a group call's result bound to a module's name, with its prefix argument where
+/// it gives one.
+fn bound(call: &str, name: &str, prefix: Option<(&str, &str)>) -> Box<Receiver> {
+    Box::new(Receiver {
+        call: unresolved(call, &[]),
+        strings: prefix
+            .map(|(position, value)| Given {
+                position: Position::Name(position.to_owned()),
+                value: constant(value),
+            })
+            .into_iter()
+            .collect(),
+        outer: None,
+        bound: Some(name.to_owned()),
+    })
+}
+
+/// A string given to a Python call made on a receiver, in the function given, at the position given, as a
+/// decorator or not.
+fn python(within: &str, value: Value, call: &str, receiver: &Receiver, position: Position, line: u32) -> StringUse {
+    StringUse {
+        decorator: true,
+        ..string(
+            within,
+            value,
+            Site::Argument(Argument {
+                call: unresolved(call, &[]),
+                position,
+                receiver: Some(Box::new(receiver.clone())),
+            }),
+            line,
+        )
+    }
+}
+
+/// A use of a receiver's name as the argument at the position given of a call made on another receiver.
+fn registering(name: &str, call: &str, on: &Receiver, line: u32) -> Reference {
+    Reference {
+        within: None,
+        to: resolved(name.rsplit('.').next().unwrap_or(name), name),
+        call: Some(Argument {
+            call: unresolved(call, &[]),
+            position: Position::Index(0),
+            receiver: Some(Box::new(on.clone())),
+        }),
+        line,
+        candidates: Vec::new(),
+    }
+}
+
+/// A prefix given to a registration call made on a receiver, outside every symbol.
+fn registered_with(call: &str, on: &Receiver, position: &str, value: &str, line: u32) -> StringUse {
+    StringUse {
+        within: None,
+        ..string(
+            "",
+            constant(value),
+            Site::Argument(Argument {
+                call: unresolved(call, &[]),
+                position: Position::Name(position.to_owned()),
+                receiver: Some(Box::new(on.clone())),
+            }),
+            line,
+        )
+    }
+}
+
+/// Flask's routes, as the generic pack states them (yak-graph Python spec OWE-2).
+fn flask() -> Json {
+    json!({
+        "kind": "httpRoute",
+        "calls": [{ "name": "flask.Blueprint.route", "method": "GET", "argument": 0, "methodArgument": "methods" }],
+        "groupCalls": [{ "name": "flask.Blueprint", "argument": "url_prefix" }],
+        "decoratorsOnly": true,
+        "registrations": [{ "name": "register_blueprint", "receiver": 0, "argument": "url_prefix", "replaces": true }]
+    })
+}
+
+#[test]
+fn only_a_decorator_maps_a_route_of_a_rule_of_decorators_only_with_one_end_for_each_method() {
+    let items = bound("flask.Blueprint", "app.items.bp", Some(("url_prefix", "/items")));
+    let route_of = |value: &str, line: u32| {
+        python(
+            "app.items.show",
+            constant(value),
+            "route",
+            &items,
+            Position::Index(0),
+            line,
+        )
+    };
+    let methods = |value: Value, line: u32| {
+        python(
+            "app.items.show",
+            value,
+            "route",
+            &items,
+            Position::Name("methods".to_owned()),
+            line,
+        )
+    };
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                route_of("/all", 3),
+                // A call in a function's body that the rule's name matches maps nothing.
+                StringUse {
+                    decorator: false,
+                    ..route_of("/inline", 4)
+                },
+                route_of("/one", 5),
+                methods(constant("post"), 5),
+                methods(constant("GET"), 5),
+                methods(constant("POST"), 5),
+                route_of("/any", 6),
+                methods(Value::Unknown, 6),
+            ],
+            ..file("app/items.py")
+        }],
+        ..Facts::default()
+    };
+    let python_route =
+        |line: u32, method: Method, path: &str| route("app/items.py", "app.items.show", line, method, Some(path));
+
+    assert_eq!(
+        read(&facts, &flask()),
+        vec![
+            python_route(3, get(), "items/all"),
+            // Each method once, in capitals (yak-graph Python spec RT-4).
+            python_route(5, post(), "items/one"),
+            python_route(5, get(), "items/one"),
+            python_route(6, Method::Any, "items/any"),
+        ]
+    );
+}
+
+#[test]
+fn a_registration_gives_a_receivers_routes_its_prefix_once_for_each_registration() {
+    let app = *bound("flask.Flask", "app.main.app", None);
+    let items = bound("flask.Blueprint", "app.items.bp", Some(("url_prefix", "/items")));
+    let child = bound("flask.Blueprint", "app.items.child", Some(("url_prefix", "/child")));
+    let facts = Facts {
+        files: vec![
+            File {
+                strings: vec![
+                    python(
+                        "app.items.list",
+                        constant("/list"),
+                        "route",
+                        &items,
+                        Position::Index(0),
+                        3,
+                    ),
+                    python(
+                        "app.items.detail",
+                        constant("/detail"),
+                        "route",
+                        &child,
+                        Position::Index(0),
+                        7,
+                    ),
+                ],
+                references: vec![registering("app.items.child", "register_blueprint", &items, 9)],
+                ..file("app/items.py")
+            },
+            File {
+                // The blueprint is registered twice: once with a prefix, which replaces its own, and once
+                // with none, which keeps it.
+                references: vec![
+                    registering("app.items.bp", "register_blueprint", &app, 4),
+                    registering("app.items.bp", "register_blueprint", &app, 5),
+                ],
+                strings: vec![registered_with("register_blueprint", &app, "url_prefix", "/v1", 4)],
+                ..file("app/main.py")
+            },
+        ],
+        ..Facts::default()
+    };
+
+    assert_eq!(
+        read(&facts, &flask()),
+        vec![
+            route("app/items.py", "app.items.list", 3, get(), Some("v1/list")),
+            route("app/items.py", "app.items.list", 3, get(), Some("items/list")),
+            // A blueprint registered on a registered one takes every level, outermost first.
+            route("app/items.py", "app.items.detail", 7, get(), Some("v1/child/detail")),
+            route("app/items.py", "app.items.detail", 7, get(), Some("items/child/detail")),
+        ]
+    );
+}
+
+#[test]
+fn a_registration_that_goes_before_keeps_the_receivers_own_prefix_and_a_circle_ends() {
+    let app = *bound("fastapi.FastAPI", "app.main.app", None);
+    let users = bound("fastapi.APIRouter", "app.users.router", Some(("prefix", "/users")));
+    let one = bound("fastapi.APIRouter", "app.loop.one", Some(("prefix", "/one")));
+    let two = bound("fastapi.APIRouter", "app.loop.two", Some(("prefix", "/two")));
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                python(
+                    "app.users.show",
+                    constant("/{id}"),
+                    "get",
+                    &users,
+                    Position::Index(0),
+                    3,
+                ),
+                python("app.loop.show", constant("/x"), "get", &one, Position::Index(0), 4),
+                registered_with("include_router", &app, "prefix", "/api", 8),
+            ],
+            references: vec![
+                registering("app.users.router", "include_router", &app, 8),
+                // Two routers registered on each other.
+                registering("app.loop.one", "include_router", &two, 9),
+                registering("app.loop.two", "include_router", &one, 10),
+            ],
+            ..file("app/main.py")
+        }],
+        ..Facts::default()
+    };
+    let fastapi = json!({
+        "kind": "httpRoute",
+        "calls": [{ "name": "fastapi.APIRouter.get", "method": "GET", "argument": 0 }],
+        "groupCalls": [{ "name": "fastapi.APIRouter", "argument": "prefix" }],
+        "decoratorsOnly": true,
+        "registrations": [{ "name": "include_router", "receiver": 0, "argument": "prefix" }]
+    });
+
+    assert_eq!(
+        read(&facts, &fastapi),
+        vec![
+            route("app/main.py", "app.users.show", 3, get(), Some("api/users/{id}")),
+            // `one` is registered on `two`, which is registered on `one`: followed once round.
+            route("app/main.py", "app.loop.show", 4, get(), Some("one/two/one/x")),
+        ]
+    );
+}
+
+#[test]
+fn a_receiver_registered_through_a_call_no_rule_names_keeps_its_own_prefix() {
+    let app = *bound("flask.Flask", "app.main.app", None);
+    let items = bound("flask.Blueprint", "app.items.bp", Some(("url_prefix", "/items")));
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                python(
+                    "app.items.list",
+                    constant("/list"),
+                    "route",
+                    &items,
+                    Position::Index(0),
+                    3,
+                ),
+                registered_with("mount", &app, "url_prefix", "/api", 8),
+            ],
+            references: vec![registering("app.items.bp", "mount", &app, 8)],
+            ..file("app/items.py")
+        }],
+        ..Facts::default()
+    };
+
+    assert_eq!(
+        read(&facts, &flask()),
+        vec![route("app/items.py", "app.items.list", 3, get(), Some("items/list"))]
+    );
+}
+
+#[test]
+fn a_router_given_no_prefix_takes_its_registrations_prefix_alone() {
+    let app = *bound("fastapi.FastAPI", "app.main.app", None);
+    let items = bound("fastapi.APIRouter", "app.items.router", None);
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                python(
+                    "app.items.show",
+                    constant("/{id}"),
+                    "get",
+                    &items,
+                    Position::Index(0),
+                    3,
+                ),
+                registered_with("include_router", &app, "prefix", "/items", 8),
+            ],
+            references: vec![registering("app.items.router", "include_router", &app, 8)],
+            ..file("app/main.py")
+        }],
+        ..Facts::default()
+    };
+    let fastapi = json!({
+        "kind": "httpRoute",
+        "calls": [{ "name": "fastapi.APIRouter.get", "method": "GET", "argument": 0 }],
+        "groupCalls": [{ "name": "fastapi.APIRouter", "argument": "prefix" }],
+        "decoratorsOnly": true,
+        "registrations": [{ "name": "include_router", "receiver": 0, "argument": "prefix" }]
+    });
+
+    // A named prefix argument left out is no prefix, not an unknown one (yak-graph Python spec RT-1).
+    assert_eq!(
+        read(&facts, &fastapi),
+        vec![route("app/main.py", "app.items.show", 3, get(), Some("items/{id}"))]
+    );
+}
+
+#[test]
+fn a_router_given_a_prefix_that_cannot_be_read_maps_no_path() {
+    let app = *bound("fastapi.FastAPI", "app.main.app", None);
+    let mut items = bound("fastapi.APIRouter", "app.items.router", None);
+    items.strings = vec![Given {
+        position: Position::Name("prefix".to_owned()),
+        value: Value::Unknown,
+    }];
+    let facts = Facts {
+        files: vec![File {
+            strings: vec![
+                python(
+                    "app.items.show",
+                    constant("/{id}"),
+                    "get",
+                    &items,
+                    Position::Index(0),
+                    3,
+                ),
+                registered_with("include_router", &app, "prefix", "/items", 8),
+            ],
+            references: vec![registering("app.items.router", "include_router", &app, 8)],
+            ..file("app/main.py")
+        }],
+        ..Facts::default()
+    };
+    let fastapi = json!({
+        "kind": "httpRoute",
+        "calls": [{ "name": "fastapi.APIRouter.get", "method": "GET", "argument": 0 }],
+        "groupCalls": [{ "name": "fastapi.APIRouter", "argument": "prefix" }],
+        "decoratorsOnly": true,
+        "registrations": [{ "name": "include_router", "receiver": 0, "argument": "prefix" }]
+    });
+
+    // A named prefix argument given but not read is reported with an unknown value, as
+    // `APIRouter(prefix=PREFIX)`, so the route's path is unknown rather than its registration's alone.
+    assert_eq!(
+        read(&facts, &fastapi),
+        vec![route("app/main.py", "app.items.show", 3, get(), None)]
+    );
+}
+
+/// A Flask blueprint given no `url_prefix`, with one route.
+fn unprefixed_blueprint(references: Vec<Reference>) -> Facts {
+    let items = bound("flask.Blueprint", "app.items.bp", None);
+
+    Facts {
+        files: vec![File {
+            strings: vec![python(
+                "app.items.list",
+                constant("/list"),
+                "route",
+                &items,
+                Position::Index(0),
+                3,
+            )],
+            references,
+            ..file("app/items.py")
+        }],
+        ..Facts::default()
+    }
+}
+
+#[test]
+fn a_blueprint_given_no_prefix_and_registered_with_none_maps_its_template_alone() {
+    let app = *bound("flask.Flask", "app.main.app", None);
+    let facts = unprefixed_blueprint(vec![registering("app.items.bp", "register_blueprint", &app, 8)]);
+
+    assert_eq!(
+        read(&facts, &flask()),
+        vec![route("app/items.py", "app.items.list", 3, get(), Some("list"))]
+    );
+}
+
+#[test]
+fn a_blueprint_given_no_prefix_and_never_registered_maps_its_template_alone() {
+    assert_eq!(
+        read(&unprefixed_blueprint(Vec::new()), &flask()),
+        vec![route("app/items.py", "app.items.list", 3, get(), Some("list"))]
     );
 }
