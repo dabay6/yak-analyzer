@@ -38,31 +38,40 @@ contract is made in the spec first.
 - The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`. `global.json` runs
   their tests on Microsoft.Testing.Platform, and their packages are pinned in
   `readers/dotnet/Directory.Packages.props`.
+- Python 3.11 or later, for the Python reader in `readers/python/` and the Rust tests that start
+  it. It uses the standard library alone, so nothing is installed for it. The Rust tests take the
+  Python that `YAK_TEST_PYTHON` names, else the first of `python3` and `python` on the `PATH` that
+  is 3.11 or later, never the `py` launcher.
 
 `readers/` holds one folder for each runtime a reader is written for. `readers/dotnet/` holds the
 .NET readers: their solution `Readers.slnx`, their shared `Directory.Build.props` and
-`Directory.Packages.props`, the protocol library, each reader's project and their tests. A reader
-written in another language goes in a folder of its own beside it, such as `readers/python/`, with
-its own build and its own tests, so no reader's build reaches another's.
+`Directory.Packages.props`, the protocol library, each reader's project and their tests.
+`readers/python/` holds the Python reader: its main file `main.py`, its package `yak_reader`, and
+its tests. A reader written in another language goes in a folder of its own beside them, with its own
+build and its own tests, so no reader's build reaches another's.
 
 Every dependency in `Cargo.toml` is pinned to one exact version, written with `=`, and
 `Cargo.lock` is committed.
 
 ## The gates
 
-Five commands. All five pass before a change is reviewable.
+Six commands. All six pass before a change is reviewable.
 
 ```bash
 cargo fmt --check
 cargo clippy --release --all-targets --locked -- -D warnings
 dotnet test --solution readers/dotnet/Readers.slnx
+python -m unittest discover -s readers/python/tests -t readers/python
 cargo test --release --locked
 node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"
 ```
 
 `dotnet test` builds the readers and leaves them under `target/readers/`, where the Rust tests
 that start a reader look for them, so it runs before `cargo test`. A Rust test that needs a reader
-and finds none built fails with one line naming that command; it never skips.
+and finds none built fails with one line naming that command; it never skips. The Python reader has
+no build: its tests run from its folder, which `-t readers/python` puts on their import path, and
+the Rust tests start it from there. A Rust test that finds no Python 3.11 or later fails with one
+line naming it and `YAK_TEST_PYTHON`.
 
 CI runs them on all five targets, each on a runner of its own operating system and processor. It
 then packs the npm packages, installs the packed files into a new folder with no registry to
@@ -272,6 +281,13 @@ written into its project file and its package under `npm/readers/`, its own note
 the release pull request, and its own tag, `yak-reader-csharp-v0.1.0` for one. The analyzer's release leaves out
 `readers/` and `npm/readers/`, so a reader's release never moves the analyzer's version.
 
+The Python reader is released the same way, as `@dabay6/yak-reader-python`, from its folder
+`readers/python`, a release component of its own whose first tag is `yak-reader-python-v0.1.0`. Its
+package holds the reader's Python files, started as
+`python -I -S -B -X utf8 <package>/reader/main.py`. release-please writes its version into
+`yak_reader/__init__.py`, on the line it marks, and into its package. It is built from its folder
+alone, so only a commit that changes its package under `npm/readers/` also has to touch its folder.
+
 release-please releases a reader only for the commits that touch its folder. A commit that changes
 what a reader is built from, the protocol library in `readers/dotnet/Protocol`, the readers' shared
 `Directory.Build.props` and `Directory.Packages.props`, or the reader's package under
@@ -281,8 +297,8 @@ readers.
 
 A reader's release is made as the analyzer's is: the merge of the release pull request and the
 approval of the publishing job, which publishes each release whose tag is on the merged commit,
-and nothing else. Five jobs then install each reader published, start it with the .NET runtime and
-read its `hello` back. A reader's first release is the first publish of a new package, so it is made
+and nothing else. Five jobs then install each reader published, start it with the .NET runtime, or
+with Python for the Python reader, and read its `hello` back. A reader's first release is the first publish of a new package, so it is made
 with a token, before npm stops publishing with tokens in January 2027: make an access token that can
 write to `@dabay6`, with "Bypass 2FA" chosen and a life of days, and store it as the secret
 `NPM_TOKEN` of the environment `npm` before approving the job. Afterwards delete the token, on

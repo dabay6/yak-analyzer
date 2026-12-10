@@ -44,6 +44,11 @@ test('it says the analyzer reads other languages through readers, and what it tr
   assert.ok(!readme.includes('The one program it may start is `git`.'));
 });
 
+test('it names Python among the languages a store is read in, through a reader (yak-graph Python spec DOC-1)', () => {
+  assert.ok(readme.includes('in C#, SQL\nand Python as well as TypeScript and JavaScript'));
+  assert.ok(readme.includes('such as the C#, SQL and Python readers in `readers/`'));
+});
+
 test('it opens with the logo, light or dark to match the reader\'s theme, from the synced brand files (brand-assets item)', () => {
   const top = readme.slice(0, readme.indexOf('\n## '));
 
