@@ -1,0 +1,26 @@
+{
+  "name": "@dabay6/yak-reader-python",
+  "version": "0.1.0",
+  "description": "yak-analyzer's reader of Python files, pyproject.toml and requirements files, run on Python 3.11 or later",
+  "keywords": [
+    "yak-analyzer",
+    "yakshaver",
+    "python"
+  ],
+  "homepage": "https://github.com/dabay6/yak-analyzer/tree/main/readers/python#readme",
+  "bugs": {
+    "url": "https://github.com/dabay6/yak-analyzer/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dabay6/yak-analyzer.git",
+    "directory": "npm/readers/python"
+  },
+  "license": "MIT",
+  "files": [
+    "reader"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

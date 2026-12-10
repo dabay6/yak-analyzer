@@ -1,10 +1,12 @@
 /**
  * Installs each release made on this commit by its name and version from npmjs.com into a new folder, as a
  * user's npm will, and reads back what it answers: the analyzer's launcher its version (spec PUB-9), and a
- * reader's build, started with `dotnet` as the hand-off file starts it, its `hello` (yak-graph spec VERS-2). While
+ * reader, started with `dotnet` or Python as the hand-off file starts it, its `hello` (yak-graph spec VERS-2;
+ * yak-graph Python spec REL-2). While
  * npmjs.com has not caught up with the publish, each install is tried again for up to 15 minutes, as
  * `lib/published.mjs` decides (spec WAIT-1 to WAIT-12). It then reads from npmjs.com that each package it installed
- * carries provenance at that version (spec PUB-15). It needs no secret, and the .NET runtime for a reader.
+ * carries provenance at that version (spec PUB-15). It needs no secret, the .NET runtime for a .NET reader, and
+ * Python 3.11 or later, as `python`, for the Python reader.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,6 +31,20 @@ import {
 
 /** The messages a reader is sent: the analyzer's `hello`, then the end of the session (yak-graph spec PROTO-3). */
 const SESSION = '{"type":"hello","protocols":[1]}\n{"type":"shutdown"}\n';
+
+/**
+ * The command that starts an installed reader, as the hand-off file starts it: a .NET reader's assembly with `dotnet`,
+ * and the Python reader's main file with Python's flags (yak-graph Python spec PYR-3).
+ *
+ * @param {(typeof READERS)[number]} reader - The reader.
+ * @param {string} installed - Its installed package's folder.
+ * @returns {[string, string[]]} The program and its arguments.
+ */
+const command = ({ component, runtime }, installed) => {
+  return runtime === 'python'
+    ? ['python', ['-I', '-S', '-B', '-X', 'utf8', join(installed, BUILD, 'main.py')]]
+    : ['dotnet', [join(installed, BUILD, `${component}.dll`)]];
+};
 
 /**
  * Installs a package by its name and version into a new folder, trying again while npmjs.com catches up with the
@@ -157,15 +173,16 @@ if (here.some(({ dirs }) => dirs.includes(MAIN_DIR))) {
   carriesProvenance(platform, version);
 }
 
-for (const { assembly, dir } of READERS) {
-  const { name, version } = manifest(dir);
+for (const reader of READERS) {
+  const { name, version } = manifest(reader.dir);
 
-  if (!here.some(({ dirs }) => dirs.includes(dir))) {
+  if (!here.some(({ dirs }) => dirs.includes(reader.dir))) {
     continue;
   }
 
   const problem = installed(name, version, name, (folder) => {
-    const started = spawnSync('dotnet', [join(folder, 'node_modules', name, BUILD, `${assembly}.dll`)], {
+    const [program, args] = command(reader, join(folder, 'node_modules', name));
+    const started = spawnSync(program, args, {
       encoding: 'utf8',
       input: SESSION,
     });
@@ -186,6 +203,6 @@ for (const { assembly, dir } of READERS) {
     fail(problem);
   }
 
-  console.log(`${name}@${version}, installed from npmjs.com and started with dotnet, answers its hello`);
+  console.log(`${name}@${version}, installed from npmjs.com and started with ${reader.runtime}, answers its hello`);
   carriesProvenance(name, version);
 }

@@ -120,6 +120,31 @@ test('the gates build and test the readers before the Rust tests, and the toolch
   assert.ok(readers < text.indexOf('cargo test --release --locked\n'));
 });
 
+test('the gates and the toolchain name the Python reader and its tests, which run before the Rust tests (yak-graph Python spec DOC-1)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+  const python = text.indexOf('python -m unittest discover -s readers/python/tests -t readers/python\n');
+
+  assert.ok(text.includes('- Python 3.11 or later, for the Python reader in `readers/python/`'));
+  assert.ok(text.includes('`readers/python/` holds the Python reader'));
+  assert.ok(text.includes('Six commands. All six pass'));
+  assert.ok(python > 0);
+  assert.ok(python < text.indexOf('cargo test --release --locked\n'));
+  assert.ok(text.includes('fails with one\nline naming it and `YAK_TEST_PYTHON`.'));
+});
+
+test('the guide says how the Python reader is released and started (yak-graph Python spec REL-1)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '`@dabay6/yak-reader-python`',
+    '`yak-reader-python-v0.1.0`',
+    '`python -I -S -B -X utf8 <package>/reader/main.py`',
+    'or\nwith Python for the Python reader',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
 test('the guide names the store commands and what a store adds to interface version 1 (yak-graph spec CMD-1, CMD-2, VERS-1)', () => {
   const text = guide.replaceAll('\r\n', '\n');
 

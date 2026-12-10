@@ -1,6 +1,6 @@
 /**
- * Stops a pull request with a commit that changes what a reader is built from (the shared protocol library, the
- * readers' shared build settings or the reader's npm package) without touching the reader's own folder: that
+ * Stops a pull request with a commit that changes what a reader is built from (the .NET readers' shared protocol
+ * library and build settings, or the reader's npm package) without touching the reader's own folder: that
  * folder is the reader's release component, and release-please releases a reader only for the commits that touch
  * it (yak-graph spec VERS-2).
  *
@@ -40,9 +40,9 @@ const commits = logged
 /** The commits release-please would release nothing of, for each reader. */
 const found = unreleased(commits);
 
-for (const { assembly, folder, path, sha } of found) {
+for (const { component, folder, path, sha } of found) {
   console.error(
-    `${sha.slice(0, 12)} changes ${path} but not ${folder}/, so release-please would not release ${assembly} for it; touch ${folder}/ in the same commit, such as a line in its README.md on what the change brings`
+    `${sha.slice(0, 12)} changes ${path} but not ${folder}/, so release-please would not release ${component} for it; touch ${folder}/ in the same commit, such as a line in its README.md on what the change brings`
   );
 }
 
