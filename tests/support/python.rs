@@ -48,12 +48,22 @@ fn main_file() -> String {
         .to_owned()
 }
 
+/// The Python reader's version, read from its `VERSION` line rather than written here: release-please bumps that
+/// line, and the analyzer refuses a reader whose hello answers a version other than its entry's.
+fn version() -> &'static str {
+    include_str!("../../readers/python/yak_reader/__init__.py")
+        .lines()
+        .find_map(|line| line.strip_prefix("VERSION = \""))
+        .and_then(|rest| rest.split('"').next())
+        .expect("the reader's package sets VERSION")
+}
+
 /// The entry of the Python reader this repository holds, started as yakshaver starts it (yak-graph Python
 /// spec PYR-3, PYR-6).
 pub fn python() -> Value {
     json!({
         "name": "python",
-        "version": "0.1.0",
+        "version": version(),
         "extensions": [".py"],
         "fileNames": ["pyproject.toml", "requirements*.txt"],
         "runtime": "Python 3.11 or later",
