@@ -140,6 +140,24 @@ test("every target builds and tests the readers, with the .NET SDK, before the R
   assert.ok(readers < cargo, 'the readers are tested before the Rust tests');
 });
 
+test('every target tests the Python reader with Python 3.11, and names that Python to the Rust tests (yak-graph Python spec TST-4)', () => {
+  const target = job('target');
+  const setUp = target.indexOf('uses: actions/setup-python@');
+  const named = target.indexOf('run: echo "YAK_TEST_PYTHON=${SET_UP:-/opt/python/cp311-cp311/bin/python}" >> "$GITHUB_ENV"');
+  const tested = target.indexOf('"$YAK_TEST_PYTHON" -m unittest discover -s readers/python/tests -t readers/python');
+  const cargo = target.indexOf('run: cargo test --release --locked');
+
+  // Windows and macOS set it up; a manylinux image ships its own, which the next step names.
+  assert.match(
+    target,
+    /uses: actions\/setup-python@\S+ # v\S+\r?\n {8}id: python\r?\n {8}if: matrix\.image == ''\r?\n {8}with:\r?\n {10}python-version: '3\.11'\r?\n/u
+  );
+  assert.ok(target.includes('SET_UP: ${{ steps.python.outputs.python-path }}'));
+  assert.ok(setUp >= 0 && setUp < named, 'Python is set up before it is named');
+  assert.ok(named < tested, 'it is named before the Python reader is tested');
+  assert.ok(tested < cargo, 'the Python reader is tested before the Rust tests');
+});
+
 test("the readers are packed once, after a pull request's commits are checked against their release components (yak-graph spec VERS-2)", () => {
   const packing = job('pack-readers');
   const checked = packing.indexOf('run: node scripts/check-reader-commits.mjs "$BASE" "$HEAD"');

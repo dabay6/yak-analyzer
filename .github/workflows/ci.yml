@@ -122,6 +122,20 @@ jobs:
         run: dotnet test --solution readers/dotnet/Readers.slnx
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 'true'
+      # The Python reader's tests, and the Rust tests that start it, need Python 3.11 or later (yak-graph Python spec
+      # TST-4): set up on Windows and macOS, and in the manylinux images the 3.11 each image ships.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        if: matrix.image == ''
+        with:
+          python-version: '3.11'
+      - name: Name the Python the tests start
+        run: echo "YAK_TEST_PYTHON=${SET_UP:-/opt/python/cp311-cp311/bin/python}" >> "$GITHUB_ENV"
+        env:
+          SET_UP: ${{ steps.python.outputs.python-path }}
+      - name: The Python reader's tests
+        run: |
+          "$YAK_TEST_PYTHON" -m unittest discover -s readers/python/tests -t readers/python
       - name: Tests, on the release build that is packed
         run: cargo test --release --locked
       - name: What the binary asks of the system
