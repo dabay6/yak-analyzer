@@ -92,6 +92,10 @@ name = "proof"
 path = "tests/proof.rs"
 
 [[test]]
+name = "python-proof"
+path = "tests/python-proof.rs"
+
+[[test]]
 name = "pieces"
 path = "tests/pieces.rs"
 
