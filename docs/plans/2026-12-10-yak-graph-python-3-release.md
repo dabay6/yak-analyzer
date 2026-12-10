@@ -96,7 +96,7 @@ plan 3 of 3, its own pull request, stacked on plan 2's.
 
 **Implements:** TST-2, TST-3, TST-4
 
-**Test:** `YAK_TEST_PYTHON="$(uv python find 3.11)" cargo test --release --locked --test python-proof`
+**Test:** `uv run --no-project --python 3.11 cargo test --release --locked --test python-proof`
 
 **Files:**
 - Modify: `Cargo.toml`
