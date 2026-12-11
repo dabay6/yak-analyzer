@@ -64,10 +64,9 @@ given to a call all read the same type. The README describes the guess.
   Terms makes it guessable; `Guessed` checks only the outer type's locations, and `LookupSymbols`
   on the constructed type finds the members of `IRepository<T>`. No test pins it; the reviewer
   checks `Guessed`'s pattern reads `IRepository<ExternalDto>` as declared in source.
-- **Nested conditional access, `a?.B?.C`:** `GuessedMember` takes the nearest
-  `ConditionalAccessExpressionSyntax`'s expression as the receiver, which for `.C` is the binding
-  `.B`, not a guessable call, so no guess is made there. No test; the reviewer checks it gives no
-  wrong reference.
+- **Nested conditional access, `a?.B()?.C()`:** Roslyn nests the second conditional access inside the
+  first's `WhenNotNull`, so `GuessedMember` takes the receiver of the conditional access whose
+  `WhenNotNull` holds the binding, not the nearest one. GTEST-2's `Nested` case pins it.
 - **A guessed local in a lambda or a local function:** `GuessedType` follows the local's own
   declaration, wherever it is, with `Model(name)` for its tree. No test of its own.
 - **Speed:** `GuessedMember` runs only when `Bound` finds nothing, and does no lookup unless the
@@ -101,7 +100,7 @@ Four tests, one per GTEST requirement, before the test of a project the reader c
     /// <summary>
     /// A member called on a local from an unseen generic call, as from `GetRequiredService` of a package, links as
     /// the same call through an injected field does; `GetService`'s wrong-arity call keeps the type the compiler
-    /// gives it (GTEST-1).
+    /// gives it (csharp-var-from-generic-call spec GTEST-1).
     /// </summary>
     [Fact]
     public void TypesALocalFromAnUnseenGenericCallsTypeArgumentAsAnInjectedFieldIsTyped()
@@ -116,24 +115,24 @@ Four tests, one per GTEST requirement, before the test of a project the reader c
     }
 
     /// <summary>
-    /// The guess through a chained call, `?.`, a reassigned local and a local from another, to a member an
-    /// interface inherits and to a class's override (GTEST-2).
+    /// The guess through a chained call, `?.` once or twice, a reassigned local and a local from another, to a member
+    /// an interface inherits and to a class's override (csharp-var-from-generic-call spec GTEST-2).
     /// </summary>
     [Fact]
     public void GuessesThroughAChainALocalFollowedOrReassignedAnInheritedMemberAndAnOverride()
     {
         using var project = new Project(
             ("Shop.csproj", Plain),
-            ("Uses.cs", "namespace Shop;\n\npublic interface IReader\n{\n    int Count();\n}\n\npublic interface IRepository : IReader\n{\n    int Get(int id);\n}\n\npublic class Store\n{\n    public virtual int Load() => 0;\n}\n\npublic sealed class Cached : Store\n{\n    public override int Load() => 1;\n}\n\npublic static class Uses\n{\n    public static int Chained(Container services) => services.Resolve<IRepository>().Get(1);\n\n    public static int? Conditional(Container services)\n    {\n        var repository = services.Resolve<IRepository>();\n        return repository?.Get(2);\n    }\n\n    public static int Reassigned(Container services, Container other)\n    {\n        var repository = services.Resolve<IRepository>();\n        repository = other.Resolve<IRepository>();\n        return repository.Get(3);\n    }\n\n    public static int Followed(Container services)\n    {\n        var first = services.Resolve<IRepository>();\n        var second = first;\n        return second.Get(4);\n    }\n\n    public static int Inherited(Container services) => services.Resolve<IRepository>().Count();\n\n    public static int Overrides(Container services) => services.Resolve<Cached>().Load();\n}\n"));
+            ("Uses.cs", "namespace Shop;\n\npublic interface IReader\n{\n    int Count();\n}\n\npublic interface IRepository : IReader\n{\n    int Get(int id);\n}\n\npublic class Store\n{\n    public virtual int Load() => 0;\n}\n\npublic sealed class Cached : Store\n{\n    public override int Load() => 1;\n}\n\npublic static class Uses\n{\n    public static int Chained(Container services) => services.Resolve<IRepository>().Get(1);\n\n    public static int? Conditional(Container services)\n    {\n        var repository = services.Resolve<IRepository>();\n        return repository?.Get(2);\n    }\n\n    public static int Reassigned(Container services, Container other)\n    {\n        var repository = services.Resolve<IRepository>();\n        repository = other.Resolve<IRepository>();\n        return repository.Get(3);\n    }\n\n    public static int Followed(Container services)\n    {\n        var first = services.Resolve<IRepository>();\n        var second = first;\n        return second.Get(4);\n    }\n\n    public static int Inherited(Container services) => services.Resolve<IRepository>().Count();\n\n    public static int Overrides(Container services) => services.Resolve<Cached>().Load();\n\n    public static int? Nested(Container services) => services.Resolve<IRepository>()?.Get(5).ToString()?.Length;\n}\n"));
 
         Project.Expect(
             project.Read(new CSharpReader()),
-            """{"type":"file","path":"Uses.cs","declarations":[{"kind":"type","name":"IReader","namespace":"Shop","line":3},{"kind":"member","name":"Count","within":"Shop.IReader","line":5},{"kind":"type","name":"IRepository","namespace":"Shop","line":8},{"kind":"member","name":"Get","within":"Shop.IRepository","line":10},{"kind":"type","name":"Store","namespace":"Shop","line":13},{"kind":"member","name":"Load","within":"Shop.Store","line":15},{"kind":"type","name":"Cached","namespace":"Shop","line":18},{"kind":"member","name":"Load","within":"Shop.Cached","line":20},{"kind":"type","name":"Uses","namespace":"Shop","line":23},{"kind":"member","name":"Chained","within":"Shop.Uses","line":25},{"kind":"member","name":"Conditional","within":"Shop.Uses","line":27},{"kind":"member","name":"Reassigned","within":"Shop.Uses","line":33},{"kind":"member","name":"Followed","within":"Shop.Uses","line":40},{"kind":"member","name":"Inherited","within":"Shop.Uses","line":47},{"kind":"member","name":"Overrides","within":"Shop.Uses","line":49}],"references":[{"within":"Shop.IRepository","to":{"name":"IReader","full":"Shop.IReader"},"line":8},{"within":"Shop.Cached","to":{"name":"Store","full":"Shop.Store"},"line":18},{"within":"Shop.Uses.Chained","to":{"name":"Container"},"line":25},{"within":"Shop.Uses.Chained","to":{"name":"IRepository","full":"Shop.IRepository"},"line":25},{"within":"Shop.Uses.Chained","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":25},{"within":"Shop.Uses.Conditional","to":{"name":"Container"},"line":27},{"within":"Shop.Uses.Conditional","to":{"name":"IRepository","full":"Shop.IRepository"},"line":29},{"within":"Shop.Uses.Conditional","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":30},{"within":"Shop.Uses.Reassigned","to":{"name":"Container"},"line":33},{"within":"Shop.Uses.Reassigned","to":{"name":"IRepository","full":"Shop.IRepository"},"line":35},{"within":"Shop.Uses.Reassigned","to":{"name":"IRepository","full":"Shop.IRepository"},"line":36},{"within":"Shop.Uses.Reassigned","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":37},{"within":"Shop.Uses.Followed","to":{"name":"Container"},"line":40},{"within":"Shop.Uses.Followed","to":{"name":"IRepository","full":"Shop.IRepository"},"line":42},{"within":"Shop.Uses.Followed","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":44},{"within":"Shop.Uses.Inherited","to":{"name":"Container"},"line":47},{"within":"Shop.Uses.Inherited","to":{"name":"IRepository","full":"Shop.IRepository"},"line":47},{"within":"Shop.Uses.Inherited","to":{"name":"Count","full":"Shop.IReader.Count"},"line":47},{"within":"Shop.Uses.Overrides","to":{"name":"Container"},"line":49},{"within":"Shop.Uses.Overrides","to":{"name":"Cached","full":"Shop.Cached"},"line":49},{"within":"Shop.Uses.Overrides","to":{"name":"Load","full":"Shop.Cached.Load"},"line":49}],"relations":[{"from":"Shop.IRepository","to":{"name":"IReader","full":"Shop.IReader"}},{"from":"Shop.Cached","to":{"name":"Store","full":"Shop.Store"}},{"from":"Shop.Cached.Load","to":{"name":"Store.Load","full":"Shop.Store.Load"}}]}""");
+            """{"type":"file","path":"Uses.cs","declarations":[{"kind":"type","name":"IReader","namespace":"Shop","line":3},{"kind":"member","name":"Count","within":"Shop.IReader","line":5},{"kind":"type","name":"IRepository","namespace":"Shop","line":8},{"kind":"member","name":"Get","within":"Shop.IRepository","line":10},{"kind":"type","name":"Store","namespace":"Shop","line":13},{"kind":"member","name":"Load","within":"Shop.Store","line":15},{"kind":"type","name":"Cached","namespace":"Shop","line":18},{"kind":"member","name":"Load","within":"Shop.Cached","line":20},{"kind":"type","name":"Uses","namespace":"Shop","line":23},{"kind":"member","name":"Chained","within":"Shop.Uses","line":25},{"kind":"member","name":"Conditional","within":"Shop.Uses","line":27},{"kind":"member","name":"Reassigned","within":"Shop.Uses","line":33},{"kind":"member","name":"Followed","within":"Shop.Uses","line":40},{"kind":"member","name":"Inherited","within":"Shop.Uses","line":47},{"kind":"member","name":"Overrides","within":"Shop.Uses","line":49},{"kind":"member","name":"Nested","within":"Shop.Uses","line":51}],"references":[{"within":"Shop.IRepository","to":{"name":"IReader","full":"Shop.IReader"},"line":8},{"within":"Shop.Cached","to":{"name":"Store","full":"Shop.Store"},"line":18},{"within":"Shop.Uses.Chained","to":{"name":"Container"},"line":25},{"within":"Shop.Uses.Chained","to":{"name":"IRepository","full":"Shop.IRepository"},"line":25},{"within":"Shop.Uses.Chained","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":25},{"within":"Shop.Uses.Conditional","to":{"name":"Container"},"line":27},{"within":"Shop.Uses.Conditional","to":{"name":"IRepository","full":"Shop.IRepository"},"line":29},{"within":"Shop.Uses.Conditional","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":30},{"within":"Shop.Uses.Reassigned","to":{"name":"Container"},"line":33},{"within":"Shop.Uses.Reassigned","to":{"name":"IRepository","full":"Shop.IRepository"},"line":35},{"within":"Shop.Uses.Reassigned","to":{"name":"IRepository","full":"Shop.IRepository"},"line":36},{"within":"Shop.Uses.Reassigned","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":37},{"within":"Shop.Uses.Followed","to":{"name":"Container"},"line":40},{"within":"Shop.Uses.Followed","to":{"name":"IRepository","full":"Shop.IRepository"},"line":42},{"within":"Shop.Uses.Followed","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":44},{"within":"Shop.Uses.Inherited","to":{"name":"Container"},"line":47},{"within":"Shop.Uses.Inherited","to":{"name":"IRepository","full":"Shop.IRepository"},"line":47},{"within":"Shop.Uses.Inherited","to":{"name":"Count","full":"Shop.IReader.Count"},"line":47},{"within":"Shop.Uses.Overrides","to":{"name":"Container"},"line":49},{"within":"Shop.Uses.Overrides","to":{"name":"Cached","full":"Shop.Cached"},"line":49},{"within":"Shop.Uses.Overrides","to":{"name":"Load","full":"Shop.Cached.Load"},"line":49},{"within":"Shop.Uses.Nested","to":{"name":"Container"},"line":51},{"within":"Shop.Uses.Nested","to":{"name":"IRepository","full":"Shop.IRepository"},"line":51},{"within":"Shop.Uses.Nested","to":{"name":"Get","full":"Shop.IRepository.Get"},"line":51}],"relations":[{"from":"Shop.IRepository","to":{"name":"IReader","full":"Shop.IReader"}},{"from":"Shop.Cached","to":{"name":"Store","full":"Shop.Store"}},{"from":"Shop.Cached.Load","to":{"name":"Store.Load","full":"Shop.Store.Load"}}]}""");
     }
 
     /// <summary>
     /// No guess for a package's type, a type parameter, two type arguments, a seen method, an array, a name the
-    /// guessed type lacks or one two interfaces declare: today's facts (GTEST-3).
+    /// guessed type lacks or one two interfaces declare: today's facts (csharp-var-from-generic-call spec GTEST-3).
     /// </summary>
     [Fact]
     public void MakesNoGuessForAPackagesTypeAParameterTwoArgumentsASeenMethodAnArrayOrAnUnclearMember()
@@ -150,7 +149,7 @@ Four tests, one per GTEST requirement, before the test of a project the reader c
     /// <summary>
     /// A guessed value given to a call gives its type, by a local or directly, and a call on it is named resolved, as
     /// the call a value or a string is given to and as a receiver; `GetService`'s wrong-arity call gives today's
-    /// facts (GTEST-4).
+    /// facts (csharp-var-from-generic-call spec GTEST-4).
     /// </summary>
     [Fact]
     public void GivesAGuessedValuesTypeToTheCallItIsGivenToAndNamesCallsOnItResolved()
@@ -274,7 +273,9 @@ follows (GUESS-2, GUESS-4):
         return OneByName([.. info.CandidateSymbols.Where(Names.IsSymbol)]);
     }
 
-    /// <summary>The first of the symbols, when they are all of one full name, as a method's overloads are; nothing otherwise.</summary>
+    /// <summary>
+    /// The first of the symbols, when they are all of one full name, as a method's overloads are; nothing otherwise.
+    /// </summary>
     private static ISymbol? OneByName(List<ISymbol> symbols) =>
         symbols.Count > 0 && symbols.Select(Names.Full).Distinct(StringComparer.Ordinal).Count() == 1 ? symbols[0] : null;
 >>>>>>> replace
@@ -287,8 +288,9 @@ The four helpers, before `Relate` (GUESS-1 to GUESS-3, GUESS-6's doc comment):
     /// <summary>A relation, noted once.</summary>
 =======
     /// <summary>
-    /// The type a call's result is guessed to have when the compiler cannot type it (csharp-var-from-generic-call spec GUESS-1): its one type argument,
-    /// when no method of the call's name that takes one type parameter is in sight, as with
+    /// The type a call's result is guessed to have when the compiler cannot type it
+    /// (csharp-var-from-generic-call spec GUESS-1): its one type argument, when no method of the call's name that
+    /// takes one type parameter is in sight, as with
     /// <c>services.GetRequiredService&lt;IRepository&gt;()</c> from a package the reader never loads, and that argument
     /// is a class, interface, struct or enum declared in the analyzed code. It is a guess: an unseen method may
     /// return something else, so a type of a package, the runtime, a type parameter, an array or a tuple is never
@@ -321,8 +323,8 @@ The four helpers, before `Relate` (GUESS-1 to GUESS-3, GUESS-6's doc comment):
     }
 
     /// <summary>
-    /// The type a value is guessed to have (csharp-var-from-generic-call spec GUESS-2): a guessable call's, or a <c>var</c> local's whose initializer
-    /// has one, followed through locals.
+    /// The type a value is guessed to have (csharp-var-from-generic-call spec GUESS-2): a guessable call's, or a
+    /// <c>var</c> local's whose initializer has one, followed through locals.
     /// </summary>
     private INamedTypeSymbol? GuessedType(ExpressionSyntax expression, int depth) =>
         depth == Deepest
@@ -349,7 +351,8 @@ The four helpers, before `Relate` (GUESS-1 to GUESS-3, GUESS-6's doc comment):
         {
             MemberAccessExpressionSyntax access when access.Name == node => access.Expression,
             MemberBindingExpressionSyntax binding when binding.Name == node =>
-                binding.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression,
+                binding.Ancestors().OfType<ConditionalAccessExpressionSyntax>()
+                    .FirstOrDefault(access => access.WhenNotNull.Span.Contains(binding.Span))?.Expression,
             _ => null,
         };
 
