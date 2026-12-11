@@ -1,6 +1,6 @@
 {
   "name": "@dabay6/yak-reader-csharp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "yak-analyzer's reader of C# and MSBuild project files, run on the .NET runtime",
   "keywords": [
     "yak-analyzer",
