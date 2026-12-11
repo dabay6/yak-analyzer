@@ -42,21 +42,29 @@ Terms, as the first slice and `src/impact.rs` use them:
 - **A chain** is the path of dependencies from a changed place to an affected one. Each step after the
   first is a reference, an implementation or override, a use through an interface or base member, a
   candidate, a link, or a package publication (`How` in `src/impact.rs`). **Its length** is its number
-  of steps after the changed place, not counting a package publication step (`How::Published`, the
-  first slice's IMP-7), which only moves from a place onto the package it is part of: a place that uses
-  the changed place itself is at length 1, and so is another project's use, through a package link, of
-  the package the changed place is published in (session's call, from the spec's comprehension review:
-  that use is in other code that must be edited).
+  of steps after the changed place, not counting two kinds of step that only move from a place onto
+  something that holds it (session's call, from the spec's comprehension and critic reviews: the uses
+  past them are code that must be edited):
+  - a package publication step (`How::Published`, the first slice's IMP-7), from a place onto the
+    package it is part of; and
+  - a step from an object's member onto an object that holds it (the first slice's IMP-8: a reference
+    to `Uri.billing` or `Uri` depends on each member under it), such as from `Uri.billing.run` to
+    `Uri.billing`.
+
+  So a place that uses the changed place itself is at length 1; so is code that reads `Uri.billing` or
+  destructures `Uri` when `Uri.billing.run` changes; and so is another project's use, through a
+  package link, of the package the changed place is published in.
 - **A certain place** is one an exact chain reaches. **An uncertain place** is one only a chain through
   an ambiguous link, or through a candidate the language reader that read the file could not choose
-  between, reaches; the answer
-  already marks it `ambiguous` (IMP-4). An affected place shows its shortest exact chain when it has
+  between, reaches; the answer already marks it `ambiguous` (IMP-4). An affected place shows its shortest exact chain when it has
   one, and otherwise its shortest chain of any kind.
 - **A direct use** is a place reached by a chain of length 1. A use of an export through a file that
-  re-exports it (an index or "barrel" file) is already a direct use: a use of an export from a file
-  that does not declare it depends on each file that does (`src/impact.rs`, module documentation).
+  re-exports it (an index or "barrel" file), under its own name or a new one, is already a direct
+  use: the TypeScript reader resolves such a use to the export's declaration (`src/readers/built_in/tests.rs`,
+  the `Uri as Routes` case).
 - **The places that may be affected** are IMP-4's call sites that may reach a changed or affected
-  route or procedure, which a person checks by hand. They have no chain.
+  route or procedure, which a person checks by hand. They have no chain. A call site that is itself
+  a changed or affected place is not listed among them: it is already listed (`src/impact/possible.rs`).
 
 Today the answer sorts the affected places by project, file, line and symbol (IMP-3), then cuts it at
 500 places (IMP-6), keeping the first 500 in that order. Which places survive therefore depends on file
@@ -95,7 +103,7 @@ The owner uses `impact` for two things, which need different answers (owner):
 
 **Anti-goals,** failures even if it technically works:
 
-- A cut answer that drops a direct use while it keeps a place further away.
+- A cut answer that drops a certain direct use while it keeps a place further away.
 - An uncertain place kept while a certain one is dropped, whatever their chain lengths (owner).
 - An answer whose display order or JSON shape changes for a caller that asks nothing new: the kept
   places print in IMP-3's order, as today.
@@ -143,7 +151,8 @@ The owner uses `impact` for two things, which need different answers (owner):
   length 1 reaches it", where without it, it keeps today's meaning, "no certain chain reaches it".
   Places are listed in IMP-3's order, as NEAR-2 says.
 - **DIRECT-3** With `--direct`, the places that may be affected are those that may reach a changed
-  place itself. They are cut at 500 of their own, in IMP-3's order, which the direct uses do not count
+  place itself, and a call site is left out as already listed when it is a changed place or a direct
+  use. They are cut at 500 of their own, in IMP-3's order, which the direct uses do not count
   against, and the cut is said as today (session's call, from the spec's zoom-out review: they are
   checks by hand, not edits, and can be every run-time call of their kind in the store).
 - **DIRECT-4** With `--direct`, the answer states that it lists direct uses only: the text on its
@@ -155,16 +164,25 @@ The owner uses `impact` for two things, which need different answers (owner):
 ### Proof
 
 - **PROOF-1** A test builds an answer of more than 500 affected places in which the closest places
-  sort last by IMP-3's order, and shows the cut keeps every place at length 1 and drops the farthest.
+  sort last by IMP-3's order, and shows the cut keeps every place at length 1, drops the farthest, and
+  lists what it keeps in IMP-3's order (NEAR-2).
 - **PROOF-2** A test shows an uncertain place at length 1 is dropped before a certain place at length 2
   when the limit allows only one of them.
 - **PROOF-3** A test of the text of a cut answer shows the total of TOTAL-1 and the notice of TOTAL-2;
-  a test of an answer that is not cut shows the total
-  equal to what is listed.
+  a test of an answer that is not cut shows the total equal to what is listed; and tests show the
+  notice does not name `--direct` when only places that may be affected were cut, nor in an answer
+  asked for with `--direct`.
+- **PROOF-3a** A test shows that when the affected places take fewer than 500, the places that may be
+  affected fill the room left, in IMP-3's order (NEAR-3).
 - **PROOF-4** A test of `--direct` on an answer of more than 500 direct uses, with deeper places too,
-  shows every direct use, no deeper place, no cut of the affected places, the marking of DIRECT-2, and DIRECT-4's statement.
-  Among its places is one reached by an uncertain chain of length 1 and a certain chain of length 2,
-  which is listed, marked ambiguous.
+  shows every direct use, no deeper place, no cut of the affected places, the marking of DIRECT-2, and
+  DIRECT-4's statement. Among its places are one reached by an uncertain chain of length 1 and a
+  certain chain of length 2, which is listed, marked ambiguous; a reader of a destructured object that
+  holds the member asked about (IMP-8), which is listed; and another project's use of the package
+  through the package-as-a-whole fallback, which is listed.
+- **PROOF-5** A test of `--direct` shows the places that may be affected are those that may reach a
+  changed place, cut at 500 of their own whatever the number of direct uses (DIRECT-3); and a test of
+  the JSON of an answer asked for without `--direct` shows no DIRECT-4 key.
 
 ## Alternatives considered
 
@@ -195,18 +213,20 @@ The owner uses `impact` for two things, which need different answers (owner):
   asks for it.
 - **A place needing an edit at length 2.** An override of a renamed member, or a class implementing a
   renamed interface member, is reached in one step (`How::Implements`, `How::Through`), so it is a
-  direct use. Another repository's use of a published package reaches it through a publication step and
-  a package link, and the publication step is not counted, so that use is a direct use too. A package
-  link lands on the package as a whole, not on the export used (the first slice's LINK-4), so
-  `--direct` lists every use of the package from another project, including uses of exports the change
-  does not touch: more than must be edited, never fewer. Accepted until links land on exports. A file that re-exports under a new name (`export { FOO as BAR }`) and the uses of `BAR`
-  are not edits of a rename of `FOO` beyond the re-export itself, which is a direct use. No case is
-  known where an edit lies two steps away; if one turns up, it is a gap in what a step is, not in this
-  spec.
+  direct use. Code reading an object that holds the changed member (IMP-8) is at length 1, because the
+  member-to-holder step is not counted. Another repository's import of an export lands on the export
+  when the link can map it (the first slice's LINK-4, `src/linking/packages.rs`), a plain link at
+  length 1; only an import it cannot map lands on the package as a whole. Because the publication step
+  is not counted, every such fallback use of a package is a direct use of any change in that package,
+  even a private helper's. Each of these lists more than must be edited, never fewer, which the owner
+  prefers to a missed break: uses through a renamed re-export (`export { FOO as BAR }`) are listed
+  although only the re-export needs an edit; and reading `Uri` is listed for any change under it.
+  Accepted. If an edit is found two counted steps away, it is a gap in which steps are counted, fixed by
+  amending the length term.
 - **Callers that read the text's `Affected:` number.** TOTAL-1 changes what that number means once an
   answer is cut. Only people read the text; yakshaver reads the JSON, which only gains keys (VERS-1).
-- **Cost.** Ranking sorts the affected places once more before the cut; `--direct` walks one step
-  instead of every step. Neither adds a read or a link.
+- **Cost.** Ranking sorts the affected places once more before the cut; `--direct` walks only until
+  length 1, past the uncounted steps. Neither adds a read or a link.
 
 ## Left to the builder
 
@@ -216,4 +236,7 @@ The owner uses `impact` for two things, which need different answers (owner):
   answer's shown chains to length 1 does not, since a place's shown chain is its shortest certain one.
 - How the ranking of NEAR-1 is carried out, such as sorting a copy before the cut and re-sorting what
   is kept into IMP-3's order.
-- Updating the `impact` usage line in `src/cli.rs`, which names its options.
+- Updating the `impact` usage line in `src/cli.rs`, and `CONTRIBUTING.md`'s `impact` command line and
+  its paragraph on what interface version 1 covers, to name `--direct`.
+- The yakshaver follow-up pins the analyzer release that adds `--direct`, as yakshaver pins every
+  release it runs.
