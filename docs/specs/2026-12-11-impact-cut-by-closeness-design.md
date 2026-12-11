@@ -42,9 +42,14 @@ Terms, as the first slice and `src/impact.rs` use them:
 - **A chain** is the path of dependencies from a changed place to an affected one. Each step after the
   first is a reference, an implementation or override, a use through an interface or base member, a
   candidate, a link, or a package publication (`How` in `src/impact.rs`). **Its length** is its number
-  of steps after the changed place: a place that uses the changed place itself is at length 1.
+  of steps after the changed place, not counting a package publication step (`How::Published`, the
+  first slice's IMP-7), which only moves from a place onto the package it is part of: a place that uses
+  the changed place itself is at length 1, and so is another project's use, through a package link, of
+  the package the changed place is published in (session's call, from the spec's comprehension review:
+  that use is in other code that must be edited).
 - **A certain place** is one an exact chain reaches. **An uncertain place** is one only a chain through
-  an ambiguous link, or through a candidate the reader could not choose between, reaches; the answer
+  an ambiguous link, or through a candidate the language reader that read the file could not choose
+  between, reaches; the answer
   already marks it `ambiguous` (IMP-4). An affected place shows its shortest exact chain when it has
   one, and otherwise its shortest chain of any kind.
 - **A direct use** is a place reached by a chain of length 1. A use of an export through a file that
@@ -134,7 +139,9 @@ The owner uses `impact` for two things, which need different answers (owner):
   place whose only chains of length 1 are uncertain is listed, marked ambiguous, even when a longer
   certain chain also reaches it, and it shows that uncertain chain of length 1, not the longer certain
   one, so the agent checks it by hand rather than missing a break (session's call: IMP-5's "never
-  implies nothing else is affected"). Places are listed in IMP-3's order, as NEAR-2 says.
+  implies nothing else is affected"). So with `--direct`, `ambiguous` means "no certain chain of
+  length 1 reaches it", where without it, it keeps today's meaning, "no certain chain reaches it".
+  Places are listed in IMP-3's order, as NEAR-2 says.
 - **DIRECT-3** With `--direct`, the places that may be affected are those that may reach a changed
   place itself. They are cut at 500 of their own, in IMP-3's order, which the direct uses do not count
   against, and the cut is said as today (session's call, from the spec's zoom-out review: they are
@@ -188,7 +195,11 @@ The owner uses `impact` for two things, which need different answers (owner):
   asks for it.
 - **A place needing an edit at length 2.** An override of a renamed member, or a class implementing a
   renamed interface member, is reached in one step (`How::Implements`, `How::Through`), so it is a
-  direct use. A file that re-exports under a new name (`export { FOO as BAR }`) and the uses of `BAR`
+  direct use. Another repository's use of a published package reaches it through a publication step and
+  a package link, and the publication step is not counted, so that use is a direct use too. A package
+  link lands on the package as a whole, not on the export used (the first slice's LINK-4), so
+  `--direct` lists every use of the package from another project, including uses of exports the change
+  does not touch: more than must be edited, never fewer. Accepted until links land on exports. A file that re-exports under a new name (`export { FOO as BAR }`) and the uses of `BAR`
   are not edits of a rename of `FOO` beyond the re-export itself, which is a direct use. No case is
   known where an edit lies two steps away; if one turns up, it is a gap in what a step is, not in this
   spec.
