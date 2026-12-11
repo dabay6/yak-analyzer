@@ -63,9 +63,12 @@ guess from adding much.
 **Terms:**
 
 - **An unseen method:** for a call `x.M<T>(...)` or `M<T>(...)`, Roslyn finds no method named `M`
-  that the call could be calling: its symbol information has no symbol and no candidate symbols. A
-  call to a method of the analyzed code, or of the .NET runtime, is never unseen, even when the
-  compiler cannot choose between its overloads or its return type is unresolved.
+  that takes one type parameter: its symbol information has no symbol, and no candidate symbol that
+  is a method with exactly one type parameter. A candidate of another arity does not count: on
+  `IServiceProvider`, a runtime interface, Roslyn offers the non-generic `GetService(Type)` as a
+  wrong-arity candidate for `GetService<IRepository>()`, which is still unseen. A call to a generic
+  method of the analyzed code, or of the .NET runtime, with one type parameter is never unseen, even
+  when the compiler cannot choose between its overloads or its return type is unresolved.
 - **A guessable call:** a call to an unseen method, written with exactly one type argument
   (`M<IRepository>()`), where that type argument resolves to a type declared in the analyzed code: in
   the project's own files, or in a C# project it references (CS-5). A type argument that is a type
@@ -94,6 +97,11 @@ guess from adding much.
   more type arguments, and the `GetRequiredService(typeof(IRepository))` form (owner, on the
   session's proposal); and extension methods called on the guessed type (session's call:
   Alternatives, speculative binding).
+- Typing what a guessed member returns. In `var item = await repository.GetAsync(id);
+  item.Process();`, the compiler still sees `repository.GetAsync` as unresolved, so `item` has no
+  type and `item.Process()` stays unlinked, as today. Carrying types onward through a guessed member
+  is a second step with its own risks; it is left for a later item if the owner wants it (session's
+  call).
 - Marking a guessed reference as guessed. The reader protocol's shape does not change (session's
   call; Alternatives).
 - Loading NuGet packages, or a list of known dependency-injection methods.
@@ -118,13 +126,13 @@ these IDs without naming this spec.
   methods; and only a type declared in the analyzed code.
 - **GUESS-2** A value has the guessed type when it is:
   - (a) a guessable call itself, as the receiver of a member (`services.GetRequiredService<IRepository>().GetAsync(id)`);
-  - (b) a `var` local whose initializer is a guessable call, after the parentheses and `!` around it
-    are taken off as the reader does elsewhere (`Unwrapped`). A later assignment to the local does
+  - (b) a `var` local whose initializer is a guessable call, with any parentheses or `!` around
+    the call, which the reader sees through elsewhere. A later assignment to the local does
     not change this, since in C# a `var` local's type is its initializer's (session's call, from the
     idea review: the brainstorm first left reassigned locals out, with no reason the language
     backs);
-  - (c) a `var` local whose initializer is another such `var` local, followed as `WrittenType`
-    follows locals today, to the same depth limit (`Deepest`).
+  - (c) a `var` local whose initializer is another such `var` local, followed through a chain of
+    locals as FACT-8 already follows them, to the same depth limit the reader uses there.
 
   A local declared with a written type (`IRepository repository = ...`) already has its type and is
   not changed.
@@ -132,16 +140,25 @@ these IDs without naming this spec.
   (FACT-1) to that member, resolved, with its full name, exactly as the same member used on a field
   of the guessed type is reported. The member is looked up by its name on the guessed type, its base
   types and, for an interface, the interfaces it extends. Overloads of one member are one symbol, as
-  the reader already treats them (`Bound`). When the name finds no member, or members of more than
-  one full name, there is no reference. Session's call: this matches what the compiler would bind
-  for an ordinary call, without the reader building a second binding pass.
+  the reader already treats them. When the name finds no member, or members of more than one full
+  name, there is no reference. Session's call: this matches what the compiler would bind for an
+  ordinary call, without the reader building a second binding pass.
+
+  When that member is called, the call is named by it everywhere the reader names a call: as the
+  call a value or a string is given to (FACT-1, FACT-8) and as another call's receiver (FACT-1), the
+  call is that member, resolved, as it is for a call on a field of the guessed type. Session's call,
+  from the spec review: otherwise one call is resolved in one fact and unresolved in the next.
 - **GUESS-4** The guessed type is also a value's type for FACT-8: a value given to a call
   (`bus.Send(repository)`, `bus.Send(services.GetRequiredService<GetItem>())`) gives FACT-8's
   reference to the guessed type, where today it gives none. This amends FACT-8's "a value with no
   written type gives no reference" for these values only. Session's call: one definition of a
   value's type keeps the two facts from disagreeing about the same value.
-- **GUESS-5** Nothing the reader reports today changes or disappears. The guess only adds the
-  references GUESS-3 and GUESS-4 describe, where today there is none.
+- **GUESS-5** Nothing the reader reports today disappears, and only one thing changes: a call made
+  on a value of the guessed type, which today is named unresolved, by the name written (as the call
+  a value or string is given to, or as a receiver), is named resolved by GUESS-3's second paragraph.
+  Its written name stays the same, so a rule that matches a call by name matches it as before.
+  Otherwise the guess only adds the references GUESS-3 and GUESS-4 describe, where today there is
+  none.
 
 ### Documentation
 
@@ -157,7 +174,8 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
 
 - **GTEST-1** The motivating code, with `IRepository` declared in the project, gives a reference
   from the method to `IRepository.GetAsync`, resolved, and the same code with a constructor-injected
-  field in place of the local gives the same reference. The test fails on main today.
+  field in place of the local gives the same reference. So does `services.GetService<IRepository>()`
+  on `IServiceProvider`, the wrong-arity case of Terms. The test fails on main today.
 - **GTEST-2** GUESS-2's other forms each give that reference: the chained call (a), `repository?.GetAsync(id)`,
   a reassigned `var` local (b), and a local initialized from another (c); and a member the interface
   inherits from an interface it extends (GUESS-3).
@@ -167,7 +185,10 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   the compiler infers; and a seen method whose return type is not its type argument, such as a
   project method `IQueryable<T> Query<T>()`, whose members are not looked up on `T`.
 - **GTEST-4** `bus.Send(repository)`, with `repository` from GUESS-2 (b), gives FACT-8's reference to
-  `IRepository` with the call `Send` and position 0 (GUESS-4).
+  `IRepository` with the call `Send` and position 0 (GUESS-4). And `repository.Save(item)` and
+  `repository.Query("sql")`, with `item` of a project type, name the call `IRepository.Save` and
+  `IRepository.Query` resolved, in the argument's reference and the string use, as on a field
+  (GUESS-3's second paragraph).
 - **GTEST-5** The reader's whole existing test suite passes unchanged, with no expected output
   edited (GUESS-5).
 
@@ -227,8 +248,10 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
 ## Left to the builder
 
 - Where the guess lives in `FileReader.cs` and its name: one helper that gives a value's type, used
-  by `Named`/`Use`/`Target` for GUESS-3 and by `ValueType`/`WrittenType` for GUESS-4, or an
-  equivalent that keeps one definition.
+  by `Named`/`Use`/`Target` and `Called` for GUESS-3 and by `ValueType`/`WrittenType` for GUESS-4,
+  or an equivalent that keeps one definition. The existing helpers `Unwrapped` (parentheses and `!`),
+  `Deepest` (the depth limit) and `Bound` (overloads as one symbol) already do what GUESS-2 and
+  GUESS-3 ask of them.
 - How the member lookup of GUESS-3 is written (Roslyn's `LookupSymbols` on the guessed type, or
   walking `GetMembers` over the type, its base types and `AllInterfaces`), as long as it gives the
   result GUESS-3 states.
