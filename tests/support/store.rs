@@ -31,11 +31,21 @@ pub fn text(path: &Path) -> String {
     path.to_str().expect("the test's folder is valid UTF-8").to_owned()
 }
 
+/// A reader's version, read from its project file's `<Version>` line rather than written here: release-please
+/// bumps that line, and the analyzer refuses a reader whose hello answers a version other than its entry's.
+fn version(project_file: &'static str) -> &'static str {
+    project_file
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("<Version>"))
+        .and_then(|rest| rest.split('<').next())
+        .expect("the reader's project file sets its Version")
+}
+
 /// The entry of the C# reader this repository builds.
 pub fn csharp() -> Value {
     json!({
         "name": "csharp",
-        "version": "0.1.0",
+        "version": version(include_str!("../../readers/dotnet/CSharp/CSharp.csproj")),
         "extensions": [".cs", ".csproj", ".props"],
         "runtime": ".NET 10 runtime",
         "supplies": ["route", "call", "package"],
@@ -48,7 +58,7 @@ pub fn csharp() -> Value {
 pub fn sql() -> Value {
     json!({
         "name": "sql",
-        "version": "0.1.0",
+        "version": version(include_str!("../../readers/dotnet/Sql/Sql.csproj")),
         "extensions": [".sql"],
         "runtime": ".NET 10 runtime",
         "supplies": ["procedure"],
