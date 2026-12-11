@@ -71,14 +71,22 @@ guess from adding much.
   that takes one type parameter: its symbol information has no symbol, and no candidate symbol that
   is a method with exactly one type parameter. A candidate of another arity does not count: on
   `IServiceProvider`, a runtime interface, Roslyn offers the non-generic `GetService(Type)` as a
-  wrong-arity candidate for `GetService<IRepository>()`, which is still unseen. A call to a generic
-  method of the analyzed code, or of the .NET runtime, with one type parameter is never unseen, even
-  when the compiler cannot choose between its overloads or its return type is unresolved.
+  wrong-arity candidate for `GetService<IRepository>()`, which is still unseen. Whatever type Roslyn
+  gives an unseen call's result (its error type, or `object` from a wrong-arity candidate) is not a
+  type the compiler knows for that call, since it found no method the call could be calling, so the
+  guess replaces it. How the reader names the unseen call itself does not change: if it reports
+  `GetService` resolved to the wrong-arity candidate today, as its overload handling may, it still
+  does. A call to a generic method of the analyzed code, or of the .NET runtime, with one type
+  parameter is never unseen, even when the compiler cannot choose between its overloads or its
+  return type is unresolved.
 - **A guessable call:** a call to an unseen method, written with exactly one type argument
   (`M<IRepository>()`), where that type argument resolves to a type declared in the analyzed code: in
-  the project's own files, or in a C# project it references (CS-5). A type argument that is a type
-  parameter (`M<T>()` inside a generic method), a type from the runtime, or a type not resolved (from
-  a package) makes the call not guessable.
+  the project's own files, or in a C# project it references (CS-5): a class, interface, struct,
+  record or enum, generic or not. A type argument that is a type parameter (`M<T>()` inside a generic
+  method), a type from the runtime, a type not resolved (from a package), or a type built from one of
+  the analyzed code's types (an array `Item[]`, a nullable struct `Item?`, a tuple) makes the call
+  not guessable (session's call: these are rare as service types, and each would need its own
+  lookup).
 - **The guessed type:** the type argument of a guessable call, as declared, with its own type
   arguments if it has any (`IRepository<Order>`). Whether the call is guessable is decided by the
   type argument's own type alone: `IRepository<ExternalDto>`, with `ExternalDto` from a package, is
@@ -200,13 +208,19 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   (`GetRequiredService<ILogger<Foo>>()`); a type argument that is a type parameter; a call with two
   type arguments; a method of the project with the same shape, `T Get<T>()`, which keeps the type
   the compiler infers; and a seen method whose return type is not its type argument, such as a
-  project method `IQueryable<T> Query<T>()`, whose members are not looked up on `T`.
+  project method `IQueryable<T> Query<T>()`, whose members are not looked up on `T`; a type
+  argument that is an array of a project type; and, on a guessed value, a member name the guessed
+  type does not have, and one name declared in two interfaces the guessed interface extends, which
+  give no reference (GUESS-3).
 - **GTEST-4** `bus.Send(repository)`, with `repository` from GUESS-2 (b), gives FACT-8's reference to
   `IRepository` with the call `Send` and position 0 (GUESS-4), and so does
   `bus.Send(services.GetRequiredService<GetItem>())` to `GetItem` (GUESS-2 (a)). And
   `repository.Save(item)` and `repository.Query("sql")`, with `item` of a project type, report their
   call resolved, with the written name `Save` or `Query` and the full name of `IRepository`'s member,
-  in the argument's reference and the string use, as on a field (GUESS-3's second paragraph).
+  in the argument's reference and the string use, as on a field (GUESS-3's second paragraph); and
+  `repository.Query("a").Run("b")` names `Query`, resolved the same way, as the receiver of `Run`'s
+  string use. `bus.Send(services.GetService<GetItem>())` on `IServiceProvider` gives the reference
+  to `GetItem` too, whatever type Roslyn gives the wrong-arity call (Terms).
 - **GTEST-5** The reader's whole existing test suite passes unchanged, with no expected output
   edited (GUESS-5).
 
@@ -243,6 +257,17 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   Handling: accepted by the owner as the price of catching every service locator; the limit to types
   of the analyzed code (GUESS-1) and the lookup by name keep it rare, and GTEST-3 holds the cases
   that must not guess.
+- **A wrong guess adds a wrong FACT-8 reference.** GUESS-4 has no member lookup to filter it: a
+  guessable call passed straight to a call, such as `bus.Send(db.Query<Order>())` with `Query` from
+  a package and `Order` declared in the code, gives a reference to `Order` with the call `Send`,
+  where the value is really a query. Under the first slice's RULE-4, a send of `Order` could then
+  link the method to `Order`'s handler, and IMP-1 make the method depend on `Order`. Handling: this
+  needs an unseen generic method that returns something other than its type argument, called with a
+  type of the analyzed code, whose result is passed, unawaited and unchanged, to another call;
+  sending such a value is rare, since a query or a task is not a message. Session's call to accept
+  it, so a value's type stays one definition (GUESS-4); dropping GUESS-4 instead would remove this
+  risk and leave `bus.Send(repository)` and `repository.GetAsync()` disagreeing about the same
+  value. The owner rules on it by approving this spec.
 - **This is a guess where the reader elsewhere does not guess.** CS-3 does not pick a namespace for
   an unresolved symbol, citing the design spec's AN-7 ("it does not guess through what it cannot
   read"). AN-7 itself is about files the analyzer cannot read, and stops the run for them, so this
@@ -269,9 +294,10 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
 
 - Where the guess lives in `FileReader.cs` and its name: one helper that gives a value's type, used
   by `Named`/`Use`/`Target` and `Called` for GUESS-3 and by `ValueType`/`WrittenType` for GUESS-4,
-  or an equivalent that keeps one definition. The existing helpers `Unwrapped` (parentheses and `!`),
-  `Deepest` (the depth limit) and `Bound` (overloads as one symbol) already do what GUESS-2 and
-  GUESS-3 ask of them.
+  or an equivalent that keeps one definition. The existing helpers `Unwrapped` (parentheses and `!`)
+  and `Deepest` (the depth limit) already do what GUESS-2 asks of them. `Bound` treats overloads as
+  one symbol for a syntax node; GUESS-3's lookup result, a list of symbols, needs the same rule
+  (one full name, or none) applied to it, which `Bound`'s candidate check can share.
 - The details of the `LookupSymbols` call GUESS-3 names (the position it is asked at, and how its
   result is filtered to members), as long as it gives the result GUESS-3 states.
 - The tests' names and made-up code, and whether GTEST-2 and GTEST-3's cases are one test each or
