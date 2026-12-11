@@ -87,7 +87,7 @@ given to a call all read the same type. The README describes the guess.
 - Consumes: `FileReader`'s `Model`, `Unwrapped`, `Bound`, `Target`, `Deepest`, `Names.Full`,
   `Names.IsSymbol`, `Protocol.Target.Resolved`; Roslyn's `SemanticModel.LookupSymbols`,
   `GetSymbolInfo`, `GetTypeInfo`; the tests' `Project`, `Project.Expect` and `Plain`.
-- Produces: private `FileReader.Guessed`, `GuessedType`, `GuessedMember` and `Overridden`; no public
+- Produces: private `FileReader.Guessed`, `GuessedType`, `GuessedMember`, `Overridden` and `OneByName`; no public
   API changes, and the reader protocol is unchanged.
 
 - [ ] **Step 1: Write the failing tests**
@@ -99,8 +99,8 @@ Four tests, one per GTEST requirement, before the test of a project the reader c
     /// <summary>The reader changes no file of the project it reads (READ-5).</summary>
 =======
     /// <summary>
-    /// A member called on a local from an unseen generic call, as from <c>GetRequiredService</c> of a package, links as
-    /// the same call through an injected field does; <c>GetService</c>'s wrong-arity call keeps the type the compiler
+    /// A member called on a local from an unseen generic call, as from `GetRequiredService` of a package, links as
+    /// the same call through an injected field does; `GetService`'s wrong-arity call keeps the type the compiler
     /// gives it (GTEST-1).
     /// </summary>
     [Fact]
@@ -116,7 +116,7 @@ Four tests, one per GTEST requirement, before the test of a project the reader c
     }
 
     /// <summary>
-    /// The guess through a chained call, <c>?.</c>, a reassigned local and a local from another, to a member an
+    /// The guess through a chained call, `?.`, a reassigned local and a local from another, to a member an
     /// interface inherits and to a class's override (GTEST-2).
     /// </summary>
     [Fact]
@@ -149,7 +149,7 @@ Four tests, one per GTEST requirement, before the test of a project the reader c
 
     /// <summary>
     /// A guessed value given to a call gives its type, by a local or directly, and a call on it is named resolved, as
-    /// the call a value or a string is given to and as a receiver; <c>GetService</c>'s wrong-arity call gives today's
+    /// the call a value or a string is given to and as a receiver; `GetService`'s wrong-arity call gives today's
     /// facts (GTEST-4).
     /// </summary>
     [Fact]
@@ -220,6 +220,39 @@ follows (GUESS-2, GUESS-4):
             case InvocationExpressionSyntax invocation:
                 return Guessed(invocation) is { } guessed ? Protocol.Target.Resolved(guessed.Name, Names.Full(guessed), guessed.Arity) : null;
             case IdentifierNameSyntax name:
+>>>>>>> replace
+```
+
+`Compiled` takes its overridden member from `Overridden`, and `Bound`'s one-full-name check moves to
+`OneByName`, which `GuessedMember` shares, so neither rule has a second copy:
+
+```csharp edit path=readers/dotnet/CSharp/FileReader.cs
+<<<<<<< find
+        var overridden = symbol switch
+        {
+            IMethodSymbol method => (ISymbol?)method.OverriddenMethod,
+            IPropertySymbol property => property.OverriddenProperty,
+            IEventSymbol @event => @event.OverriddenEvent,
+            _ => null,
+        };
+=======
+        var overridden = Overridden(symbol);
+>>>>>>> replace
+```
+
+```csharp edit path=readers/dotnet/CSharp/FileReader.cs
+<<<<<<< find
+        var candidates = info.CandidateSymbols.Where(Names.IsSymbol).ToList();
+
+        return candidates.Count > 0 && candidates.Select(Names.Full).Distinct(StringComparer.Ordinal).Count() == 1 ? candidates[0] : null;
+    }
+=======
+        return OneByName([.. info.CandidateSymbols.Where(Names.IsSymbol)]);
+    }
+
+    /// <summary>The first of the symbols, when they are all of one full name, as a method's overloads are; nothing otherwise.</summary>
+    private static ISymbol? OneByName(List<ISymbol> symbols) =>
+        symbols.Count > 0 && symbols.Select(Names.Full).Distinct(StringComparer.Ordinal).Count() == 1 ? symbols[0] : null;
 >>>>>>> replace
 ```
 
@@ -302,19 +335,20 @@ The four helpers, before `Relate` (GUESS-1 to GUESS-3, GUESS-6's doc comment):
         }
 
         var found = Model(node).LookupSymbols(node.SpanStart, type, node.Identifier.ValueText).Where(Names.IsSymbol).ToList();
-        var overridden = new HashSet<ISymbol>(found.Select(Overridden).OfType<ISymbol>(), SymbolEqualityComparer.Default);
+        var overridden = new HashSet<ISymbol>(
+            found.Select(Overridden).OfType<ISymbol>().Select(member => member.OriginalDefinition), SymbolEqualityComparer.Default);
         var members = found.Where(member => !overridden.Contains(member.OriginalDefinition)).ToList();
 
-        return members.Count > 0 && members.Select(Names.Full).Distinct(StringComparer.Ordinal).Count() == 1 ? members[0] : null;
+        return OneByName(members);
     }
 
-    /// <summary>The member a method, a property or an event overrides, as declared; nothing for any other.</summary>
+    /// <summary>The member a method, a property or an event overrides; nothing for any other.</summary>
     private static ISymbol? Overridden(ISymbol symbol) =>
         symbol switch
         {
-            IMethodSymbol method => method.OverriddenMethod?.OriginalDefinition,
-            IPropertySymbol property => property.OverriddenProperty?.OriginalDefinition,
-            IEventSymbol @event => @event.OverriddenEvent?.OriginalDefinition,
+            IMethodSymbol method => method.OverriddenMethod,
+            IPropertySymbol property => property.OverriddenProperty,
+            IEventSymbol @event => @event.OverriddenEvent,
             _ => null,
         };
 
