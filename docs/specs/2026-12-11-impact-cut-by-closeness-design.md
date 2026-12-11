@@ -11,8 +11,17 @@ IMP-3 (the order an answer is listed in, which this spec keeps for display but n
 what the cut keeps), IMP-6 (which places the cut keeps, and what it says) and CMD-1 (a new option of
 `impact`). VERS-1 holds: the JSON document only gains keys.
 
+**Also amends:** `docs/specs/2026-12-06-yak-graph-python-reader-design.md`, its Risks entry "A call
+guessed at many candidates floods the answer", which accepts that risk because IMP-6's cut bounds an
+answer's size. An answer asked for with `--direct` (DIRECT-1) has no such bound; this spec's Risks
+says how that is handled instead.
+
 **Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md`
 in the yakshaver repository, as the first slice does; this spec changes none of its statements.
+**Covers:** no requirement ID of the design spec: `impact` is the first slice's own, built where the
+owner set the design spec's statements aside (the first slice's Builds from). It keeps AN-7 (the
+analyzer does not guess through what it cannot read): an uncertain place stays marked, never shown as
+certain.
 
 How to read the marks: a choice marked **owner** is one the owner made in the item's brainstorm; one
 marked **session's call** is one the Claude session that wrote this spec made, which the owner rules
@@ -101,26 +110,29 @@ The owner uses `impact` for two things, which need different answers (owner):
 
 ### What a cut answer says
 
-- **TOTAL-1** Every answer states how many places are affected in all and how many may be affected in
-  all, before any cut. The text prints the total on its `Affected:` heading, with how many are shown
-  when the answer is cut (as in `Affected: 1,240 (500 shown, nearest first)`); the JSON document gains
-  the two totals as new keys (session's call: the text heading printed the kept count, which read as
-  the total).
-- **TOTAL-2** A cut answer's notice names `--direct` and what it gives: every direct use of the change,
+- **TOTAL-1** The text of every answer states how many places are affected in all, before any cut,
+  on its `Affected:` heading, with how many are shown when the answer is cut (as in `Affected: 1,240
+  (the nearest 500 shown)`) (session's call: the heading printed the kept count, which read as the
+  total). The JSON document is unchanged here: its totals are already the places listed plus its `cut`
+  counts (session's call, from the spec's zoom-out review).
+- **TOTAL-2** A cut answer's notice in the text names `--direct` and what it gives: every direct use of the change,
   uncut (session's call, from the idea review: a reader who needs the rest must be told how).
 
 ### Every direct use
 
 - **DIRECT-1** `impact` takes a new option, `--direct`. With it, the answer lists every direct use of
-  the changed places and nothing further away, and is never cut (owner: the agent needs only the direct
+  the changed places and nothing further away, and its affected places are never cut (owner: the agent needs only the direct
   uses, all of them). `--direct` goes with `--json` or without it, and the rest of CMD-1 is unchanged.
   This adds to CMD-1.
 - **DIRECT-2** With `--direct`, a place that has a certain chain of length 1 is listed as certain. A
-  place whose only chains of length 1 are uncertain is listed, marked ambiguous, so the agent checks it
+  place whose only chains of length 1 are uncertain is listed, marked ambiguous, even when a longer
+  certain chain also reaches it, so the agent checks it
   by hand rather than missing a break (session's call: IMP-5's "never implies nothing else is
   affected"). Within the answer's IMP-3 grouping, nothing else about the marking changes.
 - **DIRECT-3** With `--direct`, the places that may be affected are those that may reach a changed
-  place itself, uncut (session's call: the same one-step boundary as the affected places).
+  place itself, and they keep IMP-6's cut at 500, said as today (session's call, from the spec's
+  zoom-out review: they are checks by hand, not edits, and can be every run-time call of their kind in
+  the store).
 - **DIRECT-4** With `--direct`, the answer states that it lists direct uses only: the text on its
   `Affected:` heading (as in `Direct uses: 82`), and the JSON as a new key. Everything IMP-5 lists as
   not seen is stated as it is today.
@@ -131,10 +143,13 @@ The owner uses `impact` for two things, which need different answers (owner):
   sort last by IMP-3's order, and shows the cut keeps every place at length 1 and drops the farthest.
 - **PROOF-2** A test shows an uncertain place at length 1 is dropped before a certain place at length 2
   when the limit allows only one of them.
-- **PROOF-3** A test of the text and JSON of a cut answer shows the totals of TOTAL-1 and the notice
-  of TOTAL-2; a test of an answer that is not cut shows the totals equal to what is listed.
+- **PROOF-3** A test of the text of a cut answer shows the total of TOTAL-1 and the notice of TOTAL-2;
+  a test of an answer that is not cut shows the total
+  equal to what is listed.
 - **PROOF-4** A test of `--direct` on an answer of more than 500 direct uses, with deeper places too,
-  shows every direct use, no deeper place, no cut, the marking of DIRECT-2, and DIRECT-4's statement.
+  shows every direct use, no deeper place, no cut of the affected places, the marking of DIRECT-2, and DIRECT-4's statement.
+  Among its places is one reached by an uncertain chain of length 1 and a certain chain of length 2,
+  which is listed, marked ambiguous.
 
 ## Alternatives considered
 
@@ -158,8 +173,11 @@ The owner uses `impact` for two things, which need different answers (owner):
 
 - **A change with a very large number of direct uses floods `--direct`.** A widely used constant or a
   common method name read as candidates (the Python reader's PYF-7) can have thousands of direct uses,
-  and `--direct` never cuts. Accepted: the caller asked for every one, because each may need an edit;
-  uncertain ones are marked. The yakshaver follow-up decides when the agent asks for it.
+  and `--direct` never cuts its affected places, so it drops the bound the Python reader spec relies on (see Also amends).
+  Accepted (owner: the agent needs every direct use): the caller asked for every one, because each may
+  need an edit; uncertain ones are marked so the agent checks them by hand; the default answer keeps
+  its cut, so only a caller that asks loses the bound. The yakshaver follow-up decides when the agent
+  asks for it.
 - **A place needing an edit at length 2.** An override of a renamed member, or a class implementing a
   renamed interface member, is reached in one step (`How::Implements`, `How::Through`), so it is a
   direct use. A file that re-exports under a new name (`export { FOO as BAR }`) and the uses of `BAR`
@@ -173,10 +191,10 @@ The owner uses `impact` for two things, which need different answers (owner):
 
 ## Left to the builder
 
-- The names of the new JSON keys of TOTAL-1 and DIRECT-4, and the exact wording of the text lines;
+- The name of the new JSON key of DIRECT-4, and the exact wording of the text lines;
   the examples above show intent, not text.
-- How the walk produces direct uses for `--direct`: one step of the existing walk, or the full walk
-  filtered to length 1, as long as DIRECT-2 holds.
+- How the walk produces direct uses for `--direct`, as long as DIRECT-2 holds: a filter of the
+  answer's shown chains to length 1 does not, since a place's shown chain is its shortest certain one.
 - How the ranking of NEAR-1 is carried out, such as sorting a copy before the cut and re-sorting what
   is kept into IMP-3's order.
-- Updating the `impact` help text and README line that names `impact`'s options.
+- Updating the `impact` usage line in `src/cli.rs`, which names its options.
