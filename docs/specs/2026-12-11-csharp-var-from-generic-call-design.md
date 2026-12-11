@@ -48,7 +48,9 @@ public async Task<Item> Get(IServiceProvider services, int id)
 package, so the compiler cannot find it, and the call's result has no type (Roslyn's error type).
 The `var` local takes that type, and the reader drops `repository.GetAsync(id)` altogether: it gives
 no reference for a member used on a value whose type is not resolved (`Named` in
-`readers/dotnet/CSharp/FileReader.cs`). So yak-graph does not know that `Get` calls
+`readers/dotnet/CSharp/FileReader.cs`). So yak-graph (the analyzer's graph of what code uses
+what, across projects and languages, built from the readers' facts by the first slice) does not
+know that `Get` calls
 `IRepository.GetAsync`, and a change to `IRepository.GetAsync` does not show `Get` as affected. The
 same member used through a constructor-injected field, `private readonly IRepository repository;`,
 is found, because the field's type is written in the code.
@@ -78,7 +80,9 @@ guess from adding much.
   parameter (`M<T>()` inside a generic method), a type from the runtime, or a type not resolved (from
   a package) makes the call not guessable.
 - **The guessed type:** the type argument of a guessable call, as declared, with its own type
-  arguments if it has any (`IRepository<Order>`).
+  arguments if it has any (`IRepository<Order>`). Whether the call is guessable is decided by the
+  type argument's own type alone: `IRepository<ExternalDto>`, with `ExternalDto` from a package, is
+  guessable, and its members are found on `IRepository<T>` as declared (session's call).
 
 ## Goals, non-goals and anti-goals
 
@@ -131,7 +135,9 @@ these IDs without naming this spec.
   call that is not guessable is read as today. Owner: any unseen method, not a list of known
   methods; and only a type declared in the analyzed code.
 - **GUESS-2** A value has the guessed type when it is:
-  - (a) a guessable call itself, as the receiver of a member (`services.GetRequiredService<IRepository>().GetAsync(id)`);
+  - (a) a guessable call itself, wherever its value is used: as the receiver of a member
+    (`services.GetRequiredService<IRepository>().GetAsync(id)`) or as an argument
+    (`bus.Send(services.GetRequiredService<GetItem>())`);
   - (b) a `var` local whose initializer is a guessable call, with any parentheses or `!` around
     the call, which the reader sees through elsewhere. A later assignment to the local does
     not change this, since in C# a `var` local's type is its initializer's (session's call, from the
@@ -196,10 +202,11 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   the compiler infers; and a seen method whose return type is not its type argument, such as a
   project method `IQueryable<T> Query<T>()`, whose members are not looked up on `T`.
 - **GTEST-4** `bus.Send(repository)`, with `repository` from GUESS-2 (b), gives FACT-8's reference to
-  `IRepository` with the call `Send` and position 0 (GUESS-4). And `repository.Save(item)` and
-  `repository.Query("sql")`, with `item` of a project type, name the call `IRepository.Save` and
-  `IRepository.Query` resolved, in the argument's reference and the string use, as on a field
-  (GUESS-3's second paragraph).
+  `IRepository` with the call `Send` and position 0 (GUESS-4), and so does
+  `bus.Send(services.GetRequiredService<GetItem>())` to `GetItem` (GUESS-2 (a)). And
+  `repository.Save(item)` and `repository.Query("sql")`, with `item` of a project type, report their
+  call resolved, with the written name `Save` or `Query` and the full name of `IRepository`'s member,
+  in the argument's reference and the string use, as on a field (GUESS-3's second paragraph).
 - **GTEST-5** The reader's whole existing test suite passes unchanged, with no expected output
   edited (GUESS-5).
 
@@ -253,8 +260,8 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   host's assemblies); if it is not, the test's receiver is a type the project does not declare, on
   which no extension method can bind.
 - **Speed.** The guess runs only for a call that does not bind and has one type argument, and only
-  when its value is used; it looks up one name. No measurable cost is expected; the reader's tests
-  and the analyzer's existing timing checks would show one.
+  when its value is used; it looks up one name. No measurable cost is expected, and none is
+  measured (session's call).
 - **Data, security and hosts.** The reader still only reads source, writes nothing and uses no
   network. Nothing here differs by machine beyond the runtime risk above.
 
