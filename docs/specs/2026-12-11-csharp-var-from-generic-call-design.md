@@ -71,10 +71,12 @@ guess from adding much.
   that takes one type parameter: its symbol information has no symbol, and no candidate symbol that
   is a method with exactly one type parameter. A candidate of another arity does not count: on
   `IServiceProvider`, a runtime interface, Roslyn offers the non-generic `GetService(Type)` as a
-  wrong-arity candidate for `GetService<IRepository>()`, which is still unseen. Whatever type Roslyn
-  gives an unseen call's result (its error type, or `object` from a wrong-arity candidate) is not a
-  type the compiler knows for that call, since it found no method the call could be calling, so the
-  guess replaces it. How the reader names the unseen call itself does not change: if it reports
+  wrong-arity candidate for `GetService<IRepository>()`, which is still unseen. The guess replaces
+  only Roslyn's error type: when Roslyn gives an unseen call's result a real type, such as `object`
+  from a wrong-arity candidate, that type is kept and there is no guess (session's call, from the
+  spec review: replacing a type the compiler binds against could change references to its members
+  reported today). So `GetService<T>` on `IServiceProvider` is covered only if Roslyn gives it the
+  error type; the builder finds out which, and GTEST-1 holds the answer either way. How the reader names the unseen call itself does not change: if it reports
   `GetService` resolved to the wrong-arity candidate today, as its overload handling may, it still
   does. A call to a generic method of the analyzed code, or of the .NET runtime, with one type
   parameter is never unseen, even when the compiler cannot choose between its overloads or its
@@ -161,12 +163,16 @@ these IDs without naming this spec.
   of the guessed type is reported. The member is looked up by its name on the guessed type as the
   compiler's own name lookup does (Roslyn's `SemanticModel.LookupSymbols`, with the guessed type as
   the container): its base types and, for an interface, the interfaces it extends, are searched,
-  and an override or a member that hides a base member stands for it, so a class that overrides
-  `GetAsync` gives its own `GetAsync`. Overloads of one member are one symbol, as the reader already
-  treats them. When the lookup finds no member, or members of more than one full name (as one name
-  declared in two interfaces an interface extends), there is no reference. Session's call: this
-  gives what the compiler binds for the same call on a field of the guessed type, without the
-  reader building a second binding pass.
+  and an override or a member that hides a base member stands for it: a member the lookup returns
+  whose override or hiding member it also returns is dropped, so a class that overrides `GetAsync`
+  gives its own `GetAsync`, whether or not the lookup already left the base member out. Overloads
+  declared in one type are one symbol, as the reader already treats them, since they share a full
+  name. When what is left has no member, or members of more than one full name (one name declared
+  in two interfaces an interface extends, or overloads split between a type and its base), there is
+  no reference. Session's call: this gives what the compiler binds for the same call on a field of
+  the guessed type in every case but the last, overloads split across a hierarchy, where the field
+  case gives a reference and this gives none; the reader would need overload resolution to choose,
+  and the gap only loses a link, never adds a wrong one.
 
   When that member is called, the call is named by it everywhere the reader names a call: as the
   call a value or a string is given to (FACT-1, FACT-8) and as another call's receiver (FACT-1), the
@@ -180,8 +186,10 @@ these IDs without naming this spec.
 - **GUESS-5** Nothing the reader reports today disappears, and only one thing changes: a call made
   on a value of the guessed type, which today is named unresolved, by the name written (as the call
   a value or string is given to, or as a receiver), is named resolved by GUESS-3's second paragraph.
-  Its written name stays the same, so a rule that matches a call by name matches it as before.
-  Otherwise the guess only adds the references GUESS-3 and GUESS-4 describe, where today there is
+  Its written name stays the same, so a rule that names the call without a namespace matches it as
+  before. A rule that names it with one (`IRepository.Save`) matches a resolved call by its full
+  name (`names` in `src/linking/names.rs`), so such a rule may now match a call it did not, exactly
+  as it already matches the same call on a field. Otherwise the guess only adds the references GUESS-3 and GUESS-4 describe, where today there is
   none.
 
 ### Documentation
@@ -198,8 +206,10 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
 
 - **GTEST-1** The motivating code, with `IRepository` declared in the project, gives a reference
   from the method to `IRepository.GetAsync`, resolved, and the same code with a constructor-injected
-  field in place of the local gives the same reference. So does `services.GetService<IRepository>()`
-  on `IServiceProvider`, the wrong-arity case of Terms. The test fails on main today.
+  field in place of the local gives the same reference. `services.GetService<IRepository>()` on
+  `IServiceProvider`, the wrong-arity case of Terms, gives that reference if Roslyn gives the call
+  the error type, and today's facts if it gives a real type; the test holds whichever the builder
+  finds. The test fails on main today.
 - **GTEST-2** GUESS-2's other forms each give that reference: the chained call (a), `repository?.GetAsync(id)`,
   a reassigned `var` local (b), and a local initialized from another (c); and a member the interface
   inherits from an interface it extends, and a guessed class that overrides a base class's member,
@@ -220,7 +230,8 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   in the argument's reference and the string use, as on a field (GUESS-3's second paragraph); and
   `repository.Query("a").Run("b")` names `Query`, resolved the same way, as the receiver of `Run`'s
   string use. `bus.Send(services.GetService<GetItem>())` on `IServiceProvider` gives the reference
-  to `GetItem` too, whatever type Roslyn gives the wrong-arity call (Terms).
+  to `GetItem` too when GTEST-1 finds the wrong-arity call has the error type, and today's facts
+  otherwise (Terms).
 - **GTEST-5** The reader's whole existing test suite passes unchanged, with no expected output
   edited (GUESS-5).
 
@@ -285,8 +296,10 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   host's assemblies); if it is not, the test's receiver is a type the project does not declare, on
   which no extension method can bind.
 - **Speed.** The guess runs only for a call that does not bind and has one type argument, and only
-  when its value is used; it looks up one name. No measurable cost is expected, and none is
-  measured (session's call).
+  when its value is used; it looks up one name. Every member used on a value whose type is not
+  resolved now also checks whether that value has a guessed type, which is a look at the value's
+  syntax and, for a local, its declaration. No measurable cost is expected, and none is measured
+  (session's call).
 - **Data, security and hosts.** The reader still only reads source, writes nothing and uses no
   network. Nothing here differs by machine beyond the runtime risk above.
 
