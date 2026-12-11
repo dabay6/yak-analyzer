@@ -13,7 +13,7 @@ type is guessed now has one, GUESS-4).
 **Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md`
 in the yakshaver repository, through the first slice, which set aside the design spec's non-goal
 against languages beyond TypeScript and JavaScript. This item covers no design-spec requirement of its
-own: it corrects how the C# reader carries out the first slice's FACT-1, FACT-3 and FACT-8.
+own: it corrects how the C# reader carries out the first slice's FACT-1 and FACT-8.
 
 The requirement IDs are this spec's own. A reference to another spec's ID names that spec; an ID with
 no spec named, such as FACT-8 or CS-1, is the first slice's.
@@ -21,7 +21,10 @@ no spec named, such as FACT-8 or CS-1, is the first slice's.
 How to read the marks: **owner** marks what the owner decided in this item's brainstorm, which is on
 the work item's record (`yak work brainstorm-show --item 2026-12-05-csharp-var-from-generic-call`).
 **Session's call** marks a choice the Claude session that wrote this spec made, which the owner rules
-on by approving this spec. **The builder** is whoever plans and carries out this spec.
+on by approving this spec. **The builder** is whoever plans and carries out this spec. **The idea
+review** and **the spec review** are the brainstorm's two rounds of fresh readers: three on the idea
+before this spec was written (the **idea readers**), then four stages on this spec. Their findings
+are on the same record.
 
 ## Intent
 
@@ -112,7 +115,10 @@ guess from adding much.
   return type, whatever it is.
 - A guess that adds references into types outside the analyzed code, such as `Foo.AddScoped` from
   `services.AddSingleton<Foo>().AddScoped<Bar>()` when `Foo` is a package's type (owner).
-- Any reference that is reported today changing or disappearing.
+- Any reference that is reported today disappearing, or changing in any way but the one GUESS-5
+  names: a call on a guessed value, named by the same written name, becomes resolved. Session's
+  call, from the spec review: the brainstorm's "nothing that links today changes" is kept for every
+  other fact.
 
 ## Requirements
 
@@ -167,9 +173,9 @@ these IDs without naming this spec.
 ### Documentation
 
 - **GUESS-6** The guess is described where a reader of the code and of the reader's facts would look:
-  the doc comment of the code that makes it, and the C# reader's `README.md`
-  (`readers/dotnet/CSharp/README.md`), which notes changes to what the reader reports so that it is
-  released. Each says that the type is a guess and what limits it.
+  the doc comment of the code that makes it, and a short new paragraph in the C# reader's README
+  (`readers/dotnet/CSharp/README.md`, the package's page, which today says what the reader reads and
+  reports but not how it types values). Each says that the type is a guess and what limits it.
 
 ### Proof
 
