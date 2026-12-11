@@ -87,29 +87,32 @@ keyed by the expression and the depth it was worked out at. This work does the s
 
 ## Requirements
 
-The prefixes CACHE and HANG are used by no other spec in `docs/specs/`, so a code comment may cite
-these IDs without naming this spec.
+The prefixes MEMO and HANG are used by no other spec in `docs/specs/`, so a code comment may cite
+these IDs without naming this spec. MEMO is not CACHE because the design spec's CACHE-1, which other
+specs here cite as "design CACHE-1", is about a cache kept between runs, built only if measurements
+call for one. This work keeps nothing between runs: it is a cache within one run, like
+`Finder.values` in `src/strings.rs`, so design CACHE-1 does not govern it.
 
 ### The cache
 
-- **CACHE-1** For each target, by its file's path, its dotted symbol and the depth its strings are
+- **MEMO-1** For each target, by its file's path, its dotted symbol and the depth its strings are
   worked out at (the `depth + 1` that `values_of` passes to `valued`), the reader keeps what working
   it out gave: its values, deduplicated as `values_of` does today, and whether any of its strings is
   a branch of a conditional. A later read that reaches the same target at the same depth takes these
   from the cache and does not work them out again. The key's depth is the session's call, matching
   `Finder.values` in `src/strings.rs`; the owner confirmed it in the playback.
-- **CACHE-2** A cache hit gives exactly what a miss would: the same values in the same order, and
-  the same conditional flag, so `values_of`, `known` and `valued` return what they return today. The
+- **MEMO-2** A cache hit gives exactly what a miss would: the same values in the same order, and the
+  same conditional flag, so `values_of`, `known` and `valued` return what they return today. The
   per-target flag is what that target adds to `values_of`'s running flag, which `values_of` still
   combines across targets as today, early returns included. A target whose file gives the symbol no
   value (no entry in `Constants`) is not cached: it is one map lookup, and `values_of` returns early
   for it as today.
-- **CACHE-3** The cache is built once per run of the built-in reader, in `facts`, and shared by
-  every file that run reports, so work one file's strings start is not redone for another's. It
-  lives only for that run and so holds one project's files: a cache kept across runs would mix two
-  projects' values under the same paths. The session's call, from the idea review: a cache per file
-  would redo every cross-file target for each importer.
-- **CACHE-4** A circle of imports needs nothing beyond the key: each step down raises the depth, so
+- **MEMO-3** The cache is built once per run of the built-in reader, in `facts`, and shared by every
+  file that run reports, so work one file's strings start is not redone for another's. It lives only
+  for that run and so holds one project's files: a cache kept across runs would mix two projects'
+  values under the same paths. The session's call, from the idea review: a cache per file would redo
+  every cross-file target for each importer.
+- **MEMO-4** A circle of imports needs nothing beyond the key: each step down raises the depth, so
   no key is reached again while it is being worked out, and depth 32 still ends the circle as today.
 
 ### Proof
@@ -125,26 +128,35 @@ in `src/readers/built_in/tests.rs` does (`BuiltIn::read`), and asserts the value
   which does the same for the within-file cache; it waits 20 seconds, but this spec's limit is 10.
   Before the cache the test fails on the limit; after it, it ends in milliseconds and asserts the
   values reported for both files. A second test does the same for a converging chain 32 files deep,
-  the full `DEPTH`, so the uncached work is about 2^32 calls whatever the machine's speed. The owner
+  the full `DEPTH`, so the uncached work is about 2^31 calls whatever the machine's speed. The owner
   chose this kind of test in the brainstorm.
 - **HANG-2** A test reads a converging chain, the diamond in the Intent, shallow enough that the
   uncached code finishes it quickly (a few levels), and asserts its values. It passes with the same
   assertions before and after the cache, which shows the cache changes no value.
 - **HANG-3** A test reads a diamond in which the symbol reached twice, at the same depth, is a
-  conditional whose branches read imports, so the second reach is a cache hit. One string reads that
-  symbol as a template's part, so the hit comes through `known`, and the test asserts the part is
-  reported as a hole (`Piece::Hole` in `src/facts.rs`, a part known only at run time), as `known`
-  gives no value for a conditional. Another string is the whole read, and the test asserts its
-  values, one for each branch. It passes with the same assertions before and after the cache, which
-  shows a hit keeps the conditional flag.
+  conditional whose branches read imports and give the same value, as `` export const C = flag ?
+  `${X}` : `${X}` ``, so `values_of` deduplicates them to one value with the conditional flag set,
+  and the second reach is a cache hit. One string reads that symbol as a template's part, so the hit
+  comes through `known`, and the test asserts the part is reported as a hole (`Piece::Hole` in
+  `src/facts.rs`, a part known only at run time): `known` gives no value for a conditional, and only
+  the flag stops it here, since one value would otherwise pass its match. Another string is the
+  whole read, and the test asserts its one value. It passes with the same assertions before and
+  after the cache, which shows a hit keeps the conditional flag.
+- **HANG-3a** A test reads a circle with one import part per level and a literal at each, as ``
+  export const A = `a${B}` `` and `` export const B = `b${A}` ``, which the uncached code follows to
+  depth 32 in a few dozen calls. Two strings in other files read it from different starting depths:
+  one reads `A` directly, the other reads a constant that reads `A`, so `A` is first reached at
+  depth 1 by one and depth 2 by the other, and their values, cut off at the limit, differ. The test
+  asserts both values, and passes with the same assertions before and after the cache, which shows a
+  cut-off result reached deep never stands in for one reached higher up (MEMO-1's depth).
 - **HANG-4** The reader's existing tests in `src/readers/built_in/tests.rs` pass unchanged.
 - **HANG-5** No HANG test calls `valued`, `known` or `values_of` directly: each reads a project
   through `BuiltIn::read` and asserts the reported values, so the same assertions hold before and
   after the cache, whatever shape the cache gives those functions.
 
-HANG-2 and HANG-3 guard against a changed value, so they pass before the cache as after it. They go
-in the same plan task as HANG-1's tests, so that task's recorded test run, which must fail before
-the code is written, fails on HANG-1's time limit while HANG-2 and HANG-3 already pass.
+HANG-2, HANG-3 and HANG-3a guard against a changed value, so they pass before the cache as after it.
+They go in the same plan task as HANG-1's tests, so that task's recorded test run, which must fail
+before the code is written, fails on HANG-1's time limit while the guards already pass.
 
 ## Alternatives considered
 
@@ -158,9 +170,9 @@ the code is written, fails on HANG-1's time limit while HANG-2 and HANG-3 alread
   part.
 - **Cache only the values, without the conditional flag.** Rejected, from the idea review: `known`
   reads the flag, so a hit would answer differently from a miss.
-- **A cache per file.** Rejected (CACHE-3).
+- **A cache per file.** Rejected (MEMO-3).
 - **Lower `DEPTH`.** Rejected: k^DEPTH stays exponential, and fewer values would be worked out.
-- **Mark targets in progress to break circles.** Not needed (CACHE-4).
+- **Mark targets in progress to break circles.** Not needed (MEMO-4).
 
 ## Risks
 
@@ -169,7 +181,8 @@ the code is written, fails on HANG-1's time limit while HANG-2 and HANG-3 alread
   1.5 MiB as a `Vec<Piece>`. An entry holds one value per branch, and a target has up to 32 entries,
   one per depth, kept for the whole run. In a real project this is a few small entries per constant
   read through imports. In a crafted one, such as HANG-1's circle, whose values grow toward the cap,
-  it can reach tens of MiB per symbol. A hit clones the values, as `Finder.values` does. No limit is
+  it can reach about 48 MiB for a symbol with one value per entry (32 entries of about 1.5 MiB), and
+  that again for each further branch. A hit clones the values, as `Finder.values` does. No limit is
   added, the session's call: today's uncached code builds the same values, only many more times, so
   the choice is memory held for one run against hours of work, and a limit would be a new rule about
   which values are reported, which this work does not change.
@@ -177,8 +190,8 @@ the code is written, fails on HANG-1's time limit while HANG-2 and HANG-3 alread
   files one after another on one thread, as it does today. Reading them in parallel later (as
   `src/scripts.rs` does with scoped threads elsewhere) would need the cache behind a lock or one
   cache per thread; that is not this work.
-- **A changed value.** Handled by the key's depth (CACHE-1), by keeping the flag (CACHE-2), and by
-  HANG-2, HANG-3 and HANG-4, which assert values the uncached code gives.
+- **A changed value.** Handled by the key's depth (MEMO-1), by keeping the flag (MEMO-2), and by
+  HANG-2, HANG-3, HANG-3a and HANG-4, which assert values the uncached code gives.
 - **A red test that hangs.** HANG-1's 10-second limit makes it fail rather than hang; the thread
   left running is dropped when the test process ends. Until then it keeps a core busy, so other
   tests in that run may be slower, and its temporary project folder (the `Folder` the tests' `read`
@@ -187,6 +200,8 @@ the code is written, fails on HANG-1's time limit while HANG-2 and HANG-3 alread
 
 ## Left to the builder
 
+- HANG-1's fixtures must be owned or `'static` data, such as string literals, since the tests'
+  `read` helper borrows its arguments and runs here on a spawned thread.
 - How the cache's `RefCell` is borrowed. The borrow must end before the recursive `valued` call, or
   a nested read of the cache panics (`BorrowMutError`): look the key up in one borrow and insert in
   another, as `Finder::value` in `src/strings.rs` does, never with an `entry().or_insert_with`
@@ -194,7 +209,7 @@ the code is written, fails on HANG-1's time limit while HANG-2 and HANG-3 alread
 - Names, and the shape of the holder: the session's call is a struct built in `facts` that holds
   `reading`, `landing`, `constants` and a `RefCell` map, with `valued`, `known` and `values_of` as
   its methods, in place of an eighth parameter, as `Finder` holds `values` in `src/strings.rs`.
-- Where in `values_of` the cache sits, so long as it caches per target (CACHE-1) and `values_of`
+- Where in `values_of` the cache sits, so long as it caches per target (MEMO-1) and `values_of`
   still combines targets and returns early exactly as today.
 - The exact values HANG-1 asserts, worked out by hand from `DEPTH`, `joined` and `bounded` in
   `src/strings.rs`, and the files and depth of HANG-2's and HANG-3's chains.
