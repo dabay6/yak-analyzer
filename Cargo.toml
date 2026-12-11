@@ -130,7 +130,7 @@ oxc_semantic = "=0.159.0"
 oxc_span = "=0.159.0"
 # Finds the tsconfig that governs a file, through its `references` and `extends`, with its `paths` and
 # `baseUrl`, from a file system of the analyzer's own (spec RES-9).
-oxc_resolver = "=11.24.3"
+oxc_resolver = "=11.25.0"
 # Reads a tsconfig, which may hold comments and trailing commas (spec CFG-1); the version oxc_resolver
 # itself uses.
 json-strip-comments = "=3.1.3"
