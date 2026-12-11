@@ -3,7 +3,9 @@
 **Status:** draft.
 
 **Work item:** `2026-12-05-yak-graph-import-cache`. It answers no issue. It is a follow-up to
-yak-graph plan 13, found by reading that plan's code; nobody has seen the analyzer hang on it.
+yak-graph plan 13 (`docs/plans/2026-12-05-yak-graph-13-call-paths.md`), which let a conditional's
+branches read imports; the risk was found by reading that plan's code, and nobody has seen the
+analyzer hang on it.
 
 **Covers:** requirements FACT-10 and FACT-12 of the yak-graph spec,
 `docs/specs/2026-11-30-yak-graph-first-slice-design.md`: a string or a template's part that reads an
@@ -13,7 +15,9 @@ spec changes how fast that is worked out, not what it gives. It changes no earli
 
 How to read the marks: a choice the owner made says so; every other choice is the **session's
 call**, made by the Claude session that wrote this spec, and the owner rules on it by approving the
-spec. The brainstorm record behind it is printed by `yak work brainstorm-show --item
+spec. **The playback** is the summary of the work the owner confirmed in the brainstorm, and **the
+idea review** is the three fresh readers who reviewed the idea before this spec was written. The
+brainstorm record behind both is printed by `yak work brainstorm-show --item
 2026-12-05-yak-graph-import-cache`. **The builder** is whoever plans and carries out this spec.
 
 ## Intent
@@ -22,18 +26,25 @@ Speed has always been yak-analyzer's goal, and a hang is worse than slowness (th
 
 Terms, all in `src/readers/built_in.rs` unless named otherwise:
 
+- **A run** of the built-in reader is one call of `BuiltIn::read`, which reads one project and turns
+  it into that project's facts through `facts`. One analyzer command may read several projects,
+  each in its own run.
+- **`reading` and `landing`** are what `facts` works from: `reading` (`Reading` in `src/reading.rs`)
+  holds every file the run read, and `landing` (`Landing` in `src/uses.rs`) finds the file and export
+  a read of an import lands on.
+
 - **A read of an import** (`Imported` in `src/strings.rs`) is a place in a file's code that reads a
   name the file imports, perhaps with members after it, as `Uri.billing.run`.
 - **A target** is where such a read lands: a file that declares the export, and the **dotted
   symbol** there, the export's name followed by the members read, joined with dots, as `constants`
   keys it (`Constants`).
-- **Depth** is how many imports have been followed to reach a read, counted from the string the
-  reader is reporting, which is at depth 0. `DEPTH = 32` is the limit: past it a read is taken as
+- **Depth** is how many imports have been followed to reach a string, counted from the string the
+  reader is reporting, which is at depth 0: it is the `depth` argument `valued` is called with. `DEPTH = 32` is the limit: past it a read is taken as
   known only at run time.
 - **`valued`, `known` and `values_of`** work a string's values out. `valued` gives a string's
-  values; for each read of an import in it, `known` (a template's part) or `values_of` (a read that
-  is the whole string) finds the read's targets and calls `valued` on each target's strings at
-  depth + 1. `values_of` also returns a **conditional flag**, true when a target's strings are
+  values; for each read of an import in it, it calls `values_of`, directly for a read that is the
+  whole string or through `known` for a template's part. `values_of` finds the read's targets and
+  calls `valued` on each target's strings at depth + 1. `values_of` also returns a **conditional flag**, true when a target's strings are
   branches of a conditional (`Text::branch`); `known` gives no value when the flag is set.
 
 **What goes wrong.** Nothing caches this work. A value whose template has k parts that read imports
@@ -80,18 +91,22 @@ these IDs without naming this spec.
 
 ### The cache
 
-- **CACHE-1** For each target, by its file's path, its dotted symbol and the depth it is worked out
-  at, the reader keeps what working it out gave: its values, deduplicated as `values_of` does today,
+- **CACHE-1** For each target, by its file's path, its dotted symbol and the depth its strings are
+  worked out at (the `depth + 1` that `values_of` passes to `valued`), the reader keeps what working it out gave: its values, deduplicated as `values_of` does today,
   and whether any of its strings is a branch of a conditional. A later read that reaches the same
   target at the same depth takes these from the cache and does not work them out again. The key's
   depth is the session's call, matching `Finder.values` in `src/strings.rs`; the owner confirmed it
   in the playback.
 - **CACHE-2** A cache hit gives exactly what a miss would: the same values in the same order, and the
-  same conditional flag, so `values_of`, `known` and `valued` return what they return today. A target
-  whose file gives the symbol no value (no entry in `Constants`) is handled as today, cached or not.
+  same conditional flag, so `values_of`, `known` and `valued` return what they return today. The
+  per-target flag is what that target adds to `values_of`'s running flag, which `values_of` still
+  combines across targets as today, early returns included. A target whose file gives the symbol no
+  value (no entry in `Constants`) is not cached: it is one map lookup, and `values_of` returns early
+  for it as today.
 - **CACHE-3** The cache is built once per run of the built-in reader, in `facts`, and shared by
   every file that run reports, so work one file's strings start is not redone for another's. It
-  lives only for that run. The session's call, from the idea review: a cache per file would redo
+  lives only for that run and so holds one project's files: a cache kept across runs would mix two
+  projects' values under the same paths. The session's call, from the idea review: a cache per file would redo
   every cross-file target for each importer.
 - **CACHE-4** A circle of imports needs nothing beyond the key: each step down raises the depth, so
   no key is reached again while it is being worked out, and depth 32 still ends the circle as today.
@@ -114,6 +129,9 @@ these IDs without naming this spec.
   `known` gives no value for a conditional. It passes with the same assertions before and after the
   cache, which shows a hit keeps the conditional flag.
 - **HANG-4** The reader's existing tests in `src/readers/built_in/tests.rs` pass unchanged.
+
+HANG-2 and HANG-3 guard against a changed value, so they pass before the cache as after it: they are
+written and seen passing before the cache is added. HANG-1's tests are the ones that fail first.
 
 ## Alternatives considered
 
@@ -145,7 +163,9 @@ these IDs without naming this spec.
 - **A changed value.** Handled by the key's depth (CACHE-1), by keeping the flag (CACHE-2), and by
   HANG-2, HANG-3 and HANG-4, which assert values the uncached code gives.
 - **A red test that hangs.** HANG-1's 10-second limit makes it fail rather than hang; the thread
-  left running is dropped when the test process ends.
+  left running is dropped when the test process ends. Its temporary project folder (the `Folder`
+  the tests' `read` helper writes) is then left on disk, since its `Drop` never runs; this happens
+  only while the test is red, before the cache exists.
 
 ## Left to the builder
 
