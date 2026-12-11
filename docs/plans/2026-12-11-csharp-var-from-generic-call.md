@@ -181,6 +181,30 @@ pass.
 
 - [ ] **Step 3: Write the guess**
 
+The file's header names the requirements it now covers, and `WrittenType`'s summary names the
+guessed call it now follows to:
+
+```csharp edit path=readers/dotnet/CSharp/FileReader.cs
+<<<<<<< find
+// One C# file's facts, read from its syntax and its compilation's semantic model (yak-graph spec FACT-1 to
+// FACT-4, FACT-7, FACT-8, CS-3, CS-4, CS-6).
+=======
+// One C# file's facts, read from its syntax and its compilation's semantic model (yak-graph spec FACT-1 to
+// FACT-4, FACT-7, FACT-8, CS-3, CS-4, CS-6; csharp-var-from-generic-call spec GUESS-1 to GUESS-4).
+>>>>>>> replace
+```
+
+```csharp edit path=readers/dotnet/CSharp/FileReader.cs
+<<<<<<< find
+    /// a <c>var</c> local's <c>new</c> expression's type, a <c>with</c> expression's operand's, followed until a
+    /// type is written; nothing for a type parameter or a value with no written type (yak-graph spec FACT-8).
+=======
+    /// a <c>var</c> local's <c>new</c> expression's type, a <c>with</c> expression's operand's, followed until a
+    /// type is written, or a guessable call's guessed type (csharp-var-from-generic-call spec GUESS-4); nothing for
+    /// a type parameter or a value with no written type (yak-graph spec FACT-8).
+>>>>>>> replace
+```
+
 `Use` falls back to the guessed member when nothing binds (GUESS-3):
 
 ```csharp edit path=readers/dotnet/CSharp/FileReader.cs
@@ -263,7 +287,7 @@ The four helpers, before `Relate` (GUESS-1 to GUESS-3, GUESS-6's doc comment):
     /// <summary>A relation, noted once.</summary>
 =======
     /// <summary>
-    /// The type a call's result is guessed to have when the compiler cannot type it (GUESS-1): its one type argument,
+    /// The type a call's result is guessed to have when the compiler cannot type it (csharp-var-from-generic-call spec GUESS-1): its one type argument,
     /// when no method of the call's name that takes one type parameter is in sight, as with
     /// <c>services.GetRequiredService&lt;IRepository&gt;()</c> from a package the reader never loads, and that argument
     /// is a class, interface, struct or enum declared in the analyzed code. It is a guess: an unseen method may
@@ -297,7 +321,7 @@ The four helpers, before `Relate` (GUESS-1 to GUESS-3, GUESS-6's doc comment):
     }
 
     /// <summary>
-    /// The type a value is guessed to have (GUESS-2): a guessable call's, or a <c>var</c> local's whose initializer
+    /// The type a value is guessed to have (csharp-var-from-generic-call spec GUESS-2): a guessable call's, or a <c>var</c> local's whose initializer
     /// has one, followed through locals.
     /// </summary>
     private INamedTypeSymbol? GuessedType(ExpressionSyntax expression, int depth) =>
@@ -317,7 +341,7 @@ The four helpers, before `Relate` (GUESS-1 to GUESS-3, GUESS-6's doc comment):
     /// <summary>
     /// The member a name names on a value whose type is guessed, as the compiler's lookup finds it on that type, an
     /// override standing for what it overrides; nothing when it finds none, or members of more than one full name
-    /// (GUESS-3).
+    /// (csharp-var-from-generic-call spec GUESS-3).
     /// </summary>
     private ISymbol? GuessedMember(SimpleNameSyntax node)
     {
