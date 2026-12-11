@@ -138,11 +138,15 @@ these IDs without naming this spec.
   not changed.
 - **GUESS-3** A member used on a value of the guessed type, by `.` or by `?.`, is a reference
   (FACT-1) to that member, resolved, with its full name, exactly as the same member used on a field
-  of the guessed type is reported. The member is looked up by its name on the guessed type, its base
-  types and, for an interface, the interfaces it extends. Overloads of one member are one symbol, as
-  the reader already treats them. When the name finds no member, or members of more than one full
-  name, there is no reference. Session's call: this matches what the compiler would bind for an
-  ordinary call, without the reader building a second binding pass.
+  of the guessed type is reported. The member is looked up by its name on the guessed type as the
+  compiler's own name lookup does (Roslyn's `SemanticModel.LookupSymbols`, with the guessed type as
+  the container): its base types and, for an interface, the interfaces it extends, are searched,
+  and an override or a member that hides a base member stands for it, so a class that overrides
+  `GetAsync` gives its own `GetAsync`. Overloads of one member are one symbol, as the reader already
+  treats them. When the lookup finds no member, or members of more than one full name (as one name
+  declared in two interfaces an interface extends), there is no reference. Session's call: this
+  gives what the compiler binds for the same call on a field of the guessed type, without the
+  reader building a second binding pass.
 
   When that member is called, the call is named by it everywhere the reader names a call: as the
   call a value or a string is given to (FACT-1, FACT-8) and as another call's receiver (FACT-1), the
@@ -178,7 +182,8 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   on `IServiceProvider`, the wrong-arity case of Terms. The test fails on main today.
 - **GTEST-2** GUESS-2's other forms each give that reference: the chained call (a), `repository?.GetAsync(id)`,
   a reassigned `var` local (b), and a local initialized from another (c); and a member the interface
-  inherits from an interface it extends (GUESS-3).
+  inherits from an interface it extends, and a guessed class that overrides a base class's member,
+  which gives its own member (GUESS-3).
 - **GTEST-3** Each case that must give no guess gives today's facts: a type argument from a package
   (`GetRequiredService<ILogger<Foo>>()`); a type argument that is a type parameter; a call with two
   type arguments; a method of the project with the same shape, `T Get<T>()`, which keeps the type
@@ -232,8 +237,10 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   owner chose the guess knowing it is one; GUESS-6 writes it down where a reader of the code or the
   facts would look.
 - **Whether a call is unseen depends on the runtime the reader runs on.** The reader's references
-  are its process's trusted platform assemblies (CS-1). In production that is the .NET runtime
-  alone, which does not hold `Microsoft.Extensions.DependencyInjection`. The test host may load more
+  are its process's trusted platform assemblies (CS-1). In production that is the .NET runtime and
+  the reader's own dependencies (Roslyn and the reader protocol library), none of which holds
+  `Microsoft.Extensions.DependencyInjection`; a future dependency of the reader could change that.
+  The test host may load more
   assemblies, so `GetRequiredService` could bind in a test and the test pass for the wrong reason.
   Handling: GTEST-1's motivating test keeps the code as users write it, and the builder checks that
   `GetRequiredService` is unseen in the test host (as a case of GTEST-1, or by reading the test
@@ -252,9 +259,8 @@ project read with `CSharpReader`, its facts compared whole with `Project.Expect`
   or an equivalent that keeps one definition. The existing helpers `Unwrapped` (parentheses and `!`),
   `Deepest` (the depth limit) and `Bound` (overloads as one symbol) already do what GUESS-2 and
   GUESS-3 ask of them.
-- How the member lookup of GUESS-3 is written (Roslyn's `LookupSymbols` on the guessed type, or
-  walking `GetMembers` over the type, its base types and `AllInterfaces`), as long as it gives the
-  result GUESS-3 states.
+- The details of the `LookupSymbols` call GUESS-3 names (the position it is asked at, and how its
+  result is filtered to members), as long as it gives the result GUESS-3 states.
 - The tests' names and made-up code, and whether GTEST-2 and GTEST-3's cases are one test each or
   several, in the style of `CSharpReaderTests.cs`.
 - The wording of GUESS-6's doc comment and README line.
