@@ -650,8 +650,17 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
         && (member as IMethodSymbol)?.Arity == (hidden as IMethodSymbol)?.Arity
         && Parameters(member).Select(parameter => parameter.RefKind)
             .SequenceEqual(Parameters(hidden).Select(parameter => parameter.RefKind))
-        && Parameters(member).Select(parameter => parameter.Type)
-            .SequenceEqual(Parameters(hidden).Select(parameter => parameter.Type), SymbolEqualityComparer.Default);
+        && Parameters(member).Zip(Parameters(hidden)).All(pair => SameType(pair.First.Type, pair.Second.Type));
+
+    /// <summary>
+    /// Whether two parameter types are the same, a method's type parameter matching the other method's at the same
+    /// position (csharp-var-from-generic-call spec GUESS-3).
+    /// </summary>
+    private static bool SameType(ITypeSymbol type, ITypeSymbol other) =>
+        type is ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Method } parameter
+        && other is ITypeParameterSymbol { TypeParameterKind: TypeParameterKind.Method } otherParameter
+            ? parameter.Ordinal == otherParameter.Ordinal
+            : SymbolEqualityComparer.Default.Equals(type, other);
 
     /// <summary>Whether a type derives from or extends another, other than itself.</summary>
     private static bool Inherits(INamedTypeSymbol type, INamedTypeSymbol other) =>
