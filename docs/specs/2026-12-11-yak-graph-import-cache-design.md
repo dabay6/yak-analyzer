@@ -45,7 +45,7 @@ Terms, all in `src/readers/built_in.rs` unless named otherwise:
   values; for each read of an import in it, it calls `values_of`, directly for a read that is the
   whole string or through `known` for a template's part. `values_of` finds the read's targets and
   calls `valued` on each target's strings at depth + 1. `values_of` also returns a **conditional flag**, true when a target's strings are
-  branches of a conditional (`Text::branch`); `known` gives no value when the flag is set.
+  branches of a conditional (`Text::branch`, `Text` in `src/strings.rs`); `known` gives no value when the flag is set.
 
 **What goes wrong.** Nothing caches this work. A value whose template has k parts that read imports
 does the work below it k times; a conditional whose branches read imports does it once per branch.
@@ -62,7 +62,7 @@ The output does not blow up with the work: `bounded` in `src/strings.rs` caps a 
 (`LARGEST`). Only the time does, and the analyzer would run for hours on such a project.
 
 `src/strings.rs` already caches the same kind of work within one file: `Finder.values`, a
-`RefCell<HashMap<(NodeId, usize), Option<Worked>>>` keyed by the expression and the depth it was
+`RefCell<HashMap<(NodeId, usize), Option<Worked>>>` (`Worked` is a value as one file works it out) keyed by the expression and the depth it was
 worked out at. This work does the same across files.
 
 ## Goals, non-goals and anti-goals
@@ -117,21 +117,28 @@ these IDs without naming this spec.
   through the built-in reader on a thread, and waits for it with a 10-second limit
   (`recv_timeout(Duration::from_secs(10))`, as in `tests/life.test.rs`; the closest model is
   `works_out_names_that_repeat_each_other_in_time_bounded_by_the_file` in `src/strings/tests.rs`, which
-  does the same for the within-file cache). Before the cache it fails on the limit; after it, it ends
+  does the same for the within-file cache; it waits 20 seconds, but this spec's limit is 10). Before the cache it fails on the limit; after it, it ends
   in milliseconds and the test asserts the values reported for both files. A second test does the
   same for a converging chain deep enough (about 30 files) that the uncached code cannot finish it in
   time. The owner chose this kind of test in the brainstorm.
+Every HANG test reads its project through the built-in reader, as the existing tests' `read` helper
+in `src/readers/built_in/tests.rs` does (`BuiltIn::read`), and asserts the values the facts report
+(`StringUse::value`); none calls `valued`, `known` or `values_of` directly, so the same assertions
+hold whatever shape the cache gives them.
+
 - **HANG-2** A test reads a converging chain, the diamond in the Intent, shallow enough that the
   uncached code finishes it quickly (a few levels), and asserts its values. It passes with the same
   assertions before and after the cache, which shows the cache changes no value.
 - **HANG-3** A test reads a diamond whose values are conditionals with branches that read imports,
-  and asserts both the values `values_of` gives and that a template part reading it is a hole, as
-  `known` gives no value for a conditional. It passes with the same assertions before and after the
+  and asserts both the values reported for a string that is the whole read, one for each branch,
+  and that a template part reading it is reported as a hole (`Piece::Hole` in `src/facts.rs`, a part
+  known only at run time), as `known` gives no value for a conditional. It passes with the same assertions before and after the
   cache, which shows a hit keeps the conditional flag.
 - **HANG-4** The reader's existing tests in `src/readers/built_in/tests.rs` pass unchanged.
 
-HANG-2 and HANG-3 guard against a changed value, so they pass before the cache as after it: they are
-written and seen passing before the cache is added. HANG-1's tests are the ones that fail first.
+HANG-2 and HANG-3 guard against a changed value, so they pass before the cache as after it. They go
+in the same plan task as HANG-1's tests, so that task's recorded test run, which must fail before
+the code is written, fails on HANG-1's time limit while HANG-2 and HANG-3 already pass.
 
 ## Alternatives considered
 
