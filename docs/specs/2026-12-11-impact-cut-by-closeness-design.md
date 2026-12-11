@@ -31,7 +31,10 @@ on by approving the spec. The brainstorm record (`yak work brainstorm-show --ite
 ## Intent
 
 `yak-analyzer impact` answers "what does changing this file or symbol affect?" across a store's
-projects. A person reads its text at a terminal; yakshaver's agent tool reads its JSON (`--json`).
+projects. **A store** is the set of projects, often in several repositories, that one hand-off file
+names (the first slice, CMD-1). A person reads the answer's text at a terminal. **yakshaver**, the
+program this analyzer is built for, runs `impact --json` from a tool its AI coding agent calls (**the
+agent tool** below), and reads the JSON.
 
 Terms, as the first slice and `src/impact.rs` use them:
 
@@ -115,26 +118,31 @@ The owner uses `impact` for two things, which need different answers (owner):
   (the nearest 500 shown)`) (session's call: the heading printed the kept count, which read as the
   total). The JSON document is unchanged here: its totals are already the places listed plus its `cut`
   counts (session's call, from the spec's zoom-out review).
-- **TOTAL-2** A cut answer's notice in the text names `--direct` and what it gives: every direct use of the change,
-  uncut (session's call, from the idea review: a reader who needs the rest must be told how).
+- **TOTAL-2** When an answer asked for without `--direct` has affected places cut, its text's notice
+  of the cut also names `--direct` and what it gives: every direct use of the change, uncut. The
+  notice does not name it when only places that may be affected were cut, nor in an answer asked for
+  with `--direct`, since `--direct` would not bring those back (session's call, from the idea review:
+  a reader who needs the rest must be told how).
 
 ### Every direct use
 
 - **DIRECT-1** `impact` takes a new option, `--direct`. With it, the answer lists every direct use of
-  the changed places and nothing further away, and its affected places are never cut (owner: the agent needs only the direct
-  uses, all of them). `--direct` goes with `--json` or without it, and the rest of CMD-1 is unchanged.
+  the changed places and nothing further away, and its affected places are never cut (owner: the
+  agent needs only the direct uses, all of them). `--direct` goes with `--json` or without it, and the rest of CMD-1 is unchanged.
   This adds to CMD-1.
 - **DIRECT-2** With `--direct`, a place that has a certain chain of length 1 is listed as certain. A
   place whose only chains of length 1 are uncertain is listed, marked ambiguous, even when a longer
-  certain chain also reaches it, so the agent checks it
-  by hand rather than missing a break (session's call: IMP-5's "never implies nothing else is
-  affected"). Within the answer's IMP-3 grouping, nothing else about the marking changes.
+  certain chain also reaches it, and it shows that uncertain chain of length 1, not the longer certain
+  one, so the agent checks it by hand rather than missing a break (session's call: IMP-5's "never
+  implies nothing else is affected"). Places are listed in IMP-3's order, as NEAR-2 says.
 - **DIRECT-3** With `--direct`, the places that may be affected are those that may reach a changed
-  place itself, and they keep IMP-6's cut at 500, said as today (session's call, from the spec's
-  zoom-out review: they are checks by hand, not edits, and can be every run-time call of their kind in
-  the store).
+  place itself. They are cut at 500 of their own, in IMP-3's order, which the direct uses do not count
+  against, and the cut is said as today (session's call, from the spec's zoom-out review: they are
+  checks by hand, not edits, and can be every run-time call of their kind in the store).
 - **DIRECT-4** With `--direct`, the answer states that it lists direct uses only: the text on its
-  `Affected:` heading (as in `Direct uses: 82`), and the JSON as a new key. Everything IMP-5 lists as
+  heading, which replaces `Affected:` (as in `Direct uses: 82`), and the JSON with a new key whose
+  value is `true`, present only in an answer asked for with `--direct` (so an answer asked for without
+  it keeps today's shape). Everything IMP-5 lists as
   not seen is stated as it is today.
 
 ### Proof
@@ -191,7 +199,7 @@ The owner uses `impact` for two things, which need different answers (owner):
 
 ## Left to the builder
 
-- The name of the new JSON key of DIRECT-4, and the exact wording of the text lines;
+- The name of DIRECT-4's JSON key, and the exact wording of the text lines;
   the examples above show intent, not text.
 - How the walk produces direct uses for `--direct`, as long as DIRECT-2 holds: a filter of the
   answer's shown chains to length 1 does not, since a place's shown chain is its shortest certain one.
