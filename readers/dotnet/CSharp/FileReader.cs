@@ -651,7 +651,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
 
     /// <summary>Whether a type derives from or extends another, other than itself.</summary>
     private static bool Inherits(INamedTypeSymbol type, INamedTypeSymbol other) =>
-        type.AllInterfaces.Any(face => SymbolEqualityComparer.Default.Equals(face.OriginalDefinition, other))
+        type.AllInterfaces.Any(implemented => SymbolEqualityComparer.Default.Equals(implemented.OriginalDefinition, other))
         || (type.BaseType is { } parent
             && (SymbolEqualityComparer.Default.Equals(parent.OriginalDefinition, other) || Inherits(parent.OriginalDefinition, other)));
 
