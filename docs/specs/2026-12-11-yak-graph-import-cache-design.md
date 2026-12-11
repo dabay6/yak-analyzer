@@ -1,0 +1,152 @@
+# Cache an import read's values by file and symbol in the built-in reader
+
+**Status:** draft.
+
+**Work item:** `2026-12-05-yak-graph-import-cache`. It answers no issue. It is a follow-up to
+yak-graph plan 13, found by reading that plan's code; nobody has seen the analyzer hang on it.
+
+**Covers:** requirements FACT-10 and FACT-12 of the yak-graph spec,
+`docs/specs/2026-11-30-yak-graph-first-slice-design.md`: a string or a template's part that reads an
+import is worked out from the file the import leads to, followed no more than 32 imports deep
+(FACT-10), and a read of a conditional constant gives each of its branches' values (FACT-12). This
+spec changes how fast that is worked out, not what it gives. It changes no earlier spec's text.
+
+How to read the marks: a choice the owner made says so; every other choice is the **session's
+call**, made by the Claude session that wrote this spec, and the owner rules on it by approving the
+spec. The brainstorm record behind it is printed by `yak work brainstorm-show --item
+2026-12-05-yak-graph-import-cache`. **The builder** is whoever plans and carries out this spec.
+
+## Intent
+
+Speed has always been yak-analyzer's goal, and a hang is worse than slowness (the owner's words).
+
+Terms, all in `src/readers/built_in.rs` unless named otherwise:
+
+- **A read of an import** (`Imported` in `src/strings.rs`) is a place in a file's code that reads a
+  name the file imports, perhaps with members after it, as `Uri.billing.run`.
+- **A target** is where such a read lands: a file that declares the export, and the **dotted
+  symbol** there, the export's name followed by the members read, joined with dots, as `constants`
+  keys it (`Constants`).
+- **Depth** is how many imports have been followed to reach a read, counted from the string the
+  reader is reporting, which is at depth 0. `DEPTH = 32` is the limit: past it a read is taken as
+  known only at run time.
+- **`valued`, `known` and `values_of`** work a string's values out. `valued` gives a string's
+  values; for each read of an import in it, `known` (a template's part) or `values_of` (a read that
+  is the whole string) finds the read's targets and calls `valued` on each target's strings at
+  depth + 1. `values_of` also returns a **conditional flag**, true when a target's strings are
+  branches of a conditional (`Text::branch`); `known` gives no value when the flag is set.
+
+**What goes wrong.** Nothing caches this work. A value whose template has k parts that read imports
+does the work below it k times; a conditional whose branches read imports does it once per branch.
+So the work multiplies by the number of such reads at each level, up to 32 levels: k^32 calls in the
+worst case. Two shapes reach it:
+
+- **A circle:** `a.ts` has `` export const A = `${B}${B}` `` reading `B` from `b.ts`, which has
+  `` export const B = `${A}${A}` ``. The reads go round until depth 32, about 2^32 calls.
+- **A converging chain** (a diamond): each level's value reads the same symbol one level down twice,
+  as `` L1 = `${L2}/${L2}` ``, `` L2 = `${L3}/${L3}` ``, and so on in different files, with no circle.
+  A long chain whose reads never meet again does no repeated work and is not a problem.
+
+The output does not blow up with the work: `bounded` in `src/strings.rs` caps a value at 64 KiB
+(`LARGEST`). Only the time does, and the analyzer would run for hours on such a project.
+
+`src/strings.rs` already caches the same kind of work within one file: `Finder.values`, a
+`RefCell<HashMap<(NodeId, usize), Option<Worked>>>` keyed by the expression and the depth it was
+worked out at. This work does the same across files.
+
+## Goals, non-goals and anti-goals
+
+**Goals:**
+
+- Each target is worked out at most once at each depth in a run, so the work is bounded by the
+  number of targets times 32, however the imports read each other.
+- Every value and every fact the reader reports is exactly what it reports today.
+
+**Non-goals:**
+
+- Any change to `DEPTH`, to what a read stands for, or to `src/strings.rs`.
+- A cache that outlives one run, settings for it, or eviction.
+
+**Anti-goals,** failures even if it technically works:
+
+- A value that differs from today's, even near the depth limit: a result cut off deep in the chain
+  standing in for a full one reached higher up.
+- `known` answering differently on a cache hit than on a miss.
+
+## Requirements
+
+The prefixes CACHE and HANG are used by no other spec in `docs/specs/`, so a code comment may cite
+these IDs without naming this spec.
+
+### The cache
+
+- **CACHE-1** For each target, by its file's path, its dotted symbol and the depth it is worked out
+  at, the reader keeps what working it out gave: its values, deduplicated as `values_of` does today,
+  and whether any of its strings is a branch of a conditional. A later read that reaches the same
+  target at the same depth takes these from the cache and does not work them out again. The key's
+  depth is the session's call, matching `Finder.values` in `src/strings.rs`; the owner confirmed it
+  in the playback.
+- **CACHE-2** A cache hit gives exactly what a miss would: the same values in the same order, and the
+  same conditional flag, so `values_of`, `known` and `valued` return what they return today. A target
+  whose file gives the symbol no value (no entry in `Constants`) is handled as today, cached or not.
+- **CACHE-3** The cache is built once per run of the built-in reader, in `facts`, and shared by
+  every file that run reports, so work one file's strings start is not redone for another's. It
+  lives only for that run. The session's call, from the idea review: a cache per file would redo
+  every cross-file target for each importer.
+- **CACHE-4** A circle of imports needs nothing beyond the key: each step down raises the depth, so
+  no key is reached again while it is being worked out, and depth 32 still ends the circle as today.
+
+### Proof
+
+- **HANG-1** A test reads a project with a doubling circle, the `a.ts` / `b.ts` shape in the Intent,
+  through the built-in reader on a thread, and waits for it with a 10-second limit
+  (`recv_timeout(Duration::from_secs(10))`, as in `tests/life.test.rs`). Before the cache it fails on
+  the limit; after it, it ends in milliseconds and the test asserts the values reported for both
+  files. The owner chose this test in the brainstorm.
+- **HANG-2** A test reads a converging chain, the diamond in the Intent, shallow enough that the
+  uncached code finishes it quickly (a few levels), and asserts its values. It passes with the same
+  assertions before and after the cache, which shows the cache changes no value.
+- **HANG-3** A test reads a diamond whose values are conditionals with branches that read imports,
+  and asserts both the values `values_of` gives and that a template part reading it is a hole, as
+  `known` gives no value for a conditional. It passes with the same assertions before and after the
+  cache, which shows a hit keeps the conditional flag.
+- **HANG-4** The reader's existing tests in `src/readers/built_in/tests.rs` pass unchanged.
+
+## Alternatives considered
+
+- **Key by file and symbol alone, without the depth.** Smaller, and one entry per target in place of
+  up to 32. Rejected (the session's call, confirmed by the owner): the first visit fixes the result,
+  so a result cut off by the depth limit, reached deep in a chain, could stand in for a full one
+  reached higher up, and values near the limit would change.
+- **Cache each read of an import (the importing file and its `Imported`), not the target.**
+  Rejected: one target is reached from many reads in many files, so this saves less, and a read can
+  land in several files whose answers `values_of` combines; caching the target caches the shared
+  part.
+- **Cache only the values, without the conditional flag.** Rejected, from the idea review: `known`
+  reads the flag, so a hit would answer differently from a miss.
+- **A cache per file.** Rejected (CACHE-3).
+- **Lower `DEPTH`.** Rejected: k^DEPTH stays exponential, and fewer values would be worked out.
+- **Mark targets in progress to break circles.** Not needed (CACHE-4).
+
+## Risks
+
+- **Memory.** Up to 32 entries per target, each holding values of at most 64 KiB (`LARGEST`). For a
+  real project this is a few entries per constant read through imports; the worst case, a circle
+  that reaches every depth, holds 32 small values per symbol in it. A hit clones the values, as
+  `Finder.values` does. No limit is added.
+- **A changed value.** Handled by the key's depth (CACHE-1), by keeping the flag (CACHE-2), and by
+  HANG-2, HANG-3 and HANG-4, which assert values the uncached code gives.
+- **A red test that hangs.** HANG-1's 10-second limit makes it fail rather than hang; the thread
+  left running is dropped when the test process ends.
+
+## Left to the builder
+
+- Names, and the shape of the holder: the session's call is a struct built in `facts` that holds
+  `reading`, `landing`, `constants` and a `RefCell` map, with `valued`, `known` and `values_of` as
+  its methods, in place of an eighth parameter, as `Finder` holds `values` in `src/strings.rs`.
+- Where in `values_of` the cache sits, so long as it caches per target (CACHE-1) and `values_of`
+  still combines targets and returns early exactly as today.
+- The exact values HANG-1 asserts, worked out by hand from `DEPTH`, `joined` and `bounded` in
+  `src/strings.rs`, and the files and depth of HANG-2's and HANG-3's chains.
+- Whether HANG-1 sits in `src/readers/built_in/tests.rs` with its `read` helper, which the
+  session's call prefers.
