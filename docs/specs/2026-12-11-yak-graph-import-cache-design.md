@@ -100,9 +100,12 @@ these IDs without naming this spec.
 
 - **HANG-1** A test reads a project with a doubling circle, the `a.ts` / `b.ts` shape in the Intent,
   through the built-in reader on a thread, and waits for it with a 10-second limit
-  (`recv_timeout(Duration::from_secs(10))`, as in `tests/life.test.rs`). Before the cache it fails on
-  the limit; after it, it ends in milliseconds and the test asserts the values reported for both
-  files. The owner chose this test in the brainstorm.
+  (`recv_timeout(Duration::from_secs(10))`, as in `tests/life.test.rs`; the closest model is
+  `works_out_names_that_repeat_each_other_in_time_bounded_by_the_file` in `src/strings/tests.rs`, which
+  does the same for the within-file cache). Before the cache it fails on the limit; after it, it ends
+  in milliseconds and the test asserts the values reported for both files. A second test does the
+  same for a converging chain deep enough (about 30 files) that the uncached code cannot finish it in
+  time. The owner chose this kind of test in the brainstorm.
 - **HANG-2** A test reads a converging chain, the diamond in the Intent, shallow enough that the
   uncached code finishes it quickly (a few levels), and asserts its values. It passes with the same
   assertions before and after the cache, which shows the cache changes no value.
@@ -131,9 +134,14 @@ these IDs without naming this spec.
 ## Risks
 
 - **Memory.** Up to 32 entries per target, each holding values of at most 64 KiB (`LARGEST`). For a
-  real project this is a few entries per constant read through imports; the worst case, a circle
-  that reaches every depth, holds 32 small values per symbol in it. A hit clones the values, as
-  `Finder.values` does. No limit is added.
+  real project this is a few entries per constant read through imports. In the worst case, a
+  converging chain whose values grow at each level, each of a symbol's 32 entries can reach the
+  64 KiB cap, so about 2 MiB per symbol in such a chain. A hit clones the values, as `Finder.values`
+  does. No limit is added: today's uncached code builds the same values, only many more times.
+- **Threads.** The cache is a `RefCell` shared by every file of a run, so `facts` keeps reading its
+  files one after another on one thread, as it does today. Reading them in parallel later (as
+  `src/scripts.rs` does with scoped threads elsewhere) would need the cache behind a lock or one
+  cache per thread; that is not this work.
 - **A changed value.** Handled by the key's depth (CACHE-1), by keeping the flag (CACHE-2), and by
   HANG-2, HANG-3 and HANG-4, which assert values the uncached code gives.
 - **A red test that hangs.** HANG-1's 10-second limit makes it fail rather than hang; the thread
