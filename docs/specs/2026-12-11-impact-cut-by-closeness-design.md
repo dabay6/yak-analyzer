@@ -8,7 +8,7 @@ while comparing yak-analyzer's `impact` with other code-graph tools, as the item
 
 **Amends:** `docs/specs/2026-11-30-yak-graph-first-slice-design.md` (**the first slice** below): its
 IMP-3 (the order an answer is listed in, which this spec keeps for display but no longer uses to choose
-what the cut keeps), IMP-6 (which places the cut keeps, and what it says) and CMD-1 (a new option of
+what the cut keeps; and which chain is "shortest", now measured by this spec's length), IMP-6 (which places the cut keeps, and what it says) and CMD-1 (a new option of
 `impact`). VERS-1 holds: the JSON document only gains keys.
 
 **Also amends:** `docs/specs/2026-12-06-yak-graph-python-reader-design.md`, its Risks entry "A call
@@ -42,23 +42,38 @@ Terms, as the first slice and `src/impact.rs` use them:
 - **A chain** is the path of dependencies from a changed place to an affected one. Each step after the
   first is a reference, an implementation or override, a use through an interface or base member, a
   candidate, a link, or a package publication (`How` in `src/impact.rs`). **Its length** is its number
-  of steps after the changed place, not counting two kinds of step that only move from a place onto
-  something that holds it (session's call, from the spec's comprehension and critic reviews: the uses
-  past them are code that must be edited):
+  of steps after the changed place, not counting three kinds of step that only move from a place to
+  what holds it or stands for it (session's call, from the spec's comprehension and critic reviews: the
+  uses past them are code that must be edited):
   - a package publication step (`How::Published`, the first slice's IMP-7), from a place onto the
-    package it is part of; and
+    package it is part of;
   - a step from an object's member onto an object that holds it (the first slice's IMP-8: a reference
     to `Uri.billing` or `Uri` depends on each member under it), such as from `Uri.billing.run` to
-    `Uri.billing`.
+    `Uri.billing`. In the graph it is a `How::Reference` step whose place is a symbol of the same
+    file whose full name is the full name of the step before with one or more of its last parts taken
+    off; and
+  - a step from a member onto a member that implements or overrides it (`How::Implements` between two
+    members), since renaming an interface or base member renames each implementation, and their
+    callers must change. A step from a type onto a type that implements or extends it is counted: the
+    type's own declaration needs the edit, not its users.
 
   So a place that uses the changed place itself is at length 1; so is code that reads `Uri.billing` or
-  destructures `Uri` when `Uri.billing.run` changes; and so is another project's use, through a
-  package link, of the package the changed place is published in.
+  destructures `Uri` when `Uri.billing.run` changes; so is a caller of a member that implements a
+  changed interface member, through the concrete type; and so is another project's use, through a
+  package link, of the package the changed place is published in. A place reached only by uncounted
+  steps (the object holding a changed member, the changed place's package, an implementing member) is
+  at length 0.
+
+  This length also decides which chain an affected place shows: IMP-3's "shortest chain" is measured
+  by it, and among chains of the same length, the one with fewer steps in all, then IMP-3's order of
+  places, is shown. This amends IMP-3's choice of chain (session's call, from the spec's critic review:
+  a place's shown chain must carry its real length, or the cut ranks a direct use behind farther
+  places).
 - **A certain place** is one an exact chain reaches. **An uncertain place** is one only a chain through
   an ambiguous link, or through a candidate the language reader that read the file could not choose
   between, reaches; the answer already marks it `ambiguous` (IMP-4). An affected place shows its shortest exact chain when it has
   one, and otherwise its shortest chain of any kind.
-- **A direct use** is a place reached by a chain of length 1. A use of an export through a file that
+- **A direct use** is an affected place reached by a chain of length 0 or 1. A use of an export through a file that
   re-exports it (an index or "barrel" file), under its own name or a new one, is already a direct
   use: the TypeScript reader resolves such a use to the export's declaration (`src/readers/built_in/tests.rs`,
   the `Uri as Routes` case).
@@ -114,8 +129,8 @@ The owner uses `impact` for two things, which need different answers (owner):
 ### Which places the cut keeps
 
 - **NEAR-1** When an answer has more affected places than its limit, the cut keeps them by rank: every
-  certain place ranks ahead of every uncertain one (owner); within each, a shorter shown chain ranks
-  ahead of a longer one; and places of the same rank keep IMP-3's order between them (session's call:
+  certain place ranks ahead of every uncertain one (owner); within each, a place whose shown chain is
+  shorter, by the length of the Terms, ranks ahead (length 0 first); and places of the same rank keep IMP-3's order between them (session's call:
   a stable order the first slice already defines). This replaces IMP-6's "kept first, in IMP-3's
   order" for which places are kept.
 - **NEAR-2** The places the cut keeps are listed in IMP-3's order, grouped by project and file, as
@@ -131,24 +146,25 @@ The owner uses `impact` for two things, which need different answers (owner):
   (the nearest 500 shown)`) (session's call: the heading printed the kept count, which read as the
   total). The JSON document is unchanged here: its totals are already the places listed plus its `cut`
   counts (session's call, from the spec's zoom-out review).
-- **TOTAL-2** When an answer asked for without `--direct` has affected places cut, its text's notice
+- **TOTAL-2** When an answer asked for without `--direct` has a direct use cut, its text's notice
   of the cut also names `--direct` and what it gives: every direct use of the change, uncut. The
-  notice does not name it when only places that may be affected were cut, nor in an answer asked for
-  with `--direct`, since `--direct` would not bring those back (session's call, from the idea review:
+  notice does not name it when the cut left out no direct use (only farther places, or only places
+  that may be affected), nor in an answer asked for with `--direct`, since `--direct` would not bring
+  those back (session's call, from the idea review:
   a reader who needs the rest must be told how).
 
 ### Every direct use
 
 - **DIRECT-1** `impact` takes a new option, `--direct`. With it, the answer lists every direct use of
   the changed places and nothing further away, and its affected places are never cut (owner: the
-  agent needs only the direct uses, all of them). `--direct` goes with `--json` or without it, and the rest of CMD-1 is unchanged.
-  This adds to CMD-1.
-- **DIRECT-2** With `--direct`, a place that has a certain chain of length 1 is listed as certain. A
-  place whose only chains of length 1 are uncertain is listed, marked ambiguous, even when a longer
-  certain chain also reaches it, and it shows that uncertain chain of length 1, not the longer certain
+  agent needs only the direct uses, all of them). `--direct` goes with `--json` or without it, and the
+  rest of CMD-1 is unchanged. This adds to CMD-1.
+- **DIRECT-2** With `--direct`, a place that has a certain chain of length 0 or 1 is listed as certain. A
+  place whose only chains of length 0 or 1 are uncertain is listed, marked ambiguous, even when a longer
+  certain chain also reaches it, and it shows that uncertain chain of length 0 or 1, not the longer certain
   one, so the agent checks it by hand rather than missing a break (session's call: IMP-5's "never
   implies nothing else is affected"). So with `--direct`, `ambiguous` means "no certain chain of
-  length 1 reaches it", where without it, it keeps today's meaning, "no certain chain reaches it".
+  length 0 or 1 reaches it", where without it, it keeps today's meaning, "no certain chain reaches it".
   Places are listed in IMP-3's order, as NEAR-2 says.
 - **DIRECT-3** With `--direct`, the places that may be affected are those that may reach a changed
   place itself, and a call site is left out as already listed when it is a changed place or a direct
@@ -164,7 +180,7 @@ The owner uses `impact` for two things, which need different answers (owner):
 ### Proof
 
 - **PROOF-1** A test builds an answer of more than 500 affected places in which the closest places
-  sort last by IMP-3's order, and shows the cut keeps every place at length 1, drops the farthest, and
+  sort last by IMP-3's order, and shows the cut keeps every direct use, drops the farthest, and
   lists what it keeps in IMP-3's order (NEAR-2).
 - **PROOF-2** A test shows an uncertain place at length 1 is dropped before a certain place at length 2
   when the limit allows only one of them.
@@ -178,8 +194,10 @@ The owner uses `impact` for two things, which need different answers (owner):
   shows every direct use, no deeper place, no cut of the affected places, the marking of DIRECT-2, and
   DIRECT-4's statement. Among its places are one reached by an uncertain chain of length 1 and a
   certain chain of length 2, which is listed, marked ambiguous; a reader of a destructured object that
-  holds the member asked about (IMP-8), which is listed; and another project's use of the package
-  through the package-as-a-whole fallback, which is listed.
+  holds the member asked about (IMP-8), which is listed; a caller, through the concrete type, of a
+  member implementing an interface member asked about, which is listed; another project's use of the
+  package through the package-as-a-whole fallback, which is listed; and an index file that re-exports
+  the export asked about, whose statement is listed.
 - **PROOF-5** A test of `--direct` shows the places that may be affected are those that may reach a
   changed place, cut at 500 of their own whatever the number of direct uses (DIRECT-3); and a test of
   the JSON of an answer asked for without `--direct` shows no DIRECT-4 key.
@@ -220,8 +238,14 @@ The owner uses `impact` for two things, which need different answers (owner):
   is not counted, every such fallback use of a package is a direct use of any change in that package,
   even a private helper's. Each of these lists more than must be edited, never fewer, which the owner
   prefers to a missed break: uses through a renamed re-export (`export { FOO as BAR }`) are listed
-  although only the re-export needs an edit; and reading `Uri` is listed for any change under it.
-  Accepted. If an edit is found two counted steps away, it is a gap in which steps are counted, fixed by
+  although they need no edit; reading `Uri` is listed for any change under it; and every caller of an
+  implementing member is listed when an interface member changes. Accepted.
+- **The re-export statement itself may not be listed.** The reader resolves a use through an index
+  file to the export's declaration, so the index file is not on that use's chain. Whether the
+  re-export statement (`export { FOO } from './foo'`) is itself a reference to `FOO`, and so a direct
+  use, is not established. If it is not, `--direct` misses an edit a rename needs. Handled by PROOF-4,
+  which includes a re-export statement and requires it listed, and by the builder (Left to the
+  builder). If an edit is found two counted steps away, it is a gap in which steps are counted, fixed by
   amending the length term.
 - **Callers that read the text's `Affected:` number.** TOTAL-1 changes what that number means once an
   answer is cut. Only people read the text; yakshaver reads the JSON, which only gains keys (VERS-1).
@@ -232,8 +256,12 @@ The owner uses `impact` for two things, which need different answers (owner):
 
 - The name of DIRECT-4's JSON key, and the exact wording of the text lines;
   the examples above show intent, not text.
+- If the re-export statement is not a reference today, making the reader record it as one, so
+  PROOF-4's re-export case holds; or, if that is larger than this item, a ruling that names the gap.
+- How the walk measures length with uncounted steps (for example, a walk that takes every uncounted
+  step before the next counted one).
 - How the walk produces direct uses for `--direct`, as long as DIRECT-2 holds: a filter of the
-  answer's shown chains to length 1 does not, since a place's shown chain is its shortest certain one.
+  answer's shown chains to length 0 or 1 does not, since a place's shown chain is its shortest certain one.
 - How the ranking of NEAR-1 is carried out, such as sorting a copy before the cut and re-sorting what
   is kept into IMP-3's order.
 - Updating the `impact` usage line in `src/cli.rs`, and `CONTRIBUTING.md`'s `impact` command line and
