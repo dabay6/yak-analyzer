@@ -639,15 +639,19 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
     }
 
     /// <summary>
-    /// Whether a member hides another with <c>new</c>: of the same kind and parameter types, and declared in a type
-    /// that inherits the other's (csharp-var-from-generic-call spec GUESS-3).
+    /// Whether a member hides another with <c>new</c>: of the same kind, type-parameter count, and parameter types and
+    /// ref kinds, and declared in a type that inherits the other's (csharp-var-from-generic-call spec GUESS-3).
     /// </summary>
     private static bool Hides(ISymbol member, ISymbol hidden) =>
         member.Kind == hidden.Kind
         && member.ContainingType is { } type
         && hidden.ContainingType is { } other
         && Inherits(type.OriginalDefinition, other.OriginalDefinition)
-        && Parameters(member).SequenceEqual(Parameters(hidden), SymbolEqualityComparer.Default);
+        && (member as IMethodSymbol)?.Arity == (hidden as IMethodSymbol)?.Arity
+        && Parameters(member).Select(parameter => parameter.RefKind)
+            .SequenceEqual(Parameters(hidden).Select(parameter => parameter.RefKind))
+        && Parameters(member).Select(parameter => parameter.Type)
+            .SequenceEqual(Parameters(hidden).Select(parameter => parameter.Type), SymbolEqualityComparer.Default);
 
     /// <summary>Whether a type derives from or extends another, other than itself.</summary>
     private static bool Inherits(INamedTypeSymbol type, INamedTypeSymbol other) =>
@@ -655,11 +659,11 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
         || (type.BaseType is { } parent
             && (SymbolEqualityComparer.Default.Equals(parent.OriginalDefinition, other) || Inherits(parent.OriginalDefinition, other)));
 
-    /// <summary>The types of a method's or an indexer's parameters; none for any other member.</summary>
-    private static IEnumerable<ITypeSymbol> Parameters(ISymbol member) => member switch
+    /// <summary>A method's or an indexer's parameters; none for any other member.</summary>
+    private static IEnumerable<IParameterSymbol> Parameters(ISymbol member) => member switch
     {
-        IMethodSymbol method => method.Parameters.Select(parameter => parameter.Type),
-        IPropertySymbol property => property.Parameters.Select(parameter => parameter.Type),
+        IMethodSymbol method => method.Parameters,
+        IPropertySymbol property => property.Parameters,
         _ => [],
     };
 
