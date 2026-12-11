@@ -120,8 +120,8 @@ The owner uses `impact` for two things, which need different answers (owner):
 
 - A cut answer that drops a certain direct use while it keeps a place further away.
 - An uncertain place kept while a certain one is dropped, whatever their chain lengths (owner).
-- An answer whose display order or JSON shape changes for a caller that asks nothing new: the kept
-  places print in IMP-3's order, as today.
+- An answer whose display order changes, or whose JSON loses or changes a key, for a caller that asks
+  nothing new: the kept places print in IMP-3's order, as today, and the JSON only gains keys (VERS-1).
 - An answer that says or implies nothing else is affected when it was cut (IMP-5).
 
 ## Requirements
@@ -144,14 +144,15 @@ The owner uses `impact` for two things, which need different answers (owner):
 - **TOTAL-1** The text of every answer states how many places are affected in all, before any cut,
   on its `Affected:` heading, with how many are shown when the answer is cut (as in `Affected: 1,240
   (the nearest 500 shown)`) (session's call: the heading printed the kept count, which read as the
-  total). The JSON document is unchanged here: its totals are already the places listed plus its `cut`
-  counts (session's call, from the spec's zoom-out review).
+  total). The JSON document's totals are already the places listed plus its `cut` counts, so it gains
+  no total (session's call, from the spec's zoom-out review).
 - **TOTAL-2** When an answer asked for without `--direct` has a direct use cut, its text's notice
   of the cut also names `--direct` and what it gives: every direct use of the change, uncut. The
   notice does not name it when the cut left out no direct use (only farther places, or only places
   that may be affected), nor in an answer asked for with `--direct`, since `--direct` would not bring
-  those back (session's call, from the idea review:
-  a reader who needs the rest must be told how).
+  those back (session's call, from the idea review: a reader who needs the rest must be told how). The JSON document's `cut` object gains one key, the
+  number of direct uses the cut left out, so the agent tool can tell when to ask again with `--direct`
+  (session's call, from the spec's readiness review: the agent reads the JSON, not the notice).
 
 ### Every direct use
 
@@ -187,7 +188,8 @@ The owner uses `impact` for two things, which need different answers (owner):
 - **PROOF-3** A test of the text of a cut answer shows the total of TOTAL-1 and the notice of TOTAL-2;
   a test of an answer that is not cut shows the total equal to what is listed; and tests show the
   notice does not name `--direct` when only places that may be affected were cut, nor in an answer
-  asked for with `--direct`.
+  asked for with `--direct`; and a test of the JSON of a cut answer shows the number of direct uses
+  left out in its `cut` object.
 - **PROOF-3a** A test shows that when the affected places take fewer than 500, the places that may be
   affected fill the room left, in IMP-3's order (NEAR-3).
 - **PROOF-4** A test of `--direct` on an answer of more than 500 direct uses, with deeper places too,
@@ -245,7 +247,11 @@ The owner uses `impact` for two things, which need different answers (owner):
   re-export statement (`export { FOO } from './foo'`) is itself a reference to `FOO`, and so a direct
   use, is not established. If it is not, `--direct` misses an edit a rename needs. Handled by PROOF-4,
   which includes a re-export statement and requires it listed, and by the builder (Left to the
-  builder). If an edit is found two counted steps away, it is a gap in which steps are counted, fixed by
+  builder). Where the reader must add that reference, the re-exporting file as a whole holds it (its
+  place at line 0, the place the first slice already gives code outside every symbol), not the
+  re-exported name: held by the name, a `*` re-export would make every export of the index file, and
+  every user of each, affected by any change it re-exports (session's call, from the spec's readiness
+  review). If an edit is found two counted steps away, it is a gap in which steps are counted, fixed by
   amending the length term.
 - **Callers that read the text's `Affected:` number.** TOTAL-1 changes what that number means once an
   answer is cut. Only people read the text; yakshaver reads the JSON, which only gains keys (VERS-1).
