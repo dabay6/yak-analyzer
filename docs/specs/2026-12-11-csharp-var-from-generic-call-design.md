@@ -1,0 +1,237 @@
+# C# reader: type a value from an unseen generic call's type argument
+
+**Status:** draft.
+
+**Work item:** `2026-12-05-csharp-var-from-generic-call`. It answers no issue. It was found on
+2026-12-05 by comparing yak-analyzer with codegraph, another code-graph tool, on the same C# code:
+codegraph links the call below and yak-analyzer does not.
+
+**Amends:** `docs/specs/2026-11-30-yak-graph-first-slice-design.md` (**the first slice** below): its
+FACT-1 references (a member used on a value whose type is guessed, GUESS-3) and FACT-8 (a value whose
+type is guessed now has one, GUESS-4).
+
+**Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md`
+in the yakshaver repository, through the first slice, which set aside the design spec's non-goal
+against languages beyond TypeScript and JavaScript. This item covers no design-spec requirement of its
+own: it corrects how the C# reader carries out the first slice's FACT-1, FACT-3 and FACT-8.
+
+The requirement IDs are this spec's own. A reference to another spec's ID names that spec; an ID with
+no spec named, such as FACT-8 or CS-1, is the first slice's.
+
+How to read the marks: **owner** marks what the owner decided in this item's brainstorm, which is on
+the work item's record (`yak work brainstorm-show --item 2026-12-05-csharp-var-from-generic-call`).
+**Session's call** marks a choice the Claude session that wrote this spec made, which the owner rules
+on by approving this spec. **The builder** is whoever plans and carries out this spec.
+
+## Intent
+
+The C# reader (`readers/dotnet/CSharp`) reads C# with Roslyn, the C# compiler's library. It builds
+each project's compilation from the project's own `.cs` files and the assemblies of the .NET runtime
+the reader runs on, and nothing else (CS-1): no NuGet package is ever loaded. Where the compiler can
+work out what a name means, the reader reports a reference **resolved**, with the symbol's full name;
+where it cannot, the reference is **unresolved**, reported by the name as written (FACT-3).
+
+This code is common wherever .NET's dependency injection is used:
+
+```csharp
+public async Task<Item> Get(IServiceProvider services, int id)
+{
+    var repository = services.GetRequiredService<IRepository>();
+    return await repository.GetAsync(id);
+}
+```
+
+`GetRequiredService<T>` is an extension method from the `Microsoft.Extensions.DependencyInjection`
+package, so the compiler cannot find it, and the call's result has no type (Roslyn's error type).
+The `var` local takes that type, and the reader drops `repository.GetAsync(id)` altogether: it gives
+no reference for a member used on a value whose type is not resolved (`Named` in
+`readers/dotnet/CSharp/FileReader.cs`). So yak-graph does not know that `Get` calls
+`IRepository.GetAsync`, and a change to `IRepository.GetAsync` does not show `Get` as affected. The
+same member used through a constructor-injected field, `private readonly IRepository repository;`,
+is found, because the field's type is written in the code.
+
+The owner: "anytime code like this exists, `var x = GetRequiredService<T>()` isn't linked to the
+member it calls. It's a miss that needs to be corrected."
+
+The fix: when the reader cannot see the method a call calls, and the call gives exactly one type
+argument, which is a type declared in the analyzed code, the call's result is taken to be of that
+type. This is a **guess**: the reader cannot know what an unseen method returns. It is chosen
+because the methods that look like this (`GetRequiredService<T>`, `GetService<T>`, `Resolve<T>`, a
+project's own service locator) almost always return `T`, and because the limits below keep a wrong
+guess from adding much.
+
+**Terms:**
+
+- **An unseen method:** for a call `x.M<T>(...)` or `M<T>(...)`, Roslyn finds no method named `M`
+  that the call could be calling: its symbol information has no symbol and no candidate symbols. A
+  call to a method of the analyzed code, or of the .NET runtime, is never unseen, even when the
+  compiler cannot choose between its overloads or its return type is unresolved.
+- **A guessable call:** a call to an unseen method, written with exactly one type argument
+  (`M<IRepository>()`), where that type argument resolves to a type declared in the analyzed code: in
+  the project's own files, or in a C# project it references (CS-5). A type argument that is a type
+  parameter (`M<T>()` inside a generic method), a type from the runtime, or a type not resolved (from
+  a package) makes the call not guessable.
+- **The guessed type:** the type argument of a guessable call, as declared, with its own type
+  arguments if it has any (`IRepository<Order>`).
+
+## Goals, non-goals and anti-goals
+
+**Goals:**
+
+- `repository.GetAsync(id)` in the code above gives the same reference to `IRepository.GetAsync`
+  that the same call through a constructor-injected field gives (owner).
+- The same holds for every way the code commonly writes it: the chained call with no local, the `?.`
+  form, and a `var` local later reassigned (GUESS-2).
+- The value's guessed type is the same everywhere the reader asks for a value's type, so a member
+  used on it and the value given to a call agree (GUESS-4). Session's call, from the idea review.
+
+**Non-goals:**
+
+- Any call into a package's own types. `GetRequiredService<ILogger<Foo>>().LogInformation(...)`
+  stays unlinked, as today: mapping the analyzed code alongside someone else's code is not a goal
+  (owner).
+- `await` on a generic call (`var x = await factory.CreateAsync<IRepository>();`), calls with two or
+  more type arguments, and the `GetRequiredService(typeof(IRepository))` form (owner, on the
+  session's proposal); and extension methods called on the guessed type (session's call:
+  Alternatives, speculative binding).
+- Marking a guessed reference as guessed. The reader protocol's shape does not change (session's
+  call; Alternatives).
+- Loading NuGet packages, or a list of known dependency-injection methods.
+
+**Anti-goals,** failures even if it technically works:
+
+- A guess that overrides a type the compiler knows. A method the reader can see keeps its real
+  return type, whatever it is.
+- A guess that adds references into types outside the analyzed code, such as `Foo.AddScoped` from
+  `services.AddSingleton<Foo>().AddScoped<Bar>()` when `Foo` is a package's type (owner).
+- Any reference that is reported today changing or disappearing.
+
+## Requirements
+
+The prefixes GUESS and GTEST are used by no other spec in `docs/specs/`, so a code comment may cite
+these IDs without naming this spec.
+
+### The guess
+
+- **GUESS-1** A guessable call's result is taken to be of the guessed type, as Terms defines them. A
+  call that is not guessable is read as today. Owner: any unseen method, not a list of known
+  methods; and only a type declared in the analyzed code.
+- **GUESS-2** A value has the guessed type when it is:
+  - (a) a guessable call itself, as the receiver of a member (`services.GetRequiredService<IRepository>().GetAsync(id)`);
+  - (b) a `var` local whose initializer is a guessable call, after the parentheses and `!` around it
+    are taken off as the reader does elsewhere (`Unwrapped`). A later assignment to the local does
+    not change this, since in C# a `var` local's type is its initializer's (session's call, from the
+    idea review: the brainstorm first left reassigned locals out, with no reason the language
+    backs);
+  - (c) a `var` local whose initializer is another such `var` local, followed as `WrittenType`
+    follows locals today, to the same depth limit (`Deepest`).
+
+  A local declared with a written type (`IRepository repository = ...`) already has its type and is
+  not changed.
+- **GUESS-3** A member used on a value of the guessed type, by `.` or by `?.`, is a reference
+  (FACT-1) to that member, resolved, with its full name, exactly as the same member used on a field
+  of the guessed type is reported. The member is looked up by its name on the guessed type, its base
+  types and, for an interface, the interfaces it extends. Overloads of one member are one symbol, as
+  the reader already treats them (`Bound`). When the name finds no member, or members of more than
+  one full name, there is no reference. Session's call: this matches what the compiler would bind
+  for an ordinary call, without the reader building a second binding pass.
+- **GUESS-4** The guessed type is also a value's type for FACT-8: a value given to a call
+  (`bus.Send(repository)`, `bus.Send(services.GetRequiredService<GetItem>())`) gives FACT-8's
+  reference to the guessed type, where today it gives none. This amends FACT-8's "a value with no
+  written type gives no reference" for these values only. Session's call: one definition of a
+  value's type keeps the two facts from disagreeing about the same value.
+- **GUESS-5** Nothing the reader reports today changes or disappears. The guess only adds the
+  references GUESS-3 and GUESS-4 describe, where today there is none.
+
+### Documentation
+
+- **GUESS-6** The guess is described where a reader of the code and of the reader's facts would look:
+  the doc comment of the code that makes it, and the C# reader's `README.md`
+  (`readers/dotnet/CSharp/README.md`), which notes changes to what the reader reports so that it is
+  released. Each says that the type is a guess and what limits it.
+
+### Proof
+
+Each test sits in `readers/dotnet/Tests/CSharpReaderTests.cs` and follows its tests: a made-up
+project read with `CSharpReader`, its facts compared whole with `Project.Expect`.
+
+- **GTEST-1** The motivating code, with `IRepository` declared in the project, gives a reference
+  from the method to `IRepository.GetAsync`, resolved, and the same code with a constructor-injected
+  field in place of the local gives the same reference. The test fails on main today.
+- **GTEST-2** GUESS-2's other forms each give that reference: the chained call (a), `repository?.GetAsync(id)`,
+  a reassigned `var` local (b), and a local initialized from another (c); and a member the interface
+  inherits from an interface it extends (GUESS-3).
+- **GTEST-3** Each case that must give no guess gives today's facts: a type argument from a package
+  (`GetRequiredService<ILogger<Foo>>()`); a type argument that is a type parameter; a call with two
+  type arguments; a method of the project with the same shape, `T Get<T>()`, which keeps the type
+  the compiler infers; and a seen method whose return type is not its type argument, such as a
+  project method `IQueryable<T> Query<T>()`, whose members are not looked up on `T`.
+- **GTEST-4** `bus.Send(repository)`, with `repository` from GUESS-2 (b), gives FACT-8's reference to
+  `IRepository` with the call `Send` and position 0 (GUESS-4).
+- **GTEST-5** The reader's whole existing test suite passes unchanged, with no expected output
+  edited (GUESS-5).
+
+## Alternatives considered
+
+- **Recognize only a fixed list of known dependency-injection methods** (`GetRequiredService`,
+  `GetService`, and the like). Every link it made would be right. Rejected (owner): it keeps missing
+  `Resolve<T>` from other containers, a project's own service locator, and every method nobody
+  added to the list, so the same miss comes back.
+- **Guess for any unseen generic call, whatever its type argument.** Catches calls typed with a
+  package's types too. Rejected (owner): a wrong guess then adds wrong references into types outside
+  the code, such as `Foo.AddScoped` or `Order.Where` from `db.Query<Order>()`, which returns a query
+  and not an `Order`, all three idea readers raised it, and linking the analyzed code alongside a
+  package's is not a goal.
+- **Load the project's NuGet packages,** so `GetRequiredService<T>` resolves and the compiler types
+  the local itself. Rejected (session's call): CS-1 makes the reader source-only on purpose (owner,
+  first slice), and the design spec's AN-5 asks for the same results whether or not dependencies are
+  installed, which a yak worktree never has.
+- **Mark a guessed reference** with a new field in the reader protocol. Lets a user tell a guess
+  from a binding. Rejected (session's call): it changes the protocol every reader and the analyzer
+  share, for a guess whose limits (GUESS-1) already keep it to types of the analyzed code, and
+  nothing downstream would read the mark today.
+- **Bind speculatively** with Roslyn's `GetSpeculativeSymbolInfo`, rewriting the receiver as the
+  guessed type. Would find extension methods too. Rejected (session's call): it is a second binding
+  pass with its own edge cases, for extension methods on a service interface, which are rare and a
+  non-goal.
+
+## Risks
+
+- **A wrong guess links a wrong member.** An unseen method that takes a type argument of the
+  analyzed code and returns something else, such as a package's `Query<Order>()` returning a query,
+  gives a reference to `Order.Where` only if `Order`, a type of the analyzed code, has its own member
+  named `Where`. Otherwise the lookup finds nothing (GUESS-3) and there is no reference, as today.
+  Handling: accepted by the owner as the price of catching every service locator; the limit to types
+  of the analyzed code (GUESS-1) and the lookup by name keep it rare, and GTEST-3 holds the cases
+  that must not guess.
+- **This is a guess where the reader elsewhere does not guess.** CS-3 does not pick a namespace for
+  an unresolved symbol, citing the design spec's AN-7 ("it does not guess through what it cannot
+  read"). AN-7 itself is about files the analyzer cannot read, and stops the run for them, so this
+  spec goes against no requirement's text, but it does go against the reader's habit. Handling: the
+  owner chose the guess knowing it is one; GUESS-6 writes it down where a reader of the code or the
+  facts would look.
+- **Whether a call is unseen depends on the runtime the reader runs on.** The reader's references
+  are its process's trusted platform assemblies (CS-1). In production that is the .NET runtime
+  alone, which does not hold `Microsoft.Extensions.DependencyInjection`. The test host may load more
+  assemblies, so `GetRequiredService` could bind in a test and the test pass for the wrong reason.
+  Handling: GTEST-1's motivating test keeps the code as users write it, and the builder checks that
+  `GetRequiredService` is unseen in the test host (as a case of GTEST-1, or by reading the test
+  host's assemblies); if it is not, the test's receiver is a type the project does not declare, on
+  which no extension method can bind.
+- **Speed.** The guess runs only for a call that does not bind and has one type argument, and only
+  when its value is used; it looks up one name. No measurable cost is expected; the reader's tests
+  and the analyzer's existing timing checks would show one.
+- **Data, security and hosts.** The reader still only reads source, writes nothing and uses no
+  network. Nothing here differs by machine beyond the runtime risk above.
+
+## Left to the builder
+
+- Where the guess lives in `FileReader.cs` and its name: one helper that gives a value's type, used
+  by `Named`/`Use`/`Target` for GUESS-3 and by `ValueType`/`WrittenType` for GUESS-4, or an
+  equivalent that keeps one definition.
+- How the member lookup of GUESS-3 is written (Roslyn's `LookupSymbols` on the guessed type, or
+  walking `GetMembers` over the type, its base types and `AllInterfaces`), as long as it gives the
+  result GUESS-3 states.
+- The tests' names and made-up code, and whether GTEST-2 and GTEST-3's cases are one test each or
+  several, in the style of `CSharpReaderTests.cs`.
+- The wording of GUESS-6's doc comment and README line.
