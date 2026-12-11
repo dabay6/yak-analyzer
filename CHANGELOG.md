@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.18.0](https://github.com/dabay6/yak-analyzer/compare/v0.17.0...v0.18.0) (2026-12-11)
+
+
+### Features
+
+* **hand-off:** let a reader entry take files by name ([d4d5e5b](https://github.com/dabay6/yak-analyzer/commit/d4d5e5b53a21394ba4b689824c12ac176bab8f62))
+* **impact:** mark a place reached through a use with several candidates ambiguous ([2389dfe](https://github.com/dabay6/yak-analyzer/commit/2389dfecb86a2a80b51ba7c310e60b4fffdebbc2))
+* **links:** land a Python import on the publishing project's module ([f8cc277](https://github.com/dabay6/yak-analyzer/commit/f8cc2776d6b9b835e8dca0648a74eaf729f74d14))
+* **links:** map Python routes through decorators, registrations and methods ([516c6fd](https://github.com/dabay6/yak-analyzer/commit/516c6fd7ac3467506c5406c85f3a65bbb269d1b7))
+* **links:** read a call's method argument and match same-origin calls in their own project ([08e8d26](https://github.com/dabay6/yak-analyzer/commit/08e8d26a0e337778de0b801d30e50510c694a3af))
+* **links:** read Flask's placeholders and parameters that span segments ([3359696](https://github.com/dabay6/yak-analyzer/commit/335969694777d055636dbde60a91e4e95a22b3d8))
+* **protocol:** carry Python's kinds, ecosystem and fields ([78dbebd](https://github.com/dabay6/yak-analyzer/commit/78dbebda5bf928118ed9cb88ccd2973b7887b95b))
+* **python:** add the python reader's session and file reading ([c2dabb1](https://github.com/dabay6/yak-analyzer/commit/c2dabb17460f3b65d1ba28d0a7e22f3dd896fb22))
+* **python:** release the python reader as an npm package of its own ([0a802cd](https://github.com/dabay6/yak-analyzer/commit/0a802cde9eeaec5b7c8d69907c82cd60f28454e9))
+* **readers:** type a value from an unseen generic call ([66109df](https://github.com/dabay6/yak-analyzer/commit/66109df528218c36e2df40a19e019476d4551707))
+* **rules:** read decorators only, registrations, a method argument and same origin ([5109da4](https://github.com/dabay6/yak-analyzer/commit/5109da495573021eed624522074bf543a2df25f6))
+* the analyzer side of the yak-graph Python reader (plan 1 of 3) ([9a77d2f](https://github.com/dabay6/yak-analyzer/commit/9a77d2f5f38f1e2cef1d12b66a05db3d2e7ba62f))
+* the yak-graph Python reader (plan 2 of 3) ([b847b39](https://github.com/dabay6/yak-analyzer/commit/b847b39e93a0620330055f706fdd694bf91c5bc0))
+* the yak-graph Python reader's proof, CI, release and docs (plan 3 of 3) ([7c2a250](https://github.com/dabay6/yak-analyzer/commit/7c2a250c138167ca84b28db473d908efd294c87c))
+
+
+### Bug Fixes
+
+* **hand-off:** compare a reader's file names only with other readers' ([f420450](https://github.com/dabay6/yak-analyzer/commit/f4204507545f5fffb266ccd2bf69663be928a74a))
+* **hand-off:** tell readers apart by entry, not by name ([b2d7879](https://github.com/dabay6/yak-analyzer/commit/b2d78793fdb4b6fde1a9d0d8557c760b6d2a2359))
+* **impact:** keep requirements files from shadowing a Python package ([1c7fdc3](https://github.com/dabay6/yak-analyzer/commit/1c7fdc3059c18dec48d1d7918c79f794ee8cbdb8))
+* **links:** keep a call exact across one project's distinct paths ([286d115](https://github.com/dabay6/yak-analyzer/commit/286d1153b4c16d3909661b7ade7161097b5448f6))
+* **links:** treat a left-out named route prefix as no prefix ([c8fbc75](https://github.com/dabay6/yak-analyzer/commit/c8fbc75cbf166823acec59d75e015911580f7bd2))
+* **python:** take the test reader entry's version from the reader ([272a8dc](https://github.com/dabay6/yak-analyzer/commit/272a8dcc4bc7c906f0404a37eae88d85966c2385))
+* **tests:** take the C# and SQL reader entries' versions from the readers ([abcf476](https://github.com/dabay6/yak-analyzer/commit/abcf4765e3180ecb6abd5af870931e552ab757d6))
+* **tests:** take the C# and SQL reader entries' versions from the readers ([5e028c9](https://github.com/dabay6/yak-analyzer/commit/5e028c9cf0c76d49d1ab38c044dc9b4857e8e604))
+
 ## [0.17.0](https://github.com/dabay6/yak-analyzer/compare/v0.16.0...v0.17.0) (2026-12-06)
 
 
