@@ -1,5 +1,5 @@
 // One C# file's facts, read from its syntax and its compilation's semantic model (yak-graph spec FACT-1 to
-// FACT-4, FACT-7, FACT-8, CS-3, CS-4, CS-6).
+// FACT-4, FACT-7, FACT-8, CS-3, CS-4, CS-6; csharp-var-from-generic-call spec GUESS-1 to GUESS-4).
 
 namespace Yak.Readers.CSharp;
 
@@ -353,13 +353,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
     /// <summary>The members a member implements or overrides, as the compiler says: an interface's, or a base type's.</summary>
     private static IEnumerable<ISymbol> Compiled(ISymbol symbol)
     {
-        var overridden = symbol switch
-        {
-            IMethodSymbol method => (ISymbol?)method.OverriddenMethod,
-            IPropertySymbol property => property.OverriddenProperty,
-            IEventSymbol @event => @event.OverriddenEvent,
-            _ => null,
-        };
+        var overridden = Overridden(symbol);
 
         if (overridden is not null)
         {
@@ -518,7 +512,8 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
     /// <summary>
     /// The type written where a value of a type not resolved is declared: a parameter's or a local's declared type,
     /// a <c>var</c> local's <c>new</c> expression's type, a <c>with</c> expression's operand's, followed until a
-    /// type is written; nothing for a type parameter or a value with no written type (yak-graph spec FACT-8).
+    /// type is written, or a guessable call's guessed type (csharp-var-from-generic-call spec GUESS-4); nothing for
+    /// a type parameter or a value with no written type (yak-graph spec FACT-8).
     /// </summary>
     private Target? WrittenType(ExpressionSyntax expression, int depth)
     {
@@ -533,6 +528,8 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
                 return WrittenType(with.Expression, depth + 1);
             case ObjectCreationExpressionSyntax creation:
                 return UnresolvedType(creation.Type);
+            case InvocationExpressionSyntax invocation:
+                return Guessed(invocation) is { } guessed ? Protocol.Target.Resolved(guessed.Name, Names.Full(guessed), guessed.Arity) : null;
             case IdentifierNameSyntax name:
                 var declaration = Model(name).GetSymbolInfo(name).Symbol switch
                 {
@@ -558,6 +555,98 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
     private Target? UnresolvedType(TypeSyntax type) =>
         Model(type).GetTypeInfo(type).Type is { TypeKind: TypeKind.Error } ? Target(type, null) : null;
 
+    /// <summary>
+    /// The type a call's result is guessed to have when the compiler cannot type it
+    /// (csharp-var-from-generic-call spec GUESS-1): its one type argument, when no method of the call's name that
+    /// takes one type parameter is in sight, as with
+    /// <c>services.GetRequiredService&lt;IRepository&gt;()</c> from a package the reader never loads, and that argument
+    /// is a class, interface, struct or enum declared in the analyzed code. It is a guess: an unseen method may
+    /// return something else, so a type of a package, the runtime, a type parameter, an array or a tuple is never
+    /// guessed, and a type the compiler gives the call is never replaced.
+    /// </summary>
+    private INamedTypeSymbol? Guessed(InvocationExpressionSyntax invocation)
+    {
+        var name = invocation.Expression switch
+        {
+            GenericNameSyntax generic => generic,
+            MemberAccessExpressionSyntax { Name: GenericNameSyntax generic } => generic,
+            MemberBindingExpressionSyntax { Name: GenericNameSyntax generic } => generic,
+            _ => null,
+        };
+        var info = Model(invocation).GetSymbolInfo(invocation);
+
+        if (name?.TypeArgumentList.Arguments is not [{ } argument] || info.Symbol is not null
+            || info.CandidateSymbols.Any(candidate => candidate is IMethodSymbol { Arity: 1 })
+            || Model(invocation).GetTypeInfo(invocation).Type is not { TypeKind: TypeKind.Error })
+        {
+            return null;
+        }
+
+        return Model(argument).GetTypeInfo(argument).Type is INamedTypeSymbol
+            {
+                TypeKind: TypeKind.Class or TypeKind.Interface or TypeKind.Struct or TypeKind.Enum, IsTupleType: false,
+            } type && type.Locations.Any(location => location.IsInSource)
+            ? type
+            : null;
+    }
+
+    /// <summary>
+    /// The type a value is guessed to have (csharp-var-from-generic-call spec GUESS-2): a guessable call's, or a
+    /// <c>var</c> local's whose initializer has one, followed through locals.
+    /// </summary>
+    private INamedTypeSymbol? GuessedType(ExpressionSyntax expression, int depth) =>
+        depth == Deepest
+            ? null
+            : Unwrapped(expression) switch
+            {
+                InvocationExpressionSyntax invocation => Guessed(invocation),
+                IdentifierNameSyntax name when Model(name).GetSymbolInfo(name).Symbol is ILocalSymbol local
+                    && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax
+                    {
+                        Parent: VariableDeclarationSyntax { Type.IsVar: true }, Initializer.Value: { } initial,
+                    } => GuessedType(initial, depth + 1),
+                _ => null,
+            };
+
+    /// <summary>
+    /// The member a name names on a value whose type is guessed, as the compiler's lookup finds it on that type, an
+    /// override standing for what it overrides; nothing when it finds none, or members of more than one full name
+    /// (csharp-var-from-generic-call spec GUESS-3).
+    /// </summary>
+    private ISymbol? GuessedMember(SimpleNameSyntax node)
+    {
+        var receiver = node.Parent switch
+        {
+            MemberAccessExpressionSyntax access when access.Name == node => access.Expression,
+            MemberBindingExpressionSyntax binding when binding.Name == node =>
+                binding.Ancestors().OfType<ConditionalAccessExpressionSyntax>()
+                    .FirstOrDefault(access => access.WhenNotNull.Span.Contains(binding.Span))?.Expression,
+            _ => null,
+        };
+
+        if (receiver is null || GuessedType(receiver, 0) is not { } type)
+        {
+            return null;
+        }
+
+        var found = Model(node).LookupSymbols(node.SpanStart, type, node.Identifier.ValueText).Where(Names.IsSymbol).ToList();
+        var overridden = new HashSet<ISymbol>(
+            found.Select(Overridden).OfType<ISymbol>().Select(member => member.OriginalDefinition), SymbolEqualityComparer.Default);
+        var members = found.Where(member => !overridden.Contains(member.OriginalDefinition)).ToList();
+
+        return OneByName(members);
+    }
+
+    /// <summary>The member a method, a property or an event overrides; nothing for any other.</summary>
+    private static ISymbol? Overridden(ISymbol symbol) =>
+        symbol switch
+        {
+            IMethodSymbol method => method.OverriddenMethod,
+            IPropertySymbol property => property.OverriddenProperty,
+            IEventSymbol @event => @event.OverriddenEvent,
+            _ => null,
+        };
+
     /// <summary>A relation, noted once.</summary>
     private void Relate(string from, Target to, List<Target> arguments)
     {
@@ -579,7 +668,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
             return;
         }
 
-        var symbol = Bound(node);
+        var symbol = Bound(node) ?? GuessedMember(node);
 
         if (symbol is null ? !Named(node) : !Names.IsSymbol(symbol))
         {
@@ -645,7 +734,7 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
                     _ => null,
                 };
 
-                return name is null ? null : Target(name, Bound(invocation));
+                return name is null ? null : Target(name, Bound(invocation) ?? GuessedMember(name));
             case ObjectCreationExpressionSyntax creation:
                 return Target(creation.Type, model.GetTypeInfo(creation).Type is INamedTypeSymbol { TypeKind: not TypeKind.Error } type ? type : null);
             case ImplicitObjectCreationExpressionSyntax implicitly:
@@ -863,10 +952,14 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
             return symbol;
         }
 
-        var candidates = info.CandidateSymbols.Where(Names.IsSymbol).ToList();
-
-        return candidates.Count > 0 && candidates.Select(Names.Full).Distinct(StringComparer.Ordinal).Count() == 1 ? candidates[0] : null;
+        return OneByName([.. info.CandidateSymbols.Where(Names.IsSymbol)]);
     }
+
+    /// <summary>
+    /// The first of the symbols, when they are all of one full name, as a method's overloads are; nothing otherwise.
+    /// </summary>
+    private static ISymbol? OneByName(List<ISymbol> symbols) =>
+        symbols.Count > 0 && symbols.Select(Names.Full).Distinct(StringComparer.Ordinal).Count() == 1 ? symbols[0] : null;
 
     /// <summary>A symbol as a use names it: as written, with its full name when it is resolved, else with the namespaces the file brings in.</summary>
     private Target Target(SyntaxNode written, ISymbol? symbol)
