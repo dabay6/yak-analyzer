@@ -346,6 +346,22 @@ public sealed class CSharpReaderTests
     }
 
     /// <summary>
+    /// The guess to the member that hides another with `new`, in a class and in an interface
+    /// (csharp-var-from-generic-call spec GTEST-2).
+    /// </summary>
+    [Fact]
+    public void GuessesTheMemberThatHidesAnotherWithNew()
+    {
+        using var project = new Project(
+            ("Shop.csproj", Plain),
+            ("Uses.cs", "namespace Shop;\n\npublic class Store\n{\n    public int Load() => 0;\n}\n\npublic sealed class Fresh : Store\n{\n    public new int Load() => 1;\n}\n\npublic interface IOld\n{\n    int Get();\n}\n\npublic interface INew : IOld\n{\n    new int Get();\n}\n\npublic static class Uses\n{\n    public static int A(Container services) => services.Resolve<Fresh>().Load();\n\n    public static int B(Container services) => services.Resolve<INew>().Get();\n}\n"));
+
+        Project.Expect(
+            project.Read(new CSharpReader()),
+            """{"type":"file","path":"Uses.cs","declarations":[{"kind":"type","name":"Store","namespace":"Shop","line":3},{"kind":"member","name":"Load","within":"Shop.Store","line":5},{"kind":"type","name":"Fresh","namespace":"Shop","line":8},{"kind":"member","name":"Load","within":"Shop.Fresh","line":10},{"kind":"type","name":"IOld","namespace":"Shop","line":13},{"kind":"member","name":"Get","within":"Shop.IOld","line":15},{"kind":"type","name":"INew","namespace":"Shop","line":18},{"kind":"member","name":"Get","within":"Shop.INew","line":20},{"kind":"type","name":"Uses","namespace":"Shop","line":23},{"kind":"member","name":"A","within":"Shop.Uses","line":25},{"kind":"member","name":"B","within":"Shop.Uses","line":27}],"references":[{"within":"Shop.Fresh","to":{"name":"Store","full":"Shop.Store"},"line":8},{"within":"Shop.INew","to":{"name":"IOld","full":"Shop.IOld"},"line":18},{"within":"Shop.Uses.A","to":{"name":"Container"},"line":25},{"within":"Shop.Uses.A","to":{"name":"Fresh","full":"Shop.Fresh"},"line":25},{"within":"Shop.Uses.A","to":{"name":"Load","full":"Shop.Fresh.Load"},"line":25},{"within":"Shop.Uses.B","to":{"name":"Container"},"line":27},{"within":"Shop.Uses.B","to":{"name":"INew","full":"Shop.INew"},"line":27},{"within":"Shop.Uses.B","to":{"name":"Get","full":"Shop.INew.Get"},"line":27}],"relations":[{"from":"Shop.Fresh","to":{"name":"Store","full":"Shop.Store"}},{"from":"Shop.INew","to":{"name":"IOld","full":"Shop.IOld"}}]}""");
+    }
+
+    /// <summary>
     /// No guess for a package's type, a type parameter, two type arguments, a seen method, an array, a name the
     /// guessed type lacks or one two interfaces declare: today's facts (csharp-var-from-generic-call spec GTEST-3).
     /// </summary>

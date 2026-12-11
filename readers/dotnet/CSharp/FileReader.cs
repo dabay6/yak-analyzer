@@ -632,10 +632,36 @@ internal sealed class FileReader(CSharpCompilation compilation, SemanticModel mo
         var found = Model(node).LookupSymbols(node.SpanStart, type, node.Identifier.ValueText).Where(Names.IsSymbol).ToList();
         var overridden = new HashSet<ISymbol>(
             found.Select(Overridden).OfType<ISymbol>().Select(member => member.OriginalDefinition), SymbolEqualityComparer.Default);
-        var members = found.Where(member => !overridden.Contains(member.OriginalDefinition)).ToList();
+        var members = found.Where(member => !overridden.Contains(member.OriginalDefinition)
+            && !found.Any(other => Hides(other, member))).ToList();
 
         return OneByName(members);
     }
+
+    /// <summary>
+    /// Whether a member hides another with <c>new</c>: of the same kind and parameter types, and declared in a type
+    /// that inherits the other's (csharp-var-from-generic-call spec GUESS-3).
+    /// </summary>
+    private static bool Hides(ISymbol member, ISymbol hidden) =>
+        member.Kind == hidden.Kind
+        && member.ContainingType is { } type
+        && hidden.ContainingType is { } other
+        && Inherits(type.OriginalDefinition, other.OriginalDefinition)
+        && Parameters(member).SequenceEqual(Parameters(hidden), SymbolEqualityComparer.Default);
+
+    /// <summary>Whether a type derives from or extends another, other than itself.</summary>
+    private static bool Inherits(INamedTypeSymbol type, INamedTypeSymbol other) =>
+        type.AllInterfaces.Any(face => SymbolEqualityComparer.Default.Equals(face.OriginalDefinition, other))
+        || (type.BaseType is { } parent
+            && (SymbolEqualityComparer.Default.Equals(parent.OriginalDefinition, other) || Inherits(parent.OriginalDefinition, other)));
+
+    /// <summary>The types of a method's or an indexer's parameters; none for any other member.</summary>
+    private static IEnumerable<ITypeSymbol> Parameters(ISymbol member) => member switch
+    {
+        IMethodSymbol method => method.Parameters.Select(parameter => parameter.Type),
+        IPropertySymbol property => property.Parameters.Select(parameter => parameter.Type),
+        _ => [],
+    };
 
     /// <summary>The member a method, a property or an event overrides; nothing for any other.</summary>
     private static ISymbol? Overridden(ISymbol symbol) =>
