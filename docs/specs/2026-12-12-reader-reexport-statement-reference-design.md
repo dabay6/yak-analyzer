@@ -7,8 +7,8 @@ of `2026-12-05-impact-cut-by-closeness`, whose spec's amendment "The re-export s
 own work item" names it (LATER-1).
 
 **Amends:** `docs/specs/2026-12-11-impact-cut-by-closeness-design.md` (**the impact spec** below), its
-amendment of 2026-12-11: LATER-1 (the reader now records a re-export statement, in the forms OUT-1
-names), LATER-2 (`--direct` no longer says it leaves re-exports out, and is no longer short of the whole
+amendment of 2026-12-11: LATER-1 (the reader now records a re-export statement, in the forms REX-1
+names, and not those of REX-3), LATER-2 (`--direct` no longer says it leaves re-exports out, and is no longer short of the whole
 truth for that reason) and PROOF-7 (its expected text and JSON). VERS-1 of
 `docs/specs/2026-11-30-yak-graph-first-slice-design.md` (**the first slice** below) holds: the JSON
 document keeps every key it has.
@@ -92,15 +92,19 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
 - **REX-1** The built-in reader records a use for each named re-export statement, of the symbol the
   name passes on: `export { X } from 'm'`, `export { X as Y } from 'm'`, `export type { T } from 'm'`,
   `export { default as X } from 'm'`, and an imported binding exported again (`import { X } from 'm';
-  export { X }`, and `export { X as Y }` of it). The symbol is the one an import of that name from `m`
-  lands on, renames followed, as any other use of an imported name is resolved (`targets` in
-  `src/readers/built_in.rs`); a name from a package that was not read is recorded as such a use of an
-  imported name is today. Session's call, from the idea review: the forms are named by meaning, not by
-  whether the line's text spells the final name. A re-export whose import resolves to nothing (neither
-  a file nor a package) adds no use: it could be a use of no known symbol, and recording it would count
-  as an unresolved name, making every answer about that project short (IMP-5), where today an import no
-  code reads counts nothing (`unresolved()` in `src/store_reading.rs`) (session's call, from the spec's
-  second zoom-out review).
+  export { X }`, `export { X as Y }` of it, and `export default X` of it, all of which `offered()` in
+  `src/imports.rs` records as passed on). The symbol is the one an import of that name from `m` lands
+  on, renames followed, as any other use of an imported name is resolved (`targets` in
+  `src/readers/built_in.rs`). Session's call, from the idea review: the forms are named by meaning, not
+  by whether the line's text spells the final name.
+- **REX-1a** A re-export adds a use only for a target `targets` gives that names a symbol of a file the
+  reader read (its `full` is set) or a package the project lists (its `package` is set). Any other
+  target adds no use: a package the project does not list, a module outside the project (above its root,
+  in another repository, through a link, or ignored), and a module not resolved at all. Such a line
+  names no symbol the analyzer knows, so a rename it can see never edits it; and recording it would
+  count as an unresolved name (`unresolved()` in `src/store_reading.rs`), making every answer about that
+  project short under IMP-5 of the first slice, where today an import no code reads counts nothing
+  (session's call, from the spec's second zoom-out and comprehension reviews).
 - **REX-2** The use is held by the re-exporting file as a whole: the reference fact has no holder
   (`within: None`, which FACT-1 allows and `at()` in `src/impact.rs` turns into the file's line-0
   place, `the whole file` in text) (owner, from LATER-1). The built-in reader has never recorded a
@@ -110,8 +114,10 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   A file that both re-exports an imported binding and reads it in its top-level code is listed twice,
   once at its `*` (the read, as today) and once as `the whole file` (the re-export): both are lines an
   edit may need, and merging them is not worth a special case (session's call).
-- **REX-2a** The reference fact's line is the line of the re-export statement's specifier that names the
-  export (for `import { X } from 'm'; export { X }`, the `export` statement's line, not the import's).
+- **REX-2a** The reference fact's line is the line of the specifier, inside the `export` statement, that
+  names the export: for `export { X } from 'm'` the line `X` is written on, and for
+  `import { X } from 'm'; export { X }` the line of `X` in the `export` statement, never the import's.
+  (A statement on one line has one line either way.)
   An answer shows line 0 for it today (REX-2), but the fact keeps the true line so that
   `2026-12-12-impact-reference-line-on-step` can show it (session's call, from the spec's second
   zoom-out review). A file that re-exports the same symbol on two lines keeps both facts; the answer
@@ -122,14 +128,18 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   rename never edits these lines, since an importer's `ns.FOO` is already its own use; and resolving
   such a name through `targets` would make the file a use of every export of `m` (anti-goals).
 - **REX-4** The use is added to the reader's facts only (`file()` in `src/readers/built_in.rs`), not to
-  the reading the dead-code findings, `uses` and pages read (`Read::refers`, `exporting()` in
-  `src/imports.rs`), so none of those change (session's call, from the idea review).
+  the reading the dead-code findings and `uses` are computed from (`Read::refers`, `exporting()` in
+  `src/imports.rs`, which `src/pages.rs` also uses to read the scripts inside Vue, MDX and HTML files),
+  so none of those change (session's call, from the idea review).
 - **REX-5** Links the linker builds from reference facts follow the new uses, as they follow any other
   reference: a re-export of a name from another project's package links the re-exporting file to that
-  package's export (`src/linking/packages.rs`), and a dispatch rule that names no send call treats a
-  re-export of a message type as a use of it (`src/linking/dispatch.rs`). This is correct: the file does
-  use the name, and a rename in the other project must edit it (session's call, from the spec's second
-  zoom-out review).
+  package's export (`src/linking/packages.rs`), which is correct: a rename in the other project must
+  edit that file. A dispatch rule that names no send call treats every reference to a message type as a
+  send (`src/linking/dispatch.rs`), so a file that re-exports a message type becomes a sender reaching
+  that type's handlers, and a change to a handler lists it, which no edit of the handler needs. That is
+  accepted rather than special-cased in the linker (see Risks), because the linker cannot tell a
+  re-export use from another use with no holder that an external reader may report (session's call,
+  from the spec's second zoom-out and comprehension reviews).
 
 ### `--direct`
 
@@ -137,8 +147,9 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   heading. Its JSON key `notListed` stays, present only with `--direct`, and holds `[]` (owner). Without
   `--direct` there is still no `notListed` key.
 - **OUT-2** Asking for `--direct` no longer makes an answer short of the whole truth: `Report::short`
-  is true only for what IMP-5 of the first slice lists (a reading that missed something, an unmatched
-  call end, a place that may be affected, a cut). So an empty `--direct` answer with none of those says
+  is true only for what it checked before `--direct` was added: a reading that missed something or a
+  call end that matched nothing (IMP-5 of the first slice), a place that may be affected (IMP-4), or a
+  cut (IMP-6). So an empty `--direct` answer with none of those says
   "Nothing else depends on it." This holds for every reader's projects, not only the built-in reader's
   (owner, on the session's lean).
 
@@ -147,8 +158,8 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
 - **PROOF-1** A built-in reader test shows, for each form of REX-1, a use of the re-exported symbol held
   by the re-exporting file; for each form of REX-3, no use; and for a file that re-exports the same
   symbol twice, one place. It also shows that no re-export use is held by the file's `*`, that each
-  use's fact carries its statement's line (REX-2a), and that a re-export from an unresolved module adds
-  no use.
+  use's fact carries its specifier's line (REX-2a), and that a re-export from an unresolved module or
+  an unlisted package adds no use (REX-1a).
 - **PROOF-2** An `impact --direct` test on a symbol that one file re-exports by name, another by
   `export *`, and a third imports and uses, lists the first file as `the whole file`, the third at its
   symbol, and not the second. The same question without `--direct` lists no more files than that plus
@@ -157,7 +168,8 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   answer has no LATER-2 line; its JSON has `notListed: []`; a `--direct` answer with no direct uses and
   nothing else short says "Nothing else depends on it"; an answer without `--direct` has no `notListed`
   key. (The tests are `the_direct_uses_are_counted_say_what_they_leave_out_and_never_point_to_direct`
-  in `src/impact_command/text/tests.rs` and
+  and `never_says_nothing_else_depends_on_a_place_for_the_direct_uses` in
+  `src/impact_command/text/tests.rs`, and
   `says_the_direct_uses_were_asked_for_and_what_they_leave_out` in
   `src/impact_command/document/tests.rs`.)
 - **PROOF-4** The existing dead-code and `uses` tests pass unchanged (REX-4). Proof fixtures and
@@ -201,11 +213,17 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   and PROOF-2 shows nothing more is pulled in.
 - **An unresolved re-export.** Today an import that no code reads counts nothing against the reading;
   recording its re-export as an unresolved use would make every answer about that project short.
-  Handled by REX-1: a re-export whose import resolves to nothing adds no use, so the count is as today.
+  Handled by REX-1a: a re-export whose target names no read symbol and no listed package adds no use, so
+  the count is as today.
   What is lost is nothing a rename needs: such a line could name no symbol the analyzer knows.
 - **New links across projects.** A re-export of another project's package name now links the two
   (REX-5), so an answer about that package's export can reach a project it did not before. Accepted:
   the re-exporting file does need the edit; PROOF-5 shows the link.
+- **A re-exported message type becomes a dispatch sender.** Under a dispatch rule with no send call
+  (REX-5), a file that re-exports a message type is listed when one of its handlers changes, though no
+  edit of the handler needs it. Accepted (session's call): dispatch rules describe a message bus, most
+  often in C#; a TypeScript project with such a rule and a barrel re-exporting its message types is
+  rare, and the cost is one extra `the whole file` place, never a missed one.
 
 ## Left to the builder
 
@@ -214,5 +232,5 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   export, so it needs an optional holder or a second method, as long as REX-2's result holds.
 - How the reader collects the named re-export statements, with their lines (REX-2a). An import's
   `Name.exported` list says which names are passed on but holds no position, so the line comes from the
-  `export` statement itself; the whole-module forms of REX-3 are left out.
+  `export` statement's specifier; the whole-module forms of REX-3 are left out.
 - The names of new tests and fixtures.
