@@ -121,28 +121,33 @@ includes a stale one, about code an agent edited a moment ago.
   file, the server reads each checkout from its own standard files, with no declarations, as every
   command does (design IF-5), and its root is the folder it was started in. Session's call for the
   name, after design SWAP-1's "`serve` command".
-- **SRV-2** It speaks MCP over stdio: one JSON-RPC 2.0 message per line on standard input and
-  output. It answers `initialize`, `ping`, `tools/list` and `tools/call`, accepts the notifications
-  `notifications/initialized` and `notifications/cancelled`, ignores any other notification, and
-  answers any other request with JSON-RPC's "method not found" (-32601). A line that is not JSON
-  gets JSON-RPC's "parse error" (-32700), and JSON that is not a JSON-RPC message gets "invalid
-  request" (-32600); either way the server goes on. A request that comes before `initialize` is
-  answered as it would be after, since refusing it would help no host. Its `initialize` answer gives the
-  name `yak-analyzer` and the binary's version, and the `tools` capability alone. Session's call.
-- **SRV-3** It serves MCP protocol versions `2025-06-18` and `2025-11-25`. To `initialize`, it answers
-  with the version the host asked for when it serves that one, and otherwise with the newest it
-  serves, as MCP's version negotiation says. Session's call: these are the published versions whose
-  tool calls this server's answers fit; the builder confirms both against the published protocol
-  before planning (Left to the builder).
-- **SRV-4** The protocol is written here, on the `serde_json` the binary already uses, not taken from
-  an MCP library. Session's call, from the idea review: the
-  binary is small, synchronous and pins its dependencies, calls run one at a time (SRV-6), and the
-  Rust MCP libraries bring an async runtime the binary would use for nothing else.
+- **SRV-2** It speaks MCP over stdio through `rmcp` (SRV-4), offering the `tools` capability alone,
+  with the name `yak-analyzer` and the binary's version in its `initialize` answer. `rmcp` answers
+  the protocol's own requests (`initialize`, `ping`, `tools/list`) and its errors. Whatever `rmcp`
+  does with a line that is not a valid message, the server goes on taking the next one: a test sends
+  a line that is not JSON and one that is JSON but not a message, and then a tool call that must be
+  answered. Session's call.
+- **SRV-3** It serves the MCP protocol versions the pinned `rmcp` supports, which include
+  `2026-07-28` and `2025-11-25`, and negotiates the version as `rmcp` does; `rmcp`'s own default
+  (`ProtocolVersion::LATEST`) is not relied on to be the newest, so the server states the newest it
+  serves. Moving to a protocol version `rmcp` adds is moving the pin (SRV-4a).
+- **SRV-4** The protocol comes from the Rust MCP SDK, `rmcp`, pinned to one exact version with `=`,
+  as every dependency is (CONTRIBUTING.md), with its `server` and `transport-io` features and
+  `macros` where the builder uses its `#[tool]` attribute. It brings tokio, also pinned exactly, for
+  its stdio transport; tokio runs the protocol alone, and each reading still runs on a thread of its
+  own (SRV-8). The owner's choice, replacing the session's earlier call of a protocol written here:
+  MCP has been revised four times in about a year, `2026-07-28` the latest, and `rmcp` follows each
+  revision (its 3.0.0 came with `2026-07-28`), where a protocol written here would fall behind.
+- **SRV-4a** `rmcp` releases about once a week, with two major versions between June and July 2026.
+  The pin moves only on purpose, in a pull request of its own that runs the gates and the server's
+  protocol tests (SRV-2, SRV-9), and a major version's migration notes are read in it. Session's
+  call.
 - **SRV-5** It starts without reading the hand-off file or the project, and answers `initialize` and
   `tools/list` without either, so it is ready inside a host's connect timeout (design MCP-4).
 - **SRV-6** Tool calls run one at a time, in the order they arrive; a call that arrives while another
   runs waits its turn. `ping`, `initialize` and `tools/list` are answered at once, even while a call
-  runs. A `notifications/cancelled` for a call still waiting removes it, and it gets no answer; one
+  runs. A `notifications/cancelled` for a call still waiting, as `rmcp` passes it on, removes it, and
+  it gets no answer; one
   for the call running lets it finish, within SRV-6a's time, and its answer is not sent, so
   cancelling never ends the server however often it happens.
   Session's call: a burst of calls
@@ -449,9 +454,10 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 - **Keep the reading in memory between calls.** Fast after the first call, but it answers about code
   an agent may have just edited, and a burst of questions is exactly when an agent is editing.
   Rejected by the owner, until a measured call misses fallow's time (PACE-4).
-- **An MCP library (`rmcp`).** It handles the protocol, but brings an async runtime into a small
-  synchronous binary that pins every dependency and runs one call at a time. The protocol surface used
-  here is four requests and two notifications. Session's call (SRV-4).
+- **The protocol written here, on `serde_json`.** No async runtime and no weekly-moving dependency,
+  and the surface used is four requests and two notifications. But each revision of MCP would be this
+  repository's to read and follow, and the spec as first written already missed `2026-07-28`.
+  Rejected by the owner for `rmcp` (SRV-4).
 - **Run calls at once.** Answers a burst faster, but each reading's memory and threads add up, beside
   yak's audit after an edit. Session's call (SRV-6).
 - **Check fixtures alone for the explain tools.** Cheaper, but a fixture only holds the patterns
@@ -507,16 +513,24 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 - **fallow's tools and the analyzer's answer different questions.** fallow's `trace_export` also
   answers about class members, and credits framework rules; the analyzer knows neither. Handled by
   comparing the facts FLOOR-3 names only, and judging each difference against the code (FLOOR-4).
-- **The MCP protocol moves.** Handled by naming the versions served (SRV-3); a host that asks for a
-  newer one gets the newest served, which hosts accept when they also speak it.
+- **The MCP protocol moves.** Handled by `rmcp`, which follows each revision (SRV-4), and by moving
+  its pin on purpose (SRV-4a).
+- **`rmcp` moves fast and breaks.** Two majors in six months, and behaviour changes in minor releases
+  (3.11.0 refuses methods a server did not advertise; 3.13.0 refuses null fields in a tool call).
+  Handled by the exact pin and SRV-4a: a release reaches the server only through a pull request whose
+  protocol tests pass.
+- **tokio's stdin cannot be interrupted.** A shutdown waits for input to end. Handled by SRV-10, which
+  ends the server when its input closes.
 - **The design spec's amendment is forgotten.** Handled by OWE-1, which holds the item open.
 - **A private repository's name reaches the repository.** The comparison's roots are private in part.
   Handled by FLOOR-5: the judged list stays in the report folder, and fixtures are made-up projects.
 
 ## Left to the builder
 
-- Confirming SRV-3's two protocol versions against the published MCP specification, and what changed
-  between them for the requests SRV-2 lists.
+- The `rmcp` version to pin, its newest release when the plan is written, and how the server states
+  the newest protocol version it serves (SRV-3).
+- How `rmcp`'s handlers hand a call to the queue and its one worker (SRV-6), and how a cancellation
+  `rmcp` passes on reaches the queue.
 - The module layout of the server, the queue and the worker, and how a call's thread is joined.
 - A way to read a checkout at a root the server works out, with a hand-off file's declarations but
   another root (CHK-3); `reading::working` takes a hand-off file's path and its root today.
