@@ -1212,7 +1212,7 @@ fn reports_each_name_a_file_passes_on_as_a_use_held_by_the_file_on_the_line_it_i
             (
                 "src/again.ts",
                 "import { A } from './a';\nimport main from './a';\nimport * as ns from './a';\n\
-                 import whole = require('./a');\n\nexport {\n  A,\n  ns,\n  whole,\n};\nexport default main;\n",
+                 import whole = require('./a');\n\nexport {\n  A,\n  A as Renamed,\n  ns,\n  whole,\n};\nexport default main;\n",
             ),
         ],
     );
@@ -1232,7 +1232,8 @@ fn reports_each_name_a_file_passes_on_as_a_use_held_by_the_file_on_the_line_it_i
         file_of(&facts, "src/again.ts").references,
         [
             re_export(resolved("A", "src/a.ts.A"), 7),
-            re_export(resolved("default", "src/a.ts.default"), 11),
+            re_export(resolved("A", "src/a.ts.A"), 8),
+            re_export(resolved("default", "src/a.ts.default"), 12),
         ]
     );
 }
