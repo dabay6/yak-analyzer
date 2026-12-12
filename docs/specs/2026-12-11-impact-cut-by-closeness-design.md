@@ -304,12 +304,16 @@ change to `impact` (owner).
   That entry's "Handled by PROOF-4" and the second bullet of Left to the builder, on making the reader
   record it, no longer apply to this work.
 - **LATER-2** Until that item is done, an answer asked for with `--direct` says that it does not list
-  re-export statements, which a rename may also need to edit: the text in a line under its `Direct
-  uses:` heading, and the JSON document with the key `notListed`, present only with `--direct`: a list
+  re-export statements, which a rename may also need to edit: the text in a line directly under its
+  `Direct uses:` heading, before the places, and the JSON document with the key `notListed` at its top
+  level, present only with `--direct`: a list
   of what the answer does not list, by kind; its one kind today is `"reExports"`, so it is
   `["reExports"]`. The item `2026-12-12-reader-reexport-statement-reference` takes that kind out of the
   list, which is then empty, and changes PROOF-7's expected list with it; so the key never has to go and
-  VERS-1 holds. The statement is part of what IMP-5 says the answer could not see (session's call, from the amendment's zoom-out review:
+  VERS-1 holds. Such an answer is short of the whole truth (IMP-5; `Report::short`), so it never says
+  that nothing else depends on the place; everything else IMP-5 lists is stated as it is today. Only
+  `--direct` states it: an answer asked for without it lists what depends on the change, and a
+  re-export statement is not a place it lists, while an answer with it is the list of what to edit (session's call, from the amendment's zoom-out review:
   the agent reads the answer, not this spec).
 - **PROOF-7** A test of the text and JSON of an answer asked for with `--direct` shows LATER-2's line and
   its key holding `["reExports"]`; one of the JSON of an answer asked for without it shows no `notListed` key.
