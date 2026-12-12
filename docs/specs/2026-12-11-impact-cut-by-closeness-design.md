@@ -274,3 +274,27 @@ The owner uses `impact` for two things, which need different answers (owner):
   its paragraph on what interface version 1 covers, to name `--direct`.
 - The yakshaver follow-up pins the analyzer release that adds `--direct`, as yakshaver pins every
   release it runs.
+
+## Amendments
+
+### 2026-12-11: The re-export statement moves to its own work item
+
+While planning, the builder found that the TypeScript reader records no reference for a re-export
+statement: `src/readers/built_in.rs` builds a file's references from the reads in its code, its
+exports' and members' own dependencies, and none from an `export … from` or `export * from`, which
+only passes a name on (`src/uses.rs`). Making PROOF-4's last case hold would change the reader's facts
+for every index file, and every proof fixture that has one (`tests/proof.rs`). The owner chose to keep
+that out of this work and give it a work item of its own, so this pull request stays the size of the
+change to `impact` (owner).
+
+- **PROOF-6** A test of `--direct` on an answer of more than 500 direct uses, with deeper places too,
+  shows every direct use, no deeper place, no cut of the affected places, the marking of DIRECT-2, and
+  DIRECT-4's statement. Among its places are one reached by an uncertain chain of length 1 and a
+  certain chain of length 2, which is listed, marked ambiguous; a reader of a destructured object that
+  holds the member asked about (IMP-8), which is listed; a caller, through the concrete type, of a
+  member implementing an interface member asked about, which is listed; and another project's use of
+  the package through the package-as-a-whole fallback, which is listed. Replaces `PROOF-4`, without its
+  case of an index file's re-export statement.
+- **LATER-1** The Risks entry "The re-export statement itself may not be listed" stays true after this
+  work: `--direct` does not list a re-export statement. A work item of its own makes the reader record a
+  re-export statement as a use, held by the re-exporting file as a whole, as that entry says (owner).
