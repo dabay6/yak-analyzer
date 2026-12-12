@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/dabay6/yak-analyzer/compare/v0.18.0...v0.18.1) (2026-12-12)
+
+
+### Performance Improvements
+
+* **yak-graph:** work out each imported symbol once per run ([7c13e3c](https://github.com/dabay6/yak-analyzer/commit/7c13e3ce4e6d04c2e8ea04fd8d7dfb21ddc94753))
+* **yak-graph:** work out each imported symbol once per run ([c826fa1](https://github.com/dabay6/yak-analyzer/commit/c826fa1bd77448b15495528557d53d2a647f7a77))
+
 ## [0.18.0](https://github.com/dabay6/yak-analyzer/compare/v0.17.0...v0.18.0) (2026-12-11)
 
 
