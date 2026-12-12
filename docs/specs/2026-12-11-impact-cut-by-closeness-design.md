@@ -296,5 +296,12 @@ change to `impact` (owner).
   the package through the package-as-a-whole fallback, which is listed. Replaces `PROOF-4`, without its
   case of an index file's re-export statement.
 - **LATER-1** The Risks entry "The re-export statement itself may not be listed" stays true after this
-  work: `--direct` does not list a re-export statement. A work item of its own makes the reader record a
-  re-export statement as a use, held by the re-exporting file as a whole, as that entry says (owner).
+  work: `--direct` does not list a re-export statement. The work item
+  `2026-12-12-reader-reexport-statement-reference` makes the reader record a re-export statement as a
+  use, held by the re-exporting file as a whole, as that entry says (owner). That entry's "Handled by
+  PROOF-4" and the first bullet of Left to the builder, on making the reader record it, no longer apply
+  to this work.
+- **LATER-2** Until that item is done, an answer asked for with `--direct` says that it does not list
+  re-export statements, which a rename may also need to edit: the text in a line under its `Direct
+  uses:` heading, and the JSON document with a key that says so, present only with `--direct`
+  (session's call, from the amendment's zoom-out review: the agent reads the answer, not this spec).
