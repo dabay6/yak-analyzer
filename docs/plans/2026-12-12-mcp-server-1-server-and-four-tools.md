@@ -88,7 +88,7 @@ one at a time within 120 seconds each.
 
 - **A cancel of the call running** (SRV-6): `rmcp` drops its answer and the worker runs on. No test sends
   `notifications/cancelled` to the binary; the worker's test pins the cancel of a waiting call
-  (`runs_the_calls_one_at_a_time_in_their_order_and_drops_a_cancelled_one` in `src/serve/tests.rs`).
+  (`runs_the_calls_one_at_a_time_in_their_order_and_drops_a_cancelled_one` in `src/serve/worker/tests.rs`).
 - **`ping` while a call runs** (SRV-6): `rmcp` runs each request in a task of its own, so `ping` is
   answered at once; no test holds a call open while it pings.
 - **Standard input closing while a call runs** (SRV-10): the worker finishes it and the server exits 0;
@@ -1375,7 +1375,7 @@ Expected: every gate passes, and one commit.
 **Test:** `cargo test --release --locked --bins --test serve --test cli`
 
 **Files:**
-- Create: `src/serve/cut/tests.rs`, `src/serve/tests.rs`, `tests/serve.test.rs`, `src/serve.rs`, `src/serve/checkout.rs`, `src/serve/cut.rs`, `src/serve/tools.rs`, `src/serve/worker.rs`
+- Create: `src/serve/cut/tests.rs`, `src/serve/worker/tests.rs`, `tests/serve.test.rs`, `src/serve.rs`, `src/serve/checkout.rs`, `src/serve/cut.rs`, `src/serve/tools.rs`, `src/serve/worker.rs`
 - Modify: `tests/cli.test.rs`, `tests/support/project.rs`, `Cargo.lock`, `Cargo.toml`, `src/cli.rs`, `src/git.rs`, `src/hand_off.rs`, `src/main.rs`, `src/readers/built_in.rs`, `src/readers/run.rs`
 
 **Interfaces:**
@@ -1469,7 +1469,7 @@ fn an_answer_over_its_limit_with_no_entry_left_is_sent_as_it_is() {
 }
 ```
 
-```rust path=src/serve/tests.rs
+```rust path=src/serve/worker/tests.rs
 //! How the worker takes calls: one at a time in their order, a cancelled one dropped, a fault answered,
 //! a call over its time answered and left, and a second over its time ending the server (MCP server spec
 //! SRV-6, SRV-6a, SRV-8, SRV-10).
@@ -1483,7 +1483,7 @@ use std::time::{Duration, Instant};
 use rmcp::model::{CallToolResult, ContentBlock};
 use tokio::sync::oneshot;
 
-use super::worker::{Job, work};
+use super::{Job, work};
 
 /// The calls to `overran` the tests made, which ends the process in the server.
 static OVERRUNS: AtomicUsize = AtomicUsize::new(0);
@@ -3613,9 +3613,6 @@ impl ServerHandler for Server {
 fn refusal(text: &str) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(stop::line(text))])
 }
-
-#[cfg(test)]
-mod tests;
 ```
 
 ```rust path=src/serve/checkout.rs
@@ -4347,6 +4344,9 @@ fn text(payload: Box<dyn Any + Send>) -> String {
             .map_or_else(String::new, |text| (*text).to_owned()),
     }
 }
+
+#[cfg(test)]
+mod tests;
 ```
 
 - [ ] **Step 4: Run the tests to see them pass**
@@ -4414,7 +4414,7 @@ Expected: every gate passes, and one commit.
 });
 
 test('the guide says what the MCP server adds to interface version 1, and that its documents are outside it (MCP server spec VER-1 to VER-3)', () => {
-  const text = guide.replaceAll('\r\n', '\n');
+  const text = guide.replace(/\s+/gu, ' ');
 
   for (const said of [
     'The MCP server adds to interface version 1 and breaks nothing in it',
@@ -4422,11 +4422,10 @@ test('the guide says what the MCP server adds to interface version 1, and that i
     'are not part of the interface version',
     'A field may be added at any time',
   ]) {
-    assert.ok(text.replace(/\s+/gu, ' ').includes(said), said);
+    assert.ok(text.includes(said), said);
   }
 
   assert.ok(!text.includes("draft until the analyzer's stage 5"));
-  assert.ok(!text.includes("draft until the analyzer's\n  stage 5"));
 });
 
 >>>>>>> replace
