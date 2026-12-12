@@ -315,8 +315,12 @@ change to `impact` (owner).
   VERS-1 holds. Such an answer is short of the whole truth (IMP-5; `Report::short`), so it never says
   that nothing else depends on the place; everything else IMP-5 lists is stated as it is today. Only
   `--direct` states it: an answer asked for without it lists what depends on the change, and a
-  re-export statement is not a place it lists, while an answer with it is the list of what to edit (session's call, from the amendment's zoom-out review:
-  the agent reads the answer, not this spec).
+  re-export statement is not a place it lists, while an answer with it is the list of what to edit
+  (session's call, from the amendment's zoom-out review: the agent reads the answer, not this spec).
+  This statement, and not PROOF-4, is now what handles the Risks entry "The re-export statement itself
+  may not be listed". It reaches the agent only through yakshaver's agent tool: the yakshaver follow-up
+  of the Non-goals, which passes `--direct`, also passes `notListed` on to the agent.
 - **PROOF-7** A test of the text and JSON of an answer asked for with `--direct` shows LATER-2's line and
   its key holding `["reExports"]`; one of the text of such an answer with no direct uses shows it never
-  says that nothing else depends on the place; one of the JSON of an answer asked for without it shows no `notListed` key.
+  says that nothing else depends on the place; and one of the text of an answer asked for without
+  `--direct` shows no LATER-2 line; one of the JSON of an answer asked for without it shows no `notListed` key.
