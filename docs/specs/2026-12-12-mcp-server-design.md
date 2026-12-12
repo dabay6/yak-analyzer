@@ -171,7 +171,9 @@ includes a stale one, about code an agent edited a moment ago.
 - **CHK-3** For the server's own checkout, the call reads the hand-off file the server was started
   with, and its root. For another checkout, it looks in the folder the server's file names as
   `siblings` for the file whose `root` lies in that checkout: that checkout's top or a folder under
-  it, compared as CHK-2 compares paths. To find it, each file there is parsed as JSON and only its
+  it, compared as CHK-2 compares paths, and not inside another checkout git lists that lies within
+  it, as a worktree under the main checkout's `.worktrees` folder does. A root belongs to the
+  checkout whose top holds it most closely. To find it, each file there is parsed as JSON and only its
   top-level `root` read; a file that does not parse, or has no `root` that is a path (a store's file,
   format 2, has none), is passed over without a word, since it cannot be about the checkout asked
   for. yak writes one file for each checkout and tool (design HAND-3), so one file is expected; when
@@ -228,7 +230,8 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   command's report names them), each optional. It reads as `audit --base` does and answers `base`,
   the full commit it compared with and where that commit came from (`argument`, `hand-off` or
   `merge-base`), and `report`, the same SARIF 2.1.0 document the `audit` command prints. Left out,
-  the base is the one the checkout's hand-off file states; when the file states none, the merge base
+  the base is the one the checkout's own hand-off file states; when it states none, or the checkout
+  has no file of its own and is read with the server's declarations (CHK-3), the merge base
   of `HEAD` with `origin/HEAD`; and when the repository has no `origin/HEAD`, the call is refused,
   asking for `base` (design MCP-1a). `path` keeps the results whose first location is that file or
   under that folder, and `rule` the results of that rule. The list cut is the report's results.
@@ -240,14 +243,16 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   the document the `duplication` command prints (duplication spec SHOW-2), with `all` as its `--all`.
   With `path`, it keeps the groups with a copy in that file or under that folder; with `startLine`,
   `endLine` or both as well, the groups with a copy in that file whose lines overlap the range, a
-  missing end standing for the file's start or end. A line without `path` is refused. The list cut
+  missing end standing for the file's start or end. A line without `path`, or with a `path` that is
+  a folder, is refused. The list cut
   is `groups`. Session's call: "the duplicates of a piece of code" is a file and a range of lines.
 - **TOOL-4** `entry_points`, with `path` optional. It answers `entries`, each entry point with every
   source that made it one, as `graph` prints them (design ENT-1), and `entryFaults`, as `graph`
   prints them. `path` keeps the entry points in that file or under that folder. The list cut is
   `entries`. Session's call: `graph` keeps listing entry points too, so nothing leaves the interface.
-- **TOOL-5** `explain_export`, with `path` and `name`, both needed. It answers about the export of
-  that name that the file declares: its kind (value or type) and line; whether it is used; each use,
+- **TOOL-5** `explain_export`, with `path` and `name`, both needed. It answers about each export of
+  that name that the file declares, which is one, or two where a value and a type share the name;
+  for each: its kind (value or type) and line; whether it is used; each use,
   where it counts from (a file and line, or an entry point's source), as `graph` prints a use; whether
   its own file refers to it; whether the file is an entry point, with its sources; whether the entry
   points reach the file, and whether only as text (dead-code spec USE-6,
@@ -354,9 +359,13 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 - **PACE-2** Each pair is timed for the first call after the server starts and for warm calls: five
   calls straight after a first, whose median counts, as the cold and warm measurements spec defines
   warm (`docs/specs/2026-11-19-cold-warm-measurements-design.md`). The same question is asked of
-  both.
-- **PACE-3** The bar is fallow (owner): a tool is too slow where its first call, or its warm median,
-  is slower than fallow's. The times, both tools', go in the judged list (FLOOR-5).
+  both, one for each tool and root: `audit` with the pinned commit's first parent as its base, as
+  the complexity spec's VS-6 times it; `complexity`, `duplicates` and `entry_points` with no
+  narrowing argument; and each explain tool with the first question of FLOOR-2's even choice for that
+  root. Session's call: one question per tool and root keeps the timing to minutes, and the whole
+  answers are the slowest ones.
+- **PACE-3** The bar is fallow (owner): a tool is too slow on a root where its first call, or its warm
+  median, is slower than fallow's there, and it misses the bar when it is too slow on any root. The times, both tools', go in the judged list (FLOOR-5).
 - **PACE-4** A tool that misses the bar is written in the judged list and opens a work item for a
   resident cache, bound by design CACHE-2 to CACHE-4, through `yak work open`; this item does not
   build one. Session's call, on the owner's "a resident cache only if a measured call misses the
@@ -452,7 +461,8 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   between them for the requests SRV-2 lists.
 - The module layout of the server, the queue and the worker, and how a call's thread is joined.
 - Each tool's description text and its arguments' JSON schemas, within TOOL-1 to TOOL-7.
-- The wording of each `cut`'s narrowing text, and of each refusal, within ANS-3 and ANS-4.
+- The shapes of the fields the server adds, `base` (TOOL-1) and `cut` (ANS-3), and the wording of
+  each `cut`'s narrowing line and of each refusal, within ANS-3 and ANS-4.
 - The field names of the new documents (TOOL-4 to TOOL-7), within VER-2, following `graph`'s names
   where `graph` prints the same fact.
 - Which fallow tool lists entry points for PACE-1, if any; with none, `entry_points` has no time bar,
