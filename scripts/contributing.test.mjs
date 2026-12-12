@@ -149,7 +149,7 @@ test('the guide names the store commands and what a store adds to interface vers
   const text = guide.replaceAll('\r\n', '\n');
 
   for (const said of [
-    '`yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json]`',
+    '`yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json] [--direct]`',
     '`yak-analyzer links --hand-off <file>` reads the store as `impact` does',
     'the reader protocol versions it speaks, and the\n  kinds of link rule it knows',
     'A store adds to interface version 1 and breaks nothing in it',
