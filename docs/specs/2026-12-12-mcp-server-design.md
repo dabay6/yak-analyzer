@@ -142,7 +142,8 @@ includes a stale one, about code an agent edited a moment ago.
 - **SRV-6** Tool calls run one at a time, in the order they arrive; a call that arrives while another
   runs waits its turn. `ping`, `initialize` and `tools/list` are answered at once, even while a call
   runs. A `notifications/cancelled` for a call still waiting removes it, and it gets no answer; one
-  for the call running is treated as SRV-6a treats a call over its time, with no answer sent.
+  for the call running lets it finish, within SRV-6a's time, and its answer is not sent, so
+  cancelling never ends the server however often it happens.
   Session's call: a burst of calls
   queues rather than running several readings at once, which would multiply memory and processor
   use while yak's audit after an edit is running beside them.
@@ -150,10 +151,12 @@ includes a stale one, about code an agent edited a moment ago.
   over its time and which arguments narrow it, and the next call starts. Rust cannot stop a thread
   from outside, so the call's thread is left to end by itself, and its result is dropped; while one
   such thread is still running, a second call that runs over its time ends the server with exit code
-  1 and one line on standard error, so no more than two readings ever run at once and a host sees a
-  server that has stopped rather than one that never answers. Session's call, from the critic review:
+  1 and one line on standard error, so no more than two calls' work ever runs at once and a host sees
+  a server that has stopped rather than one that never answers. Session's call, from the critic review:
   120 seconds is four times the slowest first run measured (26 to 33 seconds after a restart of the
-  machine, parallel cold reading spec), so only a call that hangs reaches it.
+  machine, parallel cold reading spec), so only a call that hangs should reach it. A call that reaches
+  it in the comparison's runs (FLOOR-1, PACE-1) is written in the judged list, and the limit is
+  revisited there before the server is released.
 - **SRV-7** Each call reads afresh: the hand-off file it needs (CHK-3) and the checkout, with nothing
   kept from an earlier call (owner). Reading the hand-off file at every call is how a changed file
   reaches the server without a restart (design MCP-3).
@@ -161,12 +164,13 @@ includes a stale one, about code an agent edited a moment ago.
   the stack every reading has (`STACK` in `src/main.rs`); a panic there answers that call as a tool
   error, "a fault in the analyzer itself, not in the project", with the fault's text, and the server
   takes the next call. Session's call, from the idea review.
-- **SRV-9** Standard output carries protocol messages and nothing else. The only thing the server
-  writes on standard error is the one line of a fault (SRV-8), from the panic hook `main` sets today;
+- **SRV-9** Standard output carries protocol messages and nothing else. The only things the server
+  writes on standard error are the one line of a fault (SRV-8), from the panic hook `main` sets today,
+  and the line it ends with after a second call over its time (SRV-6a);
   MCP lets a server write on standard error, and a host may show or log it. A test runs every tool
   through the server and checks that every line on standard output is one JSON-RPC message.
 - **SRV-10** The server ends, with exit code 0, when its standard input closes, after the call
-  running, if any, has ended; waiting calls are dropped. The npm launcher's watch (`launcher::watch`)
+  running, if any, has ended or reached SRV-6a's time; waiting calls are dropped. The npm launcher's watch (`launcher::watch`)
   still ends it when the launcher ends (dead-code spec LIFE-1).
 
 ### The checkout
@@ -197,17 +201,17 @@ includes a stale one, about code an agent edited a moment ago.
   the server's own file's declarations, at the root with the same place in that checkout as the
   server's root has in its own, with a notice of the kind `no-hand-off-for-checkout` saying so
   (design MCP-3a). A server started without a file reads every other checkout at that same place,
-  with no declarations (SRV-1). When that folder does not exist in the checkout asked for, the call
-  is refused, naming the folder and saying that yak writes the checkout's hand-off file when it runs
-  an audit or launches the server there. Session's call for how the file is found: yak's file names
+  with no declarations (SRV-1). When the root worked out this way is not a folder in the checkout
+  asked for, the call is refused, naming the folder, saying that the checkout has no hand-off file of
+  its own, and that yak writes one when it runs an audit or launches the server there. Session's call for how the file is found: yak's file names
   in the folder are yak's own business, and `root` is in every checkout's file.
 - **CHK-4** Every answer names the checkout it is about, as `checkout`, in the form `git worktree list`
   prints it, and the root's place in that checkout, as `place` (`.` at its top), so an agent sees
   when it asked about the wrong tree (design MCP-3a).
 - **CHK-5** A path argument (`path`, `from`, `to`) is relative to the root the call reads, with `/`
   between folders. One that leaves the root, as `hand_off::leaves_its_folder` judges, is refused as a
-  tool error, and so is one that holds a `\`, begins with `/` or names a drive (`C:`), since on
-  Windows each of those can leave the root in a way that check does not see.
+  tool error, and so is one that holds a `\`, which that check, splitting on `/` alone, does not
+  see, and which on Windows can step out of the root as `..\` or `\\server`.
 
 ### The answers
 
@@ -221,7 +225,10 @@ includes a stale one, about code an agent edited a moment ago.
   `audit` tool's notices stay where the `audit` command puts them, in its report's notifications.
 - **ANS-3** Each list a tool names as cut (TOOL-1 to TOOL-7) is cut at 500 entries, after the
   narrowing arguments are applied and in the list's own order. The answer's text is also kept under
-  60,000 characters: while it is over, entries are taken from the end of its longest cut list. `cut`
+  60,000 characters: while it is over and a cut list still has entries, an entry is taken from the
+  end of the cut list that has the most left. When none has any left, the answer is sent as it is,
+  over the bound, since what remains (notices, settings, a report's notifications) is what an agent
+  needs to read the rest. `cut`
   then holds, for each list that was cut, how many of its entries were left out, as `impact`'s `Cut`
   keeps a count for each of its lists, and one line saying which of the tool's arguments narrow the
   question. Uncut, `cut` is `null`. The command-line forms never cut: a person can page the output.
@@ -356,8 +363,8 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 - **FLOOR-2** The questions, for each root: the exports and the files that the analyzer's audit or
   fallow reports unused, all of them up to 50 of each, and beyond 50 a choice of 50 made evenly
   through their sorted list; 50 more exports and 50 more files chosen evenly through the sorted list
-  of each; and 50 pairs of files for the import path, each an entry point and a file chosen evenly from
-  those it reaches, with 10 more pairs fallow answers as not reachable. Session's call: the reported
+  of each; and 50 pairs of files for the import path, each an entry point both tools list and a file
+  chosen evenly from those either tool says the entry points reach, so the choice leans to neither, with 10 more pairs fallow answers as not reachable. Session's call: the reported
   ones are where an agent asks first, and the even choice covers the rest without asking every file.
 - **FLOOR-3** What is compared are the facts underneath, not the wording (owner): for a file, the set
   of files importing it, the set of files it imports, whether it is an entry point and whether it is
@@ -399,7 +406,9 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   root. Session's call: one question per tool and root keeps the timing to minutes, and the whole
   answers are the slowest ones.
 - **PACE-3** The bar is fallow (owner): a tool is too slow on a root where its first call, or its warm
-  median, is slower than fallow's there, and it misses the bar when it is too slow on any root. The times, both tools', go in the judged list (FLOOR-5).
+  median, is slower than fallow's there, and it misses the bar when it is too slow on any root. Where
+  the two medians are within a tenth of each other, that pair is timed once more in the same way, and
+  the second timing decides, so noise alone does not decide a miss. The times, both tools', go in the judged list (FLOOR-5).
 - **PACE-4** A tool that misses the bar is written in the judged list and opens a work item for a
   resident cache, bound by design CACHE-2 to CACHE-4, through `yak work open`; this item does not
   build one. Session's call, on the owner's "a resident cache only if a measured call misses the
