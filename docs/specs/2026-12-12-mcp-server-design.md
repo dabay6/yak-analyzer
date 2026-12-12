@@ -94,7 +94,8 @@ includes a stale one, about code an agent edited a moment ago.
   the work for one (PACE-4); this item does not build it.
 - Architecture boundaries, fallow's `list_boundaries`. The swap drops them from the reviewer line
   (design SWAP-2, SWAP-3).
-- Changing what `audit`, `complexity` or `duplication` find. The tools show those findings.
+- Setting out to change what `audit`, `complexity` or `duplication` find. The tools show those
+  findings. A fault in the reading that the comparison finds is the exception, fixed here (FLOOR-4b).
 - Any change in yakshaver's engine or pack. Declaring the server in the pack is the swap's (design
   SWAP-1).
 - Transports other than stdio, and MCP's resources, prompts, sampling and other capabilities.
@@ -381,6 +382,15 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 - **FLOOR-4a** A difference of the same kind as one the dead-code comparison's judged list already
   judged (the same rule of either tool at work) is judged by pointing to that judgment, once checked
   against the code at the new commit.
+- **FLOOR-4b** When an explain tool is wrong because the reading under it is wrong (an import not
+  followed, a use not seen), the reading is fixed in this item, in the second pull request, with a
+  fixture that holds the case, since the owner's floor is that the analyzer must be right where the
+  two differ. The fix changes what `audit` finds on the same code; every finding of the dead-code
+  comparison's kinds that it changes on FLOOR-1's roots is listed in the judged list beside the fix,
+  and the fixtures of the earlier specs pass unchanged, or each change to one is judged against the
+  code there too. Session's call, from the owner's answer in the brainstorm ("where they differ, as
+  long as yak-analyzer is correct we're good"; "we'd want to tweak to see if yak-analyzer can be
+  right").
 - **FLOOR-5** The comparison's judged list stays in the item's report folder, never in the repository
   (CONTRIBUTING.md): the pinned commits, fallow's version, per root and tool the counts agreed and
   differing, each difference with its judgment, and each fix with its fixture. The owner reads it
