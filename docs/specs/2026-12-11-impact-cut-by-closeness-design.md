@@ -281,8 +281,9 @@ The owner uses `impact` for two things, which need different answers (owner):
 
 While planning, the builder found that the TypeScript reader records no reference for a re-export
 statement: `src/readers/built_in.rs` builds a file's references from the reads in its code, its
-exports' and members' own dependencies, and none from an `export … from` or `export * from`, which
-only passes a name on (`src/uses.rs`). Making PROOF-4's last case hold would change the reader's facts
+exports' and members' own dependencies, and none from an `export … from`, an `export * from`, or an
+imported binding exported again (`import { FOO } from './foo'; export { FOO }`), each of which only
+passes a name on (`src/uses.rs`, `src/imports.rs`). "Re-export statement" below means any of the three. Making PROOF-4's last case hold would change the reader's facts
 for every index file, and every proof fixture that has one (`tests/proof.rs`). The owner chose to keep
 that out of this work and give it a work item of its own, so this pull request stays the size of the
 change to `impact` (owner).
@@ -305,7 +306,8 @@ change to `impact` (owner).
   record it, no longer apply to this work.
 - **LATER-2** Until that item is done, an answer asked for with `--direct` says that it does not list
   re-export statements, which a rename may also need to edit: the text in a line directly under its
-  `Direct uses:` heading, before the places, and the JSON document with the key `notListed` at its top
+  `Direct uses:` heading, before any other line there (such as the one an answer with no direct uses
+  prints), and the JSON document with the key `notListed` at its top
   level, present only with `--direct`: a list
   of what the answer does not list, by kind; its one kind today is `"reExports"`, so it is
   `["reExports"]`. The item `2026-12-12-reader-reexport-statement-reference` takes that kind out of the
@@ -316,4 +318,5 @@ change to `impact` (owner).
   re-export statement is not a place it lists, while an answer with it is the list of what to edit (session's call, from the amendment's zoom-out review:
   the agent reads the answer, not this spec).
 - **PROOF-7** A test of the text and JSON of an answer asked for with `--direct` shows LATER-2's line and
-  its key holding `["reExports"]`; one of the JSON of an answer asked for without it shows no `notListed` key.
+  its key holding `["reExports"]`; one of the text of such an answer with no direct uses shows it never
+  says that nothing else depends on the place; one of the JSON of an answer asked for without it shows no `notListed` key.
