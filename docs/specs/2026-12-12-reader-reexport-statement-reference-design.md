@@ -42,15 +42,25 @@ Terms, as the first slice and the code use them:
   built-in reader gives its top-level code a holder, the file's `*` (a symbol declared at line 1).
 - **The built-in reader** is the TypeScript and JavaScript reader compiled into the analyzer
   (`src/readers/built_in.rs`); other languages are read by external readers (`src/readers/external.rs`).
+- **The reading** is what the analyzer makes of a project's scripts before any facts are built: each
+  file's parse (`Read` in `src/imports.rs`), its imports' resolutions, and from them **the uses list**
+  (`src/uses.rs`: which export of which file is used, and from where), which the dead-code findings and
+  the `graph` document's `uses` key are made from. The built-in reader's facts (`file()`) are built from
+  the reading; nothing in the reading is built from the facts.
+- **The linker** (`src/linking/`) joins facts across projects and through rules after they are read: a
+  package link, a dispatch link. It is a later stage than the reader's own resolution of an import.
 
 Today the built-in reader records no use for a re-export statement in any of its three forms
 (`file()` in `src/readers/built_in.rs` builds references only from reads in code and from exports' and
 members' own dependencies). The reading notes each name a file passes on in its import's
 `Name.exported` list (`src/imports.rs`: `visit_export_from_declaration` and `brings()` for
-`export … from`, `offered()` for an imported binding exported again), and records no use for it. Linking does follow re-exports: a file that imports `FOO` from the index is a use
-of `FOO` in `foo.ts` (`Landing` in `src/uses.rs`). So `--direct` lists every importer of `FOO` but not
-the index file, whose `export { FOO } from './foo'` a rename must also edit. Until this work, `--direct`
-says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of the whole truth
+`export … from`, `offered()` for an imported binding exported again), and records no use for it. The
+reader does follow re-exports when it resolves an import (`Landing` in `src/uses.rs`): a file that
+imports `FOO` from the index is a use of `FOO` in `foo.ts`. So `--direct` lists every importer of `FOO`
+but not the index file, whose `export { FOO } from './foo'` a rename must also edit. Until this work,
+`--direct` says so (LATER-2's line, "Re-export statements (`export ... from`, `export * from`, an
+import exported again) are not listed; an edit such as a rename may need them too.", and
+`notListed: ["reExports"]`), and is counted short of the whole truth
 (`Report::short` in `src/impact_command.rs`), so it never says "Nothing else depends on it."
 
 ## Goals, non-goals and anti-goals
@@ -71,7 +81,7 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   (owner).
 - Re-exports in other languages, such as a Python `__init__.py` that imports a name to pass it on: that
   is each external reader's own facts.
-- Dead-code findings and `uses`: they are computed from the reader's reading, not from the reference
+- Dead-code findings and the uses list: they are computed from the reader's reading, not from the reference
   facts this work adds, and do not change. (Links built from reference facts do change, correctly:
   REX-5.)
 - yakshaver's agent tool, which is to pass `--direct` for a rename and pass `notListed` on to the agent:
@@ -82,7 +92,7 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
 - An `export *` that makes every user of the index file affected, or a re-export use that makes the
   index's own exports and their importers affected: the over-count the impact spec's LATER-1 chose a
   whole-file holder to avoid.
-- A dead-code finding or a `uses` answer that changes because of this work.
+- A dead-code finding or an entry of the uses list that changes because of this work.
 - A JSON key removed or renamed (VERS-1).
 
 ## Requirements
@@ -94,12 +104,18 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   `export { default as X } from 'm'`, and an imported binding exported again (`import { X } from 'm';
   export { X }`, `export { X as Y }` of it, and `export default X` of it, all of which `offered()` in
   `src/imports.rs` records as passed on). The symbol is the one an import of that name from `m` lands
-  on, renames followed, as any other use of an imported name is resolved (`targets` in
-  `src/readers/built_in.rs`). Session's call, from the idea review: the forms are named by meaning, not
-  by whether the line's text spells the final name.
+  on, as any other use of an imported name is resolved (`targets` in `src/readers/built_in.rs`): through
+  any chain of re-exports, including renaming ones (`export { A as B } from`), to the file that
+  declares it. So in a chain `c.ts: export { B } from './b'`, `b.ts: export { A as B } from './a'`, the
+  line in `c.ts` is a use of `A` in `a.ts`, though its text never spells `A`; a rename of `A` lists
+  `b.ts` and `c.ts`, and the agent finds the edit only `b.ts` needs (session's call, from the idea
+  review). The forms apply wherever the built-in reader reads a script, including the scripts inside
+  Vue, MDX and HTML files, except where `offered()` already does not pass a name on (a Vue component's
+  `export default`, which stays the component's own export).
 - **REX-1a** A re-export adds a use only for a target `targets` gives that names a symbol of a file the
-  reader read (its `full` is set) or a package the project lists (its `package` is set). Any other
-  target adds no use: a package the project does not list, a module outside the project (above its root,
+  reader read (its `full` is set, including the file's `*` that `targets` falls back to when the file
+  neither declares nor passes on the name) or a package the project lists (its `package` is set). A
+  Node built-in gives no target, so it adds no use. Any other target adds no use: a package the project does not list, a module outside the project (above its root,
   in another repository, through a link, or ignored), and a module not resolved at all. Such a line
   names no symbol the analyzer knows, so a rename it can see never edits it; and recording it would
   count as an unresolved name (`unresolved()` in `src/store_reading.rs`), making every answer about that
@@ -128,7 +144,7 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   rename never edits these lines, since an importer's `ns.FOO` is already its own use; and resolving
   such a name through `targets` would make the file a use of every export of `m` (anti-goals).
 - **REX-4** The use is added to the reader's facts only (`file()` in `src/readers/built_in.rs`), not to
-  the reading the dead-code findings and `uses` are computed from (`Read::refers`, `exporting()` in
+  the reading the dead-code findings and the uses list are computed from (`Read::refers`, `exporting()` in
   `src/imports.rs`, which `src/pages.rs` also uses to read the scripts inside Vue, MDX and HTML files),
   so none of those change (session's call, from the idea review).
 - **REX-5** Links the linker builds from reference facts follow the new uses, as they follow any other
@@ -162,8 +178,9 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   an unlisted package adds no use (REX-1a).
 - **PROOF-2** An `impact --direct` test on a symbol that one file re-exports by name, another by
   `export *`, and a third imports and uses, lists the first file as `the whole file`, the third at its
-  symbol, and not the second. The same question without `--direct` lists no more files than that plus
-  what depends on the third's symbol: neither the `*` file nor the index's other exports' users.
+  symbol, and not the second. The same question without `--direct` lists exactly those two places and
+  whatever depends on the third file's symbol; it lists neither the file with `export *` nor any user
+  of the re-exporting file's other exports.
 - **PROOF-3** PROOF-7 of the impact spec changes to match OUT-1 and OUT-2: the text of a `--direct`
   answer has no LATER-2 line; its JSON has `notListed: []`; a `--direct` answer with no direct uses and
   nothing else short says "Nothing else depends on it"; an answer without `--direct` has no `notListed`
@@ -171,8 +188,9 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   and `never_says_nothing_else_depends_on_a_place_for_the_direct_uses` in
   `src/impact_command/text/tests.rs`, and
   `says_the_direct_uses_were_asked_for_and_what_they_leave_out` in
-  `src/impact_command/document/tests.rs`.)
-- **PROOF-4** The existing dead-code and `uses` tests pass unchanged (REX-4). Proof fixtures and
+  `src/impact_command/document/tests.rs`; each is renamed to say what it now shows, as the builder
+  chooses.)
+- **PROOF-4** The existing dead-code and uses-list tests pass unchanged (REX-4). Proof fixtures and
   linking tests whose facts gain a re-export use (`tests/proof.rs`, the linking tests) are updated, each
   change being a re-export use of REX-1 or a link of REX-5 that follows from one.
 - **PROOF-5** A linking test shows a file that re-exports a name from another project's package linked
@@ -192,7 +210,7 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   risks the over-count in the anti-goals. Keeping a `notListed: ["starReExports"]` note for them was
   also rejected (owner): `--direct` is for edits, and a `*` line needs none.
 - **Make the change in `src/imports.rs`** (count a re-export as a use in the reading). Rejected
-  (session's call): it would shift `uses` and dead-code findings, which read that reading.
+  (session's call): it would shift the uses list and dead-code findings, which read that reading.
 - **Lift OUT-2 only for the built-in reader's projects.** Rejected (owner, on the session's lean): it
   would keep `notListed` alive per reader, and LATER-2's note only ever described TypeScript syntax.
 
@@ -203,7 +221,7 @@ says so (LATER-2's line and `notListed: ["reExports"]`), and is counted short of
   says nothing either way about a name imported into an `__init__.py` and passed on. Accepted (owner):
   that is a gap of that reader's facts, the same for every `impact` answer, not one `--direct` adds.
 - **A renamed export reached through `export *` alone.** A rename does not edit the `*` line, and each
-  importer through it is already listed (linking follows `export *`), so nothing a rename needs is
+  importer through it is already listed (the reader resolves an import through `export *`), so nothing a rename needs is
   missed. Handled by PROOF-2.
 - **The agent edits the wrong line in a large index file**, because it is told only the file. Accepted
   for this item: the agent searches the file for the export's name; the line comes with
