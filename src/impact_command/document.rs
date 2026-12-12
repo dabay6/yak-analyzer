@@ -40,11 +40,12 @@ pub fn printed(report: &Report<'_>) -> Value {
         "unmatched": unmatched(&report.unmatched),
     });
 
-    // Only an answer asked for with `--direct` has these keys, so any other keeps its shape (impact
-    // closeness spec DIRECT-4, LATER-2).
+    // Only an answer asked for with `--direct` has these keys, so any other keeps its shape; it lists every
+    // re-export statement too, so it names nothing it leaves out (impact closeness spec DIRECT-4, LATER-2;
+    // re-export spec OUT-1).
     if report.question.direct {
         document["question"]["direct"] = json!(true);
-        document["notListed"] = json!(["reExports"]);
+        document["notListed"] = json!([]);
     }
 
     document

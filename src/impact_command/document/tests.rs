@@ -1,5 +1,5 @@
 //! An answer as one JSON document, for yak (yak-graph spec CMD-1, IMP-5, VERS-1; impact closeness spec
-//! TOTAL-2, DIRECT-4, LATER-2, PROOF-3, PROOF-5, PROOF-7).
+//! TOTAL-2, DIRECT-4, PROOF-3, PROOF-5; re-export spec OUT-1, PROOF-3).
 
 use serde_json::json;
 
@@ -36,7 +36,7 @@ fn holds_the_question_the_places_and_the_chains() {
 }
 
 #[test]
-fn says_the_direct_uses_were_asked_for_and_what_they_leave_out() {
+fn says_the_direct_uses_were_asked_for_and_that_they_leave_nothing_out() {
     let answer = answer(true, false);
     let checkout = checkout(Some("abc123"), false);
     let question = Question {
@@ -52,7 +52,7 @@ fn says_the_direct_uses_were_asked_for_and_what_they_leave_out() {
         document["question"],
         json!({ "project": "acme/db", "path": "GetItem.sql", "symbol": "dbo.GetItem", "direct": true })
     );
-    assert_eq!(document["notListed"], json!(["reExports"]));
+    assert_eq!(document["notListed"], json!([]));
 }
 
 #[test]

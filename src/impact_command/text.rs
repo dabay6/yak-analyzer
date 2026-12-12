@@ -5,8 +5,8 @@
 //! kind of call it is. Then each project as it was read, how many call ends matched nothing, and the cut,
 //! pointing to `--direct` when it left a direct use out. The heading of the affected places counts them all,
 //! or the direct uses. An answer with nothing affected says that nothing else depends on the place only
-//! when nothing was missed (yak-graph spec IMP-5; impact closeness spec TOTAL-1, TOTAL-2, DIRECT-4,
-//! LATER-2).
+//! when nothing was missed (yak-graph spec IMP-5; impact closeness spec TOTAL-1, TOTAL-2, DIRECT-4;
+//! re-export spec OUT-2).
 
 #[cfg(test)]
 mod tests;
@@ -36,16 +36,6 @@ pub fn printed(report: &Report<'_>) -> String {
 
     lines.push(String::new());
     lines.push(heading(report));
-
-    // The direct uses leave out re-export statements, which an edit may need too (impact closeness spec
-    // LATER-2).
-    if question.direct {
-        lines.push(
-            "  Re-export statements (`export ... from`, `export * from`, an import exported again) are not listed; \
-             an edit such as a rename may need them too."
-                .to_owned(),
-        );
-    }
 
     if answer.affected.is_empty() {
         lines.push(if report.short() {
