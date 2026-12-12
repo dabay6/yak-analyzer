@@ -92,13 +92,22 @@ impl Project {
         self
     }
 
-    /// Runs a command of the binary in the checkout, after the change the test asks for, and returns
-    /// how it ended.
-    pub fn start(&self, command: &str, change: impl FnOnce(&mut Command)) -> Output {
+    /// A command of the binary, to run in the checkout with the machine's and the user's git settings
+    /// shut out.
+    pub fn binary(&self, command: &str) -> Command {
         let mut binary = Command::new(env!("CARGO_BIN_EXE_yak-analyzer"));
 
         binary.arg(command).current_dir(&self.root);
         alone(&mut binary);
+
+        binary
+    }
+
+    /// Runs a command of the binary in the checkout, after the change the test asks for, and returns
+    /// how it ended.
+    pub fn start(&self, command: &str, change: impl FnOnce(&mut Command)) -> Output {
+        let mut binary = self.binary(command);
+
         change(&mut binary);
 
         binary.output().expect("the binary starts")

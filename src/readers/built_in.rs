@@ -68,6 +68,8 @@ impl Reader for BuiltIn {
             folders: project.folders.clone(),
             truncated: project.truncated,
             stacks: project.stacks.clone(),
+            siblings: None,
+            base: None,
         };
 
         match reading::store(&handed, request.listing.clone()) {

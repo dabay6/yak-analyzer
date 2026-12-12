@@ -1,5 +1,5 @@
 //! The command line: what the binary was asked to do (spec RUN-1, RUN-2; dead-code spec CMD-1, CMD-2;
-//! yak-graph spec CMD-1, CMD-2; MCP server spec CLI-1 to CLI-3).
+//! yak-graph spec CMD-1, CMD-2; MCP server spec SRV-1, CLI-1 to CLI-3).
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -58,6 +58,9 @@ const LINKS_COMMAND: &str = "links";
 /// The command that reads a project and prints its entry points (MCP server spec CLI-1).
 const ENTRY_POINTS_COMMAND: &str = "entry-points";
 
+/// The command that starts the MCP server (MCP server spec SRV-1).
+const SERVE_COMMAND: &str = "serve";
+
 /// The option of `audit` that names the rule whose findings it prints (MCP server spec CLI-2).
 const RULE_OPTION: &str = "--rule";
 
@@ -73,7 +76,7 @@ const ACCEPTED: &str = "--version, interface, graph [--hand-off <file>], audit [
                         [--base <commit>] [--path <path>] [--rule <rule>], complexity [--hand-off <file>] \
                         [--all] [--path <path>], duplication [--hand-off <file>] [--all] [--path <path>] \
                         [--start-line <line>] [--end-line <line>], entry-points [--hand-off <file>] \
-                        [--path <path>], impact --hand-off <file> --project <id> \
+                        [--path <path>], serve [--hand-off <file>], impact --hand-off <file> --project <id> \
                         --path <path> [--symbol <name>] [--json], and links --hand-off <file>";
 
 /// One thing the binary can be asked to do.
@@ -112,6 +115,8 @@ pub enum Command {
     /// Read the project and print its entry points, with a hand-off file or without one, in a file or
     /// folder (MCP server spec CLI-1).
     EntryPoints { hand_off: Option<PathBuf>, narrow: Narrow },
+    /// Start the MCP server, with a hand-off file or without one (MCP server spec SRV-1).
+    Serve { hand_off: Option<PathBuf> },
     /// Read the store a hand-off file describes and print what changing a project's file, or a symbol
     /// in it, affects: as text, or with `json` as one JSON document (yak-graph spec CMD-1).
     Impact {
@@ -155,6 +160,10 @@ pub fn parse(args: &[OsString]) -> Result<Command, String> {
         [ENTRY_POINTS_COMMAND, ..] => listing(args, &[PATH_OPTION]).map(|listed| Command::EntryPoints {
             hand_off: listed.hand_off,
             narrow: listed.narrow,
+        }),
+        [SERVE_COMMAND] => Ok(Command::Serve { hand_off: None }),
+        [SERVE_COMMAND, HAND_OFF_OPTION, _] => Ok(Command::Serve {
+            hand_off: Some(PathBuf::from(&args[2])),
         }),
         [IMPACT_COMMAND, ..] => impact(args),
         [LINKS_COMMAND, HAND_OFF_OPTION, _] => Ok(Command::Links {

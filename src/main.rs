@@ -6,7 +6,7 @@
 //! compared with a base commit where it is given one, `complexity` prints the scores of each function,
 //! `duplication` prints the groups of copies, `entry-points` the entry points. `impact` and `links` read
 //! a store of projects: `impact` prints what changing a file or a symbol affects across it, and `links`
-//! what links its projects.
+//! what links its projects. `serve` answers the same questions as an MCP server's tools.
 
 mod audit;
 mod cli;
@@ -42,6 +42,7 @@ mod readers;
 mod reading;
 mod resolve;
 mod scripts;
+mod serve;
 mod stop;
 mod store_reading;
 mod strings;
@@ -150,6 +151,7 @@ fn run() -> ExitCode {
         Ok(Command::Complexity { hand_off, all, narrow }) => ended(complexity::run(hand_off.as_deref(), all, narrow)),
         Ok(Command::Duplication { hand_off, all, narrow }) => ended(duplication::run(hand_off.as_deref(), all, narrow)),
         Ok(Command::EntryPoints { hand_off, narrow }) => ended(entry_points::run(hand_off.as_deref(), narrow)),
+        Ok(Command::Serve { hand_off }) => serve::run(hand_off),
         Ok(Command::Impact {
             hand_off,
             project,

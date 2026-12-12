@@ -239,9 +239,9 @@ fn keeps_a_refusal_on_one_line_when_an_argument_holds_a_line_break() {
 
 #[test]
 fn refuses_a_narrowing_option_a_command_does_not_take() {
-    // A command that lists takes only its own options, each once, and a line number from one (MCP server
-    // spec CLI-1 to CLI-3).
-    let cases: [&[&str]; 9] = [
+    // A command that lists takes only its own options, each once, and a line number from one; `serve`
+    // takes only its hand-off file (MCP server spec CLI-1 to CLI-3).
+    let cases: [&[&str]; 12] = [
         &["audit", "--path"],
         &["audit", "--rule", "a", "--rule", "b"],
         &["audit", "--start-line", "3"],
@@ -251,6 +251,9 @@ fn refuses_a_narrowing_option_a_command_does_not_take() {
         &["duplication", "--end-line", "three"],
         &["entry-points", "extra"],
         &["entry-points", "--all"],
+        &["serve", "extra"],
+        &["serve", "--hand-off"],
+        &["serve", "--hand-off", "a.json", "--hand-off", "b.json"],
     ];
 
     for args in cases {
@@ -263,7 +266,7 @@ fn refuses_a_narrowing_option_a_command_does_not_take() {
         assert!(error.starts_with("yak-analyzer: cannot do `"), "{args:?}");
         assert!(error.contains(ACCEPTED), "{args:?}");
         assert!(
-            error.contains("entry-points [--hand-off <file>] [--path <path>]"),
+            error.contains("entry-points [--hand-off <file>] [--path <path>], serve [--hand-off <file>]"),
             "{error}"
         );
     }

@@ -36,6 +36,12 @@ pub struct HandOff {
     pub truncated: bool,
     /// The stacks that carry declarations, in the order yak applies them.
     pub stacks: Vec<Stack>,
+    /// The folder where yak writes the hand-off files of the repository's other checkouts for this tool
+    /// (design spec HAND-2; MCP server spec CHK-3); none for a project of a store.
+    pub siblings: Option<PathBuf>,
+    /// The full name of the base the gate would use for the checkout's branch, where yak states one
+    /// (design spec MCP-1a; MCP server spec TOOL-1).
+    pub base: Option<String>,
 }
 
 /// One stack and the declarations it carries, the pack's kept apart from the project's.
@@ -78,14 +84,16 @@ pub fn read(path: &Path) -> Result<HandOff, Stop> {
     let truncated = truncated(fields).map_err(shape)?;
     let stacks = stacks(fields).map_err(shape)?;
 
-    absolute_path(fields, "siblings").map_err(shape)?;
-    base(fields).map_err(shape)?;
+    let siblings = absolute_path(fields, "siblings").map_err(shape)?;
+    let base = base(fields).map_err(shape)?;
 
     let handed = HandOff {
         root,
         folders,
         truncated,
         stacks,
+        siblings: Some(siblings),
+        base,
     };
 
     for stack in &handed.stacks {
@@ -362,9 +370,9 @@ fn is_project_value(value: &Value) -> bool {
 
 /// Checks the base commit, where the file states one: a commit's full name in lower-case hexadecimal
 /// digits.
-fn base(fields: &Map<String, Value>) -> Result<(), String> {
+fn base(fields: &Map<String, Value>) -> Result<Option<String>, String> {
     let Some(base) = fields.get("base") else {
-        return Ok(());
+        return Ok(None);
     };
 
     base.as_str()
@@ -374,7 +382,7 @@ fn base(fields: &Map<String, Value>) -> Result<(), String> {
                     .bytes()
                     .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit))
         })
-        .map(|_| ())
+        .map(|name| Some(name.to_owned()))
         .ok_or_else(|| "`base` must be a commit's full name, 40 or 64 hexadecimal digits".to_owned())
 }
 
