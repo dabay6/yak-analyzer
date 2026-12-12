@@ -39,11 +39,7 @@ pub fn printed(reading: Reading) -> String {
     } = reading;
     let mut document = json!({
         "entries": entry_points(&entries),
-        "entryFaults": entries
-            .faults
-            .iter()
-            .map(|(folder, fault)| json!({ "fault": fault.name(), "package": folder }))
-            .collect::<Vec<Value>>(),
+        "entryFaults": entry_faults(&entries),
         "files": files
             .iter()
             .filter(|each| !scripts.gone.contains(&each.path))
@@ -64,7 +60,7 @@ pub fn printed(reading: Reading) -> String {
 
 /// The entry points as they are printed, by path, each with every source that made it one (spec
 /// CMD-4).
-fn entry_points(entries: &Entries) -> Vec<Value> {
+pub fn entry_points(entries: &Entries) -> Vec<Value> {
     entries
         .points
         .iter()
@@ -74,6 +70,15 @@ fn entry_points(entries: &Entries) -> Vec<Value> {
                 "sources": sources.iter().map(entries::Source::printed).collect::<Vec<Value>>(),
             })
         })
+        .collect()
+}
+
+/// The packages whose entry points could not all be found, each with its fault, as they are printed.
+pub fn entry_faults(entries: &Entries) -> Vec<Value> {
+    entries
+        .faults
+        .iter()
+        .map(|(folder, fault)| json!({ "fault": fault.name(), "package": folder }))
         .collect()
 }
 

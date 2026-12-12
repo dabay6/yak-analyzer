@@ -2128,3 +2128,48 @@ fn a_generated_script_skipped_at_the_base_leaves_the_groups_compared() {
     );
     assert!(!marked(&run).contains(&("duplication-not-compared", None, false)));
 }
+
+#[test]
+fn the_path_and_the_rule_narrow_the_report_after_it_is_compared_with_the_base() {
+    let project = branched(
+        "audit-narrowed",
+        &[
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
+            (
+                "src/index.ts",
+                "import { a } from './lib/a';\nimport './missing';\na();\n",
+            ),
+            (
+                "src/lib/a.ts",
+                "export const a = (): void => {};\nexport const old = 1;\n",
+            ),
+        ],
+    );
+
+    project
+        .write(
+            "src/lib/a.ts",
+            "export const a = (): void => {};\nexport const old = 1;\nexport const fresh = 2;\n",
+        )
+        .commit();
+
+    // MCP server spec CLI-2: what is kept is marked as it is in the whole report.
+    assert_eq!(
+        states(&audited(&project, &["--base", "main", "--path", "src/lib"])),
+        [
+            ("unused-export", "src/lib/a.ts", Some(2), Some("unchanged")),
+            ("unused-export", "src/lib/a.ts", Some(3), Some("new")),
+        ]
+    );
+    assert_eq!(
+        states(&audited(&project, &["--rule", "unresolved-import"])),
+        [("unresolved-import", "src/index.ts", Some(2), None)]
+    );
+    assert_eq!(
+        states(&audited(
+            &project,
+            &["--path", "src/index.ts", "--rule", "unused-export"]
+        )),
+        []
+    );
+}

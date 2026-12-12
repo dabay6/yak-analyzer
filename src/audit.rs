@@ -14,6 +14,7 @@ use crate::files;
 use crate::findings::{self, Finding, Location, Rule};
 use crate::git;
 use crate::inherit::{self, Base};
+use crate::narrow::Narrow;
 use crate::notice::{self, Notice};
 use crate::reading::{self, Reading, Start};
 use crate::stop::Stop;
@@ -39,14 +40,23 @@ const ROOT: &str = "%SRCROOT%";
 const PLAIN: &str = "-._~!$&'()*+,;=@/";
 
 /// Reads the project, with the hand-off file given or with none, and with the base given the base
-/// commit too, and returns the report (spec CMD-1, CMD-3). The stops come in RUN-4's order: the base is
-/// asked about after the working tree's file list, as its steps 7b and 7c.
-pub fn run(hand_off: Option<&Path>, base: Option<&str>) -> Result<String, Stop> {
+/// commit too, and returns the report, narrowed as asked (spec CMD-1, CMD-3; MCP server spec CLI-2).
+pub fn run(hand_off: Option<&Path>, base: Option<&str>, narrow: Narrow) -> Result<String, Stop> {
+    let start = reading::start(hand_off)?;
+    let narrow = narrow.checked(&start.root)?;
+
+    report(start, base, &narrow).map(|document| format!("{document:#}"))
+}
+
+/// Reads the project from the start given, and with the base given the base commit too, and returns
+/// the report with the findings the narrowing keeps (MCP server spec TOOL-1). The stops come in RUN-4's
+/// order: the base is asked about after the working tree's file list, as its steps 7b and 7c.
+pub fn report(start: Start, base: Option<&str>, narrow: &Narrow) -> Result<Value, Stop> {
     let Start {
         handed,
         root,
         mut notices,
-    } = reading::start(hand_off)?;
+    } = start;
     let listing = files::list(&root, &mut notices)?;
     let Some(base) = base else {
         // `audit` is not timed: its readings take the stages switched off (spec TIME-6a).
@@ -57,7 +67,7 @@ pub fn run(hand_off: Option<&Path>, base: Option<&str>) -> Result<String, Stop> 
             notices,
             &mut Stages::new(false),
         )
-        .map(|reading| printed(reading, None));
+        .map(|reading| printed(reading, None, narrow));
     };
     let commit = git::commit(&root, base)?;
 
@@ -111,11 +121,13 @@ pub fn run(hand_off: Option<&Path>, base: Option<&str>) -> Result<String, Stop> 
         Ok::<_, Stop>((working?, base?))
     })?;
 
-    Ok(printed(working, Some(base)))
+    Ok(printed(working, Some(base), narrow))
 }
 
-/// The report `audit` prints for a reading, compared with the base's where there is one.
-pub fn printed(mut reading: Reading, base: Option<Base>) -> String {
+/// The report `audit` prints for a reading, compared with the base's where there is one, with the
+/// findings the narrowing keeps. The comparison is made before the narrowing, so a finding is new or
+/// unchanged whatever is kept.
+fn printed(mut reading: Reading, base: Option<Base>, narrow: &Narrow) -> Value {
     let (mut found, notices) = findings::find(&reading);
 
     reading.notices.extend(notices);
@@ -135,6 +147,8 @@ pub fn printed(mut reading: Reading, base: Option<Base>) -> String {
                 .map(Notice::of_base),
         );
     }
+
+    found.retain(|finding| narrow.holds(&finding.location.path) && narrow.takes_rule(finding.rule.name()));
 
     let mut document = json!({
         "$schema": SCHEMA,
@@ -164,7 +178,7 @@ pub fn printed(mut reading: Reading, base: Option<Base>) -> String {
     // An object's keys in order, whatever order they were added in.
     document.sort_all_objects();
 
-    format!("{document:#}")
+    document
 }
 
 /// One rule as the run lists it.

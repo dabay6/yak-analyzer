@@ -14,6 +14,7 @@ use crate::files::{self, Kind};
 use crate::findings::{self, Rule};
 use crate::functions::{self, Function, Scored};
 use crate::hand_off::{HandOff, Stack};
+use crate::narrow::Narrow;
 use crate::notice::{self, Notice};
 use crate::reading::{self, Reading, Start};
 use crate::stop::Stop;
@@ -304,13 +305,23 @@ pub fn at_base(over: &[&str], base: Scores, limits: Limits) -> String {
 
 /// Reads the working tree as `audit` does, with the hand-off file given or with none, and returns the
 /// document `complexity` prints: the limits, the functions over a limit, or with `all` every function,
-/// and the notices (spec SOLO-1 to SOLO-3).
-pub fn run(hand_off: Option<&Path>, all: bool) -> Result<String, Stop> {
+/// in the file or folder the narrowing keeps, and the notices (spec SOLO-1 to SOLO-3; MCP server spec
+/// CLI-2).
+pub fn run(hand_off: Option<&Path>, all: bool, narrow: Narrow) -> Result<String, Stop> {
+    let start = reading::start(hand_off)?;
+    let narrow = narrow.checked(&start.root)?;
+
+    document(start, all, &narrow).map(|document| format!("{document:#}"))
+}
+
+/// Reads the working tree from the start given and returns `complexity`'s document, with the functions
+/// the narrowing keeps (MCP server spec TOOL-2).
+pub fn document(start: Start, all: bool, narrow: &Narrow) -> Result<Value, Stop> {
     let Start {
         handed,
         root,
         mut notices,
-    } = reading::start(hand_off)?;
+    } = start;
     let listing = files::list(&root, &mut notices)?;
     let mut reading = reading::read(
         handed.as_ref(),
@@ -322,7 +333,7 @@ pub fn run(hand_off: Option<&Path>, all: bool) -> Result<String, Stop> {
     let limits = reading.limits;
     let functions: Vec<Value> = measured(&reading, limits)
         .iter()
-        .filter(|measured| all || !measured.over.is_empty())
+        .filter(|measured| (all || !measured.over.is_empty()) && narrow.holds(&measured.path))
         .map(entry)
         .collect();
 
@@ -344,7 +355,7 @@ pub fn run(hand_off: Option<&Path>, all: bool) -> Result<String, Stop> {
     // An object's keys in order, whatever order they were added in.
     document.sort_all_objects();
 
-    Ok(format!("{document:#}"))
+    Ok(document)
 }
 
 /// One function as the document lists it (spec SOLO-2).

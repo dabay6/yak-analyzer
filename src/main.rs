@@ -4,8 +4,9 @@
 //! its packages, its scripts' imports and where they lead, its entry points, and which export of which
 //! file is used. `graph` prints what was read, `audit` prints a report of the findings it shows,
 //! compared with a base commit where it is given one, `complexity` prints the scores of each function,
-//! `duplication` prints the groups of copies. `impact` and `links` read a store of projects: `impact`
-//! prints what changing a file or a symbol affects across it, and `links` what links its projects.
+//! `duplication` prints the groups of copies, `entry-points` the entry points. `impact` and `links` read
+//! a store of projects: `impact` prints what changing a file or a symbol affects across it, and `links`
+//! what links its projects.
 
 mod audit;
 mod cli;
@@ -14,6 +15,7 @@ mod complexity;
 mod declarations;
 mod duplication;
 mod entries;
+mod entry_points;
 mod facts;
 mod files;
 mod findings;
@@ -32,6 +34,7 @@ mod linking;
 mod links_command;
 mod marks;
 mod markup;
+mod narrow;
 mod notice;
 mod packages;
 mod pages;
@@ -141,9 +144,12 @@ fn run() -> ExitCode {
 
             code
         }
-        Ok(Command::Audit { hand_off, base }) => ended(audit::run(hand_off.as_deref(), base.as_deref())),
-        Ok(Command::Complexity { hand_off, all }) => ended(complexity::run(hand_off.as_deref(), all)),
-        Ok(Command::Duplication { hand_off, all }) => ended(duplication::run(hand_off.as_deref(), all)),
+        Ok(Command::Audit { hand_off, base, narrow }) => {
+            ended(audit::run(hand_off.as_deref(), base.as_deref(), narrow))
+        }
+        Ok(Command::Complexity { hand_off, all, narrow }) => ended(complexity::run(hand_off.as_deref(), all, narrow)),
+        Ok(Command::Duplication { hand_off, all, narrow }) => ended(duplication::run(hand_off.as_deref(), all, narrow)),
+        Ok(Command::EntryPoints { hand_off, narrow }) => ended(entry_points::run(hand_off.as_deref(), narrow)),
         Ok(Command::Impact {
             hand_off,
             project,
