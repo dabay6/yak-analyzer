@@ -154,14 +154,17 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
   lists the groups a person accepted too. A command line it refuses exits 2. yak never runs it: it is
   for a person or an agent, and its name, options and document are a draft until the analyzer's
   stage 5.
-- `yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json]`
+- `yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json] [--direct]`
   reads every project of the store a format 2 hand-off file describes, with the built-in reader and
   the reader programs the file names, links them with the rules it carries, and prints what changing
   the file, or the symbol in it, affects: each place once, with the chain that reaches it, and the
   call sites that may reach it, to check by hand. It also prints what it could not see: each
   project's folder, commit and changes not committed, its files not read with why and the fix, the
   files that did not parse, the names not resolved, and the call ends that matched nothing. It
-  prints text for a person, or with `--json` one JSON document for yak. A question the store cannot
+  prints text for a person, or with `--json` one JSON document for yak. An answer is cut at 500
+  places, keeping those nearest the change; with `--direct` it lists every direct use of the change
+  instead, the places an edit such as a rename must change, and nothing further away, uncut. A question
+  the store cannot
   answer, such as a path no project holds, stops the run with one line and exit 1; a command line it
   refuses exits 2.
 - `yak-analyzer links --hand-off <file>` reads the store as `impact` does and prints one JSON

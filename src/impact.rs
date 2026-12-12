@@ -45,6 +45,8 @@ pub struct Question<'a> {
     /// The symbol, as its language names it: its full name, or the end of it after a `.`, when that
     /// matches one symbol the file declares.
     pub symbol: Option<&'a str>,
+    /// Whether only the direct uses are asked for, every one, uncut (impact closeness spec DIRECT-1).
+    pub direct: bool,
 }
 
 /// What a change affects.
@@ -155,41 +157,52 @@ pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) 
     // A place an exact chain reaches is shown at the shortest such chain, and one that only a chain
     // through an ambiguous link reaches is marked so (yak-graph spec IMP-4).
     let exact = dependents.reach(&changed, true);
+    let direct = question.direct;
     // Each affected place with the length of the chain it shows, which ranks it for the cut (impact
-    // closeness spec NEAR-1).
+    // closeness spec NEAR-1). Asked for the direct uses, only those: one a certain chain of a direct use's
+    // length reaches is certain, and any other is marked, at its uncertain chain (impact closeness spec
+    // DIRECT-2).
     let mut affected: Vec<(usize, Affected)> = dependents
         .reach(&changed, false)
         .into_iter()
         .filter(|(place, _)| !changed.contains(place))
-        .map(|(place, reach)| match exact.get(&place) {
-            Some(shown) => (
+        .filter_map(|(place, reach)| match exact.get(&place) {
+            Some(shown) if !direct || shown.length <= DIRECT => Some((
                 shown.length,
                 Affected {
                     place,
                     chain: shown.chain.clone(),
                     ambiguous: false,
                 },
-            ),
-            None => (
+            )),
+            _ if direct && reach.length > DIRECT => None,
+            _ => Some((
                 reach.length,
                 Affected {
                     place,
                     chain: reach.chain,
                     ambiguous: true,
                 },
-            ),
+            )),
         })
         .collect();
 
     affected.sort_by(|(_, one), (_, other)| order(&one.place).cmp(&order(&other.place)));
 
-    let touched: BTreeSet<Place> = changed
+    let listed: BTreeSet<Place> = changed
         .iter()
         .cloned()
         .chain(affected.iter().map(|(_, affected)| affected.place.clone()))
         .collect();
-    let mut by_hand = possible::places(graph, &symbols, &touched);
-    let (affected, cut) = possible::cut(affected, &mut by_hand);
+    // Asked for the direct uses, a call site may be affected when it may reach a changed place itself
+    // (impact closeness spec DIRECT-3).
+    let reached: BTreeSet<Place> = if direct {
+        changed.iter().cloned().collect()
+    } else {
+        listed.clone()
+    };
+    let mut by_hand = possible::places(graph, &symbols, &reached, &listed);
+    let (affected, cut) = possible::cut(affected, &mut by_hand, direct);
 
     Ok(Answer {
         changed,

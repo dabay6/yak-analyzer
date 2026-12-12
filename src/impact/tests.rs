@@ -1,6 +1,7 @@
 //! What a change affects, through references, implementations and links, each place once at its
-//! shortest chain, what only an ambiguous link reaches, and the one package a place is part of (yak-graph
-//! spec IMP-1, IMP-3, IMP-4, IMP-7, TEST-7).
+//! shortest chain, what only an ambiguous link reaches, the one package a place is part of, and the
+//! direct uses alone (yak-graph spec IMP-1, IMP-3, IMP-4, IMP-7, TEST-7; impact closeness spec DIRECT-2,
+//! PROOF-6).
 
 use super::{Affected, Answer, How, Question, Step, answer};
 use crate::facts::{Dependency, Ecosystem, Facts, File, Reference, Relation, SymbolKind, Target};
@@ -65,7 +66,33 @@ fn through(member: &str) -> How {
 
 /// What changing a project's file, or a symbol in it, affects.
 fn ask(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbol: Option<&str>) -> Answer {
-    answer(projects, graph, &Question { project, path, symbol }).expect("the question is answered")
+    answer(
+        projects,
+        graph,
+        &Question {
+            project,
+            path,
+            symbol,
+            direct: false,
+        },
+    )
+    .expect("the question is answered")
+}
+
+/// The direct uses of a change to a project's symbol, its places affected.
+fn direct_uses(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbol: &str) -> Vec<Affected> {
+    answer(
+        projects,
+        graph,
+        &Question {
+            project,
+            path,
+            symbol: Some(symbol),
+            direct: true,
+        },
+    )
+    .expect("the question is answered")
+    .affected
 }
 
 /// A chain with one more step: the place given, reached as given from the chain's last place.
@@ -1041,4 +1068,250 @@ fn a_use_of_an_export_several_other_files_declare_depends_on_each_of_them() {
             "asking about {path}"
         );
     }
+}
+
+#[test]
+fn the_direct_uses_hold_an_uncertain_one_marked_at_its_uncertain_chain_and_nothing_farther() {
+    let api = Facts {
+        files: vec![File {
+            declarations: vec![
+                top_type("Acme.Api", "Items", 2),
+                declared(SymbolKind::Member, "Acme.Api.Items", "Map", 4),
+            ],
+            ..file("Items.cs")
+        }],
+        ..Facts::default()
+    };
+    // `x` calls the route by an ambiguous link and uses `Orders`, which calls it by an exact one; `z` uses
+    // `x`.
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("Orders", 1)],
+                ..file("src/orders.ts")
+            },
+            File {
+                declarations: vec![export("x", 1)],
+                references: vec![reference(Some("x"), resolved("Orders", "Orders"), 2)],
+                ..file("src/x.ts")
+            },
+            File {
+                declarations: vec![export("z", 1)],
+                references: vec![reference(Some("z"), resolved("x", "x"), 2)],
+                ..file("src/z.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/api", &[], &api), project("acme/web", &[], &web)];
+    let map = place("acme/api", "Items.cs", Some("Acme.Api.Items.Map"), 4);
+    let orders = place("acme/web", "src/orders.ts", Some("Orders"), 1);
+    let x = place("acme/web", "src/x.ts", Some("x"), 1);
+    let maybe = State::Ambiguous {
+        others: vec![place("acme/other", "Items.cs", Some("Acme.Other.Items.Map"), 4)],
+    };
+    let links = graph(vec![
+        link(orders.clone(), map.clone(), LinkKind::Http),
+        Link {
+            state: maybe.clone(),
+            ..link(x.clone(), map.clone(), LinkKind::Http)
+        },
+    ]);
+    let to_orders = [(&map, How::Changed), (&orders, by(LinkKind::Http))];
+
+    // Asked for everything, `x` is certain, two steps away.
+    assert!(
+        ask(&projects, &links, "acme/api", "Items.cs", Some("Items.Map"))
+            .affected
+            .contains(&reached(&then(&to_orders, &x, How::Reference), false))
+    );
+    assert_eq!(
+        direct_uses(&projects, &links, "acme/api", "Items.cs", "Items.Map"),
+        vec![
+            reached(&to_orders, false),
+            reached(
+                &[
+                    (&map, How::Changed),
+                    (
+                        &x,
+                        How::Link {
+                            kind: LinkKind::Http,
+                            state: maybe
+                        }
+                    )
+                ],
+                true
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_reader_of_an_object_that_holds_the_member_changed_is_a_direct_use() {
+    // `pick` destructures `Uri`, which holds `Uri.billing`, which holds `Uri.billing.run`; `deep` uses
+    // `pick`.
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("deep", 1)],
+                references: vec![reference(Some("deep"), resolved("pick", "pick"), 2)],
+                ..file("src/deep.ts")
+            },
+            File {
+                declarations: vec![export("pick", 1)],
+                references: vec![reference(Some("pick"), resolved("Uri", "Uri"), 2)],
+                ..file("src/pick.ts")
+            },
+            File {
+                declarations: vec![
+                    export("Uri", 1),
+                    declared(SymbolKind::Member, "Uri", "billing", 2),
+                    declared(SymbolKind::Member, "Uri.billing", "run", 2),
+                ],
+                references: vec![
+                    reference(Some("Uri"), resolved("Uri.billing", "Uri.billing"), 2),
+                    reference(Some("Uri.billing"), resolved("Uri.billing.run", "Uri.billing.run"), 2),
+                ],
+                ..file("src/uri.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/web", &[], &web)];
+    let run = place("acme/web", "src/uri.ts", Some("Uri.billing.run"), 2);
+    let billing = place("acme/web", "src/uri.ts", Some("Uri.billing"), 2);
+    let uri = place("acme/web", "src/uri.ts", Some("Uri"), 1);
+    let pick = place("acme/web", "src/pick.ts", Some("pick"), 1);
+    let to_uri = [(&run, How::Changed), (&billing, How::Reference), (&uri, How::Reference)];
+
+    assert_eq!(
+        direct_uses(
+            &projects,
+            &graph(Vec::new()),
+            "acme/web",
+            "src/uri.ts",
+            "Uri.billing.run"
+        ),
+        vec![
+            reached(&then(&to_uri, &pick, How::Reference), false),
+            reached(&to_uri, false),
+            reached(&to_uri[..2], false),
+        ]
+    );
+}
+
+#[test]
+fn a_caller_of_a_member_implementing_the_interface_member_changed_is_a_direct_use() {
+    let api = Facts {
+        files: vec![
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "Caller", 2),
+                    declared(SymbolKind::Member, "Acme.Store.Caller", "Run", 4),
+                ],
+                references: vec![reference(
+                    Some("Acme.Store.Caller.Run"),
+                    resolved("store.Save", "Acme.Store.Store.Save"),
+                    5,
+                )],
+                ..file("Caller.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "IStore", 3),
+                    declared(SymbolKind::Member, "Acme.Store.IStore", "Save", 5),
+                ],
+                ..file("IStore.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "Outer", 2),
+                    declared(SymbolKind::Member, "Acme.Store.Outer", "Go", 4),
+                ],
+                references: vec![reference(
+                    Some("Acme.Store.Outer.Go"),
+                    resolved("caller.Run", "Acme.Store.Caller.Run"),
+                    5,
+                )],
+                ..file("Outer.cs")
+            },
+            File {
+                declarations: vec![
+                    top_type("Acme.Store", "Store", 4),
+                    declared(SymbolKind::Member, "Acme.Store.Store", "Save", 8),
+                ],
+                relations: vec![
+                    relation("Acme.Store.Store", resolved("IStore", "Acme.Store.IStore")),
+                    relation("Acme.Store.Store.Save", resolved("Save", "Acme.Store.IStore.Save")),
+                ],
+                ..file("Store.cs")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/api", &[], &api)];
+    let save = place("acme/api", "IStore.cs", Some("Acme.Store.IStore.Save"), 5);
+    let saved = place("acme/api", "Store.cs", Some("Acme.Store.Store.Save"), 8);
+    let run = place("acme/api", "Caller.cs", Some("Acme.Store.Caller.Run"), 4);
+    let to_saved = [(&save, How::Changed), (&saved, How::Implements)];
+
+    assert_eq!(
+        direct_uses(&projects, &graph(Vec::new()), "acme/api", "IStore.cs", "IStore.Save"),
+        vec![
+            reached(&then(&to_saved, &run, How::Reference), false),
+            reached(&to_saved, false),
+        ]
+    );
+}
+
+#[test]
+fn another_projects_use_of_the_package_as_a_whole_is_a_direct_use() {
+    let ui = Facts {
+        files: vec![File {
+            declarations: vec![export("Button", 1)],
+            ..file("src/button.ts")
+        }],
+        ..Facts::default()
+    };
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("dark", 3)],
+                ..file("src/dark.ts")
+            },
+            File {
+                declarations: vec![export("deeper", 1)],
+                references: vec![reference(Some("deeper"), resolved("dark", "dark"), 2)],
+                ..file("src/deeper.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/ui", &[], &ui), project("acme/web", &[], &web)];
+    let button = place("acme/ui", "src/button.ts", Some("Button"), 1);
+    let published = place("acme/ui", "package.json", None, 0);
+    let dark = place("acme/web", "src/dark.ts", Some("dark"), 3);
+    let kind = LinkKind::Package {
+        range: Some("^1.0.0".to_owned()),
+        version: Some("1.2.0".to_owned()),
+    };
+    // `dark`'s import lands on the package as a whole.
+    let links = Graph {
+        ends: vec![publication("acme/ui", "package.json", Ecosystem::Npm, "@acme/ui")],
+        links: vec![link(
+            place("acme/web", "src/dark.ts", Some("dark"), 4),
+            place("acme/ui", "package.json", None, 2),
+            kind.clone(),
+        )],
+        unmatched: Vec::new(),
+    };
+    let to_package = [(&button, How::Changed), (&published, How::Published)];
+
+    assert_eq!(
+        direct_uses(&projects, &links, "acme/ui", "src/button.ts", "Button"),
+        vec![
+            reached(&to_package, false),
+            reached(&then(&to_package, &dark, by(kind)), false),
+        ]
+    );
 }

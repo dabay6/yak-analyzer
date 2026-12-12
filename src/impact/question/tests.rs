@@ -56,6 +56,7 @@ fn in_api(path: &str, symbol: Option<&str>) -> Result<Vec<Place>, String> {
             project: "acme/api",
             path,
             symbol,
+            direct: false,
         },
     )
 }
@@ -147,6 +148,7 @@ fn a_full_name_written_whole_picks_its_symbol_where_it_ends_another() {
                 project: "acme/api",
                 path: "Items.cs",
                 symbol: Some(symbol),
+                direct: false,
             },
         )
     };
@@ -191,6 +193,7 @@ fn a_sql_object_is_named_by_schema_and_name_and_an_export_by_its_name() {
                 project: "acme/db",
                 path: "dbo/get_item.sql",
                 symbol: Some("dbo.get_item"),
+                direct: false,
             }
         ),
         Ok(vec![place("acme/db", "dbo/get_item.sql", Some("dbo.get_item"), 1)])
@@ -202,6 +205,7 @@ fn a_sql_object_is_named_by_schema_and_name_and_an_export_by_its_name() {
                 project: "acme/web",
                 path: "src/api/uri.ts",
                 symbol: Some("Uri"),
+                direct: false,
             }
         ),
         Ok(vec![place("acme/web", "src/api/uri.ts", Some("Uri"), 3)])
@@ -232,6 +236,7 @@ fn an_export_is_changed_in_the_file_asked_about_when_another_file_exports_its_na
                 project: "acme/web",
                 path,
                 symbol,
+                direct: false,
             },
         )
     };
@@ -260,6 +265,7 @@ fn refuses_a_project_a_file_or_a_symbol_the_graph_does_not_hold() {
                 project: "acme/web",
                 path: "Api/Items.cs",
                 symbol: None,
+                direct: false,
             }
         ),
         Err("yak-analyzer: no project acme/web in the hand-off file; give the id of a project it lists".to_owned())

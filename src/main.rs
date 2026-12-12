@@ -150,11 +150,13 @@ fn run() -> ExitCode {
             path,
             symbol,
             json,
+            direct,
         }) => {
             let question = impact::Question {
                 project: &project,
                 path: &path,
                 symbol: symbol.as_deref(),
+                direct,
             };
             let mut stages = Stages::new(started.is_some());
             let answered = impact_command::run(&hand_off, &question, json, &mut stages);
