@@ -66,7 +66,8 @@ includes a stale one, about code an agent edited a moment ago.
   complexity, the duplicates of a piece of code, the entry points, why an export is used or unused,
   a file's place in the import graph, and the import path between two files (owner: the full set the
   design lists, with the complexity tool SOLO-5 added, not only what the swap's reviewer line needs).
-- A command-line form of each tool, printing the same JSON (design IF-1).
+- A command-line form of each tool, printing the document the tool's answer is built around (design
+  IF-1; CLI-1).
 - Answers about the checkout as it is on disk at the moment of the call (owner).
 - The three explain tools checked against fallow's matching tools, with fallow as the floor (owner).
 - Every tool timed beside fallow's matching tool, with fallow's time as the bar (owner).
@@ -82,7 +83,7 @@ includes a stale one, about code an agent edited a moment ago.
 - Architecture boundaries, fallow's `list_boundaries`. The swap drops them from the reviewer line
   (design SWAP-2, SWAP-3).
 - Changing what `audit`, `complexity` or `duplication` find. The tools show those findings.
-- Any change in yakshaver's engine or pack. Declaring the server in the pack is the swap's (reading spec
+- Any change in yakshaver's engine or pack. Declaring the server in the pack is the swap's (design
   SWAP-1).
 - Transports other than stdio, and MCP's resources, prompts, sampling and other capabilities.
 
@@ -118,8 +119,8 @@ includes a stale one, about code an agent edited a moment ago.
   serves, as MCP's version negotiation says. Session's call: these are the published versions whose
   tool calls this server's answers fit; the builder confirms both against the published protocol
   before planning (Left to the builder).
-- **SRV-4** The protocol is written here, on the `serde_json` the binary already uses: a loop that
-  reads lines, a queue and one worker, not an MCP library. Session's call, from the idea review: the
+- **SRV-4** The protocol is written here, on the `serde_json` the binary already uses, not taken from
+  an MCP library. Session's call, from the idea review: the
   binary is small, synchronous and pins its dependencies, calls run one at a time (SRV-6), and the
   Rust MCP libraries bring an async runtime the binary would use for nothing else.
 - **SRV-5** It starts without reading the hand-off file or the project, and answers `initialize` and
@@ -175,21 +176,25 @@ includes a stale one, about code an agent edited a moment ago.
 - **ANS-1** A tool's answer is MCP's tool result with one text item that holds one JSON document. The
   tools declare no output schema. Session's call: a host passes text to its agent as it is, and the
   documents' shapes are not part of the interface version (VER-2).
-- **ANS-2** Every document holds `checkout` (CHK-4), `interfaceVersion`, `cut` (ANS-3) and
-  `notices`, written as `graph` writes them. The audit tool's notices stay where the `audit` command
-  puts them, in its report's notifications.
-- **ANS-3** A document's main list is cut at 500 entries, after its narrowing arguments are applied
-  and in its own order, and `cut` then says how many entries were left out and how to narrow the
-  question: which arguments the tool takes for it. Uncut, `cut` is `null`. Each tool names its main
-  list (TOOL-1 to TOOL-7). The command-line forms never cut: a person can page the output. Session's
-  call: 500 is the limit yak-graph's `impact` already cuts at (yak-graph spec IMP-6).
+- **ANS-2** Every tool's document is its command's document (CLI-1) with two fields the server adds:
+  `checkout` (CHK-4) and `cut` (ANS-3). The `audit` tool's is the exception: the command's SARIF
+  report goes whole into its `report`, beside `checkout`, `cut` and `base` (TOOL-1). Every command's
+  document holds `interfaceVersion` and
+  `notices`, written as `graph` writes them, as `complexity` and `duplication` already do; the
+  `audit` tool's notices stay where the `audit` command puts them, in its report's notifications.
+- **ANS-3** Each list a tool names as cut (TOOL-1 to TOOL-7) is cut at 500 entries, after the
+  narrowing arguments are applied and in the list's own order. `cut` then holds, for each list that
+  was cut, how many of its entries were left out, as `impact`'s `Cut` keeps a count for each of its
+  lists, and one line saying which of the tool's arguments narrow the question. Uncut, `cut` is
+  `null`. The command-line forms never cut: a person can page the output. Session's call: 500 is the
+  limit yak-graph's `impact` already cuts at (yak-graph spec IMP-6).
 - **ANS-4** A call that cannot run is a tool result with `isError` true and one text item: the stop's
   one line, which says what failed and what fixes it. That covers a refused checkout or path, a base
   that cannot be found (design BASE-6), a hand-off file that fails its check, and a file or export the
   checkout does not hold. An argument of the wrong type, a missing one or an unknown one is refused
   the same way, naming the argument and what the tool takes. A call to a tool the server does not
   offer gets JSON-RPC's "invalid params" (-32602), as MCP says. Session's call.
-- **ANS-5** No tool changes a file, and each declares MCP's annotation `readOnlyHint` true (reading spec
+- **ANS-5** No tool changes a file, and each declares MCP's annotation `readOnlyHint` true (design
   MCP-2).
 
 ### The tools
@@ -205,37 +210,38 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   the base is the one the checkout's hand-off file states; when the file states none, the merge base
   of `HEAD` with `origin/HEAD`; and when the repository has no `origin/HEAD`, the call is refused,
   asking for `base` (design MCP-1a). `path` keeps the results whose first location is that file or
-  under that folder, and `rule` the results of that rule. The main list is the report's results.
+  under that folder, and `rule` the results of that rule. The list cut is the report's results.
   Session's call: the audit tool always compares, as design MCP-1 says "the audit against a base".
 - **TOOL-2** `complexity`, with `path` and `all`, each optional. It answers the document the
   `complexity` command prints (complexity spec SOLO-2), with `all` as its `--all`, and `path` keeping
-  the functions in that file or under that folder. The main list is `functions`.
+  the functions in that file or under that folder. The list cut is `functions`.
 - **TOOL-3** `duplicates`, with `path`, `startLine`, `endLine` and `all`, each optional. It answers
   the document the `duplication` command prints (duplication spec SHOW-2), with `all` as its `--all`.
   With `path`, it keeps the groups with a copy in that file or under that folder; with `startLine`,
   `endLine` or both as well, the groups with a copy in that file whose lines overlap the range, a
-  missing end standing for the file's start or end. A line without `path` is refused. The main list
+  missing end standing for the file's start or end. A line without `path` is refused. The list cut
   is `groups`. Session's call: "the duplicates of a piece of code" is a file and a range of lines.
 - **TOOL-4** `entry_points`, with `path` optional. It answers `entries`, each entry point with every
   source that made it one, as `graph` prints them (design ENT-1), and `entryFaults`, as `graph`
-  prints them. `path` keeps the entry points in that file or under that folder. The main list is
+  prints them. `path` keeps the entry points in that file or under that folder. The list cut is
   `entries`. Session's call: `graph` keeps listing entry points too, so nothing leaves the interface.
 - **TOOL-5** `explain_export`, with `path` and `name`, both needed. It answers about the export of
   that name that the file declares: its kind (value or type) and line; whether it is used; each use,
   where it counts from (a file and line, or an entry point's source), as `graph` prints a use; whether
   its own file refers to it; whether the file is an entry point, with its sources; whether the entry
-  points reach the file, and whether only as text (dead-code spec USE-6, `docs/specs/2026-11-13-dead-code-findings-design.md`); and the finding the audit
-  would report for it, by rule and fingerprint, or none. When it is unused, the answer also lists the
+  points reach the file, and whether only as text (dead-code spec USE-6,
+  `docs/specs/2026-11-13-dead-code-findings-design.md`); and its dead-code finding (TOOL-8), by rule
+  and fingerprint, or none. When it is unused, the answer also lists the
   checkout's files with imports that cannot be followed (an `import()` whose argument is not a
   literal), each with its count, since what they load is unknown (design ENT-6). A name the file does
-  not export is refused, listing the names it does. The main list is the uses.
+  not export is refused, listing the names it does. The list cut is the uses.
 - **TOOL-6** `explain_file`, with `path` needed. It answers the file's kind, package, whether git
   tracks it, and whether the declarations mark it data, generated or unreported; whether it is an
   entry point, with its sources; whether the entry points reach it, and whether only as text; the
   files that import it, each with the import's line and specifier; its own imports, each with where it
   leads as `graph` prints an import; its exports, each with whether it is used; its count of imports
-  that cannot be followed; and the findings the audit would report on it, by rule and fingerprint.
-  The main list is the importers, with its imports cut at the same limit apart.
+  that cannot be followed; and its dead-code findings (TOOL-8), by rule and fingerprint. The lists
+  cut are the importers and the imports, each apart.
 - **TOOL-7** `import_path`, with `from` and `to`, both needed. It answers `reachable` and `hops`: the
   shortest chain of imports from the first file to the second, each hop with the importing file, the
   file it leads to, the import's line and specifier, and whether it is type-only. Every import that
@@ -245,14 +251,21 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   no hops. A hop list is never cut. Session's call, after fallow's `trace_import_path`.
 - **TOOL-8** The explain tools (TOOL-5 to TOOL-7) are views of one reading, computed from what it
   already holds (`resolved`, `uses`, `entries` and the scripts' exports and computed imports), with no
-  reading of their own. The duplicates filter is a filter of `duplication::groups`' result. Session's
-  call, from the idea review.
+  reading of their own. The dead-code findings they show are the ones the reading's uses give alone:
+  `unused-file`, `unused-export`, `unused-type` and `unresolved-import` on that file or export, as
+  `audit` without a base reports them, with no base read and no complexity, duplication or cycle
+  looked for. The duplicates filter is a filter of `duplication::groups`' result. Session's call, from
+  the idea review and the zoom-out review: the explain tools must stay as cheap as one reading, which
+  is what fallow's trace tools are timed against (PACE-1).
 
 ### The command-line forms
 
 - **CLI-1** Each tool has a command that prints its document on standard output, built from the same
-  function the server calls (design IF-1): `audit`, `complexity` and `duplication` as today, and
-  `entry-points`, `explain-export`, `explain-file` and `import-path`. Each takes `--hand-off <file>`
+  function the server calls (design IF-1): `audit --base`, `complexity` and `duplication` as today,
+  and `entry-points`, `explain-export`, `explain-file` and `import-path`. A command's document has no
+  `checkout` and no `cut`; the server adds both (ANS-2). The `audit` tool's base when `base` is left
+  out (TOOL-1) is the tool's alone: the `audit` command without `--base` keeps printing every finding,
+  as yak relies on, and a person names the base. Each takes `--hand-off <file>`
   and an option for each argument of its tool, named as the argument in lower case with hyphens
   (`--start-line`), taken at most once, in any order. A command's `checkout` is its root (reading spec
   LIST-1), and it takes no `checkout` option. Session's call.
@@ -267,7 +280,7 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 
 ### The interface version
 
-- **VER-1** The interface version stays 1: a new command, new options and new tools only add (reading spec
+- **VER-1** The interface version stays 1: a new command, new options and new tools only add (design
   IF-6). From the release that brings each tool, its name and its arguments' names and meanings are
   fixed under IF-6, and so are its command's name and options; `complexity`'s and `duplication`'s
   drafts end there (complexity spec SOLO-5, duplication spec SHOW-5). Session's call.
