@@ -22,7 +22,8 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{Outcome, Reader, Request};
 use crate::facts::{
@@ -46,6 +47,11 @@ const DEPTH: usize = 32;
 /// there: an export's, as `ROUTE`, or an exported object's member's, as `Uri.billing.run` (yak-graph spec
 /// FACT-10). A conditional gives a symbol one string for each branch (yak-graph spec FACT-12).
 type Constants<'s> = BTreeMap<(&'s str, &'s str), Vec<&'s Text>>;
+
+/// What a symbol a read of an import lands on was found to be, by the file that declares it, its name
+/// there and the depth its strings were worked out at: its values, each once, and whether a string of it
+/// is a branch of a conditional (spec MEMO-1).
+type Found<'s> = HashMap<(&'s str, String, usize), (Vec<Value>, bool)>;
 
 /// The analyzer's own reader of TypeScript and JavaScript.
 pub struct BuiltIn;
@@ -75,11 +81,18 @@ impl Reader for BuiltIn {
 fn facts(reading: &Reading) -> Facts {
     let landing = Landing::new(&reading.scripts, &reading.resolved);
     let constants = constants(reading);
+    // One for the whole project, so a symbol many files read is worked out once (spec MEMO-3).
+    let follower = Follower {
+        reading,
+        landing: &landing,
+        constants: &constants,
+        found: RefCell::default(),
+    };
     let files = reading
         .scripts
         .read
         .iter()
-        .map(|(path, read)| file(reading, &landing, &constants, path, read))
+        .map(|(path, read)| file(reading, &landing, &follower, path, read))
         .collect();
     let (published, dependencies) = packaged(reading, &landing);
 
@@ -104,7 +117,7 @@ fn facts(reading: &Reading) -> Facts {
 fn file<'s>(
     reading: &'s Reading,
     landing: &Landing<'s>,
-    constants: &Constants<'s>,
+    follower: &Follower<'s, '_>,
     path: &'s str,
     read: &'s Read,
 ) -> File {
@@ -164,7 +177,7 @@ fn file<'s>(
         // (yak-graph spec FACT-12).
         .filter(|text| !(text.branch && text.value == Value::Unknown))
         .flat_map(|text| {
-            let values = valued(reading, landing, constants, path, read, text, 0);
+            let values = follower.valued(path, read, text, 0);
 
             holders(path, read, &text.within).into_iter().flat_map(move |within| {
                 values.clone().into_iter().map(move |value| StringUse {
@@ -263,123 +276,161 @@ fn constants(reading: &Reading) -> Constants<'_> {
     constants
 }
 
-/// A string's values: as its file works it out, with each read of an import given the value the file the
-/// import leads to gives it, followed no more than [`DEPTH`] imports deep (yak-graph spec FACT-10); a read
-/// that is the whole string gives each of the values that file gives it, one for each branch of a
-/// conditional (yak-graph spec FACT-12).
-fn valued<'s>(
+/// Works out the values of a project's strings that read imports, keeping what each symbol they land on
+/// was found to be, so that a symbol read many times, from one file or many, is worked out once at each
+/// depth (spec MEMO-1 to MEMO-4). Its methods each take the lifetime of the strings they are given, which
+/// may be shorter than the project's, as a symbol's strings are found by a name built for the read.
+struct Follower<'s, 'f> {
+    /// The project's reading, whose files the reads land in.
     reading: &'s Reading,
-    landing: &Landing<'s>,
-    constants: &Constants<'s>,
-    path: &'s str,
-    read: &'s Read,
-    text: &'s Text,
-    depth: usize,
-) -> Vec<Value> {
-    match &text.imported {
-        Some(Worked::Unknown(Some(imported))) if depth < DEPTH => {
-            let (values, _) = values_of(reading, landing, constants, path, read, imported, depth);
-
-            if values.is_empty() {
-                vec![Value::Unknown]
-            } else {
-                values
-            }
-        }
-        Some(worked) if depth < DEPTH => {
-            vec![worked.settled(&mut |imported| known(reading, landing, constants, path, read, imported, depth))]
-        }
-        Some(worked) => vec![worked.settled(&mut |_| None)],
-        None => vec![text.value.clone()],
-    }
+    /// Where each read of an import lands.
+    landing: &'f Landing<'s>,
+    /// The strings that give each file's own symbols their values.
+    constants: &'f Constants<'s>,
+    /// What each symbol was found to be, filled as it is first worked out.
+    found: RefCell<Found<'s>>,
 }
 
-/// The value a read of an import stands for in a part of a template: the one value the symbol it lands on
-/// is given, where that value is a constant or a template; nothing otherwise, as where the file that
-/// declares it gives it none, or gives it a conditional, whatever its branches are (yak-graph spec FACT-12).
-fn known<'s>(
-    reading: &'s Reading,
-    landing: &Landing<'s>,
-    constants: &Constants<'s>,
-    path: &'s str,
-    read: &'s Read,
-    imported: &'s Imported,
-    depth: usize,
-) -> Option<Value> {
-    match values_of(reading, landing, constants, path, read, imported, depth) {
-        (values, false) => match values.as_slice() {
-            [value @ (Value::Constant(_) | Value::Template(_))] => Some(value.clone()),
-            _ => None,
-        },
-        (_, true) => None,
-    }
-}
+impl<'s> Follower<'s, '_> {
+    /// A string's values: as its file works it out, with each read of an import given the value the file
+    /// the import leads to gives it, followed no more than [`DEPTH`] imports deep (yak-graph spec FACT-10);
+    /// a read that is the whole string gives each of the values that file gives it, one for each branch of
+    /// a conditional (yak-graph spec FACT-12).
+    fn valued<'t>(&self, path: &'t str, read: &'t Read, text: &'t Text, depth: usize) -> Vec<Value>
+    where
+        's: 't,
+    {
+        match &text.imported {
+            Some(Worked::Unknown(Some(imported))) if depth < DEPTH => {
+                let (values, _) = self.values_of(path, read, imported, depth);
 
-/// The values a read of an import stands for: those the symbol it lands on is given in the file that
-/// declares it, each once; where it lands in several files, the values they agree on, and none where they
-/// differ; none where a file that declares it gives it none. With them, whether a file gives it a
-/// conditional (yak-graph spec FACT-12).
-fn values_of<'s>(
-    reading: &'s Reading,
-    landing: &Landing<'s>,
-    constants: &Constants<'s>,
-    path: &'s str,
-    read: &'s Read,
-    imported: &'s Imported,
-    depth: usize,
-) -> (Vec<Value>, bool) {
-    let Some(import) = read.imports.get(imported.import) else {
-        return (Vec::new(), false);
-    };
-    let mut given: Vec<Vec<Value>> = Vec::new();
-    let mut conditional = false;
-
-    for (_, reached) in landing.of(path, imported.import, import, Some(&imported.name)) {
-        for (file, export) in reached {
-            let Some(export) = export else {
-                return (Vec::new(), conditional);
-            };
-            // A file that only passes the name on gives it no value of its own.
-            let Some((file, target)) = reading
-                .scripts
-                .read
-                .get_key_value(&file)
-                .filter(|(_, target)| target.exports.iter().any(|each| each.name == export))
-            else {
-                continue;
-            };
-            let symbol = std::iter::once(export)
-                .chain(imported.members.iter().cloned())
-                .collect::<Vec<_>>()
-                .join(".");
-            let Some(texts) = constants.get(&(file.as_str(), symbol.as_str())) else {
-                return (Vec::new(), conditional);
-            };
-            let mut values = Vec::new();
-
-            for text in texts {
-                conditional |= text.branch;
-
-                for value in valued(reading, landing, constants, file, target, text, depth + 1) {
-                    if !values.contains(&value) {
-                        values.push(value);
-                    }
+                if values.is_empty() {
+                    vec![Value::Unknown]
+                } else {
+                    values
                 }
             }
-
-            // Files agree when they give the same values, whatever order their branches are in.
-            if !given
-                .iter()
-                .any(|each| each.len() == values.len() && each.iter().all(|value| values.contains(value)))
-            {
-                given.push(values);
+            Some(worked) if depth < DEPTH => {
+                vec![worked.settled(&mut |imported| self.known(path, read, imported, depth))]
             }
+            Some(worked) => vec![worked.settled(&mut |_| None)],
+            None => vec![text.value.clone()],
         }
     }
 
-    match given.as_slice() {
-        [values] => (values.clone(), conditional),
-        _ => (Vec::new(), conditional),
+    /// The value a read of an import stands for in a part of a template: the one value the symbol it lands
+    /// on is given, where that value is a constant or a template; nothing otherwise, as where the file that
+    /// declares it gives it none, or gives it a conditional, whatever its branches are (yak-graph spec
+    /// FACT-12).
+    fn known<'t>(&self, path: &'t str, read: &'t Read, imported: &'t Imported, depth: usize) -> Option<Value>
+    where
+        's: 't,
+    {
+        match self.values_of(path, read, imported, depth) {
+            (values, false) => match values.as_slice() {
+                [value @ (Value::Constant(_) | Value::Template(_))] => Some(value.clone()),
+                _ => None,
+            },
+            (_, true) => None,
+        }
+    }
+
+    /// The values a read of an import stands for: those the symbol it lands on is given in the file that
+    /// declares it, each once; where it lands in several files, the values they agree on, and none where
+    /// they differ; none where a file that declares it gives it none. With them, whether a file gives it a
+    /// conditional (yak-graph spec FACT-12).
+    fn values_of<'t>(&self, path: &'t str, read: &'t Read, imported: &'t Imported, depth: usize) -> (Vec<Value>, bool)
+    where
+        's: 't,
+    {
+        let Some(import) = read.imports.get(imported.import) else {
+            return (Vec::new(), false);
+        };
+        let mut given: Vec<Vec<Value>> = Vec::new();
+        let mut conditional = false;
+
+        // Read at the read's lifetime, which may be shorter than the project's.
+        let landing: &Landing<'t> = self.landing;
+
+        for (_, reached) in landing.of(path, imported.import, import, Some(&imported.name)) {
+            for (file, export) in reached {
+                let Some(export) = export else {
+                    return (Vec::new(), conditional);
+                };
+                // A file that only passes the name on gives it no value of its own.
+                let Some((file, target)) = self
+                    .reading
+                    .scripts
+                    .read
+                    .get_key_value(&file)
+                    .filter(|(_, target)| target.exports.iter().any(|each| each.name == export))
+                else {
+                    continue;
+                };
+                let symbol = std::iter::once(export)
+                    .chain(imported.members.iter().cloned())
+                    .collect::<Vec<_>>()
+                    .join(".");
+                let Some(texts) = self.constants.get(&(file.as_str(), symbol.as_str())) else {
+                    return (Vec::new(), conditional);
+                };
+                let (values, branch) = self.found(file, &symbol, target, texts, depth + 1);
+
+                conditional |= branch;
+
+                // Files agree when they give the same values, whatever order their branches are in.
+                if !given
+                    .iter()
+                    .any(|each| each.len() == values.len() && each.iter().all(|value| values.contains(value)))
+                {
+                    given.push(values);
+                }
+            }
+        }
+
+        match given.as_slice() {
+            [values] => (values.clone(), conditional),
+            _ => (Vec::new(), conditional),
+        }
+    }
+
+    /// What a symbol is found to be from the strings its file gives it, worked out at the depth given: its
+    /// values, each once, and whether a string of it is a branch of a conditional. It is worked out once
+    /// for each depth: the borrow of what was found ends before the strings are worked out, since they may
+    /// read more symbols (spec MEMO-1, MEMO-2, MEMO-4).
+    fn found<'t>(
+        &self,
+        file: &'s str,
+        symbol: &str,
+        target: &'t Read,
+        texts: &[&'t Text],
+        depth: usize,
+    ) -> (Vec<Value>, bool)
+    where
+        's: 't,
+    {
+        let key = (file, symbol.to_owned(), depth);
+
+        if let Some(found) = self.found.borrow().get(&key) {
+            return found.clone();
+        }
+
+        let mut values = Vec::new();
+        let mut branch = false;
+
+        for text in texts {
+            branch |= text.branch;
+
+            for value in self.valued(file, target, text, depth) {
+                if !values.contains(&value) {
+                    values.push(value);
+                }
+            }
+        }
+
+        self.found.borrow_mut().insert(key, (values.clone(), branch));
+
+        (values, branch)
     }
 }
 
