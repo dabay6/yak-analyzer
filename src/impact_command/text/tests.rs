@@ -1,10 +1,13 @@
 //! An answer as text: its places grouped by project and file, each chain a step a line, what was read,
-//! and that nothing else depends on a place only when nothing was missed (yak-graph spec CMD-1, IMP-5).
+//! that nothing else depends on a place only when nothing was missed, the count of every affected place
+//! and the way to every direct use (yak-graph spec CMD-1, IMP-5; impact closeness spec TOTAL-1, TOTAL-2,
+//! DIRECT-4, LATER-2, PROOF-3, PROOF-6, PROOF-7).
 
 use super::{how, printed};
 use crate::facts::Note;
-use crate::impact::How;
-use crate::impact_command::sample::{answer, checkout, report, seen};
+use crate::impact::{Answer, Cut, How, Question};
+use crate::impact_command::Report;
+use crate::impact_command::sample::{QUESTION, answer, checkout, report, seen};
 use crate::linking::sample::place;
 use crate::readers::run::Skip;
 use crate::store_reading::{Seen, Unmatched};
@@ -41,7 +44,7 @@ Changed: 1
     GetItem.sql
       1  dbo.GetItem
 
-Affected: 1
+Affected: 3 (the nearest 1 shown)
   acme/api
     Items.cs
       12  Acme.Items.Get
@@ -62,8 +65,82 @@ Read
     names not resolved: 2
 
 Call ends that matched nothing: 1 HTTP calls, 0 procedure calls, 0 dependencies
-The answer is cut: 2 affected places and 0 places that may be affected are left out."
+The answer is cut: 2 affected places and 0 places that may be affected are left out.
+2 of the affected places left out are direct uses: `--direct` lists every direct use of the change, uncut."
     );
+}
+
+#[test]
+fn counts_every_affected_place_and_names_direct_only_when_the_cut_left_a_direct_use_out() {
+    let checkout = checkout(None, false);
+    let printed_with = |cut: Cut| {
+        let answer = Answer {
+            cut: Some(cut),
+            ..answer(true, false)
+        };
+
+        printed(&report(&answer, vec![seen(&checkout)], Unmatched::default()))
+    };
+    let farther = printed_with(Cut {
+        affected: 4,
+        possible: 0,
+        direct: 0,
+    });
+    let possible = printed_with(Cut {
+        affected: 0,
+        possible: 3,
+        direct: 0,
+    });
+
+    assert!(farther.contains("\nAffected: 5 (the nearest 1 shown)\n"), "{farther}");
+    assert!(!farther.contains("--direct"), "{farther}");
+    assert!(possible.contains("\nAffected: 1\n"), "{possible}");
+    assert!(!possible.contains("--direct"), "{possible}");
+
+    // An answer that is not cut counts what it lists.
+    let whole = answer(true, false);
+    let text = printed(&report(&whole, vec![seen(&checkout)], Unmatched::default()));
+
+    assert!(text.contains("\nAffected: 1\n"), "{text}");
+}
+
+#[test]
+fn the_direct_uses_are_counted_say_what_they_leave_out_and_never_point_to_direct() {
+    let answer = answer(true, true);
+    let checkout = checkout(Some("abc123"), false);
+    let question = Question {
+        direct: true,
+        ..QUESTION
+    };
+    let text = printed(&Report {
+        question: &question,
+        ..report(&answer, vec![seen(&checkout)], Unmatched::default())
+    });
+
+    assert!(
+        text.contains(
+            "\nDirect uses: 1\n  Re-export statements (`export ... from`, `export * from`, an import exported again) \
+             are not listed; an edit such as a rename may need them too.\n"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("`--direct` lists"), "{text}");
+}
+
+#[test]
+fn never_says_nothing_else_depends_on_a_place_for_the_direct_uses() {
+    let answer = answer(false, false);
+    let checkout = checkout(Some("abc123"), false);
+    let question = Question {
+        direct: true,
+        ..QUESTION
+    };
+    let text = printed(&Report {
+        question: &question,
+        ..report(&answer, vec![seen(&checkout)], Unmatched::default())
+    });
+
+    assert!(!text.contains("Nothing else depends on it."), "{text}");
 }
 
 #[test]

@@ -8,8 +8,8 @@ use std::process::{Command, Output};
 use serde_json::{Value, json};
 
 /// The end of every refusal: the commands the binary answers, the last of them.
-const ACCEPTED: &str = "impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json], and links \
-                        --hand-off <file>";
+const ACCEPTED: &str = "impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json] [--direct], \
+                        and links --hand-off <file>";
 
 /// Runs the built binary with the arguments given, without the timing switch a developer's environment
 /// may set (spec TEST-1a).
@@ -128,7 +128,7 @@ fn audit_without_a_hand_off_file_prints_one_sarif_report_and_exits_zero() {
 fn refuses_anything_else_with_one_line_on_standard_error() {
     // `graph` takes no base, `audit` and `impact` take each option once, with its value, and `links`
     // takes only its hand-off file.
-    let cases: [&[&str]; 17] = [
+    let cases: [&[&str]; 18] = [
         &["analyze"],
         &["--version", "extra"],
         &["--help"],
@@ -142,6 +142,7 @@ fn refuses_anything_else_with_one_line_on_standard_error() {
         &["impact", "extra"],
         &["impact", "--project"],
         &["impact", "--json", "--json"],
+        &["impact", "--direct", "--direct"],
         &["impact", "--symbol", "a", "--symbol", "b"],
         &["links"],
         &["links", "--hand-off"],
@@ -204,10 +205,11 @@ fn refuses_no_argument_at_all_the_same_way() {
 #[test]
 fn refuses_an_impact_without_the_hand_off_file_the_project_or_the_path() {
     // Each is needed: a store's file, and the place the question changes (yak-graph spec CMD-1).
-    let cases: [&[&str]; 3] = [
+    let cases: [&[&str]; 4] = [
         &["impact", "--project", "acme/web", "--path", "src/app.ts"],
         &["impact", "--hand-off", "a.json", "--path", "src/app.ts"],
         &["impact", "--hand-off", "a.json", "--project", "acme/web", "--json"],
+        &["impact", "--direct", "--project", "acme/web", "--path", "src/app.ts"],
     ];
 
     for args in cases {
