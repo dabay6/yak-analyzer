@@ -1207,8 +1207,6 @@ fn ask(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbo
 }
 =======
 fn ask(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbol: Option<&str>) -> Answer {
-    let direct = false;
-
     answer(
         projects,
         graph,
@@ -1216,7 +1214,7 @@ fn ask(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbo
             project,
             path,
             symbol,
-            direct,
+            direct: false,
         },
     )
     .expect("the question is answered")
@@ -1224,16 +1222,14 @@ fn ask(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbo
 
 /// The direct uses of a change to a project's symbol, its places affected.
 fn direct_uses(projects: &[Project<'_>], graph: &Graph, project: &str, path: &str, symbol: &str) -> Vec<Affected> {
-    let (symbol, direct) = (Some(symbol), true);
-
     answer(
         projects,
         graph,
         &Question {
             project,
             path,
-            symbol,
-            direct,
+            symbol: Some(symbol),
+            direct: true,
         },
     )
     .expect("the question is answered")
@@ -1985,7 +1981,7 @@ use crate::impact_command::sample::{answer, checkout, report, seen};
 use crate::linking::sample::place;
 =======
 use crate::facts::Note;
-use crate::impact::{Cut, How, Question};
+use crate::impact::{Answer, Cut, How, Question};
 use crate::impact_command::Report;
 use crate::impact_command::sample::{QUESTION, answer, checkout, report, seen};
 use crate::linking::sample::place;
@@ -2015,7 +2011,7 @@ The answer is cut: 2 affected places and 0 places that may be affected are left 
 fn counts_every_affected_place_and_names_direct_only_when_the_cut_left_a_direct_use_out() {
     let checkout = checkout(None, false);
     let printed_with = |cut: Cut| {
-        let answer = crate::impact::Answer {
+        let answer = Answer {
             cut: Some(cut),
             ..answer(true, false)
         };
