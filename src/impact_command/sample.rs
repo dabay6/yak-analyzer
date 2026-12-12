@@ -15,6 +15,7 @@ pub const QUESTION: Question<'static> = Question {
     project: "acme/db",
     path: "GetItem.sql",
     symbol: Some("dbo.GetItem"),
+    direct: false,
 };
 
 /// An answer to `QUESTION`: the procedure changes, the method that calls it in `acme/api` is affected
@@ -65,6 +66,7 @@ pub fn answer(affected: bool, cut: bool) -> Answer {
         cut: cut.then_some(Cut {
             affected: 2,
             possible: 0,
+            direct: 2,
         }),
     }
 }

@@ -2,8 +2,10 @@
 //!
 //! The document holds the store's name, the question, the places it changes, each affected place with
 //! its chain and whether only an ambiguous link reaches it, the call sites that may reach a changed
-//! place, the cut, each project as it was read, and how many call ends matched nothing. An object's keys
-//! are sorted, so the same answer always prints the same bytes (yak-graph spec CMD-4).
+//! place, the cut, each project as it was read, and how many call ends matched nothing; asked for the
+//! direct uses, the question says so, and the document what those leave out. An object's keys are
+//! sorted, so the same answer always prints the same bytes (yak-graph spec CMD-4; impact closeness spec
+//! TOTAL-2, DIRECT-4, LATER-2).
 
 #[cfg(test)]
 mod tests;
@@ -19,8 +21,7 @@ use crate::store_reading::{Seen, Unmatched};
 /// The answer's document.
 pub fn printed(report: &Report<'_>) -> Value {
     let answer = report.answer;
-
-    json!({
+    let mut document = json!({
         "store": report.store,
         "question": {
             "project": report.question.project,
@@ -30,10 +31,23 @@ pub fn printed(report: &Report<'_>) -> Value {
         "changed": answer.changed.iter().map(json::place).collect::<Vec<_>>(),
         "affected": answer.affected.iter().map(affected).collect::<Vec<_>>(),
         "possible": answer.possible.iter().map(possible).collect::<Vec<_>>(),
-        "cut": answer.cut.as_ref().map(|cut| json!({ "affected": cut.affected, "possible": cut.possible })),
+        "cut": answer.cut.as_ref().map(|cut| json!({
+            "affected": cut.affected,
+            "possible": cut.possible,
+            "direct": cut.direct,
+        })),
         "projects": report.seen.iter().map(seen).collect::<Vec<_>>(),
         "unmatched": unmatched(&report.unmatched),
-    })
+    });
+
+    // Only an answer asked for with `--direct` has these keys, so any other keeps its shape (impact
+    // closeness spec DIRECT-4, LATER-2).
+    if report.question.direct {
+        document["question"]["direct"] = json!(true);
+        document["notListed"] = json!(["reExports"]);
+    }
+
+    document
 }
 
 /// An affected place, with its chain and whether only an ambiguous link reaches it.

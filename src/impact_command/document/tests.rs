@@ -1,10 +1,12 @@
-//! An answer as one JSON document, for yak (yak-graph spec CMD-1, IMP-5, VERS-1).
+//! An answer as one JSON document, for yak (yak-graph spec CMD-1, IMP-5, VERS-1; impact closeness spec
+//! TOTAL-2, DIRECT-4, LATER-2, PROOF-3, PROOF-5, PROOF-7).
 
 use serde_json::json;
 
 use super::{how, printed};
-use crate::impact::How;
-use crate::impact_command::sample::{answer, checkout, report, seen};
+use crate::impact::{How, Question};
+use crate::impact_command::Report;
+use crate::impact_command::sample::{QUESTION, answer, checkout, report, seen};
 use crate::linking::sample::place;
 use crate::readers::run::Skip;
 use crate::store_reading::{Seen, Unmatched};
@@ -30,6 +32,27 @@ fn holds_the_question_the_places_and_the_chains() {
     assert_eq!(document["possible"][0]["end"]["kind"], "call");
     assert_eq!(document["possible"][0]["unknown"], json!(["acme/api"]));
     assert_eq!(document["cut"], json!(null));
+    assert_eq!(document.get("notListed"), None);
+}
+
+#[test]
+fn says_the_direct_uses_were_asked_for_and_what_they_leave_out() {
+    let answer = answer(true, false);
+    let checkout = checkout(Some("abc123"), false);
+    let question = Question {
+        direct: true,
+        ..QUESTION
+    };
+    let document = printed(&Report {
+        question: &question,
+        ..report(&answer, vec![seen(&checkout)], Unmatched::default())
+    });
+
+    assert_eq!(
+        document["question"],
+        json!({ "project": "acme/db", "path": "GetItem.sql", "symbol": "dbo.GetItem", "direct": true })
+    );
+    assert_eq!(document["notListed"], json!(["reExports"]));
 }
 
 #[test]
@@ -65,7 +88,7 @@ fn holds_what_each_project_s_reading_could_not_see() {
         document["unmatched"],
         json!({ "httpCalls": 0, "procedureCalls": 2, "dependencies": 0 })
     );
-    assert_eq!(document["cut"], json!({ "affected": 2, "possible": 0 }));
+    assert_eq!(document["cut"], json!({ "affected": 2, "possible": 0, "direct": 2 }));
 }
 
 #[test]

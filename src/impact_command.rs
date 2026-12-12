@@ -36,13 +36,15 @@ pub struct Report<'a> {
 
 impl Report<'_> {
     /// Whether the answer is short of the whole truth: a project's reading missed something, a call end
-    /// matched nothing, a call site may reach a changed place, or the answer was cut. Such an answer never
-    /// says that nothing else is affected (yak-graph spec IMP-5).
+    /// matched nothing, a call site may reach a changed place, the answer was cut, or it lists the direct
+    /// uses, which leave out re-export statements. Such an answer never says that nothing else is affected
+    /// (yak-graph spec IMP-5; impact closeness spec LATER-2).
     pub fn short(&self) -> bool {
         self.seen.iter().any(Seen::missed)
             || self.unmatched.any()
             || !self.answer.possible.is_empty()
             || self.answer.cut.is_some()
+            || self.question.direct
     }
 }
 

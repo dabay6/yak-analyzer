@@ -2,9 +2,11 @@
 //!
 //! The places are grouped by project, then by file, in the answer's order; each affected place shows the
 //! chain that reaches it, a step a line, and each call site that may reach a changed place says what
-//! kind of call it is. Then each project as it was read, how many call ends matched nothing, and the cut.
-//! An answer with nothing affected says that nothing else depends on the place only when nothing was
-//! missed (yak-graph spec IMP-5).
+//! kind of call it is. Then each project as it was read, how many call ends matched nothing, and the cut,
+//! pointing to `--direct` when it left a direct use out. The heading of the affected places counts them all,
+//! or the direct uses. An answer with nothing affected says that nothing else depends on the place only
+//! when nothing was missed (yak-graph spec IMP-5; impact closeness spec TOTAL-1, TOTAL-2, DIRECT-4,
+//! LATER-2).
 
 #[cfg(test)]
 mod tests;
@@ -33,7 +35,17 @@ pub fn printed(report: &Report<'_>) -> String {
     grouped(&mut lines, answer.changed.iter().map(|place| (place, Vec::new())));
 
     lines.push(String::new());
-    lines.push(format!("Affected: {}", answer.affected.len()));
+    lines.push(heading(report));
+
+    // The direct uses leave out re-export statements, which an edit may need too (impact closeness spec
+    // LATER-2).
+    if question.direct {
+        lines.push(
+            "  Re-export statements (`export ... from`, `export * from`, an import exported again) are not listed; \
+             an edit such as a rename may need them too."
+                .to_owned(),
+        );
+    }
 
     if answer.affected.is_empty() {
         lines.push(if report.short() {
@@ -81,9 +93,35 @@ pub fn printed(report: &Report<'_>) -> String {
             "The answer is cut: {} affected places and {} places that may be affected are left out.",
             cut.affected, cut.possible
         ));
+
+        // Only an answer asked for without `--direct` that left a direct use out points to it (impact
+        // closeness spec TOTAL-2).
+        if cut.direct > 0 && !question.direct {
+            lines.push(format!(
+                "{} of the affected places left out are direct uses: `--direct` lists every direct use of the \
+                 change, uncut.",
+                cut.direct
+            ));
+        }
     }
 
     lines.join("\n")
+}
+
+/// The affected places' heading: how many there are in all, with how many are shown when the answer is
+/// cut; or, asked for the direct uses, how many of those (impact closeness spec TOTAL-1, DIRECT-4).
+fn heading(report: &Report<'_>) -> String {
+    let answer = report.answer;
+    let shown = answer.affected.len();
+    let left = answer.cut.as_ref().map_or(0, |cut| cut.affected);
+
+    if report.question.direct {
+        format!("Direct uses: {shown}")
+    } else if left > 0 {
+        format!("Affected: {} (the nearest {shown} shown)", shown + left)
+    } else {
+        format!("Affected: {shown}")
+    }
 }
 
 /// Lists places grouped by project, then by file, as they come: a heading when the project or the file
