@@ -109,9 +109,14 @@ import exported again) are not listed; an edit such as a rename may need them to
   declares it. So in a chain `c.ts: export { B } from './b'`, `b.ts: export { A as B } from './a'`, the
   line in `c.ts` is a use of `A` in `a.ts`, though its text never spells `A`; a rename of `A` lists
   `b.ts` and `c.ts`, and the agent finds the edit only `b.ts` needs (session's call, from the idea
-  review). The forms apply wherever the built-in reader reads a script, including the scripts inside
-  Vue, MDX and HTML files, except where `offered()` already does not pass a name on (a Vue component's
-  `export default`, which stays the component's own export).
+  review). Through such a chain `targets` also gives the `*` of each file the name passes through
+  (`b.ts`'s `*` above), as it does for any import of that name today; the re-export records those too,
+  each held as REX-2 says, so it is resolved exactly as an import of the name would be (session's call,
+  from the spec's critic review). The forms apply wherever the built-in reader reads a script's
+  statements: plain scripts, and the scripts inside Vue components and MDX documents (`src/pages.rs`),
+  except where `offered()` already does not pass a name on (a Vue component's `export default`, which
+  stays the component's own export). An HTML page's scripts are not read for statements
+  (`pages::html()`), so they are not covered.
 - **REX-1a** A re-export adds a use only for a target `targets` gives that names a symbol of a file the
   reader read (its `full` is set, including the file's `*` that `targets` falls back to when the file
   neither declares nor passes on the name) or a package the project lists (its `package` is set). A
@@ -133,19 +138,25 @@ import exported again) are not listed; an edit such as a rename may need them to
 - **REX-2a** The reference fact's line is the line of the specifier, inside the `export` statement, that
   names the export: for `export { X } from 'm'` the line `X` is written on, and for
   `import { X } from 'm'; export { X }` the line of `X` in the `export` statement, never the import's.
-  (A statement on one line has one line either way.)
+  (A statement on one line has one line either way.) In a Vue component or an MDX document, the line is
+  counted from the top of the whole file, as `src/pages.rs` already does for each export's line.
   An answer shows line 0 for it today (REX-2), but the fact keeps the true line so that
   `2026-12-12-impact-reference-line-on-step` can show it (session's call, from the spec's second
   zoom-out review). A file that re-exports the same symbol on two lines keeps both facts; the answer
   still lists the file once (REX-2).
 - **REX-3** No use is added for a statement that passes on a whole module rather than a name:
-  `export * from 'm'` (owner), `export * as ns from 'm'`, and a namespace import exported again
-  (`import * as ns from 'm'; export { ns }`) (session's call, from the spec's zoom-out review). A
-  rename never edits these lines, since an importer's `ns.FOO` is already its own use; and resolving
-  such a name through `targets` would make the file a use of every export of `m` (anti-goals).
+  `export * from 'm'` (owner), `export * as ns from 'm'`, a namespace import exported again
+  (`import * as ns from 'm'; export { ns }`), and a TypeScript `import X = require('m')` exported again
+  (session's call, from the spec's zoom-out and critic reviews). Nor for a named re-export whose name
+  lands on a namespace further down a chain (`export { ns } from './b'`, where `b.ts` has
+  `export * as ns from './a'`): when `targets` gives a whole file (its `*` and each of its exports)
+  rather than one export, the re-export adds no use. The rule is by what the name lands on, not only by
+  the statement's syntax (session's call, from the spec's critic review). A rename never edits these
+  lines, since an importer's `ns.FOO` is already its own use; and recording them would make the file a
+  use of every export of `m` (anti-goals).
 - **REX-4** The use is added to the reader's facts only (`file()` in `src/readers/built_in.rs`), not to
   the reading the dead-code findings and the uses list are computed from (`Read::refers`, `exporting()` in
-  `src/imports.rs`, which `src/pages.rs` also uses to read the scripts inside Vue, MDX and HTML files),
+  `src/imports.rs`, which `src/pages.rs` also uses to read the scripts inside Vue and MDX files),
   so none of those change (session's call, from the idea review).
 - **REX-5** Links the linker builds from reference facts follow the new uses, as they follow any other
   reference: a re-export of a name from another project's package links the re-exporting file to that
@@ -174,8 +185,11 @@ import exported again) are not listed; an edit such as a rename may need them to
 - **PROOF-1** A built-in reader test shows, for each form of REX-1, a use of the re-exported symbol held
   by the re-exporting file; for each form of REX-3, no use; and for a file that re-exports the same
   symbol twice, one place. It also shows that no re-export use is held by the file's `*`, that each
-  use's fact carries its specifier's line (REX-2a), and that a re-export from an unresolved module or
-  an unlisted package adds no use (REX-1a).
+  use's fact carries its specifier's line (REX-2a), counted from the top of the file in a Vue component;
+  that a re-export from an unresolved module, an unlisted package or a Node built-in adds no use
+  (REX-1a); that a named re-export landing on a namespace further down a chain adds no use (REX-3); and
+  that a file that both re-exports an imported binding and reads it at top level has both facts, one
+  held by its `*` and one with no holder (REX-2).
 - **PROOF-2** An `impact --direct` test on a symbol that one file re-exports by name, another by
   `export *`, and a third imports and uses, lists the first file as `the whole file`, the third at its
   symbol, and not the second. The same question without `--direct` lists exactly those two places and
@@ -194,7 +208,8 @@ import exported again) are not listed; an edit such as a rename may need them to
   linking tests whose facts gain a re-export use (`tests/proof.rs`, the linking tests) are updated, each
   change being a re-export use of REX-1 or a link of REX-5 that follows from one.
 - **PROOF-5** A linking test shows a file that re-exports a name from another project's package linked
-  to that package's export (REX-5).
+  to that package's export; and one shows, under a dispatch rule with no send call, a file that
+  re-exports a message type linked as a sender to its handler, the accepted cost REX-5 names.
 
 ## Alternatives considered
 
@@ -250,5 +265,7 @@ import exported again) are not listed; an edit such as a rename may need them to
   export, so it needs an optional holder or a second method, as long as REX-2's result holds.
 - How the reader collects the named re-export statements, with their lines (REX-2a). An import's
   `Name.exported` list says which names are passed on but holds no position, so the line comes from the
-  `export` statement's specifier; the whole-module forms of REX-3 are left out.
+  `export` statement's specifier; the whole-module forms of REX-3 are left out. In a Vue component or an
+  MDX document, the specifier's line is moved to the whole file's numbering the way `src/pages.rs`
+  moves each export's line today (`moved()`, `placed()` and the MDX path); how is the builder's.
 - The names of new tests and fixtures.
