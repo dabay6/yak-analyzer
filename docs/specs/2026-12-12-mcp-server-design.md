@@ -124,7 +124,9 @@ includes a stale one, about code an agent edited a moment ago.
   output. It answers `initialize`, `ping`, `tools/list` and `tools/call`, accepts the notifications
   `notifications/initialized` and `notifications/cancelled`, ignores any other notification, and
   answers any other request with JSON-RPC's "method not found" (-32601). A line that is not JSON
-  gets JSON-RPC's "parse error" (-32700) and the server goes on. Its `initialize` answer gives the
+  gets JSON-RPC's "parse error" (-32700), and JSON that is not a JSON-RPC message gets "invalid
+  request" (-32600); either way the server goes on. A request that comes before `initialize` is
+  answered as it would be after, since refusing it would help no host. Its `initialize` answer gives the
   name `yak-analyzer` and the binary's version, and the `tools` capability alone. Session's call.
 - **SRV-3** It serves MCP protocol versions `2025-06-18` and `2025-11-25`. To `initialize`, it answers
   with the version the host asked for when it serves that one, and otherwise with the newest it
@@ -140,9 +142,18 @@ includes a stale one, about code an agent edited a moment ago.
 - **SRV-6** Tool calls run one at a time, in the order they arrive; a call that arrives while another
   runs waits its turn. `ping`, `initialize` and `tools/list` are answered at once, even while a call
   runs. A `notifications/cancelled` for a call still waiting removes it, and it gets no answer; one
-  for the call running lets it finish, and its answer is not sent. Session's call: a burst of calls
+  for the call running is treated as SRV-6a treats a call over its time, with no answer sent.
+  Session's call: a burst of calls
   queues rather than running several readings at once, which would multiply memory and processor
   use while yak's audit after an edit is running beside them.
+- **SRV-6a** A call that runs longer than 120 seconds is answered as a tool error saying that it ran
+  over its time and which arguments narrow it, and the next call starts. Rust cannot stop a thread
+  from outside, so the call's thread is left to end by itself, and its result is dropped; while one
+  such thread is still running, a second call that runs over its time ends the server with exit code
+  1 and one line on standard error, so no more than two readings ever run at once and a host sees a
+  server that has stopped rather than one that never answers. Session's call, from the critic review:
+  120 seconds is four times the slowest first run measured (26 to 33 seconds after a restart of the
+  machine, parallel cold reading spec), so only a call that hangs reaches it.
 - **SRV-7** Each call reads afresh: the hand-off file it needs (CHK-3) and the checkout, with nothing
   kept from an earlier call (owner). Reading the hand-off file at every call is how a changed file
   reaches the server without a restart (design MCP-3).
@@ -176,7 +187,9 @@ includes a stale one, about code an agent edited a moment ago.
   checkout whose top holds it most closely. To find it, each file there is parsed as JSON and only its
   top-level `root` read; a file that does not parse, or has no `root` that is a path (a store's file,
   format 2, has none), is passed over without a word, since it cannot be about the checkout asked
-  for. yak writes one file for each checkout and tool (design HAND-3), so one file is expected; when
+  for. yak writes one file for each checkout and tool, and the files of one repository's checkouts
+  for one tool lie together in one folder (design HAND-3), so the folder holds this tool's files
+  alone, and one file for the checkout is expected; when
   several have a `root` in that checkout, the call is refused (ANS-4), naming the files, since yak
   never leaves two and a guess could read with the wrong declarations. The file found is then read and
   checked as `hand_off::read` checks the server's own, and one that fails its check stops the call,
@@ -193,12 +206,13 @@ includes a stale one, about code an agent edited a moment ago.
   when it asked about the wrong tree (design MCP-3a).
 - **CHK-5** A path argument (`path`, `from`, `to`) is relative to the root the call reads, with `/`
   between folders. One that leaves the root, as `hand_off::leaves_its_folder` judges, is refused as a
-  tool error.
+  tool error, and so is one that holds a `\`, begins with `/` or names a drive (`C:`), since on
+  Windows each of those can leave the root in a way that check does not see.
 
 ### The answers
 
-- **ANS-1** A tool's answer is MCP's tool result with one text item that holds one JSON document. The
-  tools declare no output schema. Session's call: a host passes text to its agent as it is, and the
+- **ANS-1** A tool's answer is MCP's tool result with one text item that holds one JSON document,
+  written compactly, with no indentation. The tools declare no output schema. Session's call: a host passes text to its agent as it is, and the
   documents' shapes are not part of the interface version (VER-2).
 - **ANS-2** Every tool's document is its command's document (CLI-1) with three fields the server
   adds: `checkout` and `place` (CHK-4), and `cut` (ANS-3). The `audit` tool's is the exception: the
@@ -206,11 +220,15 @@ includes a stale one, about code an agent edited a moment ago.
   command's document holds `interfaceVersion` and `notices`, written as `graph` writes them, as `complexity` and `duplication` already do; the
   `audit` tool's notices stay where the `audit` command puts them, in its report's notifications.
 - **ANS-3** Each list a tool names as cut (TOOL-1 to TOOL-7) is cut at 500 entries, after the
-  narrowing arguments are applied and in the list's own order. `cut` then holds, for each list that
-  was cut, how many of its entries were left out, as `impact`'s `Cut` keeps a count for each of its
-  lists, and one line saying which of the tool's arguments narrow the question. Uncut, `cut` is
-  `null`. The command-line forms never cut: a person can page the output. Session's call: 500 is the
-  limit yak-graph's `impact` already cuts at (yak-graph spec IMP-6).
+  narrowing arguments are applied and in the list's own order. The answer's text is also kept under
+  60,000 characters: while it is over, entries are taken from the end of its longest cut list. `cut`
+  then holds, for each list that was cut, how many of its entries were left out, as `impact`'s `Cut`
+  keeps a count for each of its lists, and one line saying which of the tool's arguments narrow the
+  question. Uncut, `cut` is `null`. The command-line forms never cut: a person can page the output.
+  Session's call: 500 is the limit yak-graph's `impact` already cuts at (yak-graph spec IMP-6), and
+  entries vary too much in size for a count alone to bound the text, so the characters bound it;
+  Claude Code's default limit on a tool's answer is 25,000 tokens, which 60,000 characters of JSON
+  stays under.
 - **ANS-4** A call that cannot run is a tool result with `isError` true and one text item: the stop's
   one line, which says what failed and what fixes it. That covers a refused checkout or path, a base
   that cannot be found (design BASE-6), a hand-off file that fails its check, and a file or export the
@@ -234,7 +252,9 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   has no file of its own and is read with the server's declarations (CHK-3), the merge base
   of `HEAD` with `origin/HEAD`; and when the repository has no `origin/HEAD`, the call is refused,
   asking for `base` (design MCP-1a). `path` keeps the results whose first location is that file or
-  under that folder, and `rule` the results of that rule. The list cut is the report's results.
+  under that folder, and `rule` the results of that rule. The list cut is the report's results, with
+  the new findings first, in the report's order, then the unchanged, so a cut never drops a new
+  finding while an inherited one stays.
   Session's call: the audit tool always compares, as design MCP-1 says "the audit against a base".
 - **TOOL-2** `complexity`, with `path` and `all`, each optional. It answers the document the
   `complexity` command prints (complexity spec SOLO-2), with `all` as its `--all`, and `path` keeping
@@ -311,11 +331,15 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 - **VER-1** The interface version stays 1: a new command, new options and new tools only add (design
   IF-6). From the release that brings each tool, its name and its arguments' names and meanings are
   fixed under IF-6, and so are its command's name and options; `complexity`'s and `duplication`'s
-  drafts end there (complexity spec SOLO-5, duplication spec SHOW-5). Session's call.
+  drafts end there for their names and options (complexity spec SOLO-5, duplication spec SHOW-5).
+  Their documents end their drafts as VER-2 says. Session's call: SOLO-5 left it to this stage to fix
+  them, and design IF-6 covers the tools' names and arguments, not what they answer.
 - **VER-2** The tools' documents, and the documents of the new commands, are not part of the interface
   version: an agent or a person reads them, and yak parses none. A field may be added at any time; a
   field removed or renamed is said in the release's notes. The `audit` tool's `report` is the
-  `audit` command's report, which IF-6 already covers. Session's call.
+  `audit` command's report, which IF-6 already covers. This holds for the `complexity` and
+  `duplication` commands' documents too, whose draft ends here in this way; their findings' property
+  bags in the SARIF report stay where `CONTRIBUTING.md` puts them. Session's call.
 - **VER-3** `CONTRIBUTING.md`'s "The commands" gains `serve` and the four new commands, and the new
   options of the other three; its paragraphs on interface version 1 say what VER-1 and VER-2 say, and
   drop "a draft until the analyzer's stage 5" from `complexity` and `duplication`. The test that holds
@@ -329,20 +353,27 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   `docs/specs/2026-11-15-dead-code-comparison-design.md`), each pinned at one commit on the day the
   comparison starts, with the analyzer and fallow set up for each root as that spec's CMP-3 and CMP-4
   set them up, and fallow at the version yakshaver's pack pins that day.
-- **FLOOR-2** The questions, for each root: every export and every file that the analyzer's audit or
-  fallow reports unused; 50 more exports and 50 more files chosen evenly through the sorted list of
-  each; and 50 pairs of files for the import path, each an entry point and a file chosen evenly from
+- **FLOOR-2** The questions, for each root: the exports and the files that the analyzer's audit or
+  fallow reports unused, all of them up to 50 of each, and beyond 50 a choice of 50 made evenly
+  through their sorted list; 50 more exports and 50 more files chosen evenly through the sorted list
+  of each; and 50 pairs of files for the import path, each an entry point and a file chosen evenly from
   those it reaches, with 10 more pairs fallow answers as not reachable. Session's call: the reported
   ones are where an agent asks first, and the even choice covers the rest without asking every file.
 - **FLOOR-3** What is compared are the facts underneath, not the wording (owner): for a file, the set
   of files importing it, the set of files it imports, whether it is an entry point and whether it is
   reached; for an export, whether it is used and the set of files whose references count; for a path,
-  whether one exists and its number of hops.
+  whether one exists and its number of hops. Before the runs, the builder finds out from fallow's
+  documentation and a made-up project which imports fallow's path counts (type-only, dynamic,
+  re-exports) and writes it in the judged list; a path difference that comes only from that is
+  written down, not judged a fault of either.
 - **FLOOR-4** Fallow is the floor (owner). Where the two agree, the question is done. Where they
   differ, the code decides: the analyzer must be right, and a wrong answer of the analyzer's is fixed,
   with a fixture that holds the case, before the tool is trusted. Where fallow is wrong and the
   analyzer right, it is written down. Where both are wrong, it does not block, but an attempt is made
   to make the analyzer right, and its outcome is written down.
+- **FLOOR-4a** A difference of the same kind as one the dead-code comparison's judged list already
+  judged (the same rule of either tool at work) is judged by pointing to that judgment, once checked
+  against the code at the new commit.
 - **FLOOR-5** The comparison's judged list stays in the item's report folder, never in the repository
   (CONTRIBUTING.md): the pinned commits, fallow's version, per root and tool the counts agreed and
   differing, each difference with its judgment, and each fix with its fixture. The owner reads it
@@ -356,8 +387,11 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   fallow's tool that lists entry points, when the builder finds one (Left to the builder). Both are
   timed through their MCP servers over stdio, from the moment a call is sent to the moment its answer
   is read, with fallow as an agent gets it, its own cache included.
-- **PACE-2** Each pair is timed for the first call after the server starts and for warm calls: five
-  calls straight after a first, whose median counts, as the cold and warm measurements spec defines
+- **PACE-2** Each pair is timed for the first call after the server starts and for warm calls. The
+  first call is timed three times for each tool, each from a server started for it, the two tools
+  taking turns, with the operating system's file cache and fallow's own cache as a run just before
+  left them, as an agent meets them in a session; the median of the three counts. The warm calls are
+  five calls straight after a first, whose median counts, as the cold and warm measurements spec defines
   warm (`docs/specs/2026-11-19-cold-warm-measurements-design.md`). The same question is asked of
   both, one for each tool and root: `audit` with the pinned commit's first parent as its base, as
   the complexity spec's VS-6 times it; `complexity`, `duplicates` and `entry_points` with no
@@ -433,6 +467,11 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   (parallel cold reading spec). A host's tool-call timeout may be shorter than the worst of these.
   Handled by measuring the first call beside fallow's (PACE-2, PACE-3); a miss opens the cache's work
   (PACE-4). The server itself starts without reading (SRV-5), so connecting is never slow.
+- **A call hangs.** One call at a time means a hung call would block every call after it. Handled by
+  SRV-6a: past 120 seconds the call is answered as an error and the next call runs; a second hang
+  while the first still runs ends the server, so the host sees it stopped.
+- **The hand-off file is read while yak rewrites it.** yak replaces the file whole, so a reader never
+  sees half a file (design HAND-3); a call reads either the old file or the new one.
 - **A burst of calls waits behind one slow call.** Accepted (SRV-6): each waits at most one reading
   per call ahead of it, and running them at once would compete with yak's audit after an edit.
 - **The checkout check is the boundary of what the server reads.** A path outside the repository's
@@ -460,6 +499,8 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 - Confirming SRV-3's two protocol versions against the published MCP specification, and what changed
   between them for the requests SRV-2 lists.
 - The module layout of the server, the queue and the worker, and how a call's thread is joined.
+- A way to read a checkout at a root the server works out, with a hand-off file's declarations but
+  another root (CHK-3); `reading::working` takes a hand-off file's path and its root today.
 - Each tool's description text and its arguments' JSON schemas, within TOOL-1 to TOOL-7.
 - The shapes of the fields the server adds, `base` (TOOL-1) and `cut` (ANS-3), and the wording of
   each `cut`'s narrowing line and of each refusal, within ANS-3 and ANS-4.
