@@ -129,6 +129,14 @@ fn reference(within: &str, to: Target, line: u32) -> Reference {
     }
 }
 
+/// A use from the file as a whole, as a re-export statement makes, at a line (re-export spec REX-2).
+fn re_export(to: Target, line: u32) -> Reference {
+    Reference {
+        within: None,
+        ..reference("", to, line)
+    }
+}
+
 /// A use as given, as the argument at the position given of a call of the name given.
 fn passed(reference: Reference, call: &str, position: u32) -> Reference {
     Reference {
@@ -1187,4 +1195,120 @@ fn cuts_a_circle_of_imports_off_by_how_deep_each_read_reaches_it() {
     assert_eq!(values(&facts, "src/c.ts"), cut("abababababababababababababababab"));
     assert_eq!(values(&facts, "src/d.ts"), cut("eabababababababababababababababa"));
     assert_eq!(values(&facts, "src/e.ts"), cut("eabababababababababababababababab"));
+}
+
+#[test]
+fn reports_each_name_a_file_passes_on_as_a_use_held_by_the_file_on_the_line_it_is_written() {
+    let facts = read_scripts(
+        "re-exports",
+        &[
+            ("src/a.ts", "export const A = 1;\nexport default function main() {}\n"),
+            ("src/types.ts", "export type T = string;\n"),
+            (
+                "src/index.ts",
+                "export { A } from './a';\nexport { A as Alias } from './a';\nexport type { T } from './types';\n\
+                 export { default as main } from './a';\nexport * from './a';\nexport * as everything from './a';\n",
+            ),
+            (
+                "src/again.ts",
+                "import { A } from './a';\nimport main from './a';\nimport * as ns from './a';\n\
+                 import whole = require('./a');\n\nexport {\n  A,\n  ns,\n  whole,\n};\nexport default main;\n",
+            ),
+        ],
+    );
+
+    // Each name passed on is a use of the export it lands on, from the file as a whole, on the line the
+    // name is written; a statement that passes a whole module on is none (REX-1 to REX-3).
+    assert_eq!(
+        file_of(&facts, "src/index.ts").references,
+        [
+            re_export(resolved("A", "src/a.ts.A"), 1),
+            re_export(resolved("A", "src/a.ts.A"), 2),
+            re_export(resolved("T", "src/types.ts.T"), 3),
+            re_export(resolved("default", "src/a.ts.default"), 4),
+        ]
+    );
+    assert_eq!(
+        file_of(&facts, "src/again.ts").references,
+        [
+            re_export(resolved("A", "src/a.ts.A"), 7),
+            re_export(resolved("default", "src/a.ts.default"), 11),
+        ]
+    );
+}
+
+#[test]
+fn follows_a_name_passed_on_through_a_chain_and_reports_none_it_cannot_name() {
+    let facts = read_scripts(
+        "re-export-chain",
+        &[
+            ("src/a.ts", "export const A = 1;\n"),
+            (
+                "src/b.ts",
+                "export { A as B } from './a';\nexport * as ns from './a';\n",
+            ),
+            ("src/c.ts", "export { B } from './b';\nexport { ns } from './b';\n"),
+            ("src/loop.ts", "export { L } from './loop';\n"),
+            (
+                "src/outside.ts",
+                "export { Y } from 'not-listed';\nexport { readFile } from 'node:fs';\n",
+            ),
+            (
+                "src/both.ts",
+                "import { A } from './a';\n\nconst seen = A;\n\nexport { A };\n",
+            ),
+        ],
+    );
+
+    // A rename followed through the chain lands on `a.ts`'s export, and each file it passes through on
+    // the way is a use of that file's `*`; a namespace passed on further down is no use of every export
+    // (REX-1, REX-3).
+    assert_eq!(
+        file_of(&facts, "src/c.ts").references,
+        [
+            re_export(resolved("A", "src/a.ts.A"), 1),
+            re_export(resolved("B", "src/b.ts.*"), 1),
+            re_export(resolved("ns", "src/b.ts.*"), 2),
+        ]
+    );
+    // A file never uses itself, and a name from nowhere the reader can name is no use (REX-1a, REX-2).
+    assert_eq!(file_of(&facts, "src/loop.ts").references, []);
+    assert_eq!(file_of(&facts, "src/outside.ts").references, []);
+    // A binding the file reads and passes on is a use of its `*` and a use of the file as a whole (REX-2).
+    assert_eq!(
+        file_of(&facts, "src/both.ts").references,
+        [
+            reference("src/both.ts.*", resolved("A", "src/a.ts.A"), 3),
+            re_export(resolved("A", "src/a.ts.A"), 5),
+        ]
+    );
+}
+
+#[test]
+fn counts_a_name_passed_on_in_a_vue_component_or_an_mdx_document_from_the_top_of_its_file() {
+    let outcome = read(
+        "re-export-pages",
+        &[
+            ("src/a.ts", Kind::Script, "export const A = 1;\n"),
+            (
+                "src/Panel.vue",
+                Kind::Vue,
+                "<template>\n  <div />\n</template>\n\n<script lang=\"ts\">\nexport { A } from './a';\n</script>\n",
+            ),
+            ("docs/page.mdx", Kind::Mdx, "# Title\n\nexport { A } from '../src/a';\n"),
+        ],
+    );
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+
+    // The line of the name in the whole file, not in its script (REX-2a).
+    assert_eq!(
+        file_of(&facts, "src/Panel.vue").references,
+        [re_export(resolved("A", "src/a.ts.A"), 6)]
+    );
+    assert_eq!(
+        file_of(&facts, "docs/page.mdx").references,
+        [re_export(resolved("A", "src/a.ts.A"), 3)]
+    );
 }
