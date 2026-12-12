@@ -37,6 +37,10 @@ test('the guide names the commands, and says how a fixture is written and run (s
     '`yak-analyzer duplication` reads the project as `audit` does',
     'each group of copies with its kind, its size, its copies',
     '`yak-analyzer duplication --hand-off <file> --all`',
+    '`yak-analyzer entry-points` reads the project as `audit` does',
+    '`yak-analyzer serve` starts an MCP server over standard input and output',
+    '`--start-line <line>`, `--end-line <line>`',
+    '`--rule <rule>` the findings of that rule',
     'not part of the interface\nversion',
     '## Fixtures',
     '`tests/support/project.rs`',
@@ -74,6 +78,21 @@ test('the guide says what interface version 1 covers, and that a change that bre
   ]) {
     assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
   }
+});
+
+test('the guide says what the MCP server adds to interface version 1, and that its documents are outside it (MCP server spec VER-1 to VER-3)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+
+  for (const said of [
+    'The MCP server adds to interface version 1 and breaks nothing in it',
+    '`audit`, `complexity`, `duplicates` and `entry_points`',
+    'are not part of the interface version',
+    'A field may be added at any time',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+
+  assert.ok(!text.includes("draft until the analyzer's stage 5"));
 });
 
 test("the guide says how a reader is released on its own, and how its first release is made (yak-graph spec VERS-2)", () => {

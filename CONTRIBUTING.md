@@ -138,22 +138,36 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
 - `yak-analyzer audit` reads the project as `graph` does and prints one SARIF 2.1.0 report of seven
   kinds, the five dead-code kinds, complexity and duplication, with the notices as the run's notifications. `yak-analyzer audit
   --hand-off <file> --base <commit>` reads with the hand-off file's declarations, reads the base
-  commit from git as well, and marks each finding new or unchanged. A command line it refuses
-  exits 2.
+  commit from git as well, and marks each finding new or unchanged. `--path <path>` keeps the
+  findings in that file or under that folder, and `--rule <rule>` the findings of that rule. A command
+  line it refuses exits 2.
 - `yak-analyzer complexity` reads the project as `audit` does and prints one JSON document: the
   limits the declarations give `cyclomaticLimit` and `cognitiveLimit`, each function over a limit
   with its scores, the measures it is over and the fingerprint of its finding, and the notices.
   `yak-analyzer complexity --hand-off <file> --all` reads with the hand-off file's declarations
-  and lists every function. A command line it refuses exits 2. yak never runs it: it is for a
-  person or an agent, and its name, options and document are a draft until the analyzer's stage 5
-  releases it as an MCP tool.
+  and lists every function; `--path <path>` keeps the functions in that file or under that folder. A
+  command line it refuses exits 2. yak never runs it: it is for a person or an agent, and the server's
+  `complexity` tool answers the same document.
 - `yak-analyzer duplication` reads the project as `audit` does and prints one JSON document: the
   settings the declarations give duplication, each group of copies with its kind, its size, its copies
   and the fingerprint of its finding, and the notices.
   `yak-analyzer duplication --hand-off <file> --all` reads with the hand-off file's declarations and
-  lists the groups a person accepted too. A command line it refuses exits 2. yak never runs it: it is
-  for a person or an agent, and its name, options and document are a draft until the analyzer's
-  stage 5.
+  lists the groups a person accepted too; `--path <path>` keeps the groups with a copy in that file or
+  under that folder, and with `--start-line <line>`, `--end-line <line>` or both, a copy in that file
+  whose lines overlap the range. A command line it refuses exits 2. yak never runs it: it is for a
+  person or an agent, and the server's `duplicates` tool answers the same document.
+- `yak-analyzer entry-points` reads the project as `audit` does and prints one JSON document: the
+  entry points, each with every source that made it one, as `graph` prints them, the packages whose
+  entry points could not all be found, and the notices. `--hand-off <file>` reads with the hand-off
+  file's declarations, and `--path <path>` keeps the entry points in that file or under that folder. A
+  command line it refuses exits 2. The server's `entry_points` tool answers the same document.
+- `yak-analyzer serve` starts an MCP server over standard input and output, for an agent, with the
+  tools `audit`, `complexity`, `duplicates` and `entry_points`. Each tool answers its command's
+  document, compact, about the server's checkout or another checkout of the repository named by its
+  `checkout` argument, with the checkout and the root's place in it, and cuts a long answer, saying
+  what it left out and how to narrow the question. `yak-analyzer serve --hand-off <file>` reads with
+  the hand-off file's declarations, afresh at each call. It ends with exit 0 when its standard input
+  closes.
 - `yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json]`
   reads every project of the store a format 2 hand-off file describes, with the built-in reader and
   the reader programs the file names, links them with the rules it carries, and prints what changing
@@ -178,6 +192,16 @@ reports, `unused-file`, `unused-export`, `unused-type`, `unresolved-import`,
 `yakAnalyzer/v1`; `audit`'s options; and what `interface` prints. A change that breaks any of them
 raises the interface version, which `interface` prints and yak checks before it runs the analyzer.
 A change that only adds, such as a new rule name, does not raise it.
+
+The MCP server adds to interface version 1 and breaks nothing in it: the command `serve`; its tools'
+names, `audit`, `complexity`, `duplicates` and `entry_points`, and their arguments' names and meanings;
+and the names and options of the commands `complexity`, `duplication` and `entry-points`, and of
+`audit`'s `--path` and `--rule`. From the release that brings them they are fixed, and a change that
+breaks them raises the interface version. The documents the tools answer, and the documents
+`complexity`, `duplication` and `entry-points` print, are not part of the interface version: an agent
+or a person reads them, and yak parses none. A field may be added at any time, and a field removed or
+renamed is said in the release's notes. The `audit` tool's report is `audit`'s report, which interface
+version 1 already covers.
 
 A `complexity` finding carries its function's scores in its property bag, `complexity`:
 `function`, `cyclomatic`, `cognitive`, `cyclomaticLimit`, `cognitiveLimit` and `over`, and with a
