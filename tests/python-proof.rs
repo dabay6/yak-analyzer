@@ -803,13 +803,15 @@ fn a_method_call_is_resolved_by_each_way_the_reader_works_out_its_receivers_clas
     let cases = Cases::new("python-ways");
     let hand_off = cases.hand_off(python());
 
-    // `self` in a method, through the base class; then a name bound to `Mailer()`, a call whose return hint names
-    // the class, and `super()`, each through the method that overrides it.
+    // `self` in a method, through the base class; then a name bound to `Mailer()` and a call whose return hint
+    // names the class, each through the method that overrides it. `Child.send` also calls it through `super()`,
+    // but its chain through the override is shorter, since a step between implementing members does not count
+    // (impact closeness spec, Terms).
     assert_eq!(
         reached(&cases.impact(&hand_off, "mail/senders.py", Some("Base.close"))),
         [
             by("mail.senders.Mailer.send", reference()),
-            by("mail.senders.Child.send", reference()),
+            by("mail.senders.Child.send", json!({ "kind": "implements" })),
             by("mail.use.by_assignment", reference()),
             by("mail.use.by_return", reference()),
         ]
