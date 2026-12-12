@@ -303,5 +303,9 @@ change to `impact` (owner).
   to this work.
 - **LATER-2** Until that item is done, an answer asked for with `--direct` says that it does not list
   re-export statements, which a rename may also need to edit: the text in a line under its `Direct
-  uses:` heading, and the JSON document with a key that says so, present only with `--direct`
-  (session's call, from the amendment's zoom-out review: the agent reads the answer, not this spec).
+  uses:` heading, and the JSON document with the key `notListed`, present only with `--direct`: a list
+  of what the answer does not list, today `["reExports"]`. When that item is done, the list is empty,
+  so the key never has to go and VERS-1 holds (session's call, from the amendment's zoom-out review:
+  the agent reads the answer, not this spec).
+- **PROOF-7** A test of the text and JSON of an answer asked for with `--direct` shows LATER-2's line and
+  key; one of the JSON of an answer asked for without it shows no `notListed` key.
