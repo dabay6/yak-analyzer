@@ -3,11 +3,11 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>yak-reader-csharp</AssemblyName>
     <RootNamespace>Yak.Readers.CSharp</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Protocol/Protocol.csproj" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
-    <InternalsVisibleTo Include="Yak.Readers.Tests" />
+    <ProjectReference Include="../Protocol/Protocol.csproj"/>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp"/>
+    <InternalsVisibleTo Include="Yak.Readers.Tests"/>
   </ItemGroup>
 </Project>

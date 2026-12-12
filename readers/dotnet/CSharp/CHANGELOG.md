@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0](https://github.com/dabay6/yak-analyzer/compare/yak-reader-csharp-v0.1.0...yak-reader-csharp-v0.2.0) (2026-12-11)
+
+
+### Features
+
+* **readers:** type a value from an unseen generic call ([66109df](https://github.com/dabay6/yak-analyzer/commit/66109df528218c36e2df40a19e019476d4551707))
+* **readers:** type a value from an unseen generic call ([79450ed](https://github.com/dabay6/yak-analyzer/commit/79450ed2e5eea3b4fd97071db54a315963a8f793))
+
+
+### Bug Fixes
+
+* **readers:** drop a member hidden with new from the guess ([4fa32aa](https://github.com/dabay6/yak-analyzer/commit/4fa32aafbf4a29257411ceac59b9a1138d1030cc))
+* **readers:** keep overloads split by ref kind or arity unguessed ([8331017](https://github.com/dabay6/yak-analyzer/commit/8331017b0ee60145458a985a298a275e33d65cf4))
+* **readers:** take a generic method hidden with new as hiding ([18d1337](https://github.com/dabay6/yak-analyzer/commit/18d1337475cc5d1a512ef7d5ddc927e9464a5e26))
+
 ## 0.1.0 (2026-12-06)
 
 
