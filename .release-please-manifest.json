@@ -1,5 +1,5 @@
 {
-  ".": "0.18.0",
+  ".": "0.18.1",
   "readers/dotnet/CSharp": "0.2.0",
   "readers/dotnet/Sql": "0.1.0",
   "readers/python": "0.1.0"
