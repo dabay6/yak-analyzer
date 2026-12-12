@@ -1,5 +1,6 @@
 //! The call sites that may be affected, which a person checks by hand, and the cut that keeps an answer
-//! to 500 places (yak-graph spec IMP-4, IMP-6).
+//! to 500 places, the nearest the change (yak-graph spec IMP-4, IMP-6; impact closeness spec NEAR-1 to
+//! NEAR-3, PROOF-1, PROOF-2, PROOF-3a).
 
 use std::iter;
 
@@ -272,7 +273,8 @@ fn an_answer_is_cut_at_500_places_keeping_the_affected_ones_first() {
             2,
             &Some(Cut {
                 affected: 0,
-                possible: 2
+                possible: 2,
+                direct: 0
             })
         )
     );
@@ -287,7 +289,8 @@ fn an_answer_is_cut_at_500_places_keeping_the_affected_ones_first() {
             0,
             &Some(Cut {
                 affected: 1,
-                possible: 3
+                possible: 3,
+                direct: 1
             })
         )
     );
@@ -299,4 +302,119 @@ fn an_answer_is_cut_at_500_places_keeping_the_affected_ones_first() {
         (answer.affected.len(), answer.possible.len(), &answer.cut),
         (497, 3, &None)
     );
+}
+
+/// What changing the route `Map` affects in a front end whose `src/z.ts` declares `near` exports, each of
+/// which calls it by an exact link; whose `src/y.ts`'s `maybe` calls it by an ambiguous link, when `maybe`
+/// is set; and whose `src/a.ts` declares `far` exports, each of which uses `src/z.ts`'s first export. The
+/// places nearest the change sort last.
+fn nearest(near: u32, maybe: bool, far: u32) -> Answer {
+    let api = Facts {
+        files: vec![File {
+            declarations: vec![
+                top_type("Acme.Api", "Routes", 1),
+                declared(SymbolKind::Member, "Acme.Api.Routes", "Map", 2),
+            ],
+            ..file("Routes.cs")
+        }],
+        ..Facts::default()
+    };
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: (1..=far).map(|line| export(&format!("far{line}"), line)).collect(),
+                references: (1..=far)
+                    .map(|line| Reference {
+                        within: Some(format!("far{line}")),
+                        to: resolved("near1", "near1"),
+                        call: None,
+                        line,
+                        candidates: Vec::new(),
+                    })
+                    .collect(),
+                ..file("src/a.ts")
+            },
+            File {
+                declarations: (1..=near).map(|line| export(&format!("near{line}"), line)).collect(),
+                ..file("src/z.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/api", &[], &api), project("acme/web", &[], &web)];
+    let map = place("acme/api", "Routes.cs", Some("Acme.Api.Routes.Map"), 2);
+    let exact = (1..=near).map(|line| Link {
+        from: place("acme/web", "src/z.ts", Some(format!("near{line}").as_str()), line),
+        to: map.clone(),
+        kind: LinkKind::Http,
+        state: State::Exact,
+    });
+    let ambiguous = maybe.then(|| Link {
+        from: place("acme/web", "src/y.ts", Some("maybe"), 1),
+        to: map.clone(),
+        kind: LinkKind::Http,
+        state: State::Ambiguous {
+            others: vec![place("acme/api", "Routes.cs", Some("Acme.Api.Routes.Other"), 3)],
+        },
+    });
+    let graph = Graph {
+        ends: Vec::new(),
+        links: exact.chain(ambiguous).collect(),
+        unmatched: Vec::new(),
+    };
+
+    answer(
+        &projects,
+        &graph,
+        &Question {
+            project: "acme/api",
+            path: "Routes.cs",
+            symbol: Some("Routes.Map"),
+        },
+    )
+    .expect("the question is answered")
+}
+
+/// The symbols of an answer's affected places, in its order.
+fn symbols(answer: &Answer) -> Vec<&str> {
+    answer
+        .affected
+        .iter()
+        .filter_map(|affected| affected.place.symbol.as_deref())
+        .collect()
+}
+
+#[test]
+fn a_cut_keeps_the_places_nearest_the_change_and_lists_them_in_their_order() {
+    let answer = nearest(1, false, 500);
+    let kept = symbols(&answer);
+
+    // Of the places two steps away, the last in order is the one left out.
+    assert_eq!(
+        answer.cut,
+        Some(Cut {
+            affected: 1,
+            possible: 0,
+            direct: 0
+        })
+    );
+    assert_eq!(kept.len(), 500);
+    assert_eq!((kept[0], kept[498], kept[499]), ("far1", "far499", "near1"));
+}
+
+#[test]
+fn a_cut_drops_an_uncertain_place_near_the_change_before_a_certain_one_farther_away() {
+    let answer = nearest(499, true, 1);
+    let kept = symbols(&answer);
+
+    assert_eq!(
+        answer.cut,
+        Some(Cut {
+            affected: 1,
+            possible: 0,
+            direct: 1
+        })
+    );
+    assert!(kept.contains(&"far1"), "{kept:?}");
+    assert!(!kept.contains(&"maybe"), "{kept:?}");
 }

@@ -31,6 +31,10 @@ use crate::facts::{Declaration, Facts, SymbolKind};
 use crate::linking::{End, Graph, LinkKind, Place, Project, State};
 use crate::stop::Stop;
 
+/// The longest chain a direct use has: a direct use is reached by a chain of length 0 or 1 (impact
+/// closeness spec, Terms).
+const DIRECT: usize = 1;
+
 /// What is asked: a project, a file in it, and optionally a symbol that file declares (yak-graph spec
 /// IMP-2).
 pub struct Question<'a> {
@@ -76,6 +80,8 @@ pub struct Cut {
     pub affected: usize,
     /// The places that may be affected left out.
     pub possible: usize,
+    /// The direct uses among the affected places left out (impact closeness spec TOTAL-2).
+    pub direct: usize,
 }
 
 /// A place a change affects.
@@ -135,7 +141,8 @@ pub enum How {
 
 /// What changing the question's place affects in the projects as the graph links them: every place that
 /// depends on it, each once, in the order of their places, at the shortest chain that reaches it; the
-/// call sites that may reach it; and how many places the cut left out. The question is refused, with the
+/// call sites that may reach it; and how many places the cut left out, which keeps the places nearest
+/// the change (impact closeness spec NEAR-1). The question is refused, with the
 /// line that says why, when the graph holds no such project, file or symbol, or when the symbol's name
 /// matches more than one (yak-graph spec IMP-2).
 pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) -> Result<Answer, Stop> {
@@ -148,28 +155,41 @@ pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) 
     // A place an exact chain reaches is shown at the shortest such chain, and one that only a chain
     // through an ambiguous link reaches is marked so (yak-graph spec IMP-4).
     let exact = dependents.reach(&changed, true);
-    let mut affected: Vec<Affected> = dependents
+    // Each affected place with the length of the chain it shows, which ranks it for the cut (impact
+    // closeness spec NEAR-1).
+    let mut affected: Vec<(usize, Affected)> = dependents
         .reach(&changed, false)
         .into_iter()
         .filter(|(place, _)| !changed.contains(place))
-        .map(|(place, chain)| match exact.get(&place) {
-            Some(shown) => Affected {
-                place,
-                chain: shown.clone(),
-                ambiguous: false,
-            },
-            None => Affected {
-                place,
-                chain,
-                ambiguous: true,
-            },
+        .map(|(place, reach)| match exact.get(&place) {
+            Some(shown) => (
+                shown.length,
+                Affected {
+                    place,
+                    chain: shown.chain.clone(),
+                    ambiguous: false,
+                },
+            ),
+            None => (
+                reach.length,
+                Affected {
+                    place,
+                    chain: reach.chain,
+                    ambiguous: true,
+                },
+            ),
         })
         .collect();
 
-    affected.sort_by(|one, other| order(&one.place).cmp(&order(&other.place)));
+    affected.sort_by(|(_, one), (_, other)| order(&one.place).cmp(&order(&other.place)));
 
-    let mut by_hand = possible::places(graph, &symbols, &changed, &affected);
-    let cut = possible::cut(&mut affected, &mut by_hand);
+    let touched: BTreeSet<Place> = changed
+        .iter()
+        .cloned()
+        .chain(affected.iter().map(|(_, affected)| affected.place.clone()))
+        .collect();
+    let mut by_hand = possible::places(graph, &symbols, &touched);
+    let (affected, cut) = possible::cut(affected, &mut by_hand);
 
     Ok(Answer {
         changed,

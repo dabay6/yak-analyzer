@@ -65,6 +65,7 @@ pub fn answer(affected: bool, cut: bool) -> Answer {
         cut: cut.then_some(Cut {
             affected: 2,
             possible: 0,
+            direct: 2,
         }),
     }
 }

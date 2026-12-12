@@ -362,6 +362,57 @@ fn a_place_is_reached_once_at_its_shortest_chain_and_the_first_of_those_in_order
 }
 
 #[test]
+fn a_place_shows_its_chain_shortest_by_the_steps_that_count() {
+    // `Uri` holds `Uri.billing`. `pay` uses `Uri`, and `a`, which uses `Uri.billing`: both of `pay`'s
+    // chains have three steps, but in the one through `Uri` the step onto the object does not count.
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: vec![export("a", 1)],
+                references: vec![reference(Some("a"), resolved("Uri.billing", "Uri.billing"), 2)],
+                ..file("src/a.ts")
+            },
+            File {
+                declarations: vec![export("pay", 1)],
+                references: vec![
+                    reference(Some("pay"), resolved("a", "a"), 2),
+                    reference(Some("pay"), resolved("Uri", "Uri"), 3),
+                ],
+                ..file("src/pay.ts")
+            },
+            File {
+                declarations: vec![export("Uri", 1), declared(SymbolKind::Member, "Uri", "billing", 2)],
+                references: vec![reference(Some("Uri"), resolved("Uri.billing", "Uri.billing"), 2)],
+                ..file("src/uri.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/web", &[], &web)];
+    let billing = place("acme/web", "src/uri.ts", Some("Uri.billing"), 2);
+    let uri = place("acme/web", "src/uri.ts", Some("Uri"), 1);
+    let a = place("acme/web", "src/a.ts", Some("a"), 1);
+    let pay = place("acme/web", "src/pay.ts", Some("pay"), 1);
+    let to_uri = [(&billing, How::Changed), (&uri, How::Reference)];
+
+    assert_eq!(
+        ask(
+            &projects,
+            &graph(Vec::new()),
+            "acme/web",
+            "src/uri.ts",
+            Some("Uri.billing")
+        )
+        .affected,
+        vec![
+            reached(&[(&billing, How::Changed), (&a, How::Reference)], false),
+            reached(&then(&to_uri, &pay, How::Reference), false),
+            reached(&to_uri, false),
+        ]
+    );
+}
+
+#[test]
 fn a_place_reached_only_through_an_ambiguous_link_is_marked_and_one_an_exact_chain_reaches_is_not() {
     let api = |namespace: &str| Facts {
         files: vec![File {
