@@ -48,8 +48,15 @@ Terms:
   the hand-off file's `root`, or without a file the folder the analyzer was started in (reading spec
   LIST-1). The root may be a folder below its checkout's top, as a web app's folder in a repository
   with other folders is; **the root's place** is that folder from the checkout's top, as `git
-  rev-parse --show-prefix` gives it (`git::prefix`), and is empty at the top. **The server's
-  checkout** is the checkout that holds the server's root.
+  rev-parse --show-prefix` gives it (`git::prefix`), written `.` at the top. **The server's
+  checkout** is the checkout that holds the server's root, whose top `git rev-parse --show-toplevel`
+  run in the root gives.
+- **An import that cannot be followed** is a call of `import(…)` or `require(…)` whose argument is
+  not a literal, so what it loads is unknown. The reading counts them for each file (`computed` in
+  `src/imports.rs`; reading spec IMP-2).
+- **The report folder** is a folder yak keeps for the work item beside the repository's git data,
+  outside every tracked file (reading spec, its terms). **The judged list** is the comparison's
+  written result there (FLOOR-5), as the earlier comparisons' were (dead-code comparison spec).
 - **A stop** is a run that cannot go on: `Stop` in `src/stop.rs`, one line that says what failed and
   what fixes it.
 - **fallow** is the analyzer being replaced. Its MCP server offers `audit`, `check_health`,
@@ -111,7 +118,7 @@ includes a stale one, about code an agent edited a moment ago.
 - **SRV-1** `yak-analyzer serve [--hand-off <file>]` starts the server. The option is taken at most
   once. yak fills the hand-off file's path into the pack's `serve` command (design HAND-1). Without a
   file, the server reads each checkout from its own standard files, with no declarations, as every
-  command does (design IF-5), and its checkout is the folder it was started in. Session's call for the
+  command does (design IF-5), and its root is the folder it was started in. Session's call for the
   name, after design SWAP-1's "`serve` command".
 - **SRV-2** It speaks MCP over stdio: one JSON-RPC 2.0 message per line on standard input and
   output. It answers `initialize`, `ping`, `tools/list` and `tools/call`, accepts the notifications
@@ -163,20 +170,25 @@ includes a stale one, about code an agent edited a moment ago.
   each call sees a worktree made a moment ago, and costs one short git run.
 - **CHK-3** For the server's own checkout, the call reads the hand-off file the server was started
   with, and its root. For another checkout, it looks in the folder the server's file names as
-  `siblings` for the file whose `root` lies in that checkout (that checkout's top or a folder under
-  it, compared as CHK-2 compares paths), reading only enough of each file to find its `root`; a file
-  whose `root` cannot be read is passed over without a word, since it cannot be about the checkout
-  asked for. The file found is then read and checked as `hand_off::read` checks the server's own, and
-  one that fails its check stops the call (ANS-4), as the server's own would. When the folder holds
-  none for that checkout, the call reads it with the server's own file's declarations, at the root
-  with the same place in that checkout as the server's root has in its own, with a notice of the kind
-  `no-hand-off-for-checkout` saying so (design MCP-3a). A server started without a file reads every
-  checkout with no declarations, at the root with the server's root's place (SRV-1). Session's call
-  for how the file is found: yak's file names in the folder are yak's own business, `root` is in
-  every file, and yak writes one file for each checkout and tool (design HAND-3).
+  `siblings` for the file whose `root` lies in that checkout: that checkout's top or a folder under
+  it, compared as CHK-2 compares paths. To find it, each file there is parsed as JSON and only its
+  top-level `root` read; a file that does not parse, or has no `root` that is a path (a store's file,
+  format 2, has none), is passed over without a word, since it cannot be about the checkout asked
+  for. yak writes one file for each checkout and tool (design HAND-3), so one file is expected; when
+  several have a `root` in that checkout, the call is refused (ANS-4), naming the files, since yak
+  never leaves two and a guess could read with the wrong declarations. The file found is then read and
+  checked as `hand_off::read` checks the server's own, and one that fails its check stops the call,
+  as the server's own would. When the folder holds none for that checkout, the call reads it with
+  the server's own file's declarations, at the root with the same place in that checkout as the
+  server's root has in its own, with a notice of the kind `no-hand-off-for-checkout` saying so
+  (design MCP-3a). A server started without a file reads every other checkout at that same place,
+  with no declarations (SRV-1). When that folder does not exist in the checkout asked for, the call
+  is refused, naming the folder and saying that yak writes the checkout's hand-off file when it runs
+  an audit or launches the server there. Session's call for how the file is found: yak's file names
+  in the folder are yak's own business, and `root` is in every checkout's file.
 - **CHK-4** Every answer names the checkout it is about, as `checkout`, in the form `git worktree list`
-  prints it, and the root it read, as `root`, the root's place in that checkout (`.` at its top), so
-  an agent sees when it asked about the wrong tree (design MCP-3a).
+  prints it, and the root's place in that checkout, as `place` (`.` at its top), so an agent sees
+  when it asked about the wrong tree (design MCP-3a).
 - **CHK-5** A path argument (`path`, `from`, `to`) is relative to the root the call reads, with `/`
   between folders. One that leaves the root, as `hand_off::leaves_its_folder` judges, is refused as a
   tool error.
@@ -186,12 +198,10 @@ includes a stale one, about code an agent edited a moment ago.
 - **ANS-1** A tool's answer is MCP's tool result with one text item that holds one JSON document. The
   tools declare no output schema. Session's call: a host passes text to its agent as it is, and the
   documents' shapes are not part of the interface version (VER-2).
-- **ANS-2** Every tool's document is its command's document (CLI-1) with two fields the server adds:
-  `checkout` and `root` (CHK-4), and `cut` (ANS-3). The `audit` tool's is the exception: the
-  command's SARIF report goes whole into its `report`, beside `checkout`, `root`, `cut` and `base`
-  (TOOL-1). Every command's
-  document holds `interfaceVersion` and
-  `notices`, written as `graph` writes them, as `complexity` and `duplication` already do; the
+- **ANS-2** Every tool's document is its command's document (CLI-1) with three fields the server
+  adds: `checkout` and `place` (CHK-4), and `cut` (ANS-3). The `audit` tool's is the exception: the
+  command's SARIF report goes whole into its `report`, beside those three and `base` (TOOL-1). Every
+  command's document holds `interfaceVersion` and `notices`, written as `graph` writes them, as `complexity` and `duplication` already do; the
   `audit` tool's notices stay where the `audit` command puts them, in its report's notifications.
 - **ANS-3** Each list a tool names as cut (TOOL-1 to TOOL-7) is cut at 500 entries, after the
   narrowing arguments are applied and in the list's own order. `cut` then holds, for each list that
@@ -243,8 +253,8 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   points reach the file, and whether only as text (dead-code spec USE-6,
   `docs/specs/2026-11-13-dead-code-findings-design.md`); and its dead-code finding (TOOL-8), by rule
   and fingerprint, or none. When it is unused, the answer also lists the
-  checkout's files with imports that cannot be followed (an `import()` whose argument is not a
-  literal), each with its count, since what they load is unknown (design ENT-6). A name the file does
+  checkout's files with imports that cannot be followed, each with its count, since what they load is
+  unknown (design ENT-6). A name the file does
   not export is refused, listing the names it does. The lists cut are the uses and the files with
   imports that cannot be followed, each apart.
 - **TOOL-6** `explain_file`, with `path` needed. It answers the file's kind, package, whether git
@@ -262,7 +272,7 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
   file list's order. A file to itself is `reachable` with no hops; no chain is `reachable` false with
   no hops. A hop list is never cut. Session's call, after fallow's `trace_import_path`.
 - **TOOL-8** The explain tools (TOOL-5 to TOOL-7) are views of one reading, computed from what it
-  already holds (`resolved`, `uses`, `entries` and the scripts' exports and computed imports), with no
+  already holds (`resolved`, `uses`, `entries` and the scripts' exports and their counts of imports that cannot be followed), with no
   reading of their own. The dead-code findings they show are the ones the reading's uses give alone:
   `unused-file`, `unused-export`, `unused-type` and `unresolved-import` on that file or export, as
   `audit` without a base reports them, with no base read and no complexity, duplication or cycle
@@ -275,15 +285,16 @@ Names are the session's call; under IF-6 they are fixed once released (VER-1).
 - **CLI-1** Each tool has a command that prints its document on standard output, built from the same
   function the server calls (design IF-1): `audit --base`, `complexity` and `duplication` as today,
   and `entry-points`, `explain-export`, `explain-file` and `import-path`. A command's document has no
-  `checkout`, `root` or `cut`; the server adds them (ANS-2). The `audit` tool's base when `base` is left
+  `checkout`, `place` or `cut`; the server adds them (ANS-2). The `audit` tool's base when `base` is left
   out (TOOL-1) is the tool's alone: the `audit` command without `--base` keeps printing every finding,
-  as yak relies on, and a person names the base. Each takes `--hand-off <file>`
-  and an option for each argument of its tool, named as the argument in lower case with hyphens
-  (`--start-line`), taken at most once, in any order. A command's `checkout` is its root (reading spec
-  LIST-1), and it takes no `checkout` option. Session's call.
+  as yak relies on, and a person names the base. Each command takes `--hand-off <file>` and an
+  option for each argument of its tool but `checkout`, named as the argument in lower case with
+  hyphens (`--start-line`), taken at most once, in any order; a true-or-false argument, as `all`, is
+  an option with no value, true when it is given. A command reads its root as every command does
+  (reading spec LIST-1), so it takes no `checkout` option. Session's call.
 - **CLI-2** The `audit` command gains `--path` and `--rule`, which narrow its report as TOOL-1's
   arguments do; without them it prints what it prints today. Its document stays the SARIF report
-  alone: the server adds `checkout` and `base` around it. `complexity` gains `--path`, and
+  alone: the server adds `checkout`, `place`, `cut` and `base` around it (ANS-2). `complexity` gains `--path`, and
   `duplication` gains `--path`, `--start-line` and `--end-line`. Session's call: only adds, so yak's
   audit command is unchanged.
 - **CLI-3** The new commands exit as `audit` does: 0 when they ran, 1 with the stop's line on standard
