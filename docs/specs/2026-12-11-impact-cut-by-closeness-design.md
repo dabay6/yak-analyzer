@@ -297,15 +297,19 @@ change to `impact` (owner).
   case of an index file's re-export statement.
 - **LATER-1** The Risks entry "The re-export statement itself may not be listed" stays true after this
   work: `--direct` does not list a re-export statement. The work item
-  `2026-12-12-reader-reexport-statement-reference` makes the reader record a re-export statement as a
-  use, held by the re-exporting file as a whole, as that entry says (owner). That entry's "Handled by
-  PROOF-4" and the first bullet of Left to the builder, on making the reader record it, no longer apply
-  to this work.
+  `2026-12-12-reader-reexport-statement-reference` (opened the day after this amendment's heading
+  date; `yak work show --item 2026-12-12-reader-reexport-statement-reference` prints it) makes the
+  reader record a re-export statement as a use, held by the re-exporting file as a whole, as that entry
+  says (owner). What that entry calls "not established" is now known: the reader records no such use.
+  That entry's "Handled by PROOF-4" and the second bullet of Left to the builder, on making the reader
+  record it, no longer apply to this work.
 - **LATER-2** Until that item is done, an answer asked for with `--direct` says that it does not list
   re-export statements, which a rename may also need to edit: the text in a line under its `Direct
   uses:` heading, and the JSON document with the key `notListed`, present only with `--direct`: a list
-  of what the answer does not list, today `["reExports"]`. When that item is done, the list is empty,
-  so the key never has to go and VERS-1 holds (session's call, from the amendment's zoom-out review:
+  of what the answer does not list, by kind; its one kind today is `"reExports"`, so it is
+  `["reExports"]`. The item `2026-12-12-reader-reexport-statement-reference` takes that kind out of the
+  list, which is then empty, and changes PROOF-7's expected list with it; so the key never has to go and
+  VERS-1 holds. The statement is part of what IMP-5 says the answer could not see (session's call, from the amendment's zoom-out review:
   the agent reads the answer, not this spec).
 - **PROOF-7** A test of the text and JSON of an answer asked for with `--direct` shows LATER-2's line and
-  key; one of the JSON of an answer asked for without it shows no `notListed` key.
+  its key holding `["reExports"]`; one of the JSON of an answer asked for without it shows no `notListed` key.
