@@ -79,26 +79,28 @@ fn holds(
         .any(|end| kind(&end.kind) && reached.contains(&at(symbols, &end.place)))
 }
 
-/// Cuts an answer at its limit. The affected places, each given in their order with the length of its
-/// chain, are kept first, by rank: every certain place before every uncertain one, and within each a
-/// shorter chain first, places of one rank in their order; those kept are listed in their order. The
-/// places that may be affected take the room left, in their order. It says how many of each it left out,
-/// and how many direct uses among them, and nothing when it left none out. Asked for the direct uses, it
-/// cuts no affected place, and the places that may be affected have the limit to themselves (yak-graph
-/// spec IMP-6; impact closeness spec NEAR-1 to NEAR-3, DIRECT-1, DIRECT-3).
+/// Cuts an answer at its limit. The affected places, each given in their order with the length of the
+/// chain it shows and the length of its shortest chain of any kind, are kept first, by rank: every
+/// certain place before every uncertain one, and within each a shorter chain shown first, places of one
+/// rank in their order; those kept are listed in their order. The places that may be affected take the
+/// room left, in their order. It says how many of each it left out, and how many direct uses among them,
+/// a place either of whose chains is a direct use's, and nothing when it left none out. Asked for the
+/// direct uses, it cuts no affected place, and the places that may be affected have the limit to
+/// themselves (yak-graph spec IMP-6; impact closeness spec NEAR-1 to NEAR-3, TOTAL-2, DIRECT-1,
+/// DIRECT-3).
 pub fn cut(
-    affected: Vec<(usize, Affected)>,
+    affected: Vec<(usize, usize, Affected)>,
     possible: &mut Vec<Possible>,
     direct: bool,
 ) -> (Vec<Affected>, Option<Cut>) {
     let mut ranked = affected;
 
     // The sort is stable, so places of one rank keep their order.
-    ranked.sort_by_key(|(length, affected)| (affected.ambiguous, *length));
+    ranked.sort_by_key(|(length, _, affected)| (affected.ambiguous, *length));
 
     let keep = if direct { ranked.len() } else { LIMIT.min(ranked.len()) };
     let dropped = ranked.split_off(keep);
-    let mut kept: Vec<Affected> = ranked.into_iter().map(|(_, affected)| affected).collect();
+    let mut kept: Vec<Affected> = ranked.into_iter().map(|(_, _, affected)| affected).collect();
 
     kept.sort_by(|one, other| order(&one.place).cmp(&order(&other.place)));
 
@@ -106,7 +108,10 @@ pub fn cut(
     let cut = Cut {
         affected: dropped.len(),
         possible: possible.len().saturating_sub(room),
-        direct: dropped.iter().filter(|(length, _)| *length <= DIRECT).count(),
+        direct: dropped
+            .iter()
+            .filter(|(shown, nearest, _)| *shown <= DIRECT || *nearest <= DIRECT)
+            .count(),
     };
 
     possible.truncate(room);

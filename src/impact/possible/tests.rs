@@ -1,16 +1,17 @@
 //! The call sites that may be affected, which a person checks by hand, and the cut that keeps an answer
 //! to 500 places, the nearest the change, and the direct uses no cut leaves out (yak-graph spec IMP-4,
-//! IMP-6; impact closeness spec NEAR-1 to NEAR-3, DIRECT-1, DIRECT-3, PROOF-1, PROOF-2, PROOF-3a,
+//! IMP-6; impact closeness spec NEAR-1 to NEAR-3, TOTAL-2, DIRECT-1, DIRECT-3, PROOF-1, PROOF-2, PROOF-3a,
 //! PROOF-5, PROOF-6).
 
 use std::iter;
 
 use serde_json::json;
 
+use super::cut;
 use crate::facts::{Facts, File, Reference, SymbolKind, Value};
 use crate::hand_off::rules::Method;
 use crate::hand_off::store::Supply;
-use crate::impact::{Answer, Cut, Question, answer};
+use crate::impact::{Affected, Answer, Cut, Question, answer};
 use crate::linking::sample::{
     argument, constant, declared, export, file, place, procedure, project, resolved, rule, string, top_type, unresolved,
 };
@@ -448,5 +449,37 @@ fn asked_for_the_direct_uses_the_places_that_may_be_affected_have_the_limit_to_t
                 direct: 0
             })
         )
+    );
+}
+
+#[test]
+fn a_cut_counts_a_certain_place_an_uncertain_chain_of_length_1_reaches_as_a_direct_use() {
+    let certain = |line: u32, shown: usize, nearest: usize| {
+        (
+            shown,
+            nearest,
+            Affected {
+                place: place("acme/web", "src/z.ts", Some(format!("use{line}").as_str()), line),
+                chain: Vec::new(),
+                ambiguous: false,
+            },
+        )
+    };
+    // The last place is shown at its exact chain of length 2, and an ambiguous link reaches it at 1.
+    let affected = (1..=500)
+        .map(|line| certain(line, 1, 1))
+        .chain(iter::once(certain(501, 2, 1)))
+        .collect();
+
+    let (kept, left_out) = cut(affected, &mut Vec::new(), false);
+
+    assert_eq!(kept.len(), 500);
+    assert_eq!(
+        left_out,
+        Some(Cut {
+            affected: 1,
+            possible: 0,
+            direct: 1
+        })
     );
 }

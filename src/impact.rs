@@ -158,17 +158,19 @@ pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) 
     // through an ambiguous link reaches is marked so (yak-graph spec IMP-4).
     let exact = dependents.reach(&changed, true);
     let direct = question.direct;
-    // Each affected place with the length of the chain it shows, which ranks it for the cut (impact
-    // closeness spec NEAR-1). Asked for the direct uses, only those: one a certain chain of a direct use's
+    // Each affected place with the length of the chain it shows, which ranks it for the cut, and the
+    // length of its shortest chain of any kind, which says whether it is a direct use (impact closeness
+    // spec NEAR-1, TOTAL-2). Asked for the direct uses, only those: one a certain chain of a direct use's
     // length reaches is certain, and any other is marked, at its uncertain chain (impact closeness spec
     // DIRECT-2).
-    let mut affected: Vec<(usize, Affected)> = dependents
+    let mut affected: Vec<(usize, usize, Affected)> = dependents
         .reach(&changed, false)
         .into_iter()
         .filter(|(place, _)| !changed.contains(place))
         .filter_map(|(place, reach)| match exact.get(&place) {
             Some(shown) if !direct || shown.length <= DIRECT => Some((
                 shown.length,
+                reach.length,
                 Affected {
                     place,
                     chain: shown.chain.clone(),
@@ -177,6 +179,7 @@ pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) 
             )),
             _ if direct && reach.length > DIRECT => None,
             _ => Some((
+                reach.length,
                 reach.length,
                 Affected {
                     place,
@@ -187,12 +190,12 @@ pub fn answer(projects: &[Project<'_>], graph: &Graph, question: &Question<'_>) 
         })
         .collect();
 
-    affected.sort_by(|(_, one), (_, other)| order(&one.place).cmp(&order(&other.place)));
+    affected.sort_by(|(_, _, one), (_, _, other)| order(&one.place).cmp(&order(&other.place)));
 
     let listed: BTreeSet<Place> = changed
         .iter()
         .cloned()
-        .chain(affected.iter().map(|(_, affected)| affected.place.clone()))
+        .chain(affected.iter().map(|(_, _, affected)| affected.place.clone()))
         .collect();
     // Asked for the direct uses, a call site may be affected when it may reach a changed place itself
     // (impact closeness spec DIRECT-3).
