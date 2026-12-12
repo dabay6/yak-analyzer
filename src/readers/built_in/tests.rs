@@ -1008,3 +1008,183 @@ fn gives_a_read_the_branches_values_files_agree_on_in_any_order() {
         ]
     );
 }
+
+/// The values the strings of the file given are reported with, in the order they are reported.
+fn values(facts: &Facts, path: &str) -> Vec<Value> {
+    facts
+        .files
+        .iter()
+        .find(|file| file.path == path)
+        .expect("the file was read")
+        .strings
+        .iter()
+        .map(|used| used.value.clone())
+        .collect()
+}
+
+/// The facts of a project of the scripts given, read on a thread of its own, and none when the reading
+/// takes more than ten seconds (spec HANG-1).
+fn read_in_time(name: &'static str, scripts: Vec<(String, String)>) -> Option<Facts> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        let files: Vec<(&str, Kind, &str)> = scripts
+            .iter()
+            .map(|(path, content)| (path.as_str(), Kind::Script, content.as_str()))
+            .collect();
+        let _ = sender.send(read(name, &files));
+    });
+
+    match receiver.recv_timeout(std::time::Duration::from_secs(10)) {
+        Ok(Outcome::Read(facts)) => Some(facts),
+        Ok(outcome) => panic!("the project is read: {outcome:?}"),
+        Err(_) => None,
+    }
+}
+
+/// The facts of a project of the scripts given.
+fn read_scripts(name: &str, scripts: &[(&str, &str)]) -> Facts {
+    let files: Vec<(&str, Kind, &str)> = scripts
+        .iter()
+        .map(|(path, content)| (*path, Kind::Script, *content))
+        .collect();
+    let outcome = read(name, &files);
+    let Outcome::Read(facts) = outcome else {
+        panic!("the project is read: {outcome:?}");
+    };
+
+    facts
+}
+
+#[test]
+fn works_out_a_circle_of_imports_that_doubles_at_each_step_in_time() {
+    let facts = read_in_time(
+        "built-in-doubling-circle",
+        vec![
+            (
+                "src/a.ts".to_owned(),
+                "import { B } from './b';\nexport const A = `${B}${B}`;\n".to_owned(),
+            ),
+            (
+                "src/b.ts".to_owned(),
+                "import { A } from './a';\nexport const B = `${A}${A}`;\n".to_owned(),
+            ),
+        ],
+    )
+    .expect("the circle is worked out within ten seconds");
+
+    // Each step doubles the holes until the value holds the most a value may (spec HANG-1).
+    let holes = vec![Value::Template(vec![Piece::Hole; 65_536])];
+
+    assert_eq!(values(&facts, "src/a.ts"), holes);
+    assert_eq!(values(&facts, "src/b.ts"), holes);
+}
+
+#[test]
+fn works_out_a_chain_of_imports_that_converges_at_each_step_in_time() {
+    // Each of 32 files reads the next one's constant twice, and the last gives `x`.
+    let scripts = (0..32)
+        .map(|level| {
+            let next = level + 1;
+            let content = if level == 31 {
+                "export const L31 = 'x';\n".to_owned()
+            } else {
+                format!(
+                    "import {{ L{next} }} from './l{next}';\nexport const L{level} = `${{L{next}}}/${{L{next}}}`;\n"
+                )
+            };
+
+            (format!("src/l{level}.ts"), content)
+        })
+        .collect();
+    let facts = read_in_time("built-in-converging-chain", scripts).expect("the chain is worked out within ten seconds");
+
+    // Each step doubles the value, which ends past the most a value may hold (spec HANG-1).
+    assert_eq!(values(&facts, "src/l30.ts"), [Value::Constant("x/x".to_owned())]);
+    assert_eq!(values(&facts, "src/l0.ts"), [Value::Unknown]);
+}
+
+#[test]
+fn works_out_a_symbol_two_reads_meet_on_as_each_read_alone_would() {
+    let facts = read_scripts(
+        "built-in-diamond",
+        &[
+            (
+                "src/d0.ts",
+                "import { D1 } from './d1';\nexport const call = () => post(`${D1}/${D1}`);\n",
+            ),
+            (
+                "src/d1.ts",
+                "import { D2 } from './d2';\nexport const D1 = `${D2}/${D2}`;\n",
+            ),
+            (
+                "src/d2.ts",
+                "import { D3 } from './d3';\nexport const D2 = `${D3}-${D3}`;\n",
+            ),
+            ("src/d3.ts", "export const D3 = 'x';\n"),
+        ],
+    );
+
+    // The same values before the cache and after it (spec HANG-2).
+    assert_eq!(
+        values(&facts, "src/d0.ts"),
+        [Value::Constant("x-x/x-x/x-x/x-x".to_owned())]
+    );
+    assert_eq!(values(&facts, "src/d1.ts"), [Value::Constant("x-x/x-x".to_owned())]);
+}
+
+#[test]
+fn keeps_a_conditional_a_second_read_meets_known_only_at_run_time_in_a_template() {
+    let facts = read_scripts(
+        "built-in-conditional-diamond",
+        &[
+            ("src/x.ts", "export const X = '/x';\n"),
+            (
+                "src/c.ts",
+                "import { X } from './x';\nexport const C = Math.random() > 0.5 ? `${X}` : `${X}`;\n",
+            ),
+            (
+                "src/use.ts",
+                "import { C } from './c';\nexport const both = () => [post(`${C}${C}/y`), post(C)];\n",
+            ),
+        ],
+    );
+
+    // Both branches give `/x`, so only the conditional makes a part that reads it a hole, the second time
+    // as the first; a read that is the whole string gives its one value (spec HANG-3).
+    assert_eq!(
+        values(&facts, "src/use.ts"),
+        [
+            Value::Template(vec![Piece::Hole, Piece::Hole, Piece::Literal("/y".to_owned())]),
+            Value::Constant("/x".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn cuts_a_circle_of_imports_off_by_how_deep_each_read_reaches_it() {
+    let facts = read_scripts(
+        "built-in-depth-circle",
+        &[
+            ("src/a.ts", "import { B } from './b';\nexport const A = `a${B}`;\n"),
+            ("src/b.ts", "import { A } from './a';\nexport const B = `b${A}`;\n"),
+            (
+                "src/c.ts",
+                "import { A } from './a';\nexport const ca = () => post(A);\n",
+            ),
+            (
+                "src/d.ts",
+                "import { D } from './e';\nexport const da = () => post(D);\n",
+            ),
+            ("src/e.ts", "import { A } from './a';\nexport const D = `e${A}`;\n"),
+        ],
+    );
+    let cut = |text: &str| vec![Value::Template(vec![Piece::Literal(text.to_owned()), Piece::Hole])];
+
+    // `c.ts` reaches `A` one import deep and `d.ts` two, so each is cut off at its own place (spec HANG-3a).
+    assert_eq!(values(&facts, "src/a.ts"), cut("ababababababababababababababababa"));
+    assert_eq!(values(&facts, "src/b.ts"), cut("babababababababababababababababab"));
+    assert_eq!(values(&facts, "src/c.ts"), cut("abababababababababababababababab"));
+    assert_eq!(values(&facts, "src/d.ts"), cut("eabababababababababababababababa"));
+    assert_eq!(values(&facts, "src/e.ts"), cut("eabababababababababababababababab"));
+}
