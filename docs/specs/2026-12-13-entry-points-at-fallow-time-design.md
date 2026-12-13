@@ -165,7 +165,11 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   base (`Notice::skipped`), `vue-block-not-read` and `mdx-line-not-read`; and for stylesheets and style
   blocks, `duplication-block-not-read`. A `file-gone` for an HTML page stays, since pages are still
   read. `audit` keeps reporting them (owner). The notices of the stages it still runs
-  stay, word for word. This is the one change to its output apart from WT-9's.
+  stay, word for word. Beside the changes every command shares (WT-8, WT-9, WT-11), this is the one
+  change to its output.
+- **CUT-5** A fixture holds a tracked script that does not parse beside an HTML page with a `<script
+  src>`: `entry-points` lists the page's entries and does not stop, while `graph` and `audit` still
+  stop on the script. It shows CUT-1's "reads only" where it matters: the cut does not parse.
 - **CUT-4** The cut is a third way of reading beside the two that exist (`Mode::Checkout` and
   `Mode::Store` in `src/scripts.rs`, both driven by `reading::read_as`), so the order of the stages
   stays written in one place (session's call).
@@ -191,12 +195,21 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   entered: an ignored folder, `.git`, and a folder that holds a `.git` of its own, which is recorded
   as a nested repository. A tracked file is never also listed as untracked, whatever the rules say of
   it. A symbolic link found by the walk is recorded as one and not followed (LIST-3).
-- **WT-3a** The walk is gix's (`gix::dirwalk`), which applies those rules as git does by
-  construction (session's call, from the spec review: fidelity to git is the anti-goal, and gix's
-  walk is inside the bar in the spike, 79 ms to 93 ms on yakshaver on Windows against fallow's warm
-  0.44 s). A parallel walk with the `ignore` crate, given the same rules alone, is the reserve, taken
+- **WT-3a** The walk is gix's (`gix::dirwalk`) (session's call, from the spec review: fidelity to git
+  is the anti-goal, and gix's walk is inside the bar in the spike, 79 ms to 93 ms on yakshaver on
+  Windows against fallow's warm 0.44 s). That gix gives git's answer is an assumption, not a given:
+  gix is written to match git and aims to, and the spike found its list path-for-path equal to
+  git's on two checkouts, but nothing proves it in every corner. SAME-1 to SAME-3 are what hold it,
+  and a corner they find different is fixed, or else read through git by a WT-8 reason added for it. A parallel walk with the `ignore` crate, given the same rules alone, is the reserve, taken
   only when BAR-1's timing misses, the stage timings (`YAK_ANALYZER_TIMINGS=1`, `files` stage) show
-  the walk is where the miss is, and SAME-1 to SAME-3 pass with it.
+  the walk is where the miss is, and SAME-1 to SAME-3 pass with it. If it is taken, WT-5's ignore
+  answers move to the same crate's matcher with the same rules, so the list and the answers still come
+  from one source.
+- **WT-3b** A folder the walk cannot open, and a tracked file whose presence cannot be checked for a
+  reason other than its absence, are handled as git handles them: git warns and goes on, a folder it
+  cannot open being left out and such a tracked file kept as present. The in-process reader does the
+  same, and adds one notice of the kind `paths-not-read`, naming how many and the first (session's
+  call: it keeps what `git-warning` told a person, WT-9).
 - **WT-4** The in-process reader keeps RUN-6a's pinned settings: letter case counts in every ignore
   pattern (`core.ignorecase` false), no file-system monitor and no untracked cache are used, and the
   variables of the `REPOSITORY_VARIABLES` list in `src/git.rs` (`GIT_DIR`, `GIT_INDEX_FILE`,
@@ -222,7 +235,7 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   (`src/tree.rs`, `Tree::above`, which asks the working tree's rules). The list and every later stage
   answer from one set of rules, so they never disagree (session's call).
 - **WT-6** What git says of a path above the root (reading spec LIST-4, CFG-3; `git::above` and
-  `git::prefix`) is answered in-process: the root's place in the work tree from the repository's
+  `git::prefix` as the working tree's reading calls them) is answered in-process: the root's place in the work tree from the repository's
   layout, a file from the index or the disk, and ignored from WT-5.
 - **WT-7** The root-spelling check (reading spec LIST-11) asks the index, not git, for the tracked
   paths under the root's place compared without letter case, and stops the run with today's line
@@ -238,12 +251,17 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   them; an index that fails its checksum or does not parse; and a
   repository whose format the reader does not support: a `core.repositoryformatversion` above 1, or
   an `extensions.*` setting gix refuses, a SHA-256 repository (`extensions.objectFormat=sha256`)
-  among them where gix's pinned version does not read one. The choice is made once, before
-  anything is listed: at the start of a command's run, or, in the MCP server, at the start of each
-  tool call by the checkout check (WHERE-1), which hands it to that call's reading. Every question
-  of that run or call about the working tree (the listing, the ignore answers, the paths above the
-  root, the root's spelling, the checkout check) then goes the one way chosen, so none mixes the
-  two. Where git then stops the run
+  among them where gix's pinned version does not read one; an `includeIf` condition gix cannot
+  evaluate as git would; and a trust gix grants differently from git (gix's reduced trust for a
+  repository owned by another user is taken as git's refusal, unless `safe.directory` lists it).
+  References are never read by the working tree's reading, so their format (reftable or files)
+  decides nothing. The choice is made once for each repository, before anything in it is listed:
+  for a command, at the start of its run; in the MCP server, by the checkout check of each tool call
+  (WHERE-1) for the server's repository, and handed to that call's reading when it reads a root in
+  the same repository; for a repository read any other way (a sibling checkout's own repository, each
+  project of the yak-graph store, `src/readers/run.rs`), when its reading starts. Every question
+  about that repository's working tree (the listing, the ignore answers, the paths above the root,
+  the root's spelling, the checkout check) then goes the one way chosen, so none mixes the two. Where git then stops the run
   (no work tree, a refused repository), its stop is the one printed, as today. The environment
   variable `YAK_ANALYZER_READ_THROUGH_GIT=1` makes every run fall back, with the same notice naming
   the variable as the reason (session's call: an escape hatch for a person who meets a difference,
@@ -252,8 +270,9 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   given by a run that falls back (WT-8). Apart from it and `read-through-git`, every command's output
   on a repository the reader reads is the same as today's.
 - **WT-10** Reading a commit stays on git: `files::stored`, the batch that hands out a base's files,
-  renames, `git::commit`, `git::default_base`, `git::partial`, and the yak-graph store's
-  `git::state` (owner).
+  renames, `git::commit`, `git::default_base`, `git::partial`, the root's place a base's tree takes
+  from `git::prefix` (`Tree::base`), and the yak-graph store's `git::state` (owner). A base's
+  questions about ignored paths, which ask the working tree's rules, follow WT-5.
 - **WT-11** A run that reads only the working tree, in-process, starts no git, so it no longer stops
   when git is missing or older than 2.15; it still stops so wherever it starts git (a commit, the
   fallback), with today's line. This narrows the reading spec's DEP-2 to those runs, and the README's
@@ -287,7 +306,11 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   submodule; a tracked and an untracked symbolic link, and a tracked link checked out as an ordinary
   file; a tracked file deleted from disk; a sparse checkout that leaves files out; a root that is a
   sub-folder with ignore rules above it; a `.ignore` file, which must have no effect; and a path
-  above the root asked about as LIST-4 asks.
+  above the root asked about as LIST-4 asks; an unmerged entry (a merge left in conflict, stages 1 to
+  3 of one path); an intent-to-add entry (`git add -N`); a name that is not valid UTF-8 (on Linux,
+  where a test can make one); a name in decomposed Unicode on macOS, with `core.precomposeUnicode`
+  on and off; a folder holding a `.git` file that names no repository; an `includeIf "gitdir:"`
+  section that sets `core.excludesFile`; and a folder the walk cannot open (on Linux and macOS).
 - **SAME-3** For each fixture of SAME-1 and SAME-2, the listing is compared in full, not only by
   path: the files with whether each is tracked, the nested repositories and submodules, the links
   and the notices. They are everything git's records (mode, letter, a nested repository's trailing
@@ -308,7 +331,9 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   holds no git, on a repository the in-process reader reads: each succeeds with the same output as
   with git on the `PATH`, which shows no git is started in the reading or the checkout check (WT-11,
   WHERE-1). The same run with `YAK_ANALYZER_READ_THROUGH_GIT=1` stops with today's line for a git
-  that cannot be started.
+  that cannot be started. On Windows, gix can find git's installation without the `PATH`, so there
+  SAME-6 is not proof: a test of the reader's own also checks that the gix options it opens each
+  repository with turn off every way gix has of starting git (DEP-1), on every target.
 
 ### Meeting the bar
 
@@ -396,13 +421,15 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   read as today, at today's speed.
 - **The ignore answer and the list from two sources.** Today the list comes from `git ls-files` and
   the ignore answers from `git check-ignore`; after this work both come from one set of rules (WT-5),
-  and a fallback moves both to git together (WT-8).
+  the reserve walk keeps them together (WT-3a), and a fallback moves both to git together (WT-8).
 - **A system configuration file away from `/etc/gitconfig` is not read** (WT-4): a
   `core.excludesFile` set only in git for Windows' or Homebrew's system file would be missed, and the
-  list would differ. Neither sets one there; a person who sets one meets it, and the escape hatch (WT-8) reads through git. Handled
+  list would differ; and a `safe.directory` set only there would not be seen, so a repository it
+  trusts falls back (WT-8) on each run, read correctly but at git's speed. Neither sets one there by
+  default; a person who sets one meets it, and the escape hatch (WT-8) reads through git. Handled
   as a known limit, written in the README beside the escape hatch.
 - **A dependency's weight.** gix is large, and some of its features reach the network. Handled by
-  DEP-1: exact pins, only the features needed, no network crate, and the plan weighing an own reader.
+  DEP-1: exact pins, only the features needed, no network crate, and the plan listing their cost.
 - **The bar is near run-to-run noise.** 10% of 0.12 s is 12 ms. Handled by PACE-2's medians and
   PACE-3's retime of a near pair (BAR-2), and by BAR-3: a miss goes to the owner, not into a cache
   by itself.
