@@ -29,7 +29,7 @@ use crate::stop::Stop;
 pub const READ_THROUGH_GIT: &str = "YAK_ANALYZER_READ_THROUGH_GIT";
 
 /// The kind of the notice for a working tree read through git (spec WT-8).
-const THROUGH_GIT: &str = "read-through-git";
+pub const THROUGH_GIT: &str = "read-through-git";
 
 /// The kind of the notice for the folders and files the reader could not open (spec WT-3b).
 const NOT_READ: &str = "paths-not-read";
@@ -734,7 +734,8 @@ fn from_top(prefix: &str, path: &str) -> Option<String> {
     Some(segments.join("/"))
 }
 
-/// Adds the notice of a working tree read through git, unless the run has it already (spec WT-8).
+/// Adds the notice of a working tree read through git, unless the run has one already, for whatever reason
+/// (spec WT-8, WHERE-1).
 fn through_git(reason: &str, notices: &mut Vec<Notice>) {
     let notice = Notice::new(
         THROUGH_GIT,
@@ -742,7 +743,7 @@ fn through_git(reason: &str, notices: &mut Vec<Notice>) {
         format!("The working tree is read through git, since {reason}."),
     );
 
-    if !notices.contains(&notice) {
+    if !notices.iter().any(|held| held.kind() == THROUGH_GIT) {
         notices.push(notice);
     }
 }

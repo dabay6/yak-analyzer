@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{as_git, opened, place, repository};
+use super::{THROUGH_GIT, as_git, opened, place, repository, through_git};
 
 /// A folder of the test's own under the system's temporary folder, removed when the test ends.
 struct Folder(PathBuf);
@@ -120,4 +120,20 @@ fn a_real_path_is_printed_as_git_prints_it() {
     );
     // Elsewhere the path is left as it is.
     assert_eq!(as_git("/work/repo", "/work/repo", false), "/work/repo");
+}
+
+#[test]
+fn a_run_holds_one_notice_of_a_reading_through_git_whatever_the_reasons() {
+    let mut notices = Vec::new();
+
+    through_git("the server's checkout is not trusted", &mut notices);
+    through_git("the sibling's index has a link extension", &mut notices);
+    through_git("the server's checkout is not trusted", &mut notices);
+
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].kind(), THROUGH_GIT);
+    assert_eq!(
+        notices[0].sentence(),
+        "The working tree is read through git, since the server's checkout is not trusted."
+    );
 }

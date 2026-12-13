@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::notice::Notice;
 use crate::reading::{self, Start};
 use crate::stop::Stop;
-use crate::work_tree::Checkout;
+use crate::work_tree::{Checkout, THROUGH_GIT};
 
 /// The kind of the notice for a checkout read with the server's own declarations (spec CHK-3).
 const NO_HAND_OFF_FOR_CHECKOUT: &str = "no-hand-off-for-checkout";
@@ -81,6 +81,15 @@ pub fn asked(hand_off: Option<&Path>, checkout: Option<&str>) -> Result<Asked, S
 
     if let Some(file) = sibling(handed.siblings.as_deref(), &wanted, &tops)? {
         let mut start = reading::start(Some(&file))?;
+
+        // The server's own check that fell back to git is the call's too, and its notice comes first, so a
+        // later fallback adds no second one (spec WHERE-1).
+        if !start.notices.iter().any(|notice| notice.kind() == THROUGH_GIT) {
+            start
+                .notices
+                .extend(own.notices.into_iter().filter(|notice| notice.kind() == THROUGH_GIT));
+        }
+
         let found = Checkout::of(&start.root, &mut start.notices)?.prefix;
 
         return Ok(Asked {
