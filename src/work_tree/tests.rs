@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{opened, place, repository};
+use super::{as_git, opened, place, repository};
 
 /// A folder of the test's own under the system's temporary folder, removed when the test ends.
 struct Folder(PathBuf);
@@ -91,4 +91,24 @@ fn an_extension_the_reader_does_not_read_and_reftable_are_left_to_git() {
         Some("the repository keeps its references in reftable".to_owned())
     );
     assert!(repository(&known.0).is_ok());
+}
+
+#[test]
+fn a_real_path_is_printed_as_git_prints_it() {
+    // A local path loses the `\\?\` the system adds, and its backslashes.
+    assert_eq!(as_git(r"\\?\C:\work\repo", r"C:\work\repo", true), "C:/work/repo");
+    // A network share is printed as git prints one, not as a relative `UNC/...`.
+    assert_eq!(
+        as_git(r"\\?\UNC\server\share\repo", r"\\server\share\repo", true),
+        "//server/share/repo"
+    );
+    assert_eq!(
+        as_git(r"\\?\UNC\server\share\repo", r"\\?\UNC\server\share\repo", true),
+        "//server/share/repo"
+    );
+    // A drive letter mapped to a share keeps its letter, as git does.
+    assert_eq!(as_git(r"\\?\UNC\server\share\repo", r"Z:\repo", true), "Z:/repo");
+    assert_eq!(as_git(r"\\?\UNC\server\share\repo", r"\\?\Z:\repo", true), "Z:/repo");
+    // Elsewhere the path is left as it is.
+    assert_eq!(as_git("/work/repo", "/work/repo", false), "/work/repo");
 }

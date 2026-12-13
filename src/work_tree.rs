@@ -673,14 +673,26 @@ fn worktrees(repo: &gix::Repository) -> Vec<String> {
 /// the system adds.
 fn shown(path: &Path) -> String {
     let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let text = real.to_string_lossy();
-    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
 
-    if cfg!(windows) {
-        text.replace('\\', "/")
-    } else {
-        text.to_owned()
+    as_git(&real.to_string_lossy(), &path.to_string_lossy(), cfg!(windows))
+}
+
+/// A real path's text as git prints it, given the path it was made from. On Windows the `\\?\` the system adds
+/// goes, a network share's `\\?\UNC\server\share` becomes `//server/share`, a drive letter mapped to a share keeps
+/// its letter as git does, and backslashes become slashes.
+fn as_git(real: &str, given: &str, windows: bool) -> String {
+    if !windows {
+        return real.strip_prefix(r"\\?\").unwrap_or(real).to_owned();
     }
+
+    let given = given.strip_prefix(r"\\?\").unwrap_or(given);
+    let text = match real.strip_prefix(r"\\?\UNC\") {
+        Some(share) if [r"\\", "//", r"UNC\"].iter().any(|start| given.starts_with(start)) => format!("//{share}"),
+        Some(_) => given.to_owned(),
+        None => real.strip_prefix(r"\\?\").unwrap_or(real).to_owned(),
+    };
+
+    text.replace('\\', "/")
 }
 
 /// A path from the root as a path from the top of the work tree, with `.` and `..` worked out, or none where it
