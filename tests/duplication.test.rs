@@ -1089,3 +1089,46 @@ export function two() {
     assert_eq!(found(json!(["strings"])), [vec![(2, 4), (7, 9)]]);
     assert_eq!(found(json!(["names"])), Vec::<Vec<(u64, u64)>>::new());
 }
+
+#[test]
+fn the_path_and_lines_narrow_the_groups_to_those_with_a_copy_there() {
+    let project = Project::new("duplication-narrowed");
+
+    project
+        .write("src/a.ts", BODIES)
+        .write("src/other.ts", "export const other = 1;\n")
+        .commit();
+
+    let hand_off = declaring(&project, &json!({ "duplicationMinimum": 20 }), &json!({}));
+    let narrowed = |options: &[&str]| {
+        let mut all = vec!["--hand-off", hand_off.as_str()];
+
+        all.extend_from_slice(options);
+        groups(&duplication(&project, &all)).len()
+    };
+
+    // MCP server spec CLI-2, TOOL-3.
+    assert_eq!(narrowed(&[]), 1);
+    assert_eq!(narrowed(&["--path", "src"]), 1);
+    assert_eq!(narrowed(&["--path", "src/other.ts"]), 0);
+    assert_eq!(
+        narrowed(&["--path", "src/a.ts", "--start-line", "6", "--end-line", "9"]),
+        1
+    );
+    assert_eq!(narrowed(&["--path", "src/a.ts", "--start-line", "16"]), 0);
+    assert_eq!(narrowed(&["--path", "src/a.ts", "--end-line", "1"]), 0);
+
+    // A range of lines with no file, or in a folder, stops the run (MCP server spec CLI-3).
+    for (options, said) in [
+        (&["--start-line", "3"][..], "needs the file"),
+        (&["--path", "src", "--end-line", "3"][..], "is a folder"),
+    ] {
+        let output = project.start("duplication", |binary| {
+            binary.args(["--hand-off", &hand_off]).args(options);
+        });
+        let error = String::from_utf8_lossy(&output.stderr);
+
+        assert_eq!(output.status.code(), Some(1), "{error}");
+        assert!(error.contains(said), "{error}");
+    }
+}

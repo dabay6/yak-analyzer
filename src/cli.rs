@@ -1,8 +1,10 @@
 //! The command line: what the binary was asked to do (spec RUN-1, RUN-2; dead-code spec CMD-1, CMD-2;
-//! yak-graph spec CMD-1, CMD-2).
+//! yak-graph spec CMD-1, CMD-2; MCP server spec SRV-1, CLI-1 to CLI-3).
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+
+use crate::narrow::Narrow;
 
 /// The option that prints the version. yak runs it after an install to read the installed version.
 const VERSION_OPTION: &str = "--version";
@@ -40,7 +42,8 @@ const IMPACT_COMMAND: &str = "impact";
 /// The option of `impact` that names the project, by its id.
 const PROJECT_OPTION: &str = "--project";
 
-/// The option of `impact` that names the file, by its path from the project's root.
+/// The option of `impact` that names the file, by its path from the project's root, and of `audit` and
+/// the commands that list, which narrows what they print to a file or folder (MCP server spec CLI-2).
 const PATH_OPTION: &str = "--path";
 
 /// The option of `impact` that names a symbol the file declares.
@@ -56,10 +59,28 @@ const DIRECT_OPTION: &str = "--direct";
 /// The command that reads a store and prints its link ends and links (yak-graph spec CMD-2).
 const LINKS_COMMAND: &str = "links";
 
+/// The command that reads a project and prints its entry points (MCP server spec CLI-1).
+const ENTRY_POINTS_COMMAND: &str = "entry-points";
+
+/// The command that starts the MCP server (MCP server spec SRV-1).
+const SERVE_COMMAND: &str = "serve";
+
+/// The option of `audit` that names the rule whose findings it prints (MCP server spec CLI-2).
+const RULE_OPTION: &str = "--rule";
+
+/// The option of `duplication` that names the first line of a range in the file `--path` names (MCP
+/// server spec CLI-2).
+const START_LINE_OPTION: &str = "--start-line";
+
+/// The option of `duplication` that names the last line of that range.
+const END_LINE_OPTION: &str = "--end-line";
+
 /// What the binary accepts, for the line that refuses anything else.
 const ACCEPTED: &str = "--version, interface, graph [--hand-off <file>], audit [--hand-off <file>] \
-                        [--base <commit>], complexity [--hand-off <file>] [--all], duplication \
-                        [--hand-off <file>] [--all], impact --hand-off <file> --project <id> \
+                        [--base <commit>] [--path <path>] [--rule <rule>], complexity [--hand-off <file>] \
+                        [--all] [--path <path>], duplication [--hand-off <file>] [--all] [--path <path>] \
+                        [--start-line <line>] [--end-line <line>], entry-points [--hand-off <file>] \
+                        [--path <path>], serve [--hand-off <file>], impact --hand-off <file> --project <id> \
                         --path <path> [--symbol <name>] [--json] [--direct], and links --hand-off <file>";
 
 /// One thing the binary can be asked to do.
@@ -71,18 +92,35 @@ pub enum Command {
     Interface,
     /// Read the project and print what was read, with a hand-off file or without one.
     Graph { hand_off: Option<PathBuf> },
-    /// Read the project and print a report of what was found, with a hand-off file or without one, and
-    /// compared with a base commit or with none.
+    /// Read the project and print a report of what was found, with a hand-off file or without one,
+    /// compared with a base commit or with none, and narrowed to a file or folder and a rule (MCP server
+    /// spec CLI-2).
     Audit {
         hand_off: Option<PathBuf>,
         base: Option<String>,
+        narrow: Narrow,
     },
     /// Read the project and print each function's complexity, with a hand-off file or without one: the
-    /// functions over a limit, or with `all` every function (complexity spec SOLO-1).
-    Complexity { hand_off: Option<PathBuf>, all: bool },
+    /// functions over a limit, or with `all` every function, in a file or folder (complexity spec
+    /// SOLO-1; MCP server spec CLI-2).
+    Complexity {
+        hand_off: Option<PathBuf>,
+        all: bool,
+        narrow: Narrow,
+    },
     /// Read the project and print its groups of copies, with a hand-off file or without one: those a
-    /// person has not accepted, or with `all` every group (duplication spec SHOW-1).
-    Duplication { hand_off: Option<PathBuf>, all: bool },
+    /// person has not accepted, or with `all` every group, with a copy in a file or folder, or in a range
+    /// of a file's lines (duplication spec SHOW-1; MCP server spec CLI-2).
+    Duplication {
+        hand_off: Option<PathBuf>,
+        all: bool,
+        narrow: Narrow,
+    },
+    /// Read the project and print its entry points, with a hand-off file or without one, in a file or
+    /// folder (MCP server spec CLI-1).
+    EntryPoints { hand_off: Option<PathBuf>, narrow: Narrow },
+    /// Start the MCP server, with a hand-off file or without one (MCP server spec SRV-1).
+    Serve { hand_off: Option<PathBuf> },
     /// Read the store a hand-off file describes and print what changing a project's file, or a symbol
     /// in it, affects: as text, or with `json` as one JSON document; with `direct`, only every direct use
     /// (yak-graph spec CMD-1; impact closeness spec DIRECT-1).
@@ -111,8 +149,28 @@ pub fn parse(args: &[OsString]) -> Result<Command, String> {
             hand_off: Some(PathBuf::from(&args[2])),
         }),
         [AUDIT_COMMAND, ..] => audit(args),
-        [COMPLEXITY_COMMAND, ..] => listing(args).map(|(hand_off, all)| Command::Complexity { hand_off, all }),
-        [DUPLICATION_COMMAND, ..] => listing(args).map(|(hand_off, all)| Command::Duplication { hand_off, all }),
+        [COMPLEXITY_COMMAND, ..] => listing(args, &[ALL_OPTION, PATH_OPTION]).map(|listed| Command::Complexity {
+            hand_off: listed.hand_off,
+            all: listed.all,
+            narrow: listed.narrow,
+        }),
+        [DUPLICATION_COMMAND, ..] => {
+            listing(args, &[ALL_OPTION, PATH_OPTION, START_LINE_OPTION, END_LINE_OPTION]).map(|listed| {
+                Command::Duplication {
+                    hand_off: listed.hand_off,
+                    all: listed.all,
+                    narrow: listed.narrow,
+                }
+            })
+        }
+        [ENTRY_POINTS_COMMAND, ..] => listing(args, &[PATH_OPTION]).map(|listed| Command::EntryPoints {
+            hand_off: listed.hand_off,
+            narrow: listed.narrow,
+        }),
+        [SERVE_COMMAND] => Ok(Command::Serve { hand_off: None }),
+        [SERVE_COMMAND, HAND_OFF_OPTION, _] => Ok(Command::Serve {
+            hand_off: Some(PathBuf::from(&args[2])),
+        }),
         [IMPACT_COMMAND, ..] => impact(args),
         [LINKS_COMMAND, HAND_OFF_OPTION, _] => Ok(Command::Links {
             hand_off: PathBuf::from(&args[2]),
@@ -122,11 +180,12 @@ pub fn parse(args: &[OsString]) -> Result<Command, String> {
     }
 }
 
-/// `audit` and its options, each at most once, in either order. A base that begins with `-`, or holds
-/// a control character, is refused before git sees it (dead-code spec CMD-2).
+/// `audit` and its options, each at most once, in any order. A base that begins with `-`, or holds a
+/// control character, is refused before git sees it (dead-code spec CMD-2).
 fn audit(args: &[OsString]) -> Result<Command, String> {
     let mut hand_off = None;
     let mut base = None;
+    let mut narrow = Narrow::default();
 
     for pair in args[1..].chunks(2) {
         let [option, value] = pair else {
@@ -138,44 +197,89 @@ fn audit(args: &[OsString]) -> Result<Command, String> {
             Some(BASE_OPTION) if base.is_none() => {
                 let named = value.to_string_lossy();
 
-                if named.is_empty() || named.starts_with('-') || named.chars().any(char::is_control) {
-                    return Err(format!(
-                        "the base `{named}` cannot be a commit's name: it is empty, begins with `-` or holds a \
-                         control character, which git would not read as a name; name the commit another way"
-                    ));
-                }
-
+                refuse_base(&named)?;
                 base = Some(named.into_owned());
             }
+            Some(PATH_OPTION) if narrow.path.is_none() => narrow.path = Some(text(value, args)?),
+            Some(RULE_OPTION) if narrow.rule.is_none() => narrow.rule = Some(text(value, args)?),
             _ => return Err(refused(args)),
         }
     }
 
-    Ok(Command::Audit { hand_off, base })
+    Ok(Command::Audit { hand_off, base, narrow })
 }
 
-/// The options of `complexity` and of `duplication`, each at most once, in either order: the hand-off
-/// file, and whether to list everything (complexity spec SOLO-1; duplication spec SHOW-1).
-fn listing(args: &[OsString]) -> Result<(Option<PathBuf>, bool), String> {
-    let mut hand_off = None;
-    let mut all = false;
+/// Refuses a base that git would not read as a commit's name: an empty one, one that begins with `-`,
+/// which git would read as an option, and one that holds a control character (dead-code spec CMD-2; MCP
+/// server spec TOOL-1).
+pub fn refuse_base(named: &str) -> Result<(), String> {
+    if named.is_empty() || named.starts_with('-') || named.chars().any(char::is_control) {
+        return Err(format!(
+            "the base `{named}` cannot be a commit's name: it is empty, begins with `-` or holds a control \
+             character, which git would not read as a name; name the commit another way"
+        ));
+    }
+
+    Ok(())
+}
+
+/// What a command that lists takes: its hand-off file, whether to list everything, and what narrows
+/// the list.
+struct Listed {
+    /// The hand-off file, where one was given.
+    hand_off: Option<PathBuf>,
+    /// Whether everything is listed.
+    all: bool,
+    /// What narrows the list.
+    narrow: Narrow,
+}
+
+/// The options of a command that lists, each at most once, in any order: the hand-off file, and of the
+/// others those the command takes (complexity spec SOLO-1; duplication spec SHOW-1; MCP server spec
+/// CLI-1, CLI-2).
+fn listing(args: &[OsString], takes: &[&str]) -> Result<Listed, String> {
+    let mut listed = Listed {
+        hand_off: None,
+        all: false,
+        narrow: Narrow::default(),
+    };
     let mut words = args[1..].iter();
 
     while let Some(option) = words.next() {
-        match option.to_str() {
-            Some(HAND_OFF_OPTION) if hand_off.is_none() => {
-                let Some(value) = words.next() else {
-                    return Err(refused(args));
-                };
+        let option = option
+            .to_str()
+            .filter(|option| *option == HAND_OFF_OPTION || takes.contains(option));
 
-                hand_off = Some(PathBuf::from(value));
+        if option == Some(ALL_OPTION) && !listed.all {
+            listed.all = true;
+            continue;
+        }
+
+        let value = words.next().ok_or_else(|| refused(args))?;
+
+        match option {
+            Some(HAND_OFF_OPTION) if listed.hand_off.is_none() => listed.hand_off = Some(PathBuf::from(value)),
+            Some(PATH_OPTION) if listed.narrow.path.is_none() => listed.narrow.path = Some(text(value, args)?),
+            Some(START_LINE_OPTION) if listed.narrow.start_line.is_none() => {
+                listed.narrow.start_line = Some(line(value, args)?);
             }
-            Some(ALL_OPTION) if !all => all = true,
+            Some(END_LINE_OPTION) if listed.narrow.end_line.is_none() => {
+                listed.narrow.end_line = Some(line(value, args)?);
+            }
             _ => return Err(refused(args)),
         }
     }
 
-    Ok((hand_off, all))
+    Ok(listed)
+}
+
+/// An option's value as a line number, counted from one, or the refusal of the command line.
+fn line(value: &OsString, args: &[OsString]) -> Result<usize, String> {
+    value
+        .to_str()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|line| *line >= 1)
+        .ok_or_else(|| refused(args))
 }
 
 /// `impact` and its options, each at most once, in any order: the hand-off file, the project and the

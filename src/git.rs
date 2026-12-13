@@ -6,7 +6,7 @@
 //! point git at another repository.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
 use std::thread::{self, JoinHandle};
 
@@ -176,6 +176,45 @@ pub fn commit(root: &Path, name: &str) -> Result<String, Stop> {
              and run again"
         )))
     }
+}
+
+/// The top folder of the work tree that holds the root, as git prints it (MCP server spec CHK-1).
+pub fn top(root: &Path) -> Result<PathBuf, Stop> {
+    let answer = read(root, &["rev-parse", "--show-toplevel"])?;
+
+    Ok(PathBuf::from(String::from_utf8_lossy(&answer.output).trim()))
+}
+
+/// The top folder of each of the repository's checkouts, as `git worktree list` prints them, the main
+/// checkout first (MCP server spec CHK-2).
+pub fn worktrees(root: &Path) -> Result<Vec<String>, Stop> {
+    let answer = read(root, &["worktree", "list", "--porcelain"])?;
+
+    // Each checkout is a run of lines ended by an empty one; the first of each run names its folder.
+    // `-z`, which would keep a folder's line break, is newer than the oldest git the analyzer works with.
+    Ok(String::from_utf8_lossy(&answer.output)
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// The merge base of `HEAD` with the remote's default branch, `origin/HEAD`, or nothing when the
+/// repository has no `origin/HEAD` (design spec MCP-1a; MCP server spec TOOL-1).
+pub fn default_base(root: &Path) -> Result<Option<String>, Stop> {
+    let named = output(
+        root,
+        &["rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD"],
+        None,
+    )?;
+
+    if !named.status.success() {
+        return Ok(None);
+    }
+
+    let answer = read(root, &["merge-base", "HEAD", "refs/remotes/origin/HEAD"])?;
+
+    Ok(Some(String::from_utf8_lossy(&answer.output).trim().to_owned()))
 }
 
 /// Whether the root's repository is a partial clone: its settings name a promisor remote (dead-code

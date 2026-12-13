@@ -204,6 +204,8 @@ fn listed(project: &Project, store: &Store) -> Result<Listed, String> {
         folders: project.folders.clone(),
         truncated: project.truncated,
         stacks: project.stacks.clone(),
+        siblings: None,
+        base: None,
     };
     let marks = marks::apply(&all.files, Some(&handed), &mut notices).map_err(|stop| stop.text().to_owned())?;
     let mut taken: Vec<Listing> = store.readers.iter().map(|_| Listing::default()).collect();
