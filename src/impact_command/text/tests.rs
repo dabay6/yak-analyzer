@@ -1,7 +1,7 @@
 //! An answer as text: its places grouped by project and file, each chain a step a line, what was read,
 //! that nothing else depends on a place only when nothing was missed, the count of every affected place
 //! and the way to every direct use (yak-graph spec CMD-1, IMP-5; impact closeness spec TOTAL-1, TOTAL-2,
-//! DIRECT-4, LATER-2, PROOF-3, PROOF-6, PROOF-7).
+//! DIRECT-4, PROOF-3, PROOF-6; re-export spec OUT-1, OUT-2, PROOF-3).
 
 use super::{how, printed};
 use crate::facts::Note;
@@ -105,7 +105,7 @@ fn counts_every_affected_place_and_names_direct_only_when_the_cut_left_a_direct_
 }
 
 #[test]
-fn the_direct_uses_are_counted_say_what_they_leave_out_and_never_point_to_direct() {
+fn the_direct_uses_are_counted_leave_nothing_out_and_never_point_to_direct() {
     let answer = answer(true, true);
     let checkout = checkout(Some("abc123"), false);
     let question = Question {
@@ -117,18 +117,13 @@ fn the_direct_uses_are_counted_say_what_they_leave_out_and_never_point_to_direct
         ..report(&answer, vec![seen(&checkout)], Unmatched::default())
     });
 
-    assert!(
-        text.contains(
-            "\nDirect uses: 1\n  Re-export statements (`export ... from`, `export * from`, an import exported again) \
-             are not listed; an edit such as a rename may need them too.\n"
-        ),
-        "{text}"
-    );
+    assert!(text.contains("\nDirect uses: 1\n  acme/api\n"), "{text}");
+    assert!(!text.contains("Re-export statements"), "{text}");
     assert!(!text.contains("`--direct` lists"), "{text}");
 }
 
 #[test]
-fn never_says_nothing_else_depends_on_a_place_for_the_direct_uses() {
+fn says_nothing_else_depends_on_a_place_for_the_direct_uses_when_nothing_was_missed() {
     let answer = answer(false, false);
     let checkout = checkout(Some("abc123"), false);
     let question = Question {
@@ -140,7 +135,10 @@ fn never_says_nothing_else_depends_on_a_place_for_the_direct_uses() {
         ..report(&answer, vec![seen(&checkout)], Unmatched::default())
     });
 
-    assert!(!text.contains("Nothing else depends on it."), "{text}");
+    assert!(
+        text.contains("\nDirect uses: 0\n  Nothing else depends on it.\n"),
+        "{text}"
+    );
 }
 
 #[test]

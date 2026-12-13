@@ -299,6 +299,14 @@ fn looked(text: &str, block: &Block, read: &mut Read, skipped: &mut Vec<Skipped>
 fn moved(import: Import, above: usize) -> Import {
     Import {
         line: import.line + above,
+        names: import
+            .names
+            .into_iter()
+            .map(|name| Name {
+                lines: name.lines.into_iter().map(|line| line + above).collect(),
+                ..name
+            })
+            .collect(),
         uses: import
             .uses
             .into_iter()

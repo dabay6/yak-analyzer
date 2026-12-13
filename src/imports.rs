@@ -85,6 +85,9 @@ pub struct Name {
     /// The names the importing file offers it under again, each of which passes a use on to the target
     /// (spec USE-2, USE-2a).
     pub exported: Vec<String>,
+    /// The line each name of `exported` is written on in its `export` statement, in the same order,
+    /// counted from one (re-export spec REX-2a).
+    pub lines: Vec<usize>,
 }
 
 /// One use an import makes of its target (spec USE-2).
@@ -542,8 +545,18 @@ impl<'a> Finder<'_, 'a> {
     }
 
     /// Records a name the import at the place given brings in, with the binding it makes, or the
-    /// name an `export … from` offers it under.
-    fn brings(&mut self, import: usize, name: String, local: Option<&BindingIdentifier<'a>>, exported: Option<String>) {
+    /// name an `export … from` offers it under and where that name is written.
+    fn brings(
+        &mut self,
+        import: usize,
+        name: String,
+        local: Option<&BindingIdentifier<'a>>,
+        exported: Option<(String, Span)>,
+    ) {
+        let (exported, lines) = exported
+            .map(|(name, span)| (name, self.lines.at(span.start)))
+            .into_iter()
+            .unzip();
         let names = &mut self.imports[import].names;
 
         if let Some(local) = local {
@@ -553,7 +566,8 @@ impl<'a> Finder<'_, 'a> {
         names.push(Name {
             name,
             local: local.map(|local| local.name.to_string()),
-            exported: exported.into_iter().collect(),
+            exported,
+            lines,
         });
     }
 
@@ -731,7 +745,11 @@ impl<'a> Finder<'_, 'a> {
             .filter(|_| !(self.component && name == DEFAULT));
 
         if let Some((import, bound)) = passed {
-            self.imports[import].names[bound].exported.push(name);
+            let line = self.lines.at(span.start);
+            let passing = &mut self.imports[import].names[bound];
+
+            passing.exported.push(name);
+            passing.lines.push(line);
 
             return;
         }
@@ -906,6 +924,7 @@ impl<'a> Finder<'_, 'a> {
                     name: EVERY.to_owned(),
                     local: Some(binding),
                     exported: Vec::new(),
+                    lines: Vec::new(),
                 });
             }
 
@@ -1247,7 +1266,7 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
                 import,
                 Self::written(&specifier.local),
                 None,
-                Some(Self::written(&specifier.exported)),
+                Some((Self::written(&specifier.exported), specifier.exported.span())),
             );
         }
 
@@ -1266,7 +1285,10 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
             import,
             EVERY.to_owned(),
             None,
-            declaration.exported.as_ref().map(Self::written),
+            declaration
+                .exported
+                .as_ref()
+                .map(|exported| (Self::written(exported), exported.span())),
         );
 
         walk::walk_export_all_declaration(self, declaration);

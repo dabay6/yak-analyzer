@@ -18,6 +18,10 @@
 //! file the import leads to, where that file's own code gives it a value (yak-graph spec FACT-10); a read
 //! that is the whole string takes each value a conditional there gives it, one use for each (yak-graph
 //! spec FACT-12).
+//!
+//! A re-export statement that passes a name on, as `export { A } from './a'` or an imported binding
+//! exported again, is a use of what the name lands on, held by the file as a whole and on the line the
+//! name is written; one that passes a whole module on is none (re-export spec REX-1 to REX-3).
 
 #[cfg(test)]
 mod tests;
@@ -128,7 +132,7 @@ fn file<'s>(
         declarations.push(export(path, &each.name, line(each.line)));
         // An export depends on the file's own code outside every export.
         references.add(
-            &full(path, &each.name),
+            Some(&full(path, &each.name)),
             resolved(path, read, EVERY),
             None,
             line(each.line),
@@ -151,8 +155,8 @@ fn file<'s>(
         });
         // A member depends on the file's own code outside every export, as its export does; and the object
         // that holds it depends on it (yak-graph spec IMP-8).
-        references.add(&full(path, &each.name), resolved(path, read, EVERY), None, at);
-        references.add(&full(path, object), resolved(path, read, &each.name), None, at);
+        references.add(Some(&full(path, &each.name)), resolved(path, read, EVERY), None, at);
+        references.add(Some(&full(path, object)), resolved(path, read, &each.name), None, at);
     }
 
     for refer in &read.refers {
@@ -165,7 +169,19 @@ fn file<'s>(
 
         for within in holders(path, read, &refer.within) {
             for target in &targets {
-                references.add(&within, target.clone(), refer.call.as_ref(), line(refer.line));
+                references.add(Some(&within), target.clone(), refer.call.as_ref(), line(refer.line));
+            }
+        }
+    }
+
+    // A re-export statement is a use of what each name it passes on lands on, held by the file as a whole
+    // (re-export spec REX-1 to REX-3).
+    for (index, import) in read.imports.iter().enumerate() {
+        for name in import.names.iter().filter(|name| name.name != EVERY) {
+            for at in &name.lines {
+                for target in passed_on(reading, landing, path, read, index, &name.name) {
+                    references.add(None, target, None, line(*at));
+                }
             }
         }
     }
@@ -202,11 +218,11 @@ fn file<'s>(
     }
 }
 
-/// What tells two references apart: the symbol each is in, the name and full name it names, its package
-/// and the entry point of it, the call it is an argument of, by its name and the argument's position, and
-/// its line.
+/// What tells two references apart: the symbol each is in, none for the file as a whole, the name and
+/// full name it names, its package and the entry point of it, the call it is an argument of, by its name
+/// and the argument's position, and its line.
 type Seen = (
-    String,
+    Option<String>,
     String,
     Option<String>,
     Option<String>,
@@ -223,15 +239,15 @@ struct References {
 }
 
 impl References {
-    /// Adds a use, from the symbol of the full name given, with the call it is an argument of, unless it
-    /// names that symbol itself or was added already.
-    fn add(&mut self, within: &str, to: Target, call: Option<&Argument>, line: u32) {
-        if to.full.as_deref() == Some(within) {
+    /// Adds a use, from the symbol of the full name given, or from the file as a whole for none, with the
+    /// call it is an argument of, unless it names that symbol itself or was added already.
+    fn add(&mut self, within: Option<&str>, to: Target, call: Option<&Argument>, line: u32) {
+        if within.is_some() && to.full.as_deref() == within {
             return;
         }
 
         let key = (
-            within.to_owned(),
+            within.map(str::to_owned),
             to.name.clone(),
             to.full.clone(),
             to.package.clone(),
@@ -242,7 +258,7 @@ impl References {
 
         if self.seen.insert(key) {
             self.list.push(Reference {
-                within: Some(within.to_owned()),
+                within: within.map(str::to_owned),
                 to,
                 call: call.cloned(),
                 line,
@@ -506,6 +522,67 @@ fn targets<'s>(
             vec![target]
         }
         _ => vec![unresolved(written, None)],
+    }
+}
+
+/// What a name a file passes on through the import at the place given is a use of: each single export a
+/// use of the name lands on, with the `*` of each file it passes through on the way, or the export of a
+/// package the project lists. A landing on a whole file, as a namespace passed on is, or on the file
+/// itself, is none, and so is an import that leads nowhere the reader can name (re-export spec REX-1,
+/// REX-1a, REX-2, REX-3).
+fn passed_on<'s>(
+    reading: &'s Reading,
+    landing: &Landing<'s>,
+    path: &'s str,
+    read: &'s Read,
+    index: usize,
+    name: &'s str,
+) -> Vec<Target> {
+    match reading
+        .resolved
+        .get(path)
+        .and_then(|imports| imports.get(index))
+        .map(|resolution| &resolution.outcome)
+    {
+        Some(Led::Files(_)) => landing
+            .of(path, index, &read.imports[index], Some(name))
+            .into_iter()
+            .filter(|(start, _)| *start != path)
+            .flat_map(|(start, reached)| {
+                if reached.is_empty() {
+                    // A name the file the import leads to neither declares nor passes on lands on its `*`,
+                    // as a use of it does.
+                    return reading
+                        .scripts
+                        .read
+                        .get(start)
+                        .map(|target| resolved(start, target, name))
+                        .into_iter()
+                        .collect();
+                }
+
+                reached
+                    .into_iter()
+                    .filter(|(file, _)| file != path)
+                    .filter_map(|(file, export)| {
+                        let target = reading.scripts.read.get(&file)?;
+
+                        Some(refined(&file, target, &export?, &[]))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect(),
+        Some(Led::Outside(Place::Package {
+            name: package,
+            listed: true,
+        })) => {
+            let mut target = unresolved(name, Some(package.clone()));
+
+            target.subpath = Some(resolve::subpath(&read.imports[index].specifier));
+
+            vec![target]
+        }
+        _ => Vec::new(),
     }
 }
 
