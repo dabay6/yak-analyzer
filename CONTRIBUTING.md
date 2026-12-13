@@ -161,8 +161,22 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
   entry points could not all be found, and the notices. `--hand-off <file>` reads with the hand-off
   file's declarations, and `--path <path>` keeps the entry points in that file or under that folder. A
   command line it refuses exits 2. The server's `entry_points` tool answers the same document.
+- `yak-analyzer explain-export --path <path> --name <name>` reads the project as `audit` does and
+  prints one JSON document: the export of that name the file declares, with its kind, its line,
+  whether it is used, whether its own file refers to it and its dead-code finding; every use of the
+  name, as `graph` prints a use; whether the file is an entry point and whether the entry points reach
+  it; when nothing uses it, the files whose imports cannot be followed; and the notices.
+  `yak-analyzer explain-file --path <path>` prints a file's place in the import graph: its kind,
+  package and marks, whether it is an entry point and whether it is reached, the files that import it,
+  its imports with where each leads, its exports with whether each is used, and its dead-code findings.
+  `yak-analyzer import-path --from <path> --to <path>` prints the shortest chain of imports from the
+  first file to the second, counting every import that leads to a file. Each takes `--hand-off
+  <file>`, stops on a file the checkout does not hold or a name the file does not export, and exits 2
+  on a command line it refuses. The server's `explain_export`, `explain_file` and `import_path` tools
+  answer the same documents.
 - `yak-analyzer serve` starts an MCP server over standard input and output, for an agent, with the
-  tools `audit`, `complexity`, `duplicates` and `entry_points`. Each tool answers its command's
+  tools `audit`, `complexity`, `duplicates`, `entry_points`, `explain_export`, `explain_file` and
+  `import_path`. Each tool answers its command's
   document, compact, about the server's checkout or another checkout of the repository named by its
   `checkout` argument, with the checkout and the root's place in it, and cuts a long answer, saying
   what it left out and how to narrow the question. `yak-analyzer serve --hand-off <file>` reads with
@@ -197,11 +211,13 @@ raises the interface version, which `interface` prints and yak checks before it 
 A change that only adds, such as a new rule name, does not raise it.
 
 The MCP server adds to interface version 1 and breaks nothing in it: the command `serve`; its tools'
-names, `audit`, `complexity`, `duplicates` and `entry_points`, and their arguments' names and meanings;
-and the names and options of the commands `complexity`, `duplication` and `entry-points`, and of
+names, `audit`, `complexity`, `duplicates`, `entry_points`, `explain_export`, `explain_file` and
+`import_path`, and their arguments' names and meanings; and the names and options of the commands
+`complexity`, `duplication`, `entry-points`, `explain-export`, `explain-file` and `import-path`, and of
 `audit`'s `--path` and `--rule`. From the release that brings them they are fixed, and a change that
 breaks them raises the interface version. The documents the tools answer, and the documents
-`complexity`, `duplication` and `entry-points` print, are not part of the interface version: an agent
+`complexity`, `duplication`, `entry-points`, `explain-export`, `explain-file` and `import-path` print,
+are not part of the interface version: an agent
 or a person reads them, and yak parses none. A field may be added at any time, and a field removed or
 renamed is said in the release's notes. The `audit` tool's report is `audit`'s report, which interface
 version 1 already covers.

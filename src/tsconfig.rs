@@ -450,7 +450,11 @@ impl Loaded {
     fn builds(&self) -> BTreeMap<String, Vec<Build>> {
         let mut builds: BTreeMap<String, Vec<(bool, Build)>> = BTreeMap::new();
 
-        for path in self.configs.keys().filter(|path| !is_above(path)) {
+        for path in self
+            .configs
+            .keys()
+            .filter(|path| !is_above(path) && !self.emits_nothing(path, &mut BTreeSet::new()))
+        {
             let folder = parent(path);
             let Some(out_dir) = self
                 .stated(path, "outDir", &mut BTreeSet::new())
@@ -478,6 +482,32 @@ impl Loaded {
                 (folder, found.into_iter().map(|(_, build)| build).collect())
             })
             .collect()
+    }
+
+    /// Whether a config states `noEmit: true` in `compilerOptions`, its own or through `extends`, the later
+    /// of two it extends winning: it builds nothing, so no output maps back to its sources (spec MAP-1).
+    fn emits_nothing(&self, path: &str, seen: &mut BTreeSet<String>) -> bool {
+        self.no_emit(path, seen).unwrap_or(false)
+    }
+
+    /// The `noEmit` a config states, its own or one it takes through `extends`, the later of two it extends
+    /// winning; none where none states it.
+    fn no_emit(&self, path: &str, seen: &mut BTreeSet<String>) -> Option<bool> {
+        let config = self.configs.get(path)?;
+
+        if let Some(Value::Bool(stated)) = config
+            .fields
+            .get("compilerOptions")
+            .and_then(|options| options.get("noEmit"))
+        {
+            return Some(*stated);
+        }
+
+        config.extends.iter().rev().find_map(|target| {
+            seen.insert(target.clone())
+                .then(|| self.no_emit(target, seen))
+                .flatten()
+        })
     }
 
     /// A folder a config states in `compilerOptions`, its own or one it takes through `extends`, the later

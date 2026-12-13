@@ -4,6 +4,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use crate::explain::Question;
 use crate::narrow::Narrow;
 
 /// The option that prints the version. yak runs it after an install to read the installed version.
@@ -75,13 +76,36 @@ const START_LINE_OPTION: &str = "--start-line";
 /// The option of `duplication` that names the last line of that range.
 const END_LINE_OPTION: &str = "--end-line";
 
+/// The command that reads a project and prints why an export is used or unused (MCP server spec CLI-1).
+const EXPLAIN_EXPORT_COMMAND: &str = "explain-export";
+
+/// The command that reads a project and prints a file's place in the import graph (MCP server spec
+/// CLI-1).
+const EXPLAIN_FILE_COMMAND: &str = "explain-file";
+
+/// The command that reads a project and prints the shortest chain of imports from one file to another
+/// (MCP server spec CLI-1).
+const IMPORT_PATH_COMMAND: &str = "import-path";
+
+/// The option of `explain-export` that names the export.
+const NAME_OPTION: &str = "--name";
+
+/// The option of `import-path` that names the file the chain starts from.
+const FROM_OPTION: &str = "--from";
+
+/// The option of `import-path` that names the file the chain ends at.
+const TO_OPTION: &str = "--to";
+
 /// What the binary accepts, for the line that refuses anything else.
 const ACCEPTED: &str = "--version, interface, graph [--hand-off <file>], audit [--hand-off <file>] \
                         [--base <commit>] [--path <path>] [--rule <rule>], complexity [--hand-off <file>] \
                         [--all] [--path <path>], duplication [--hand-off <file>] [--all] [--path <path>] \
                         [--start-line <line>] [--end-line <line>], entry-points [--hand-off <file>] \
-                        [--path <path>], serve [--hand-off <file>], impact --hand-off <file> --project <id> \
-                        --path <path> [--symbol <name>] [--json] [--direct], and links --hand-off <file>";
+                        [--path <path>], explain-export [--hand-off <file>] --path <path> --name <name>, \
+                        explain-file [--hand-off <file>] --path <path>, import-path [--hand-off <file>] \
+                        --from <path> --to <path>, serve [--hand-off <file>], impact --hand-off <file> \
+                        --project <id> --path <path> [--symbol <name>] [--json] [--direct], and links \
+                        --hand-off <file>";
 
 /// One thing the binary can be asked to do.
 #[derive(Debug, PartialEq, Eq)]
@@ -119,6 +143,12 @@ pub enum Command {
     /// Read the project and print its entry points, with a hand-off file or without one, in a file or
     /// folder (MCP server spec CLI-1).
     EntryPoints { hand_off: Option<PathBuf>, narrow: Narrow },
+    /// Read the project and print the answer to an explain question, with a hand-off file or without one
+    /// (MCP server spec CLI-1).
+    Explain {
+        hand_off: Option<PathBuf>,
+        question: Question,
+    },
     /// Start the MCP server, with a hand-off file or without one (MCP server spec SRV-1).
     Serve { hand_off: Option<PathBuf> },
     /// Read the store a hand-off file describes and print what changing a project's file, or a symbol
@@ -167,6 +197,22 @@ pub fn parse(args: &[OsString]) -> Result<Command, String> {
             hand_off: listed.hand_off,
             narrow: listed.narrow,
         }),
+        [EXPLAIN_EXPORT_COMMAND, ..] => {
+            explain(args, [PATH_OPTION, NAME_OPTION]).map(|(hand_off, [path, name])| Command::Explain {
+                hand_off,
+                question: Question::Export { path, name },
+            })
+        }
+        [EXPLAIN_FILE_COMMAND, ..] => explain(args, [PATH_OPTION]).map(|(hand_off, [path])| Command::Explain {
+            hand_off,
+            question: Question::File { path },
+        }),
+        [IMPORT_PATH_COMMAND, ..] => {
+            explain(args, [FROM_OPTION, TO_OPTION]).map(|(hand_off, [from, to])| Command::Explain {
+                hand_off,
+                question: Question::Path { from, to },
+            })
+        }
         [SERVE_COMMAND] => Ok(Command::Serve { hand_off: None }),
         [SERVE_COMMAND, HAND_OFF_OPTION, _] => Ok(Command::Serve {
             hand_off: Some(PathBuf::from(&args[2])),
@@ -271,6 +317,37 @@ fn listing(args: &[OsString], takes: &[&str]) -> Result<Listed, String> {
     }
 
     Ok(listed)
+}
+
+/// The options of an explain command, each at most once, in any order: the hand-off file, which it may
+/// have, and the options given, which it needs, with their values in the order given (MCP server spec
+/// CLI-1).
+fn explain<const N: usize>(args: &[OsString], needs: [&str; N]) -> Result<(Option<PathBuf>, [String; N]), String> {
+    let mut hand_off = None;
+    let mut values: [Option<String>; N] = std::array::from_fn(|_| None);
+
+    for pair in args[1..].chunks(2) {
+        let [option, value] = pair else {
+            return Err(refused(args));
+        };
+        let option = option.to_str();
+
+        if option == Some(HAND_OFF_OPTION) && hand_off.is_none() {
+            hand_off = Some(PathBuf::from(value));
+            continue;
+        }
+
+        match needs.iter().position(|needed| option == Some(*needed)) {
+            Some(place) if values[place].is_none() => values[place] = Some(text(value, args)?),
+            _ => return Err(refused(args)),
+        }
+    }
+
+    if values.iter().any(Option::is_none) {
+        return Err(refused(args));
+    }
+
+    Ok((hand_off, values.map(Option::unwrap_or_default)))
 }
 
 /// An option's value as a line number, counted from one, or the refusal of the command line.

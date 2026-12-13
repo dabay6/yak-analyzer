@@ -107,6 +107,42 @@ fn a_package_jsons_main_module_types_and_bin_name_entry_points_mapped_back_to_th
 }
 
 #[test]
+fn a_config_that_emits_nothing_maps_no_build_output_back_to_its_sources() {
+    let project = Project::new("entries-no-emit");
+
+    project
+        .write("package.json", r#"{ "private": true, "workspaces": ["packages/*"] }"#)
+        .write(
+            "packages/sign/package.json",
+            r#"{ "name": "sign", "exports": { "./*.js": "./dist/*.js" } }"#,
+        )
+        .write(
+            "packages/sign/tsconfig.json",
+            r#"{ "compilerOptions": { "outDir": "./dist", "rootDir": "./src" } }"#,
+        )
+        // It takes `outDir` from the config it extends, but emits nothing, so `dist` holds none of its
+        // files: its `rootDir` maps no output back.
+        .write(
+            "packages/sign/tsconfig.tooling.json",
+            r#"{ "extends": "./tsconfig.json", "compilerOptions": { "noEmit": true, "rootDir": "." } }"#,
+        )
+        .write("packages/sign/src/statement.ts", "")
+        .write("packages/sign/scripts/capture.mjs", "")
+        .write("packages/sign/eslint.config.mjs", "")
+        .commit();
+
+    let document = project.graph();
+
+    assert_eq!(
+        entries(&document),
+        [(
+            "packages/sign/src/statement.ts",
+            vec![named("exports", "packages/sign/package.json")]
+        )]
+    );
+}
+
+#[test]
 fn exports_patterns_fill_one_star_twice_hide_what_a_null_key_matches_and_add_nothing_when_internal() {
     let project = Project::new("entries-exports");
 

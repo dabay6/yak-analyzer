@@ -1,7 +1,7 @@
 //! Starts the built binary's `serve` on made-up projects, speaks MCP to it over its standard input and
 //! output, and checks the handshake, the tools, the checkouts they answer about, how they are narrowed
 //! and cut, and how the server refuses and ends (MCP server spec SRV-1 to SRV-10, CHK-1 to CHK-5, ANS-1
-//! to ANS-5, TOOL-1 to TOOL-4, CLI-1, CLI-2).
+//! to ANS-5, TOOL-1 to TOOL-7, CLI-1, CLI-2).
 
 #[expect(
     dead_code,
@@ -241,7 +241,7 @@ fn made(name: &str) -> (Project, String) {
 }
 
 #[test]
-fn answers_the_handshake_and_lists_four_read_only_tools_without_reading_anything() {
+fn answers_the_handshake_and_lists_seven_read_only_tools_without_reading_anything() {
     // The hand-off file is not there: the server starts and lists its tools without reading it (spec
     // SRV-5).
     let project = Project::new("serve-handshake");
@@ -270,7 +270,18 @@ fn answers_the_handshake_and_lists_four_read_only_tools_without_reading_anything
         .map(|tool| tool["name"].as_str().expect("a name"))
         .collect();
 
-    assert_eq!(names, ["audit", "complexity", "duplicates", "entry_points"]);
+    assert_eq!(
+        names,
+        [
+            "audit",
+            "complexity",
+            "duplicates",
+            "entry_points",
+            "explain_export",
+            "explain_file",
+            "import_path"
+        ]
+    );
 
     for tool in tools {
         assert_eq!(tool["annotations"]["readOnlyHint"], json!(true), "{tool}");
@@ -281,6 +292,12 @@ fn answers_the_handshake_and_lists_four_read_only_tools_without_reading_anything
         );
         assert!(tool.get("outputSchema").is_none(), "{tool}");
     }
+
+    // The explain tools say which arguments they need (spec TOOL-5 to TOOL-7).
+    assert_eq!(tools[4]["inputSchema"]["required"], json!(["path", "name"]));
+    assert_eq!(tools[5]["inputSchema"]["required"], json!(["path"]));
+    assert_eq!(tools[6]["inputSchema"]["required"], json!(["from", "to"]));
+    assert!(tools[0]["inputSchema"].get("required").is_none());
 
     let refused = session.refusal("complexity", &json!({}));
 
@@ -425,6 +442,90 @@ fn each_tool_answers_its_command_s_document_narrowed_with_its_checkout_and_place
         ("complexity", json!({ "path": "src\\b.ts" }), "leaves the root"),
         ("duplicates", json!({ "startLine": 3 }), "needs the file"),
         ("duplicates", json!({ "path": "src", "endLine": 3 }), "is a folder"),
+    ] {
+        let refused = session.refusal(tool, &arguments);
+
+        assert!(refused.contains(said), "{arguments}: {refused}");
+    }
+
+    let (status, error) = session.end();
+
+    assert_eq!(status.code(), Some(0));
+    assert_eq!(error, "");
+}
+
+#[test]
+fn the_explain_tools_answer_their_commands_documents_and_refuse_what_they_cannot_answer() {
+    let (project, hand_off) = made("serve-explain");
+    let mut session = Session::start(&project, Some(&hand_off));
+
+    let old = session.document("explain_export", &json!({ "path": "src/a.ts", "name": "old" }));
+
+    assert_eq!(old["checkout"], json!(top(&project)));
+    assert_eq!(old["place"], json!("."));
+    assert_eq!(old["cut"], Value::Null);
+    assert_eq!(old["exports"][0]["finding"]["rule"], json!("unused-export"), "{old}");
+    assert_eq!(old["uses"], json!([]));
+    // The command prints the same document (spec CLI-1).
+    assert_eq!(
+        command_s(old),
+        printed(&project.start("explain-export", |binary| {
+            binary.args(["--hand-off", &hand_off, "--path", "src/a.ts", "--name", "old"]);
+        }))
+    );
+
+    let used = session.document("explain_export", &json!({ "path": "src/a.ts", "name": "a" }));
+
+    assert_eq!(used["uses"][0]["by"], json!("src/index.ts"), "{used}");
+
+    let file = session.document("explain_file", &json!({ "path": "src/a.ts" }));
+
+    assert_eq!(
+        file["importers"],
+        json!([{ "line": 1, "path": "src/index.ts", "specifier": "./a" }])
+    );
+    assert_eq!(
+        command_s(file),
+        printed(&project.start("explain-file", |binary| {
+            binary.args(["--hand-off", &hand_off, "--path", "src/a.ts"]);
+        }))
+    );
+
+    let path = session.document("import_path", &json!({ "from": "src/index.ts", "to": "src/b.ts" }));
+
+    assert_eq!(path["reachable"], json!(true));
+    assert_eq!(path["hops"][0]["specifier"], json!("./b"));
+    assert_eq!(
+        command_s(path),
+        printed(&project.start("import-path", |binary| {
+            binary.args(["--hand-off", &hand_off, "--from", "src/index.ts", "--to", "src/b.ts"]);
+        }))
+    );
+    assert_eq!(
+        session.document("import_path", &json!({ "from": "src/a.ts", "to": "src/b.ts" }))["reachable"],
+        json!(false)
+    );
+
+    // A needed argument left out, a name the file does not export, a file the checkout does not hold and a
+    // path that leaves the root are refused (spec ANS-4, CHK-5).
+    for (tool, arguments, said) in [
+        (
+            "explain_export",
+            json!({ "path": "src/a.ts" }),
+            "needs the argument `name`",
+        ),
+        ("import_path", json!({ "to": "src/a.ts" }), "needs the argument `from`"),
+        (
+            "explain_export",
+            json!({ "path": "src/a.ts", "name": "none" }),
+            "exports no `none`",
+        ),
+        ("explain_file", json!({ "path": "src/none.ts" }), "holds no file"),
+        (
+            "import_path",
+            json!({ "from": "../elsewhere.ts", "to": "src/a.ts" }),
+            "leaves the root",
+        ),
     ] {
         let refused = session.refusal(tool, &arguments);
 

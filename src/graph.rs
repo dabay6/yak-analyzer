@@ -93,7 +93,7 @@ fn reachable(uses: &Uses) -> Vec<Value> {
 
 /// One use as it is printed: the file whose export is used, the export's name, `*` for every export,
 /// and where it counts from, the file and line of a reference or an entry point's source (spec CMD-4).
-fn used(used: &Use) -> Value {
+pub fn used(used: &Use) -> Value {
     let (by, line, entry) = match &used.origin {
         Origin::Reference { file, line } => (Some(file), Some(line), None),
         Origin::Entry(source) => (None, None, Some(source.printed())),
@@ -160,7 +160,7 @@ fn name(name: &Name) -> Value {
 }
 
 /// One import as it is printed, with where it leads and the rule that decided it (spec OUT-1).
-fn import(import: &Import, resolution: &Resolution) -> Value {
+pub fn import(import: &Import, resolution: &Resolution) -> Value {
     let mut printed = json!({
         "form": import.form.name(),
         "line": import.line,
