@@ -1,0 +1,331 @@
+# entry_points at fallow's time: cut its reading, read the working tree without git
+
+**Status:** draft.
+
+**Work item:** `2026-12-12-mcp-entry-points-resident-cache`. It answers no issue. The item was opened
+under the title "Resident cache for the MCP server's entry_points tool"; the brainstorm moved it away
+from a cache, and work items cannot yet be retitled, so this spec's title names the real scope.
+
+**Amends:**
+
+- `docs/specs/2026-11-11-reading-a-project-design.md` (**the reading spec**), its section "The file
+  list": LIST-2's "the analyzer asks git for the list", LIST-4's "asks git the same question about
+  that one path", LIST-5's "with git's own answer" and LIST-11's "git is asked". What git would answer
+  stays the rule; who answers it changes (WT-1 to WT-7). RUN-6 and RUN-6a stand: git is still the one
+  program the analyzer starts, now only for a commit and for the fallback (WT-8), and the in-process
+  reader keeps RUN-6a's pinned settings (WT-4).
+- `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**): CHK-2's "`git worktree list
+  --porcelain`, run in the server's checkout at that call" and CHK-4's "in the form `git worktree list`
+  prints it": the same list and the same form, read without starting git (WHERE-1). PACE-4's resident
+  cache for `entry_points` is not built; this work takes its place (BAR-3).
+
+**Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md`
+in the yakshaver repository (**the design spec**). It covers no new design requirement: it keeps AN-4
+(what is read) and AN-6 (git is the one program the analyzer may start, to read) as they are, and it
+leaves CACHE-1 to CACHE-4 unbuilt.
+
+How to read the marks: a choice the owner made says so; every other choice is the **session's call**,
+made by the Claude session that wrote this spec, and the owner rules on it by approving the spec.
+**The playback** is the summary of the work the owner confirmed in the brainstorm. **The spike** is a
+throwaway program the brainstorm used to time three ways of listing a checkout; nothing of it is kept.
+The record behind both is printed by `yak work brainstorm-show --item
+2026-12-12-mcp-entry-points-resident-cache`. **The builder** is whoever plans and carries out this
+spec.
+
+## Intent
+
+The MCP server item timed each of its tools against fallow's matching tool (MCP server spec PACE-1 to
+PACE-3). `entry_points` missed on every root on both machines: 4 to 10 times slower than fallow's
+`project_info` (with `entry_points: true`) on Windows, 2.5 to 6 times on Linux. On yakshaver on
+Windows it took 2.59 s for the first call and 2.34 s warm, against fallow's 0.48 s and 0.44 s; on the
+smaller roots fallow answers in 0.11 s to 0.18 s. A run of fallow with its cache off was just as fast:
+fallow wins by doing less, not by caching. The owner's reason for the work: yak-analyzer is at times
+many times slower than fallow on the same question, and fallow is the floor.
+
+Where the time goes, measured on Windows on yakshaver (the MCP server item's report folder,
+`pace/judged-pace-windows.md`):
+
+- **Reading it does not need.** `entry_points` (`src/entry_points.rs` on the MCP server branch) runs
+  the whole reading `audit` runs (`reading::read`) and keeps only the entry points. Parsing every
+  script, resolving every import and finding every use cost about 1.6 s of the 2.4 s. The answer
+  needs only the files, the packages, the tsconfig files, the HTML pages and the entries stage
+  (`src/entries.rs`, `find`): an HTML page's `<script src>` is the only import an entry comes from.
+- **Starting git.** On Windows, starting git costs about 0.15 s before it does anything (`git
+  --version`: 146 ms to 153 ms). The file listing (`src/files.rs`, `list`) runs `git ls-files -z -t
+  --stage --cached --others --exclude-standard --deleted`, which took 0.47 s to 0.74 s on yakshaver.
+  Each MCP tool call also starts git three times before reading, to find which checkout it is about
+  (`src/serve/checkout.rs`, `asked`: `rev-parse --show-prefix`, `rev-parse --show-toplevel`,
+  `worktree list --porcelain`), about 0.45 s together. The resolver and the tsconfig reader start it
+  again to ask whether a path is ignored (`git check-ignore`). Each start alone is more than fallow's
+  whole answer on the smaller roots.
+
+Fallow lists files without git: a parallel walk with the `ignore` crate (fallow's
+`crates/core/src/discover/walk.rs`, `build_parallel`). The spike listed yakshaver and yak-analyzer
+three ways and compared each with git's list:
+
+| Checkout, machine | `git ls-files` | git's index read in-process + gix's walk | git's index read in-process + a parallel `ignore` walk |
+|---|---|---|---|
+| yakshaver, Linux | 11 ms to 13 ms | 9 ms | 7 ms |
+| yakshaver, Windows | 185 ms to 234 ms | 79 ms to 93 ms | 27 ms to 35 ms |
+| yak-analyzer, Windows | 107 ms to 118 ms | 18 ms to 26 ms | 15 ms to 17 ms |
+
+Both in-process lists matched git's path for path on every checkout (4,433 and 347 paths on Windows,
+none missing, none extra). The spike compared paths only, not modes, links, submodules or missing
+files; SAME-1 to SAME-4 compare everything.
+
+So the work is two things (the playback, owner): `entry_points` reads only what it needs, and the
+working tree is read without starting git: the listing, the questions about ignored paths, and the
+MCP tool call's checkout check. Every command gets the faster reading, since the listing is shared
+(owner).
+
+## Goals, non-goals and anti-goals
+
+**Goals:**
+
+- `entry_points`, through the MCP server, within 10% of fallow's `project_info` time on every root
+  measured, on both machines, for the first call and for warm calls (owner; BAR-1, BAR-2). Faster is
+  welcome, not required.
+- One shared, in-process reading of the working tree, used by every command that reads one (owner).
+- The same file list and the same answers about ignored paths as git gives, on every repository the
+  in-process reader reads (owner).
+
+**Non-goals:**
+
+- No resident cache; design CACHE-1 to CACHE-4 stay unbuilt (session's call: the spike puts the
+  listing well under the bar without one).
+- No cut to the reading of `audit`, `complexity`, `duplicates`, `graph` or the explain tools. They
+  get the faster listing and nothing else (the playback, owner).
+- No change to reading a commit: `--base`, the hand-off reading of a base, renames and the yak-graph
+  store's state stay on git (owner).
+- No new dependency on git being absent: git stays a need of the binary at run time (reading spec
+  DEP-2), for a commit and for the fallback.
+
+**Anti-goals,** failures even if it technically works:
+
+- A file list or an ignore answer that differs from git's, even once: an ignore pattern, a disk that
+  ignores letter case, a submodule, a nested repository (the playback, owner).
+- Any command's output changing, other than the notices this spec names (CUT-3, WT-9).
+- A fallback to git that happens without saying so (owner; WT-8).
+- Another command, `audit` above all, getting slower.
+
+## Requirements
+
+### Cutting entry_points' reading
+
+- **CUT-1** `entry_points`, the MCP tool and the `entry-points` command alike (both go through
+  `entry_points::document`), reads only: the hand-off file and the root; the file list; the marks
+  (data, generated, unreported), which feed the packages, the tsconfig files and the unreported
+  entries; the `package.json` and tsconfig files; the HTML pages, and where each page's `<script
+  src>` leads; the entries stage; and the unreported entries. It does not parse scripts, Vue
+  components or MDX documents, read stylesheets, resolve any import other than a page's, or find
+  uses (the playback, owner; session's call to keep the marks).
+- **CUT-2** Its `entries` and `entryFaults` are the same as today's on every project, the hand-off
+  file's declarations included: no entry comes from a script's content.
+- **CUT-3** A tracked script that does not parse no longer stops `entry_points`, and the notices that
+  only the stages it skips give (a script that cannot be read or does not parse, a block passed over)
+  leave its output. `audit` keeps reporting them (owner). The notices of the stages it still runs
+  stay, word for word. This is the one change to its output apart from WT-9's.
+- **CUT-4** The cut is a third way of reading beside the two that exist (`Mode::Checkout` and
+  `Mode::Store` in `src/scripts.rs`, both driven by `reading::read_as`), so the order of the stages
+  stays written in one place (session's call).
+
+### Reading the working tree without git
+
+- **WT-1** The file list of the working tree comes from git's index, read in-process, and a parallel
+  walk of the root, with no git process. It is the same list as today's: the same files, each with
+  whether it is tracked, the same folders of nested repositories, submodules and other worktrees
+  (LIST-3), the same symbolic links, and the same notices, apart from WT-9 (owner).
+- **WT-2** The tracked files are the index's entries under the root. An entry recorded as a symbolic
+  link (mode `120000`) is a link and one recorded as a submodule (`160000`) is a folder never
+  entered, whatever the disk holds (LIST-3). An entry marked skip-worktree (sparse checkout), and one
+  whose path is not on disk, is missing and is not in the list, as git's `S` and `R` letters make it
+  today.
+- **WT-3** The untracked files come from a parallel walk under the root, applying git's ignore rules
+  and nothing else. The rules: every `.gitignore` from the top of the work tree down to each folder,
+  above the root included when the root is a sub-folder; `.git/info/exclude`; and the file
+  `core.excludesFile` names, or git's default for it, `$XDG_CONFIG_HOME/git/ignore` (or
+  `~/.config/git/ignore`). `.ignore`, `.rgignore` and any rule of the walker's own are never
+  applied. A folder git would not enter is not entered: an ignored folder, `.git`, and a folder that
+  holds a `.git` of its own, which is recorded as a nested repository. A tracked file is never also
+  listed as untracked, whatever the rules say of it. A symbolic link found by the walk is recorded as
+  one and not followed (LIST-3).
+- **WT-4** The in-process reader keeps RUN-6a's pinned settings: letter case counts in every ignore
+  pattern (`core.ignorecase` false), no file-system monitor and no untracked cache are used, and the
+  variables of the `REPOSITORY_VARIABLES` list in `src/git.rs` (`GIT_DIR`, `GIT_INDEX_FILE`,
+  `GIT_WORK_TREE` and the rest) are not honoured, so the root decides the repository. The
+  configuration it reads to find `core.excludesFile` is the one git would read with the same
+  environment: the system, global and repository files, with `GIT_CONFIG_GLOBAL`,
+  `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` honoured as git honours them. It writes nothing,
+  inside `.git` or anywhere else (reading spec RUN-6).
+- **WT-5** Whether git ignores a path that is not in the list (reading spec LIST-5) is answered
+  in-process, from WT-3's rules, whether or not the path is on disk, with the answer `git
+  check-ignore` gives. This serves every question asked today through `git::ignored`: the resolver's
+  (`src/resolve.rs`), the tsconfig reader's (`src/tsconfig.rs`), and the base tree's
+  (`src/tree.rs`, `Tree::above`, which asks the working tree's rules). The list and every later stage
+  answer from one set of rules, so they never disagree (session's call).
+- **WT-6** What git says of a path above the root (reading spec LIST-4, CFG-3; `git::above` and
+  `git::prefix`) is answered in-process: the root's place in the work tree from the repository's
+  layout, a file from the index or the disk, and ignored from WT-5.
+- **WT-7** The root-spelling check (reading spec LIST-11) asks the index, not git, for the tracked
+  paths under the root's place compared without letter case, and stops the run with today's line
+  when it finds another spelling of the same folder.
+- **WT-8** When the in-process reader cannot be sure it reads the repository as git would, the run
+  reads the working tree through git, as today, and adds one notice of the kind `read-through-git`
+  that names the reason (owner). The reasons are at least: no repository found at or above the root;
+  a repository git would refuse to read, such as one owned by another user and not listed in
+  `safe.directory`; an index of a version or with an extension the reader does not read, a split
+  index and a sparse index among them; an index that fails its checksum or does not parse; and a
+  repository whose format the reader does not support. Once a run falls back, every question of
+  that run about the working tree goes to git, so no run mixes the two. Where git then stops the run
+  (no work tree, a refused repository), its stop is the one printed, as today. The environment
+  variable `YAK_ANALYZER_READ_THROUGH_GIT=1` makes every run fall back, with the same notice naming
+  the variable as the reason (session's call: an escape hatch for a person who meets a difference,
+  and the switch SAME-1 needs).
+- **WT-9** The in-process reader gives no `git-warning` notice, since no git runs. That notice is still
+  given by a run that falls back (WT-8). Apart from it and `read-through-git`, every command's output
+  on a repository the reader reads is the same as today's.
+- **WT-10** Reading a commit stays on git: `files::stored`, the batch that hands out a base's files,
+  renames, `git::commit`, `git::default_base`, `git::partial`, and the yak-graph store's
+  `git::state` (owner).
+
+### The MCP tool call's checkout check
+
+- **WHERE-1** The checkout check of every MCP tool call (MCP server spec CHK-1 to CHK-4;
+  `src/serve/checkout.rs`, `asked`) answers the root's place, the checkout's top and the list of the
+  repository's worktrees in-process, from the repository's files, with the same answers and in the
+  same form as `git rev-parse --show-prefix`, `git rev-parse --show-toplevel` and `git worktree list
+  --porcelain` give: forward slashes on Windows, and every worktree git lists, one whose folder is
+  gone included. It is still worked out at each call, so a worktree made a moment ago is seen
+  (MCP server spec SRV-7). Where WT-8 would fall back, it asks git, with the same notice.
+
+### Showing it gives git's answer
+
+- **SAME-1** Every fixture that runs `graph` today runs twice, once in-process and once with
+  `YAK_ANALYZER_READ_THROUGH_GIT=1`, and the two outputs are the same apart from the notices WT-9
+  names. The fixtures run on all five CI targets, so a disk that ignores letter case (Windows,
+  macOS) is covered.
+- **SAME-2** New made-up fixtures cover each case where the two could differ, each run both ways as
+  SAME-1 runs them: a negated pattern in a nested `.gitignore`; a negated pattern under an ignored
+  folder, which git does not enter; a tracked file inside an ignored folder; a tracked file that an
+  ignore pattern matches; `.git/info/exclude`; `core.excludesFile` set in a global configuration
+  file the test points `GIT_CONFIG_GLOBAL` at, and its XDG default; a pattern whose letter case
+  differs from the path; an untracked nested repository; a folder holding a `.git` file; a
+  submodule; a tracked and an untracked symbolic link, and a tracked link checked out as an ordinary
+  file; a tracked file deleted from disk; a sparse checkout that leaves files out; a root that is a
+  sub-folder with ignore rules above it; a `.ignore` file, which must have no effect; and a path
+  above the root asked about as LIST-4 asks.
+- **SAME-3** For each fixture of SAME-1 and SAME-2, the listing is compared in full, not only by
+  path: the files with whether each is tracked, the nested repositories and submodules, the links
+  and the notices. They are everything git's records (mode, letter, a nested repository's trailing
+  `/`) decide today (session's call; it puts the brainstorm's "record by record" on what the reading
+  uses).
+- **SAME-4** Each reason of WT-8 has a fixture that shows the fallback and its notice, at least: a
+  split index, a sparse index, a corrupt index, `YAK_ANALYZER_READ_THROUGH_GIT=1`, and a root outside
+  any work tree, which stops with today's line.
+- **SAME-5** A fixture with two worktrees, one of them removed from disk without `git worktree
+  remove`, compares WHERE-1's three answers with git's own, at the main checkout and in a worktree.
+
+### Meeting the bar
+
+- **BAR-1** `entry_points` is timed beside fallow's `project_info` (with `entry_points: true`) as the
+  MCP server spec's PACE-1 and PACE-2 time a pair: through both MCP servers over stdio, first call
+  three times from a fresh server, the tools taking turns, then five warm calls, medians counting; on
+  the same roots and pinned commits as the MCP server item's run, on the owner's Linux and Windows
+  machines, with fallow at the version yakshaver's pack pins on the day (session's call: the same
+  roots and commits make the times comparable with the MCP item's).
+- **BAR-2** The bar is met when, on every root and both machines, `entry_points`' first-call median
+  and its warm median are each at most 1.1 times fallow's (owner). Where one is within a tenth of
+  the limit, the pair is timed once more and the second timing decides, as PACE-3 does.
+- **BAR-3** A root that misses the bar after both pull requests is written in the judged list with its
+  stage timings (`YAK_ANALYZER_TIMINGS=1`) and brought to the owner, who decides whether a resident
+  cache (design CACHE-2 to CACHE-4) is still needed; the item is not closed as met (session's call).
+- **BAR-4** The same run times `audit`, `complexity` and `duplicates` as PACE-1 and PACE-2 do, and
+  writes them beside the MCP server item's times. A tool slower than it was there, beyond PACE-3's
+  tenth, is a fault fixed before the second pull request leaves draft (session's call; it holds the
+  anti-goal).
+- **BAR-5** The times, both tools', and each judgment go in the judged list in the item's report
+  folder (`<git common dir>/yak-reports/2026-12-12-mcp-entry-points-resident-cache/`), never in the
+  repository (CONTRIBUTING.md's rule on private names).
+
+### Dependencies
+
+- **DEP-1** The index is read with `gix`, pinned to one exact version and with only the features the
+  reading needs, unless the plan finds its weight (build time, binary size on the five targets,
+  crates pulled in, network crates above all) worse than a small reader of the index's own; the plan
+  weighs the two and says why (session's call). The walk uses the `ignore` crate, pinned likewise,
+  given WT-3's rules alone. A crate that reaches the network, or starts a program, is not compiled
+  in (reading spec RUN-6).
+
+### The two pull requests
+
+- **PR-1** The first pull request holds the cut (CUT-1 to CUT-4), with `entry_points` timed on Linux
+  beside fallow and the times written in the judged list (BAR-5), so the cut's gain is known before
+  the listing changes (session's call).
+- **PR-2** The second, stacked on the first, holds the in-process reading (WT-1 to WT-10), the
+  checkout check (WHERE-1), its fixtures (SAME-1 to SAME-5), its dependencies (DEP-1) and the
+  measuring against the bar (BAR-1 to BAR-5).
+
+## Alternatives considered
+
+- **A resident cache** (design CACHE-2 to CACHE-4), which the MCP server spec's PACE-4 named. Rejected
+  by the owner's order of work (cut first, cache only if still needed) and by the measurements: fallow
+  is as fast with its cache off, so the gap is work done, not work repeated; and a cache must still
+  list the files to know what changed, which is where the time goes on Windows.
+- **Only the cut, keeping git's listing.** Rejected: on Windows the listing alone (0.47 s) is above
+  fallow's whole answer on yakshaver (0.45 s), and the three git starts of the checkout check (about
+  0.45 s) are three times fallow's answer on the smaller roots. The bar cannot be met while git starts
+  on each call.
+- **The listing in a work item of its own.** Rejected by the owner: the listing is shared, and the bar
+  needs it.
+- **gix's own walk** (`gix::dirwalk`) for the untracked files. Slower than the `ignore` walk in the
+  spike on Windows (79 ms to 93 ms against 27 ms to 35 ms on yakshaver), though closer to git by
+  construction. Kept as the replacement should SAME-1 or SAME-2 find the `ignore` crate unable to give
+  git's answer (session's call).
+- **Fewer git starts instead of none**, such as one `git ls-files` with the checkout check folded into
+  it. Rejected: one start alone is about 0.15 s on Windows, above fallow's answer on four of the six
+  roots.
+- **A fallback that stops the run, or one that says nothing.** Rejected by the owner: stopping would
+  refuse repositories git reads fine, and silence would hide a different reading.
+- **Keeping the parse in entry_points to keep its parse notices.** Rejected by the owner: finding a
+  file that does not parse takes the parse, about 1.1 s of the time on yakshaver on Windows; `audit`
+  reports it.
+
+## Risks
+
+- **The in-process list differs from git's.** Ignore rules have corners (negation under an ignored
+  folder, a trailing `/`, `**`, letter case, rules above a sub-folder root). Handled by giving the walk
+  git's rule sources alone (WT-3), by the fixtures run both ways on all five targets (SAME-1 to
+  SAME-3), by the escape hatch (WT-8), and by gix's walk as the replacement (Alternatives).
+- **A repository layout the reader does not read** (split or sparse index, a newer index version, a
+  format extension). Handled by the fallback with its notice (WT-8, SAME-4); such a repository is
+  read as today, at today's speed.
+- **The ignore answer and the list from two sources.** Today the list comes from `git ls-files` and
+  the ignore answers from `git check-ignore`; after this work both come from one set of rules (WT-5),
+  and a fallback moves both to git together (WT-8).
+- **A dependency's weight.** gix is large, and some of its features reach the network. Handled by
+  DEP-1: exact pins, only the features needed, no network crate, and the plan weighing an own reader.
+- **The bar is near run-to-run noise.** 10% of 0.12 s is 12 ms. Handled by PACE-2's medians and
+  PACE-3's retime of a near pair (BAR-2), and by BAR-3: a miss goes to the owner, not into a cache
+  by itself.
+- **The cut drops a stage the entries need.** Handled by CUT-2 (same entries) and by keeping the marks
+  (CUT-1); every fixture with entries checks that `entry_points` lists the entries `graph` lists.
+- **The checkout check's form differs from git's** (slashes, a removed worktree, a path git
+  canonicalizes). Handled by SAME-5 and by the fallback.
+- **A git that warned** gave a `git-warning` notice; the in-process reader gives none (WT-9). No
+  command treats that notice as a finding, and a notice's kind is outside the interface version
+  (CONTRIBUTING.md), so nothing raises it.
+
+## Left to the builder
+
+- Where the work branches from. `entry_points` and the checkout check exist on the MCP server item's
+  branch (`feat/mcp-server`), not yet on `main`; this item's branch was made from `main`. The plan
+  stacks the first pull request on the MCP server item's top branch, or rebases onto `main` once those
+  have merged.
+- gix against an index reader of the analyzer's own (DEP-1), and which gix features.
+- How the walk is told about tracked files so it never lists one as untracked, and how a tracked
+  file's presence on disk is checked (WT-2, WT-3).
+- The wording of each `read-through-git` notice's reason (WT-8).
+- How the third way of reading is named and shaped (CUT-4), and what the skipped parts of the reading
+  hold for it (empty).
+- Whether the yak-graph readers (`src/readers/run.rs`), which use `files::list`, need anything beyond
+  getting the new listing.
