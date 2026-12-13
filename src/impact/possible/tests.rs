@@ -1,14 +1,17 @@
 //! The call sites that may be affected, which a person checks by hand, and the cut that keeps an answer
-//! to 500 places (yak-graph spec IMP-4, IMP-6).
+//! to 500 places, the nearest the change, and the direct uses no cut leaves out (yak-graph spec IMP-4,
+//! IMP-6; impact closeness spec NEAR-1 to NEAR-3, TOTAL-2, DIRECT-1, DIRECT-3, PROOF-1, PROOF-2, PROOF-3a,
+//! PROOF-5, PROOF-6).
 
 use std::iter;
 
 use serde_json::json;
 
+use super::cut;
 use crate::facts::{Facts, File, Reference, SymbolKind, Value};
 use crate::hand_off::rules::Method;
 use crate::hand_off::store::Supply;
-use crate::impact::{Answer, Cut, Question, answer};
+use crate::impact::{Affected, Answer, Cut, Question, answer};
 use crate::linking::sample::{
     argument, constant, declared, export, file, place, procedure, project, resolved, rule, string, top_type, unresolved,
 };
@@ -123,6 +126,7 @@ fn possible(project_id: &str, path: &str, symbol: Option<&str>) -> Vec<(Place, &
             project: project_id,
             path,
             symbol,
+            direct: false,
         },
     )
     .expect("the question is answered")
@@ -147,7 +151,7 @@ fn possible(project_id: &str, path: &str, symbol: Option<&str>) -> Vec<(Place, &
 
 /// The answer when the API's one route is changed, and so many places of a front end call it, and so
 /// many calls of the front end are made at run time.
-fn cut_at(affected: u32, unknown: u32) -> Answer {
+fn cut_at(affected: u32, unknown: u32, direct: bool) -> Answer {
     let api = Facts {
         files: vec![File {
             declarations: vec![
@@ -196,6 +200,7 @@ fn cut_at(affected: u32, unknown: u32) -> Answer {
             project: "acme/api",
             path: "Routes.cs",
             symbol: None,
+            direct,
         },
     )
     .expect("the question is answered")
@@ -263,7 +268,7 @@ fn an_answer_is_cut_at_500_places_keeping_the_affected_ones_first() {
         )
     };
 
-    let answer = cut_at(498, 4);
+    let answer = cut_at(498, 4, false);
 
     assert_eq!(
         (answer.affected.len(), answer.possible.len(), &answer.cut),
@@ -272,13 +277,14 @@ fn an_answer_is_cut_at_500_places_keeping_the_affected_ones_first() {
             2,
             &Some(Cut {
                 affected: 0,
-                possible: 2
+                possible: 2,
+                direct: 0
             })
         )
     );
     assert_eq!(lines(&answer), (Some(498), vec![1, 2]));
 
-    let answer = cut_at(501, 3);
+    let answer = cut_at(501, 3, false);
 
     assert_eq!(
         (answer.affected.len(), answer.possible.len(), &answer.cut),
@@ -287,16 +293,193 @@ fn an_answer_is_cut_at_500_places_keeping_the_affected_ones_first() {
             0,
             &Some(Cut {
                 affected: 1,
-                possible: 3
+                possible: 3,
+                direct: 1
             })
         )
     );
     assert_eq!(lines(&answer), (Some(500), Vec::new()));
 
-    let answer = cut_at(497, 3);
+    let answer = cut_at(497, 3, false);
 
     assert_eq!(
         (answer.affected.len(), answer.possible.len(), &answer.cut),
         (497, 3, &None)
+    );
+}
+
+/// What changing the route `Map` affects in a front end whose `src/z.ts` declares `near` exports, each of
+/// which calls it by an exact link; whose `src/y.ts`'s `maybe` calls it by an ambiguous link, when `maybe`
+/// is set; and whose `src/a.ts` declares `far` exports, each of which uses `src/z.ts`'s first export. The
+/// places nearest the change sort last. Only the direct uses are asked for when `direct` is set.
+fn nearest(near: u32, maybe: bool, far: u32, direct: bool) -> Answer {
+    let api = Facts {
+        files: vec![File {
+            declarations: vec![
+                top_type("Acme.Api", "Routes", 1),
+                declared(SymbolKind::Member, "Acme.Api.Routes", "Map", 2),
+            ],
+            ..file("Routes.cs")
+        }],
+        ..Facts::default()
+    };
+    let web = Facts {
+        files: vec![
+            File {
+                declarations: (1..=far).map(|line| export(&format!("far{line}"), line)).collect(),
+                references: (1..=far)
+                    .map(|line| Reference {
+                        within: Some(format!("far{line}")),
+                        to: resolved("near1", "near1"),
+                        call: None,
+                        line,
+                        candidates: Vec::new(),
+                    })
+                    .collect(),
+                ..file("src/a.ts")
+            },
+            File {
+                declarations: (1..=near).map(|line| export(&format!("near{line}"), line)).collect(),
+                ..file("src/z.ts")
+            },
+        ],
+        ..Facts::default()
+    };
+    let projects = [project("acme/api", &[], &api), project("acme/web", &[], &web)];
+    let map = place("acme/api", "Routes.cs", Some("Acme.Api.Routes.Map"), 2);
+    let exact = (1..=near).map(|line| Link {
+        from: place("acme/web", "src/z.ts", Some(format!("near{line}").as_str()), line),
+        to: map.clone(),
+        kind: LinkKind::Http,
+        state: State::Exact,
+    });
+    let ambiguous = maybe.then(|| Link {
+        from: place("acme/web", "src/y.ts", Some("maybe"), 1),
+        to: map.clone(),
+        kind: LinkKind::Http,
+        state: State::Ambiguous {
+            others: vec![place("acme/api", "Routes.cs", Some("Acme.Api.Routes.Other"), 3)],
+        },
+    });
+    let graph = Graph {
+        ends: Vec::new(),
+        links: exact.chain(ambiguous).collect(),
+        unmatched: Vec::new(),
+    };
+
+    answer(
+        &projects,
+        &graph,
+        &Question {
+            project: "acme/api",
+            path: "Routes.cs",
+            symbol: Some("Routes.Map"),
+            direct,
+        },
+    )
+    .expect("the question is answered")
+}
+
+/// The symbols of an answer's affected places, in its order.
+fn symbols(answer: &Answer) -> Vec<&str> {
+    answer
+        .affected
+        .iter()
+        .filter_map(|affected| affected.place.symbol.as_deref())
+        .collect()
+}
+
+#[test]
+fn a_cut_keeps_the_places_nearest_the_change_and_lists_them_in_their_order() {
+    let answer = nearest(1, false, 500, false);
+    let kept = symbols(&answer);
+
+    // Of the places two steps away, the last in order is the one left out.
+    assert_eq!(
+        answer.cut,
+        Some(Cut {
+            affected: 1,
+            possible: 0,
+            direct: 0
+        })
+    );
+    assert_eq!(kept.len(), 500);
+    assert_eq!((kept[0], kept[498], kept[499]), ("far1", "far499", "near1"));
+}
+
+#[test]
+fn a_cut_drops_an_uncertain_place_near_the_change_before_a_certain_one_farther_away() {
+    let answer = nearest(499, true, 1, false);
+    let kept = symbols(&answer);
+
+    assert_eq!(
+        answer.cut,
+        Some(Cut {
+            affected: 1,
+            possible: 0,
+            direct: 1
+        })
+    );
+    assert!(kept.contains(&"far1"), "{kept:?}");
+    assert!(!kept.contains(&"maybe"), "{kept:?}");
+}
+
+#[test]
+fn every_direct_use_is_listed_uncut_and_nothing_farther() {
+    let answer = nearest(600, false, 3, true);
+    let kept = symbols(&answer);
+
+    assert_eq!(answer.cut, None);
+    assert_eq!(kept.len(), 600);
+    assert!(kept.iter().all(|symbol| symbol.starts_with("near")), "{kept:?}");
+}
+
+#[test]
+fn asked_for_the_direct_uses_the_places_that_may_be_affected_have_the_limit_to_themselves() {
+    let answer = cut_at(600, 501, true);
+
+    assert_eq!(
+        (answer.affected.len(), answer.possible.len(), &answer.cut),
+        (
+            600,
+            500,
+            &Some(Cut {
+                affected: 0,
+                possible: 1,
+                direct: 0
+            })
+        )
+    );
+}
+
+#[test]
+fn a_cut_counts_a_certain_place_an_uncertain_chain_of_length_1_reaches_as_a_direct_use() {
+    let certain = |line: u32, shown: usize, nearest: usize| {
+        (
+            shown,
+            nearest,
+            Affected {
+                place: place("acme/web", "src/z.ts", Some(format!("use{line}").as_str()), line),
+                chain: Vec::new(),
+                ambiguous: false,
+            },
+        )
+    };
+    // The last place is shown at its exact chain of length 2, and an ambiguous link reaches it at 1.
+    let affected = (1..=500)
+        .map(|line| certain(line, 1, 1))
+        .chain(iter::once(certain(501, 2, 1)))
+        .collect();
+
+    let (kept, left_out) = cut(affected, &mut Vec::new(), false);
+
+    assert_eq!(kept.len(), 500);
+    assert_eq!(
+        left_out,
+        Some(Cut {
+            affected: 1,
+            possible: 0,
+            direct: 1
+        })
     );
 }

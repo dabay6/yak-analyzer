@@ -53,6 +53,10 @@ const SYMBOL_OPTION: &str = "--symbol";
 /// The option of `impact` that prints the answer as one JSON document.
 const JSON_OPTION: &str = "--json";
 
+/// The option of `impact` that asks for every direct use of the change, and nothing further away, uncut
+/// (impact closeness spec DIRECT-1).
+const DIRECT_OPTION: &str = "--direct";
+
 /// The command that reads a store and prints its link ends and links (yak-graph spec CMD-2).
 const LINKS_COMMAND: &str = "links";
 
@@ -100,7 +104,8 @@ const ACCEPTED: &str = "--version, interface, graph [--hand-off <file>], audit [
                         [--path <path>], explain-export [--hand-off <file>] --path <path> --name <name>, \
                         explain-file [--hand-off <file>] --path <path>, import-path [--hand-off <file>] \
                         --from <path> --to <path>, serve [--hand-off <file>], impact --hand-off <file> \
-                        --project <id> --path <path> [--symbol <name>] [--json], and links --hand-off <file>";
+                        --project <id> --path <path> [--symbol <name>] [--json] [--direct], and links \
+                        --hand-off <file>";
 
 /// One thing the binary can be asked to do.
 #[derive(Debug, PartialEq, Eq)]
@@ -147,13 +152,15 @@ pub enum Command {
     /// Start the MCP server, with a hand-off file or without one (MCP server spec SRV-1).
     Serve { hand_off: Option<PathBuf> },
     /// Read the store a hand-off file describes and print what changing a project's file, or a symbol
-    /// in it, affects: as text, or with `json` as one JSON document (yak-graph spec CMD-1).
+    /// in it, affects: as text, or with `json` as one JSON document; with `direct`, only every direct use
+    /// (yak-graph spec CMD-1; impact closeness spec DIRECT-1).
     Impact {
         hand_off: PathBuf,
         project: String,
         path: String,
         symbol: Option<String>,
         json: bool,
+        direct: bool,
     },
     /// Read the store a hand-off file describes and print its link ends and links (yak-graph spec
     /// CMD-2).
@@ -353,13 +360,15 @@ fn line(value: &OsString, args: &[OsString]) -> Result<usize, String> {
 }
 
 /// `impact` and its options, each at most once, in any order: the hand-off file, the project and the
-/// path, which it needs, and the symbol and `--json`, which it may have (yak-graph spec CMD-1, IMP-2).
+/// path, which it needs, and the symbol, `--json` and `--direct`, which it may have (yak-graph spec
+/// CMD-1, IMP-2; impact closeness spec DIRECT-1).
 fn impact(args: &[OsString]) -> Result<Command, String> {
     let mut hand_off = None;
     let mut project = None;
     let mut path = None;
     let mut symbol = None;
     let mut json = false;
+    let mut direct = false;
     let mut words = args[1..].iter();
 
     while let Some(option) = words.next() {
@@ -367,6 +376,11 @@ fn impact(args: &[OsString]) -> Result<Command, String> {
 
         if option == Some(JSON_OPTION) && !json {
             json = true;
+            continue;
+        }
+
+        if option == Some(DIRECT_OPTION) && !direct {
+            direct = true;
             continue;
         }
 
@@ -394,6 +408,7 @@ fn impact(args: &[OsString]) -> Result<Command, String> {
         path,
         symbol,
         json,
+        direct,
     })
 }
 

@@ -170,6 +170,36 @@ fn links_every_place_that_references_the_message_when_the_rule_names_no_call() {
 }
 
 #[test]
+fn links_a_file_that_passes_the_message_on_when_the_rule_names_no_call() {
+    let Kind::Dispatch(rule) =
+        rule(&json!({ "kind": "dispatch", "handler": "IRequestHandler", "message": 0, "handles": ["Handle"] })).kind
+    else {
+        panic!("the rule is a dispatch rule");
+    };
+    let mut facts = api();
+
+    // A re-export statement's use, held by its file as a whole (re-export spec REX-2, REX-5).
+    facts.files.push(File {
+        references: vec![Reference {
+            within: None,
+            to: resolved("GetItem", "Acme.Api.Items.GetItem"),
+            call: None,
+            line: 2,
+            candidates: Vec::new(),
+        }],
+        ..file("src/index.ts")
+    });
+
+    let project = project("acme/api", &[], &facts);
+
+    assert!(
+        links(&Index::new(&project), &rule)
+            .contains(&dispatched(place("acme/api", "src/index.ts", None, 2), handler())),
+        "the file is a sender"
+    );
+}
+
+#[test]
 fn makes_no_link_for_another_handler_type_or_arity() {
     for handler in ["INotificationHandler", "IRequestHandler`1"] {
         assert_eq!(

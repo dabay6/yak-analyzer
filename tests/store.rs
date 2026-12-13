@@ -541,3 +541,115 @@ fn a_change_to_an_exported_objects_member_reaches_only_the_places_that_read_it_o
         "{document}"
     );
 }
+
+/// The places of an answer's affected places in the project given, each as its file and its symbol.
+fn affected_in(document: &Value, project: &str) -> Vec<(String, Value)> {
+    places(&document["affected"])
+        .into_iter()
+        .filter(|(at, ..)| at == project)
+        .map(|(_, file, symbol)| (file, symbol))
+        .collect()
+}
+
+#[test]
+fn a_file_that_re_exports_a_name_from_another_projects_package_is_reached_through_the_package_link() {
+    let ui = Project::new("store-re-export-ui");
+
+    ui.write(
+        "package.json",
+        "{ \"name\": \"@acme/ui\", \"version\": \"1.0.0\", \"main\": \"src/index.ts\" }\n",
+    )
+    .write("src/index.ts", "export const Button = 'button';\n")
+    .commit();
+
+    let web = Project::new("store-re-export-web");
+
+    web.write(
+        "package.json",
+        "{ \"name\": \"@acme/web\", \"private\": true, \"dependencies\": { \"@acme/ui\": \"^1.0.0\" } }\n",
+    )
+    .write("src/controls.ts", "export { Button } from '@acme/ui';\n")
+    .commit();
+
+    let hand_off = store(
+        &web.home,
+        &[member("acme/web", &web, &json!([])), member("acme/ui", &ui, &json!([]))],
+        &[],
+    );
+    let document = printed(&run(
+        &web,
+        "impact",
+        &hand_off,
+        &[
+            "--project",
+            "acme/ui",
+            "--path",
+            "src/index.ts",
+            "--symbol",
+            "src/index.ts.Button",
+            "--json",
+        ],
+    ));
+
+    // The re-export of the package's export links the file to it (re-export spec REX-5, PROOF-5).
+    assert!(
+        affected_in(&document, "acme/web").contains(&("src/controls.ts".to_owned(), json!(null))),
+        "{document}"
+    );
+}
+
+#[test]
+fn a_renames_direct_uses_list_the_file_that_re_exports_the_name_and_not_one_that_passes_every_name_on() {
+    let web = Project::new("store-re-exports");
+
+    web.write(
+        "src/flags.ts",
+        "export const FLAG = 'on';\nexport const OTHER = 'off';\n",
+    )
+    .write(
+        "src/index.ts",
+        "export { FLAG } from './flags';\nexport { FLAG as SHOWN } from './flags';\nexport { GONE } from './missing';\n\
+         export const LOCAL = 1;\n",
+    )
+    .write("src/star.ts", "export * from './flags';\n")
+    .write(
+        "src/banner.ts",
+        "import { FLAG } from './index';\n\nexport const banner = () => FLAG;\n",
+    )
+    .write(
+        "src/footer.ts",
+        "import { LOCAL } from './index';\n\nexport const footer = () => LOCAL;\n",
+    )
+    .commit();
+
+    let hand_off = store(&web.home, &[member("acme/web", &web, &json!([]))], &[]);
+    let impact = |more: &[&str]| {
+        let mut args = vec![
+            "--project",
+            "acme/web",
+            "--path",
+            "src/flags.ts",
+            "--symbol",
+            "src/flags.ts.FLAG",
+            "--json",
+        ];
+
+        args.extend_from_slice(more);
+        printed(&run(&web, "impact", &hand_off, &args))
+    };
+    let direct = impact(&["--direct"]);
+    let whole = impact(&[]);
+    let expected = [
+        ("src/banner.ts".to_owned(), json!("src/banner.ts.banner")),
+        ("src/index.ts".to_owned(), json!(null)),
+    ];
+
+    // The file that names the export in two re-export statements is listed once, as a whole, and the
+    // file that uses it at its symbol; neither the file that passes every name on nor a user of the
+    // index's own export is listed, and the unresolved re-export counts nothing against the reading
+    // (re-export spec REX-1a, REX-2, REX-3, OUT-1, PROOF-2).
+    assert_eq!(affected_in(&direct, "acme/web"), expected, "{direct}");
+    assert_eq!(direct["notListed"], json!([]), "{direct}");
+    assert_eq!(direct["projects"][0]["unresolved"], 0, "{direct}");
+    assert_eq!(affected_in(&whole, "acme/web"), expected, "{whole}");
+}
