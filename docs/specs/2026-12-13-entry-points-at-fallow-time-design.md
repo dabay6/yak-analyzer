@@ -22,7 +22,24 @@ from a cache, and work items cannot yet be retitled, so this spec's title names 
 **Builds on:** the MCP server item's branches. `entry_points`, the checkout check and the MCP server
 spec exist on `feat/mcp-server`, not yet on `main`, and this item's branch was made from `main`. So
 the first pull request is stacked on the MCP server item's top branch, or on `main` once that work
-has merged; it cannot be built from `main` before then.
+has merged; it cannot be built from `main` before then. Every source file and symbol this spec
+names is cited as it stands on `feat/mcp-server` at `822c898`: among them `src/entry_points.rs`,
+`src/serve/checkout.rs`, `reading::read_as` with its `Mode::Checkout` and `Mode::Store`
+(`src/scripts.rs`), `git::default_base`, `git::state`, `src/store_reading.rs` and
+`src/readers/run.rs`. **The yak-graph store** is the reading of every project of a store's hand-off
+file for yak's code graph (`src/store_reading.rs`, the `links` and `impact` commands; this repository's
+`docs/specs/2026-11-30-yak-graph-first-slice-design.md` on that branch).
+
+**Names used below.** The analyzer's commands are `audit`, `complexity`, `duplication`, `graph` and
+`entry-points`; the MCP server's tools are `audit`, `complexity`, `duplicates`, `entry_points` and
+**the explain tools**, `explain_export`, `explain_file` and `import_path` (MCP server spec TOOL-1 to
+TOOL-8). **The MCP server item's report folder** is
+`<git common dir>/yak-reports/2026-12-12-mcp-server/`, where `<git common dir>` is what `git rev-parse
+--path-format=absolute --git-common-dir` prints; it lives on each of the owner's machines and is never
+committed. Its `pace/judged-pace.md` (Linux) and `pace/judged-pace-windows.md` (Windows) hold the
+times quoted here, the six roots and the commits they were pinned at. **The judged list** is the
+file of times and judgments a measuring run writes in an item's report folder (MCP server spec
+FLOOR-5); this item's is `judged-pace.md` in its own report folder (BAR-5).
 
 **Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md`
 in the yakshaver repository (**the design spec**). It covers no new design requirement: it keeps AN-4
@@ -102,7 +119,8 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 
 - No resident cache; design CACHE-1 to CACHE-4 stay unbuilt (session's call: the spike puts the
   listing well under the bar without one).
-- No cut to the reading of `audit`, `complexity`, `duplicates`, `graph` or the explain tools. They
+- No cut to the reading of any other command or tool: `audit`, `complexity`, `duplication` and
+  `graph`, the tools `duplicates` and the explain tools, and the yak-graph store. They
   get the faster listing and nothing else (the playback, owner).
 - No change to reading a commit: `--base`, the hand-off reading of a base, renames and the yak-graph
   store's state stay on git (owner).
@@ -126,14 +144,20 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   `entry_points::document`), reads only: the hand-off file and the root; the file list; the marks
   (data, generated, unreported), which feed the packages, the tsconfig files and the unreported
   entries; the `package.json` and tsconfig files; the HTML pages, and where each page's `<script
-  src>` leads; the entries stage; and the unreported entries. It does not parse scripts, Vue
+  src>` leads; the resolver, built as today (`Resolver::new`), which the entries stage asks for
+  packages' targets as well as for the pages' imports; the entries stage with everything it reads
+  itself, the configuration files and command files the declarations name (`configEntries`,
+  `commandFiles`) among them; and the unreported entries. It does not parse scripts, Vue
   components or MDX documents, read stylesheets, resolve any import other than a page's, or find
   uses (the playback, owner; session's call to keep the marks).
 - **CUT-2** Its `entries` and `entryFaults` are the same as today's on every project, the hand-off
   file's declarations included: no entry comes from a script's content.
 - **CUT-3** A tracked script that does not parse no longer stops `entry_points`, and the notices that
-  only the stages it skips give (a script that cannot be read or does not parse, a block passed over)
-  leave its output. `audit` keeps reporting them (owner). The notices of the stages it still runs
+  only the stages it skips give leave its output: for scripts, Vue components and MDX documents,
+  `file-gone`, `untracked-file-skipped`, the skip notice of a tracked file that does not parse at a
+  base (`Notice::skipped`), `vue-block-not-read` and `mdx-line-not-read`; and for stylesheets and style
+  blocks, `duplication-block-not-read`. A `file-gone` for an HTML page stays, since pages are still
+  read. `audit` keeps reporting them (owner). The notices of the stages it still runs
   stay, word for word. This is the one change to its output apart from WT-9's.
 - **CUT-4** The cut is a third way of reading beside the two that exist (`Mode::Checkout` and
   `Mode::Store` in `src/scripts.rs`, both driven by `reading::read_as`), so the order of the stages
@@ -155,7 +179,8 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   else (session's call, from the spec review: fidelity to git is the anti-goal, and gix's walk is
   inside the bar in the spike, 79 ms to 93 ms on yakshaver on Windows against fallow's 0.44 s). A
   parallel walk with the `ignore` crate, given these rules alone, is the reserve, taken only when
-  BAR-1's timing misses because of the walk and SAME-1 to SAME-3 pass with it. The rules: every `.gitignore` from the top of the work tree down to each folder,
+  BAR-1's timing misses and the stage timings (`YAK_ANALYZER_TIMINGS=1`, `files` stage) show the
+  walk is where the miss is, and SAME-1 to SAME-3 pass with it. The rules: every `.gitignore` from the top of the work tree down to each folder,
   above the root included when the root is a sub-folder; `.git/info/exclude`; and the file
   `core.excludesFile` names, or git's default for it, `$XDG_CONFIG_HOME/git/ignore` (or
   `~/.config/git/ignore`). `.ignore`, `.rgignore` and any rule of the walker's own are never
@@ -170,10 +195,12 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   configuration it reads to find `core.excludesFile` is the one git would read with the same
   environment: the system, global and repository files, with `GIT_CONFIG_GLOBAL`,
   `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` honoured as git honours them. One exception: the
-  system file is looked for only where `GIT_CONFIG_SYSTEM` names it, or at `/etc/gitconfig` on Linux
-  and macOS, never by asking git where it is installed, which is the only way to find it on Windows
-  (gix's `gix-path` starts git for it). So on Windows a `core.excludesFile` set only in the system
-  file of git's installation is not seen (session's call: git for Windows sets none there, and
+  system file is looked for only where `GIT_CONFIG_SYSTEM` names it, or at `/etc/gitconfig`, never
+  by asking git where it is installed. A git built with another prefix keeps its system file
+  elsewhere: git for Windows in its installation folder, Homebrew's git under Homebrew's prefix
+  (`/opt/homebrew/etc/gitconfig`). Asking git is the only sure way to find it (gix's `gix-path`
+  starts git for it). So a `core.excludesFile` set only in such a system file is not seen
+  (session's call: neither git for Windows nor Homebrew's git sets one there, and
   asking would cost the start this work removes; see Risks). It writes nothing, inside `.git` or
   anywhere else (reading spec RUN-6).
 - **WT-5** Whether git ignores a path that is not in the list (reading spec LIST-5) is answered
@@ -222,7 +249,9 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   same form as `git rev-parse --show-prefix`, `git rev-parse --show-toplevel` and `git worktree list
   --porcelain` give: forward slashes on Windows, and every worktree git lists, one whose folder is
   gone included. It is still worked out at each call, so a worktree made a moment ago is seen
-  (MCP server spec SRV-7). Where WT-8 would fall back, it asks git, with the same notice.
+  (MCP server spec SRV-7). Where WT-8 would fall back, it asks git, and the `read-through-git`
+  notice joins the call's other notices in the tool's answer, once, whether the check, the reading or
+  both fell back.
 
 ### Showing it gives git's answer
 
@@ -262,7 +291,8 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   MCP server spec's PACE-1 and PACE-2 time a pair: through both MCP servers over stdio, first call
   three times from a fresh server, the tools taking turns, then five warm calls, medians counting; on
   the same roots and pinned commits as the MCP server item's run, on the owner's Linux and Windows
-  machines, with fallow at the version yakshaver's pack pins on the day (session's call: the same
+  machines, with fallow at the version yakshaver's pack pins on the day (as the MCP server spec's
+  FLOOR-1 takes it; the MCP item's run used 3.39.0) (session's call: the same
   roots and commits make the times comparable with the MCP item's).
 - **BAR-2** The bar is met when, on every root and both machines, `entry_points`' first-call median
   and its warm median are each at most 1.1 times fallow's (owner). Where one is within a tenth of
@@ -294,8 +324,8 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 - **PR-1** The first pull request holds the cut (CUT-1 to CUT-4), with `entry_points` timed on Linux
   beside fallow and the times written in the judged list (BAR-5), so the cut's gain is known before
   the listing changes (session's call).
-- **PR-2** The second, stacked on the first, holds the in-process reading (WT-1 to WT-10), the
-  checkout check (WHERE-1), its fixtures (SAME-1 to SAME-5), its dependencies (DEP-1) and the
+- **PR-2** The second, stacked on the first, holds the in-process reading (WT-1 to WT-11) with the
+  README's lines on git, the checkout check (WHERE-1), its fixtures (SAME-1 to SAME-6), its dependencies (DEP-1) and the
   measuring against the bar (BAR-1 to BAR-5).
 
 ## Alternatives considered
@@ -339,9 +369,9 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 - **The ignore answer and the list from two sources.** Today the list comes from `git ls-files` and
   the ignore answers from `git check-ignore`; after this work both come from one set of rules (WT-5),
   and a fallback moves both to git together (WT-8).
-- **The system configuration on Windows is not read** (WT-4): a `core.excludesFile` set only in
-  git for Windows' own system file would be missed, and the list would differ. Git for Windows sets
-  none there; a person who sets one meets it, and the escape hatch (WT-8) reads through git. Handled
+- **A system configuration file away from `/etc/gitconfig` is not read** (WT-4): a
+  `core.excludesFile` set only in git for Windows' or Homebrew's system file would be missed, and the
+  list would differ. Neither sets one there; a person who sets one meets it, and the escape hatch (WT-8) reads through git. Handled
   as a known limit, written in the README beside the escape hatch.
 - **A dependency's weight.** gix is large, and some of its features reach the network. Handled by
   DEP-1: exact pins, only the features needed, no network crate, and the plan weighing an own reader.
