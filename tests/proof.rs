@@ -952,8 +952,9 @@ fn an_answer_is_cut_at_its_limit() {
 
     // 500 places, the affected ones first, and how many of each were left out: the 521 affected places,
     // with the route constant's objects that hold its member (IMP-8), fill it, so the two that may be
-    // affected are left out (IMP-6).
-    assert_eq!(answer["cut"], json!({ "affected": 21, "possible": 2 }));
+    // affected are left out (IMP-6). The pages left out are far from the procedure, so none of them is a
+    // direct use (impact closeness spec TOTAL-2).
+    assert_eq!(answer["cut"], json!({ "affected": 21, "possible": 2, "direct": 0 }));
     assert_eq!(answer["affected"].as_array().map(Vec::len), Some(500));
     assert_eq!(answer["possible"], json!([]));
 }

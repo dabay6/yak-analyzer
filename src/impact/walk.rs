@@ -1,10 +1,13 @@
 //! Who depends on each place, and the chains that reach every place from the changed ones (yak-graph
-//! spec IMP-1, IMP-3).
+//! spec IMP-1, IMP-3; impact closeness spec, Terms).
 //!
 //! Each reference, implementation and link is read the other way round, from the place depended on to
-//! the place that depends on it, and the walk goes breadth first from the changed places, so the first
-//! chain to reach a place is one of the shortest; each step takes its places in the order of the chains
-//! that reach them, so of those it is the one whose places sort first.
+//! the place that depends on it. A chain's length counts its steps after the changed place, but not a
+//! step that only moves onto what holds or stands for the place before: the package it is part of, an
+//! object that holds it as a member, or a member that implements or overrides it. The walk goes from the
+//! changed places in the order of the length, then the number of steps, of the chains it reaches places
+//! by, so the chain a place keeps is one of the shortest; of those, it keeps the one whose places sort
+//! first, step by step.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,13 +18,50 @@ use crate::linking::{EndKind, Graph, Place, Project, State};
 /// Each place, with the places that depend on it directly and how.
 pub struct Dependents {
     /// The places that depend on each place, and how.
-    on: BTreeMap<Place, Vec<(Place, How)>>,
+    on: BTreeMap<Place, Vec<Dependent>>,
     /// The places of the packages each project publishes, by the project's id, then by the file that
     /// publishes them.
     published: BTreeMap<String, BTreeMap<String, Vec<Place>>>,
     /// The package files each project's facts show, publishing or not, each with its ecosystem, by the
     /// project's id: a file that publishes or depends on a package.
     manifests: BTreeMap<String, BTreeSet<(Ecosystem, String)>>,
+}
+
+/// A place that depends on another directly: how, and whether the step to it counts toward a chain's
+/// length.
+#[derive(Clone)]
+struct Dependent {
+    /// The place.
+    place: Place,
+    /// How it depends on the place before.
+    how: How,
+    /// Whether the step to it counts: not when it only moves onto what holds or stands for the place
+    /// before (impact closeness spec, Terms).
+    counted: bool,
+}
+
+/// The chain that reaches a place from a changed place, with its length.
+pub struct Reach {
+    /// The chain's steps after the changed place that count (impact closeness spec, Terms).
+    pub length: usize,
+    /// The chain, from the changed place.
+    pub chain: Vec<Step>,
+}
+
+impl Reach {
+    /// The chain's length, then its number of steps: what a shorter chain has less of.
+    fn cost(&self) -> (usize, usize) {
+        (self.length, self.chain.len())
+    }
+
+    /// Whether this chain comes before another: it is shorter, or as short and its places sort first,
+    /// step by step.
+    fn before(&self, other: &Self) -> bool {
+        self.cost()
+            .cmp(&other.cost())
+            .then_with(|| keys(&self.chain).cmp(keys(&other.chain)))
+            .is_lt()
+    }
 }
 
 impl Dependents {
@@ -61,7 +101,7 @@ impl Dependents {
                         for candidate in &candidates {
                             let others = candidates.iter().filter(|other| *other != candidate).cloned().collect();
 
-                            dependents.add(candidate.clone(), from.clone(), How::Candidate { others });
+                            dependents.add(candidate.clone(), from.clone(), How::Candidate { others }, true);
                         }
 
                         continue;
@@ -80,7 +120,12 @@ impl Dependents {
                     let from = place(&file.path, reference.within.as_deref(), reference.line);
 
                     for declaring in own.used(&file.path, full) {
-                        dependents.add(place(declaring, Some(full), 0), from.clone(), How::Reference);
+                        let used = place(declaring, Some(full), 0);
+                        // The step onto an object that holds the member used does not count (yak-graph spec
+                        // IMP-8; impact closeness spec, Terms).
+                        let counted = !holds_member(&from, &used);
+
+                        dependents.add(used, from.clone(), How::Reference, counted);
                     }
                 }
             }
@@ -93,13 +138,16 @@ impl Dependents {
                     let from = place(&file.path, Some(relation.from.as_str()), 0);
 
                     let base = place(&file.path, Some(full), 0);
+                    let member = own.kind(&relation.from) == Some(SymbolKind::Member);
 
-                    if own.kind(&relation.from) == Some(SymbolKind::Member) {
+                    if member {
                         implementations.push((from.clone(), base.clone(), full));
                     }
 
-                    // A type or member depends on what it implements, extends or overrides.
-                    dependents.add(base, from, How::Implements);
+                    // A type or member depends on what it implements, extends or overrides. A member that
+                    // implements or overrides another is that member under another name, so the step onto
+                    // it does not count (impact closeness spec, Terms).
+                    dependents.add(base, from, How::Implements, !member);
                 }
             }
         }
@@ -114,6 +162,7 @@ impl Dependents {
                     kind: link.kind.clone(),
                     state: link.state.clone(),
                 },
+                true,
             );
         }
 
@@ -127,10 +176,10 @@ impl Dependents {
                 .get(&base)
                 .into_iter()
                 .flatten()
-                .filter_map(|(user, how)| match how {
-                    How::Reference => Some((user.clone(), false)),
-                    How::Link { state, .. } => Some((user.clone(), matches!(state, State::Ambiguous { .. }))),
-                    How::Candidate { .. } => Some((user.clone(), true)),
+                .filter_map(|user| match &user.how {
+                    How::Reference => Some((user.place.clone(), false)),
+                    How::Link { state, .. } => Some((user.place.clone(), matches!(state, State::Ambiguous { .. }))),
+                    How::Candidate { .. } => Some((user.place.clone(), true)),
                     _ => None,
                 })
                 .collect();
@@ -143,6 +192,7 @@ impl Dependents {
                         member: full.to_owned(),
                         ambiguous,
                     },
+                    true,
                 );
             }
         }
@@ -187,72 +237,78 @@ impl Dependents {
         }
     }
 
-    /// The chain that reaches each place from the changed places: the shortest, and of those the one
-    /// whose places sort first, step by step; through exact links only, when `exact` is asked for
-    /// (yak-graph spec IMP-3, IMP-4). A place already reached is not reached again, so places that
-    /// depend on each other in a circle end the walk.
-    pub fn reach(&self, changed: &[Place], exact: bool) -> BTreeMap<Place, Vec<Step>> {
-        let mut chains: BTreeMap<Place, Vec<Step>> = changed
+    /// The chain that reaches each place from the changed places: the shortest by its length, then by its
+    /// number of steps, and of those the one whose places sort first, step by step; through exact links
+    /// only, when `exact` is asked for (yak-graph spec IMP-3, IMP-4; impact closeness spec, Terms). A
+    /// place is walked from once, so places that depend on each other in a circle end the walk.
+    pub fn reach(&self, changed: &[Place], exact: bool) -> BTreeMap<Place, Reach> {
+        let mut best: BTreeMap<Place, Reach> = changed
             .iter()
             .map(|place| {
-                (
-                    place.clone(),
-                    vec![Step {
-                        place: place.clone(),
-                        how: How::Changed,
-                    }],
-                )
+                let chain = vec![Step {
+                    place: place.clone(),
+                    how: How::Changed,
+                }];
+
+                (place.clone(), Reach { length: 0, chain })
             })
             .collect();
-        let mut frontier: Vec<Place> = changed.to_vec();
+        // The places still to walk from, by the length and the number of steps of the chain that reached
+        // them. Each step adds a step, so a place's chain is final once every shorter one is walked from.
+        let mut waiting: BTreeMap<(usize, usize), Vec<Place>> = BTreeMap::from([((0, 1), changed.to_vec())]);
+        let mut walked: BTreeSet<Place> = BTreeSet::new();
 
-        while !frontier.is_empty() {
-            frontier.sort_by(|one, other| keys(&chains[one]).cmp(keys(&chains[other])));
+        while let Some((cost, places)) = waiting.pop_first() {
+            for parent in places {
+                // A place reached again by a shorter chain waits under that chain's cost too.
+                if best[&parent].cost() != cost || !walked.insert(parent.clone()) {
+                    continue;
+                }
 
-            let mut next = Vec::new();
-
-            for parent in &frontier {
-                for (place, how) in self.of(parent) {
-                    let ambiguous = matches!(
-                        how,
-                        How::Link {
-                            state: State::Ambiguous { .. },
-                            ..
-                        } | How::Through { ambiguous: true, .. }
-                            | How::Candidate { .. }
-                    );
-
-                    if (exact && ambiguous) || chains.contains_key(&place) {
+                for dependent in self.of(&parent) {
+                    if (exact && ambiguous(&dependent.how)) || walked.contains(&dependent.place) {
                         continue;
                     }
 
-                    let mut chain = chains[parent].clone();
+                    let from = &best[&parent];
+                    let mut chain = from.chain.clone();
 
                     chain.push(Step {
-                        place: place.clone(),
-                        how,
+                        place: dependent.place.clone(),
+                        how: dependent.how,
                     });
-                    chains.insert(place.clone(), chain);
-                    next.push(place);
+
+                    let found = Reach {
+                        length: from.length + usize::from(dependent.counted),
+                        chain,
+                    };
+
+                    if best.get(&dependent.place).is_none_or(|known| found.before(known)) {
+                        waiting.entry(found.cost()).or_default().push(dependent.place.clone());
+                        best.insert(dependent.place, found);
+                    }
                 }
             }
-
-            frontier = next;
         }
 
-        chains
+        best
     }
 
     /// The places that depend on a place directly, with how, in the order of their places, then of how:
     /// through its references, implementations and links, and the packages that the one package it is
-    /// part of publishes (yak-graph spec IMP-7).
-    fn of(&self, place: &Place) -> Vec<(Place, How)> {
+    /// part of publishes, a step that does not count (yak-graph spec IMP-7; impact closeness spec,
+    /// Terms).
+    fn of(&self, place: &Place) -> Vec<Dependent> {
         let packages = self
             .packages_of(place)
             .into_iter()
             .filter(|package| *package != place)
-            .map(|package| (package.clone(), How::Published));
-        let mut found: Vec<(Place, How)> = self
+            .map(|package| Dependent {
+                place: package.clone(),
+                how: How::Published,
+                counted: false,
+            });
+        let mut found: Vec<Dependent> = self
             .on
             .get(place)
             .into_iter()
@@ -261,7 +317,7 @@ impl Dependents {
             .chain(packages)
             .collect();
 
-        found.sort_by(|one, other| (order(&one.0), &one.1).cmp(&(order(&other.0), &other.1)));
+        found.sort_by(|one, other| (order(&one.place), &one.how).cmp(&(order(&other.place), &other.how)));
         found
     }
 
@@ -290,10 +346,14 @@ impl Dependents {
             .collect()
     }
 
-    /// Records that a place depends on another, and how; never on itself.
-    fn add(&mut self, to: Place, from: Place, how: How) {
+    /// Records that a place depends on another, how, and whether the step counts; never on itself.
+    fn add(&mut self, to: Place, from: Place, how: How, counted: bool) {
         if to != from {
-            self.on.entry(to).or_default().push((from, how));
+            self.on.entry(to).or_default().push(Dependent {
+                place: from,
+                how,
+                counted,
+            });
         }
     }
 }
@@ -316,6 +376,32 @@ fn candidates(
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// Whether a place is an object that holds the other as a member, at any depth: a symbol of the same file
+/// whose full name is the member's with one or more of its last parts taken off (yak-graph spec IMP-8).
+fn holds_member(holder: &Place, member: &Place) -> bool {
+    holder.project == member.project
+        && holder.file == member.file
+        && match (&holder.symbol, &member.symbol) {
+            (Some(holder), Some(member)) => member
+                .strip_prefix(holder.as_str())
+                .is_some_and(|rest| rest.starts_with('.')),
+            _ => false,
+        }
+}
+
+/// Whether a step is uncertain: through an ambiguous link, a use of an interface or base member through
+/// one, or a use with several candidates (yak-graph spec IMP-4; yak-graph Python spec LNK-3).
+fn ambiguous(how: &How) -> bool {
+    matches!(
+        how,
+        How::Link {
+            state: State::Ambiguous { .. },
+            ..
+        } | How::Through { ambiguous: true, .. }
+            | How::Candidate { .. }
+    )
 }
 
 /// A chain's steps as keys that compare step by step: each place in an answer's order, then how it was
