@@ -367,19 +367,31 @@ fn not_declared(reading: &Reading, path: &str, name: &str, read: &Read, exported
         };
         format!("`{}` (line {}){leads}", import.specifier, import.line)
     };
-    let renamed = read.imports.iter().enumerate().find(|(_, import)| {
+    let renamed = read.imports.iter().enumerate().find_map(|(at, import)| {
         import
             .names
             .iter()
-            .any(|offered| offered.exported.iter().any(|again| again == name))
+            .find(|offered| offered.exported.iter().any(|again| again == name))
+            .map(|offered| (at, import, offered))
     });
 
-    if let Some((at, import)) = renamed {
-        return format!(
-            "`{path}` declares no `{name}`: it re-exports it from {}; ask about the file that declares it. It \
-             declares {exported}",
-            through(at, import)
-        );
+    if let Some((at, import, offered)) = renamed {
+        let from = through(at, import);
+        let how = if offered.name == "*" {
+            format!(
+                "it re-exports every export of {from}, as the namespace `{name}`; ask about its names in the file \
+                 that declares them"
+            )
+        } else if offered.name == name {
+            format!("it re-exports it from {from}; ask about the file that declares it")
+        } else {
+            format!(
+                "it re-exports `{}` from {from}, as `{name}`; ask about `{}` in the file that declares it",
+                offered.name, offered.name
+            )
+        };
+
+        return format!("`{path}` declares no `{name}`: {how}. It declares {exported}");
     }
 
     let every: Vec<String> = read

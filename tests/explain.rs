@@ -309,6 +309,50 @@ fn a_name_the_file_only_re_exports_is_refused_with_where_it_comes_from() {
 }
 
 #[test]
+fn a_name_the_file_re_exports_renamed_or_as_a_namespace_is_refused_with_the_name_it_comes_from() {
+    let project = Project::new("explain-re-export-renamed");
+
+    project
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
+        .write(
+            "src/index.ts",
+            "export { Thing as Other } from './things';\nexport * as shapes from './shapes';\nexport const own = 1;\n",
+        )
+        .write("src/things.ts", "export const Thing = 1;\n")
+        .write("src/shapes.ts", "export interface Shape {\n  size: number;\n}\n")
+        .commit();
+
+    let renamed = refused(
+        &project,
+        "explain-export",
+        &["--path", "src/index.ts", "--name", "Other"],
+    );
+
+    assert!(
+        renamed.contains(
+            "`src/index.ts` declares no `Other`: it re-exports `Thing` from `./things` (line 1), which leads to \
+             `src/things.ts`, as `Other`; ask about `Thing` in the file that declares it. It declares `own`"
+        ),
+        "{renamed}"
+    );
+
+    let namespace = refused(
+        &project,
+        "explain-export",
+        &["--path", "src/index.ts", "--name", "shapes"],
+    );
+
+    assert!(
+        namespace.contains(
+            "`src/index.ts` declares no `shapes`: it re-exports every export of `./shapes` (line 2), which leads \
+             to `src/shapes.ts`, as the namespace `shapes`; ask about its names in the file that declares them. \
+             It declares `own`"
+        ),
+        "{namespace}"
+    );
+}
+
+#[test]
 fn refuses_a_file_the_checkout_does_not_hold_a_name_it_does_not_export_and_a_path_that_leaves_the_root() {
     let project = made("explain-refusals");
 
