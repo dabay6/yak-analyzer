@@ -85,6 +85,16 @@ pub fn refuse_leaving(path: &str) -> Result<(), Stop> {
     Ok(())
 }
 
+/// A path a question names, as the reading writes it from the root, or the refusal of one that leaves
+/// the root (spec CHK-5).
+pub fn path_from_root(path: &str) -> Result<String, Stop> {
+    let path = from_root(path);
+
+    refuse_leaving(&path)?;
+
+    Ok(path)
+}
+
 /// A path as the reading writes it, from the root: with no leading `./` or trailing `/`, and `.` for the
 /// root itself.
 fn from_root(path: &str) -> String {

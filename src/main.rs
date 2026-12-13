@@ -4,9 +4,11 @@
 //! its packages, its scripts' imports and where they lead, its entry points, and which export of which
 //! file is used. `graph` prints what was read, `audit` prints a report of the findings it shows,
 //! compared with a base commit where it is given one, `complexity` prints the scores of each function,
-//! `duplication` prints the groups of copies, `entry-points` the entry points. `impact` and `links` read
-//! a store of projects: `impact` prints what changing a file or a symbol affects across it, and `links`
-//! what links its projects. `serve` answers the same questions as an MCP server's tools.
+//! `duplication` prints the groups of copies, `entry-points` the entry points, and `explain-export`,
+//! `explain-file` and `import-path` why an export is used, a file's place in the import graph and the
+//! chain of imports between two files. `impact` and `links` read a store of projects: `impact` prints
+//! what changing a file or a symbol affects across it, and `links` what links its projects. `serve`
+//! answers the same questions as an MCP server's tools.
 
 mod audit;
 mod cli;
@@ -16,6 +18,7 @@ mod declarations;
 mod duplication;
 mod entries;
 mod entry_points;
+mod explain;
 mod facts;
 mod files;
 mod findings;
@@ -151,6 +154,7 @@ fn run() -> ExitCode {
         Ok(Command::Complexity { hand_off, all, narrow }) => ended(complexity::run(hand_off.as_deref(), all, narrow)),
         Ok(Command::Duplication { hand_off, all, narrow }) => ended(duplication::run(hand_off.as_deref(), all, narrow)),
         Ok(Command::EntryPoints { hand_off, narrow }) => ended(entry_points::run(hand_off.as_deref(), narrow)),
+        Ok(Command::Explain { hand_off, question }) => ended(explain::run(hand_off.as_deref(), &question)),
         Ok(Command::Serve { hand_off }) => serve::run(hand_off),
         Ok(Command::Impact {
             hand_off,
