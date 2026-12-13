@@ -13,7 +13,7 @@ use crate::entries::Source;
 use crate::files::{self, File};
 use crate::findings::{self, Finding, Rule};
 use crate::graph;
-use crate::imports::{Export, Import};
+use crate::imports::{Export, Form, Import, Read};
 use crate::narrow;
 use crate::notice;
 use crate::reading::{self, Reading, Start};
@@ -116,9 +116,7 @@ fn export(reading: &Reading, path: &str, name: &str) -> Result<Value, Stop> {
                 .join(", ")
         };
 
-        return Err(Stop::new(format!(
-            "`{path}` exports no `{name}`; it exports {exported}"
-        )));
+        return Err(Stop::new(not_declared(reading, path, name, read, &exported)));
     }
 
     let uses = uses_of(reading, path, name);
@@ -349,6 +347,60 @@ fn finding(found: &[Finding], fingerprint: &str) -> Value {
 /// Whether an export is a value or a type, as `graph` prints it.
 const fn kind(export: &Export) -> &'static str {
     if export.is_type { "type" } else { "value" }
+}
+
+/// Why a file answers nothing about a name it does not declare: where it re-exports the name from, or
+/// the files whose every export it re-exports, where the name may be declared; otherwise the names it
+/// declares (spec TOOL-5).
+fn not_declared(reading: &Reading, path: &str, name: &str, read: &Read, exported: &str) -> String {
+    let resolved = reading.resolved.get(path);
+    let through = |at: usize, import: &Import| {
+        let leads = match resolved
+            .and_then(|resolutions| resolutions.get(at))
+            .map(|resolution| &resolution.outcome)
+        {
+            Some(Outcome::Files(files)) if !files.is_empty() => {
+                let files: Vec<String> = files.iter().map(|file| format!("`{file}`")).collect();
+                format!(", which leads to {}", files.join(", "))
+            }
+            _ => String::new(),
+        };
+        format!("`{}` (line {}){leads}", import.specifier, import.line)
+    };
+    let renamed = read.imports.iter().enumerate().find(|(_, import)| {
+        import
+            .names
+            .iter()
+            .any(|offered| offered.exported.iter().any(|again| again == name))
+    });
+
+    if let Some((at, import)) = renamed {
+        return format!(
+            "`{path}` declares no `{name}`: it re-exports it from {}; ask about the file that declares it. It \
+             declares {exported}",
+            through(at, import)
+        );
+    }
+
+    let every: Vec<String> = read
+        .imports
+        .iter()
+        .enumerate()
+        .filter(|(_, import)| {
+            import.form == Form::ExportAll && import.names.iter().all(|offered| offered.exported.is_empty())
+        })
+        .map(|(at, import)| through(at, import))
+        .collect();
+
+    if every.is_empty() {
+        format!("`{path}` exports no `{name}`; it exports {exported}")
+    } else {
+        format!(
+            "`{path}` declares no `{name}`; it declares {exported}, and re-exports every export of {}, where \
+             `{name}` may be declared",
+            every.join(" and ")
+        )
+    }
 }
 
 /// Whether an import's outcome leads to the file given.

@@ -266,6 +266,49 @@ fn import_path_answers_the_shortest_chain_the_first_found_of_its_length() {
 }
 
 #[test]
+fn a_name_the_file_only_re_exports_is_refused_with_where_it_comes_from() {
+    let project = Project::new("explain-re-export");
+
+    project
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
+        .write(
+            "src/index.ts",
+            "export { Thing } from './things';\nexport * from './shapes';\nexport const own = 1;\n",
+        )
+        .write("src/things.ts", "export const Thing = 1;\n")
+        .write("src/shapes.ts", "export interface Shape {\n  size: number;\n}\n")
+        .commit();
+
+    let named = refused(
+        &project,
+        "explain-export",
+        &["--path", "src/index.ts", "--name", "Thing"],
+    );
+
+    assert!(
+        named.contains(
+            "`src/index.ts` declares no `Thing`: it re-exports it from `./things` (line 1), which leads to \
+             `src/things.ts`; ask about the file that declares it. It declares `own`"
+        ),
+        "{named}"
+    );
+
+    let starred = refused(
+        &project,
+        "explain-export",
+        &["--path", "src/index.ts", "--name", "Shape"],
+    );
+
+    assert!(
+        starred.contains(
+            "`src/index.ts` declares no `Shape`; it declares `own`, and re-exports every export of `./shapes` \
+             (line 2), which leads to `src/shapes.ts`, where `Shape` may be declared"
+        ),
+        "{starred}"
+    );
+}
+
+#[test]
 fn refuses_a_file_the_checkout_does_not_hold_a_name_it_does_not_export_and_a_path_that_leaves_the_root() {
     let project = made("explain-refusals");
 
