@@ -80,12 +80,16 @@ test('the guide says what interface version 1 covers, and that a change that bre
   }
 });
 
-test('the guide says what the MCP server adds to interface version 1, and that its documents are outside it (MCP server spec VER-1 to VER-3)', () => {
+test('the guide says what the MCP server and its explain tools add to interface version 1, and that their documents are outside it (MCP server spec VER-1 to VER-3)', () => {
   const text = guide.replace(/\s+/gu, ' ');
 
   for (const said of [
     'The MCP server adds to interface version 1 and breaks nothing in it',
-    '`audit`, `complexity`, `duplicates` and `entry_points`',
+    '`audit`, `complexity`, `duplicates`, `entry_points`, `explain_export`, `explain_file` and `import_path`',
+    '`complexity`, `duplication`, `entry-points`, `explain-export`, `explain-file` and `import-path`',
+    '`yak-analyzer explain-export --path <path> --name <name>` reads the project as `audit` does',
+    '`yak-analyzer explain-file --path <path>` prints a file\'s place in the import graph',
+    '`yak-analyzer import-path --from <path> --to <path>` prints the shortest chain of imports',
     'are not part of the interface version',
     'A field may be added at any time',
   ]) {
