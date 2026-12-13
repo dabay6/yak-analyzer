@@ -121,7 +121,7 @@ path = "tests/markup-base.rs"
 
 [[test]]
 name = "serve"
-path = "tests/serve.test.rs"
+path = "tests/serve.rs"
 
 [dependencies]
 # Parse scripts into syntax trees, walk them, and tie each reference to the binding it names
