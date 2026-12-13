@@ -170,8 +170,9 @@ impl Reader {
         &self.prefix
     }
 
-    /// Stops the run when the root is a sub-folder that the index holds files under by another spelling of its
-    /// path, as the file list's check through git does (spec WT-7; reading spec LIST-11).
+    /// The spelling the index holds files under when the root is a sub-folder whose path it spells otherwise, for
+    /// the file list to stop the run with, as its check through git does; none when it spells it alike (spec
+    /// WT-7; reading spec LIST-11).
     pub fn spelling(&self, root: &Path) -> Option<String> {
         if fs::symlink_metadata(root.join(".git")).is_ok() || self.prefix.is_empty() {
             return None;

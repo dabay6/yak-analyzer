@@ -197,8 +197,9 @@ fn read_with(store: &Store, built_in: &mut dyn Reader, readers: &mut [&mut dyn R
     reads
 }
 
-/// A project's files through git, the whole list and each reader entry's, or the line it is skipped with
-/// when git cannot list them (yak-graph spec READ-4, FACT-5).
+/// A project's files as git lists them, read in-process or through git, the whole list and each reader
+/// entry's, or the line it is skipped with when they cannot be listed (yak-graph spec READ-4, FACT-5;
+/// entry points at fallow's time spec WT-8).
 fn listed(project: &Project, store: &Store) -> Result<Listed, String> {
     let mut notices = Vec::new();
     let work = WorkTree::open(project.root.clone(), &mut notices);
