@@ -74,6 +74,9 @@ fn refuses_a_path_that_leaves_the_root_and_a_range_with_no_file() {
         "C:/Windows",
         "src\\..\\..\\x",
         "src/../../x",
+        ".//src",
+        "./C:/x",
+        "./../x",
     ] {
         let refused = to_path(leaving).checked(&root).unwrap_err();
 
@@ -109,7 +112,7 @@ fn refuses_a_path_that_leaves_the_root_and_a_range_with_no_file() {
 fn a_path_of_the_root_keeps_everything_and_a_leading_dot_slash_is_read_from_the_root() {
     let root = env::temp_dir();
 
-    for whole in [".", "", "./"] {
+    for whole in [".", "", "./", ".///"] {
         let narrow = to_path(whole).checked(&root).unwrap();
 
         assert!(narrow.holds("src/a.ts"), "{whole:?}");

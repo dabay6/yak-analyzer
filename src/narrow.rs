@@ -26,8 +26,10 @@ impl Narrow {
     /// is the root itself.
     pub fn checked(mut self, root: &Path) -> Result<Self, Stop> {
         if let Some(path) = &self.path {
-            refuse_leaving(path)?;
-            self.path = Some(from_root(path));
+            let path = from_root(path);
+
+            refuse_leaving(&path)?;
+            self.path = Some(path);
         }
 
         if self.start_line.is_some() || self.end_line.is_some() {
