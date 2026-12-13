@@ -12,6 +12,7 @@ pub mod run;
 use crate::facts::Facts;
 use crate::files::Listing;
 use crate::hand_off::store::Project;
+use crate::work_tree::WorkTree;
 
 /// What a reader is asked to read: one project of the store, with its file list.
 pub struct Request<'a> {
@@ -19,6 +20,8 @@ pub struct Request<'a> {
     pub project: &'a Project,
     /// The project's file list, as git lists it (yak-graph spec READ-4).
     pub listing: &'a Listing,
+    /// The project's working tree, which the list was read from (entry points at fallow's time spec WT-8).
+    pub work: &'a WorkTree,
 }
 
 /// What reading one project gave.

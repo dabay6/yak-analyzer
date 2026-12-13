@@ -20,6 +20,7 @@ use crate::reading::{self, Reading, Start};
 use crate::stop::Stop;
 use crate::timings::Stages;
 use crate::tree::Tree;
+use crate::work_tree::WorkTree;
 use crate::{INTERFACE_VERSION, STACK};
 
 /// The key of `partialFingerprints` that holds a finding's fingerprint, with the scheme's version in
@@ -57,12 +58,13 @@ pub fn report(start: Start, base: Option<&str>, narrow: &Narrow) -> Result<Value
         root,
         mut notices,
     } = start;
-    let listing = files::list(&root, &mut notices)?;
+    let work = WorkTree::open(root.clone(), &mut notices);
+    let listing = files::list(&work, &mut notices)?;
     let Some(base) = base else {
         // `audit` is not timed: its readings take the stages switched off (spec TIME-6a).
         return reading::read(
             handed.as_ref(),
-            &Tree::working(root),
+            &Tree::working(work),
             listing,
             notices,
             &mut Stages::new(false),
@@ -83,8 +85,8 @@ pub fn report(start: Start, base: Option<&str>, narrow: &Narrow) -> Result<Value
     }
 
     let mut base_notices = Vec::new();
-    let (base_tree, base_listing) = Tree::base(root.clone(), &commit, &mut base_notices)?;
-    let working_tree = Tree::working(root);
+    let (base_tree, base_listing) = Tree::base(work.clone(), &commit, &mut base_notices)?;
+    let working_tree = Tree::working(work);
 
     // The two sides are read at once, each on a thread with the stack every reading has (dead-code spec
     // INH-4, LIFE-3).

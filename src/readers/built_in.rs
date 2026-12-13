@@ -76,7 +76,7 @@ impl Reader for BuiltIn {
             base: None,
         };
 
-        match reading::store(&handed, request.listing.clone()) {
+        match reading::store(&handed, request.work.clone(), request.listing.clone()) {
             Ok(reading) => Outcome::Read(facts(&reading)),
             Err(stop) => Outcome::Skipped(stop.text().to_owned()),
         }

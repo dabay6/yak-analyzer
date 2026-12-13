@@ -104,17 +104,29 @@ impl Project {
     }
 
     /// Runs a command of the binary in the checkout, after the change the test asks for, and returns
-    /// how it ended.
-    pub fn start(&self, command: &str, change: impl FnOnce(&mut Command)) -> Output {
+    /// how it ended. `graph` runs twice, in-process and through git, and the two must end the same, apart
+    /// from the notices a reading through git alone gives (entry points at fallow's time spec SAME-1).
+    pub fn start(&self, command: &str, change: impl Fn(&mut Command)) -> Output {
         let mut binary = self.binary(command);
 
         change(&mut binary);
 
-        binary.output().expect("the binary starts")
+        let output = binary.output().expect("the binary starts");
+        let asked = binary.get_envs().any(|(name, _)| name == READ_THROUGH_GIT);
+
+        if command == "graph" && !asked {
+            let mut through_git = self.binary(command);
+
+            change(&mut through_git);
+            through_git.env(READ_THROUGH_GIT, "1");
+            same(&output, &through_git.output().expect("the binary starts"));
+        }
+
+        output
     }
 
     /// Runs `graph` in the checkout, after the change the test asks for, and returns how it ended.
-    pub fn run(&self, change: impl FnOnce(&mut Command)) -> Output {
+    pub fn run(&self, change: impl Fn(&mut Command)) -> Output {
         self.start("graph", change)
     }
 
@@ -146,6 +158,47 @@ impl Project {
 
         text(&file)
     }
+}
+
+/// The variable that makes a run read the working tree through git (entry points at fallow's time spec WT-8).
+pub const READ_THROUGH_GIT: &str = "YAK_ANALYZER_READ_THROUGH_GIT";
+
+/// Checks that a run in-process and the same run through git ended the same: the same exit code and line,
+/// and the same document once the notice of a reading through git is left out, and git's warning and the
+/// in-process reader's paths not read are taken as one (spec SAME-1, WT-9).
+fn same(in_process: &Output, through_git: &Output) {
+    assert_eq!(in_process.status.code(), through_git.status.code());
+
+    // A stopped run's line is compared; a run that went on may have written its timings, which vary.
+    if !in_process.status.success() {
+        assert_eq!(
+            String::from_utf8_lossy(&in_process.stderr),
+            String::from_utf8_lossy(&through_git.stderr)
+        );
+
+        return;
+    }
+
+    let compared = |output: &Output| {
+        let mut document: Value = serde_json::from_slice(&output.stdout).expect("the binary prints JSON");
+
+        if let Some(notices) = document["notices"].as_array_mut() {
+            notices.retain(|notice| notice["kind"] != "read-through-git");
+
+            for notice in notices.iter_mut() {
+                if notice["kind"] == "git-warning" || notice["kind"] == "paths-not-read" {
+                    *notice = json!({ "kind": "paths-not-read" });
+                }
+            }
+
+            // The notices are printed in the order of their kinds, which the two kinds above do not share.
+            notices.sort_by_key(ToString::to_string);
+        }
+
+        document
+    };
+
+    assert_eq!(compared(in_process), compared(through_git));
 }
 
 /// The document a successful run printed.

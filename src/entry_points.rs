@@ -13,6 +13,7 @@ use crate::notice;
 use crate::reading::{self, Start};
 use crate::stop::Stop;
 use crate::tree::Tree;
+use crate::work_tree::WorkTree;
 
 /// Reads the working tree for its entry points, with the hand-off file given or with none, and returns
 /// the document `entry-points` prints, with the entry points in the file or folder the narrowing keeps.
@@ -32,8 +33,9 @@ pub fn document(start: Start, narrow: &Narrow) -> Result<Value, Stop> {
         root,
         mut notices,
     } = start;
-    let listing = files::list(&root, &mut notices)?;
-    let reading = reading::entries(handed.as_ref(), &Tree::working(root), listing, notices)?;
+    let work = WorkTree::open(root, &mut notices);
+    let listing = files::list(&work, &mut notices)?;
+    let reading = reading::entries(handed.as_ref(), &Tree::working(work), listing, notices)?;
     let entries: Vec<Value> = graph::entry_points(&reading.entries)
         .into_iter()
         .filter(|entry| entry["path"].as_str().is_some_and(|path| narrow.holds(path)))

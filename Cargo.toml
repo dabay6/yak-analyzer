@@ -127,6 +127,10 @@ path = "tests/serve.rs"
 name = "explain"
 path = "tests/explain.rs"
 
+[[test]]
+name = "working-tree"
+path = "tests/working-tree.rs"
+
 [dependencies]
 # Parse scripts into syntax trees, walk them, and tie each reference to the binding it names
 # (`oxc_semantic`, spec USE-1); released together, so pinned together (spec AN-2, DEP-3).
@@ -159,6 +163,12 @@ rmcp = { version = "=3.13.0", default-features = false, features = ["server", "t
 # Runs rmcp's side of `serve` on one thread, with the timers rmcp sets, and carries each call's answer
 # back from the thread that reads (MCP server spec SRV-4); each reading still runs on a thread of its own.
 tokio = { version = "=1.54.2", default-features = false, features = ["rt", "sync", "time"] }
+# Reads the working tree as git would, without starting it: the repository, its configuration, the index,
+# the ignore rules and the walk of the folder (entry points at fallow's time spec DEP-1, WT-1 to WT-8).
+gix = { version = "=0.91.0", default-features = false, features = ["dirwalk", "parallel", "sha1"] }
+# The time gix's index decoder takes for the index it reads, which only its checks of changed files use; the
+# version gix-index itself uses.
+filetime = "=0.2.30"
 
 [dev-dependencies]
 # Checks the tests' hand-off files against the copy of yakshaver's schema, and the reports `audit`

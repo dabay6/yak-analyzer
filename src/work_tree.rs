@@ -1,0 +1,644 @@
+//! The working tree read in-process, as git would read it, without starting git: the file list's records,
+//! whether git ignores a path, what git says of a path above the root, and the root's spelling (entry points at
+//! fallow's time spec WT-1 to WT-9).
+//!
+//! Where the reader cannot be sure it reads a working tree as git would, that working tree is read through git,
+//! as before, and a notice says why (spec WT-8). The reader starts no program (spec DEP-1).
+
+use std::collections::BTreeSet;
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use gix::bstr::{BString, ByteSlice as _};
+use gix::dir::walk::{Action, Delegate, ForDeletionMode};
+use gix::dir::{EntryRef, entry};
+use gix::index::entry::{Flags, Mode};
+use gix::open::permissions::{Attributes, Config, Environment};
+
+use crate::files::{Entry, Record, lowered, one_folder};
+use crate::git::{self, Above};
+use crate::notice::Notice;
+use crate::stop::Stop;
+
+/// The variable that makes every run read the working tree through git (spec WT-8).
+pub const READ_THROUGH_GIT: &str = "YAK_ANALYZER_READ_THROUGH_GIT";
+
+/// The kind of the notice for a working tree read through git (spec WT-8).
+const THROUGH_GIT: &str = "read-through-git";
+
+/// The kind of the notice for the folders and files the reader could not open (spec WT-3b).
+const NOT_READ: &str = "paths-not-read";
+
+/// The settings every start of git is given, given the reader the same way (spec WT-4; reading spec RUN-6a).
+const PINNED: [&str; 3] = [
+    "core.ignorecase=false",
+    "core.fsmonitor=false",
+    "core.untrackedCache=false",
+];
+
+/// The repository extensions git reads and the reader reads as git does (spec WT-8); a repository that sets
+/// any other is read through git.
+const EXTENSIONS: [&str; 5] = [
+    "objectformat",
+    "worktreeconfig",
+    "partialclone",
+    "preciousobjects",
+    "noop",
+];
+
+/// The working tree under a root, read in-process where the reader can be sure it reads it as git would, and
+/// through git where it cannot (spec WT-8). Every question about it goes the same way, so the list and the
+/// answers never mix the two.
+#[derive(Clone)]
+pub struct WorkTree {
+    /// The root.
+    root: PathBuf,
+    /// The reader, or none where the working tree is read through git.
+    reader: Option<Arc<Mutex<Reader>>>,
+}
+
+impl WorkTree {
+    /// The working tree under the root. Whether it is read in-process is decided here, before anything in it is
+    /// listed; a fallback to git adds its notice to the notices given, once (spec WT-8).
+    pub fn open(root: PathBuf, notices: &mut Vec<Notice>) -> Self {
+        let reader = match Reader::open(&root) {
+            Ok(reader) => Some(Arc::new(Mutex::new(reader))),
+            Err(reason) => {
+                through_git(&reason, notices);
+
+                None
+            }
+        };
+
+        Self { root, reader }
+    }
+
+    /// The root.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The in-process reader, or none where the working tree is read through git.
+    pub fn reader(&self) -> Option<MutexGuard<'_, Reader>> {
+        self.reader
+            .as_ref()
+            .map(|reader| reader.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Which of the paths given, relative to the root, git ignores (spec WT-5; reading spec LIST-5).
+    pub fn ignored(&self, paths: &[&str]) -> Result<Vec<String>, Stop> {
+        match self.reader() {
+            Some(mut reader) => reader.ignored(&self.root, paths),
+            None => git::ignored(&self.root, paths),
+        }
+    }
+
+    /// What git says of a path above the root (spec WT-6; reading spec LIST-4, CFG-3).
+    pub fn above(&self, path: &str) -> Result<Above, Stop> {
+        match self.reader() {
+            Some(mut reader) => reader.above(&self.root, path),
+            None => git::above(&self.root, path),
+        }
+    }
+}
+
+/// A working tree's repository and index, read in-process.
+pub struct Reader {
+    /// The repository.
+    repo: gix::Repository,
+    /// Its index, each entry marked up to date, so the walk takes every entry for tracked as git does.
+    index: gix::index::State,
+    /// The root's folder from the top of the work tree, ending in `/`, or empty at the top.
+    prefix: String,
+}
+
+impl Reader {
+    /// The reader of the working tree under the root, or why it cannot be sure it reads it as git would
+    /// (spec WT-8).
+    fn open(root: &Path) -> Result<Self, String> {
+        let repo = repository(root)?;
+        let index = index(&repo)?;
+
+        Ok(Self {
+            prefix: place(&repo, root),
+            repo,
+            index,
+        })
+    }
+
+    /// The root's folder from the top of the work tree, ending in `/`, or empty at the top.
+    pub fn prefix(&self) -> &str {
+        &self.prefix
+    }
+
+    /// Stops the run when the root is a sub-folder that the index holds files under by another spelling of its
+    /// path, as the file list's check through git does (spec WT-7; reading spec LIST-11).
+    pub fn spelling(&self, root: &Path) -> Option<String> {
+        if fs::symlink_metadata(root.join(".git")).is_ok() || self.prefix.is_empty() {
+            return None;
+        }
+
+        let depth = self.prefix.trim_end_matches('/').split('/').count();
+        let lowered_prefix = lowered(&self.prefix);
+
+        self.index
+            .entries()
+            .iter()
+            .filter_map(|entry| std::str::from_utf8(entry.path(&self.index)).ok())
+            .filter(|path| !path.starts_with(&self.prefix) && lowered(path).starts_with(&lowered_prefix))
+            .map(|path| path.split('/').take(depth).collect::<Vec<_>>().join("/"))
+            .collect::<BTreeSet<String>>()
+            .into_iter()
+            .find(|spelling| {
+                self.repo
+                    .workdir()
+                    .is_some_and(|top| one_folder(root, &top.join(spelling)))
+            })
+    }
+
+    /// The file list's records: every entry of the index under the root, with whether it is missing from the
+    /// working tree, then every untracked file and nested repository the walk finds that git does not ignore
+    /// (spec WT-1 to WT-3b). The folders and files it could not open are added to the notices.
+    pub fn records(&self, root: &Path, notices: &mut Vec<Notice>) -> Result<Vec<Record>, Stop> {
+        let mut records = Vec::new();
+        let mut unopened: Vec<String> = Vec::new();
+
+        for entry in self.index.entries() {
+            let Some(name) = entry.path(&self.index).strip_prefix(self.prefix.as_bytes()) else {
+                continue;
+            };
+            let Ok(name) = std::str::from_utf8(name) else {
+                records.push(Record::Unreadable);
+
+                continue;
+            };
+            // A skip-worktree entry is missing whatever the disk holds, as git's `S` letter makes it; any other is
+            // missing when it cannot be looked at, as git's `R` makes it, which says so when nothing is there.
+            let missing = entry.flags.contains(Flags::SKIP_WORKTREE)
+                || match fs::symlink_metadata(root.join(name)) {
+                    Ok(_) => false,
+                    Err(error) => {
+                        if !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) {
+                            unopened.push(name.to_owned());
+                        }
+
+                        true
+                    }
+                };
+
+            records.push(Record::Tracked {
+                name: name.to_owned(),
+                entry: if entry.mode == Mode::SYMLINK {
+                    Entry::Link
+                } else if entry.mode == Mode::COMMIT {
+                    Entry::Submodule
+                } else {
+                    Entry::File
+                },
+                missing,
+            });
+        }
+
+        let walked = self.walk(self.prefix.trim_end_matches('/'))?;
+
+        for (path, kind) in walked.untracked {
+            let Some(name) = path.strip_prefix(self.prefix.as_bytes()) else {
+                continue;
+            };
+            let Ok(name) = std::str::from_utf8(name) else {
+                records.push(Record::Unreadable);
+
+                continue;
+            };
+
+            records.push(match kind {
+                entry::Kind::Repository => Record::Nested(name.to_owned()),
+                _ => Record::Untracked(name.to_owned()),
+            });
+        }
+
+        unopened.extend(walked.unopened.iter().filter_map(|folder| {
+            let name = folder.strip_prefix(self.prefix.as_bytes())?;
+
+            Some(format!("{}/", String::from_utf8_lossy(name)))
+        }));
+        unopened.sort();
+
+        if let Some(first) = unopened.first() {
+            notices.push(Notice::new(
+                NOT_READ,
+                None,
+                format!(
+                    "{} path(s) could not be opened, so the file list leaves out what is in them, as git does; the \
+                     first is `{first}`.",
+                    unopened.len()
+                ),
+            ));
+        }
+
+        Ok(records)
+    }
+
+    /// Which of the paths given, relative to the root, git ignores, with the answer `git check-ignore` gives: a
+    /// path the index holds is never ignored, and any other is matched against the ignore rules, a folder above
+    /// it that they ignore ignoring it too (spec WT-5).
+    fn ignored(&mut self, root: &Path, paths: &[&str]) -> Result<Vec<String>, Stop> {
+        let mut found = Vec::new();
+
+        for path in paths {
+            // git stops on a path that leaves the work tree: it is asked, so its stop is the one printed.
+            let Some(from_top) = from_top(&self.prefix, path) else {
+                return git::ignored(root, paths);
+            };
+
+            if self.excluded(root, &from_top)? {
+                found.push((*path).to_owned());
+            }
+        }
+
+        Ok(found)
+    }
+
+    /// What git says of a path above the root (spec WT-6; reading spec LIST-4).
+    fn above(&mut self, root: &Path, path: &str) -> Result<Above, Stop> {
+        let Some(from_top) = from_top(&self.prefix, path).filter(|_| !git::leaves_work_tree(&self.prefix, path)) else {
+            return Ok(Above::OutsideWorkTree);
+        };
+
+        if self.holds(&from_top) || !self.walk(&from_top)?.untracked.is_empty() {
+            Ok(Above::File)
+        } else if self.excluded(root, &from_top)? {
+            Ok(Above::Ignored)
+        } else {
+            Ok(Above::Missing)
+        }
+    }
+
+    /// Whether the index holds the path, as a file or as a folder of files.
+    fn holds(&self, from_top: &str) -> bool {
+        self.index.entry_range(from_top.into()).is_some()
+            || self
+                .index
+                .prefixed_entries_range(format!("{from_top}/").as_str().into())
+                .is_some()
+    }
+
+    /// Whether git ignores a path from the top of the work tree that the index may hold.
+    fn excluded(&mut self, root: &Path, from_top: &str) -> Result<bool, Stop> {
+        if self.holds(from_top) {
+            return Ok(false);
+        }
+
+        let top = self
+            .repo
+            .workdir()
+            .map_or_else(|| root.to_path_buf(), Path::to_path_buf);
+        let mut stack = self
+            .repo
+            .excludes(
+                &self.index,
+                None,
+                gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped,
+            )
+            .map_err(|error| reader_fault(&error))?;
+        let segments: Vec<&str> = from_top.split('/').collect();
+
+        for end in 1..=segments.len() {
+            let path = segments[..end].join("/");
+            let folder =
+                end < segments.len() || fs::symlink_metadata(top.join(&path)).is_ok_and(|facts| facts.is_dir());
+            let platform = stack
+                .at_entry(path.as_str(), Some(if folder { Mode::DIR } else { Mode::FILE }))
+                .map_err(|error| reader_fault(&error))?;
+
+            if platform.is_excluded() {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
+    /// The untracked files and nested repositories at or under a path from the top of the work tree that git
+    /// does not ignore, and the folders under it the walk could not open.
+    fn walk(&self, from_top: &str) -> Result<Walked, Stop> {
+        let options = self
+            .repo
+            .dirwalk_options()
+            .map_err(|error| reader_fault(&error))?
+            .emit_tracked(false)
+            .emit_ignored(None)
+            .emit_pruned(false)
+            .emit_empty_directories(false)
+            .emit_untracked(gix::dir::walk::EmissionMode::Matching)
+            .recurse_repositories(false)
+            .classify_untracked_bare_repositories(false)
+            .symlinks_to_directories_are_ignored_like_directories(false);
+        let patterns: Vec<BString> = if from_top.is_empty() {
+            Vec::new()
+        } else {
+            vec![format!(":(top,literal){from_top}").into()]
+        };
+        let mut walked = Walked::default();
+        let outcome = self
+            .repo
+            .dirwalk(&self.index, patterns, &AtomicBool::new(false), options, &mut walked)
+            .map_err(|error| reader_fault(&error))?;
+
+        if outcome.dirwalk.read_dir_errors > 0 {
+            let top = self.repo.workdir().map_or_else(PathBuf::new, Path::to_path_buf);
+
+            walked
+                .entered
+                .retain(|folder| fs::read_dir(top.join(folder.to_str_lossy().as_ref())).is_err());
+            walked.unopened = std::mem::take(&mut walked.entered);
+        } else {
+            walked.entered.clear();
+        }
+
+        Ok(walked)
+    }
+}
+
+/// What a walk found.
+#[derive(Default)]
+struct Walked {
+    /// The untracked files, links and nested repositories git does not ignore, each with its kind, by its path
+    /// from the top of the work tree.
+    untracked: Vec<(BString, entry::Kind)>,
+    /// Every folder the walk went into.
+    entered: Vec<BString>,
+    /// The folders the walk could not open.
+    unopened: Vec<BString>,
+}
+
+impl Delegate for Walked {
+    fn emit(&mut self, entry: EntryRef<'_>, _collapsed: Option<entry::Status>) -> Action {
+        // A pipe, a socket or a device is never listed, as git lists none.
+        if entry.status == entry::Status::Untracked
+            && let Some(kind @ (entry::Kind::File | entry::Kind::Symlink | entry::Kind::Repository)) = entry.disk_kind
+        {
+            self.untracked.push((entry.rela_path.into_owned(), kind));
+        }
+
+        Action::Continue(())
+    }
+
+    fn can_recurse(
+        &mut self,
+        entry: EntryRef<'_>,
+        for_deletion: Option<ForDeletionMode>,
+        worktree_root_is_repository: bool,
+    ) -> bool {
+        let recurse = entry.status.can_recurse(
+            entry.disk_kind,
+            entry.pathspec_match,
+            for_deletion,
+            worktree_root_is_repository,
+        );
+
+        if recurse {
+            self.entered.push(entry.rela_path.clone().into_owned());
+        }
+
+        recurse
+    }
+}
+
+/// The repository the root is in, opened with git's pinned settings, or why the reader cannot be sure it reads it
+/// as git would (spec WT-4, WT-8).
+fn repository(root: &Path) -> Result<gix::Repository, String> {
+    if env::var_os(READ_THROUGH_GIT).is_some_and(|value| value == "1") {
+        return Err(format!("{READ_THROUGH_GIT}=1 is set"));
+    }
+
+    if let Some(reason) = home_differs() {
+        return Err(reason);
+    }
+
+    let mut discovery = gix::discover::upwards::Options::default().apply_environment();
+
+    // git passes over a ceiling folder that does not hold the root.
+    discovery.match_ceiling_dir_or_error = false;
+    discovery.cross_fs = env::var_os("GIT_DISCOVERY_ACROSS_FILESYSTEM").is_some_and(|value| truthy(&value));
+
+    let repo = gix::ThreadSafeRepository::discover_opts(root, discovery, |options, _| opened(options))
+        .map_err(|error| format!("the reader cannot open the root's repository ({error})"))?
+        .to_thread_local();
+
+    if repo.git_dir_trust() != gix::sec::Trust::Full {
+        return Err("the repository is owned by another user and safe.directory does not list it".to_owned());
+    }
+
+    if repo.workdir().is_none() {
+        return Err("the root is not in a work tree".to_owned());
+    }
+
+    if let Some(sections) = repo.config_snapshot().plumbing().sections_by_name("extensions") {
+        for section in sections {
+            for name in section.value_names() {
+                let name = name.to_ascii_lowercase();
+
+                if name == "refstorage" {
+                    if section.value(&name).is_some_and(|value| value.as_bstr() != "files") {
+                        return Err("the repository keeps its references in reftable".to_owned());
+                    }
+                } else if !EXTENSIONS.contains(&name.as_str()) {
+                    return Err(format!(
+                        "the repository sets extensions.{name}, which the reader does not read"
+                    ));
+                }
+            }
+        }
+    }
+
+    Ok(repo)
+}
+
+/// The options the reader opens each repository with: the configuration git reads, with its includes, and none
+/// that asks git where it is installed; git's pinned settings on top (spec WT-4, DEP-1).
+fn opened(options: gix::open::Options) -> gix::open::Options {
+    let system = env::var_os("GIT_CONFIG_SYSTEM")
+        .map(PathBuf::from)
+        .or_else(|| cfg!(unix).then(|| PathBuf::from("/etc/gitconfig")));
+    let options = options
+        .permissions(gix::open::Permissions {
+            config: Config {
+                git_binary: false,
+                system: system.is_some(),
+                git: true,
+                user: true,
+                env: false,
+                includes: true,
+            },
+            attributes: Attributes {
+                git_binary: false,
+                system: false,
+                git: false,
+            },
+            // The object database's variables are among those git is started without (`src/git.rs`).
+            env: Environment {
+                objects: gix::sec::Permission::Deny,
+                ..Environment::all()
+            },
+        })
+        .config_overrides(PINNED);
+
+    let options = match system {
+        Some(system) => options.system_config_path(system),
+        None => options,
+    };
+
+    // The variables that point git at another work tree, index or history (`GIT_WORK_TREE`, `GIT_INDEX_FILE`
+    // and the like) are not honoured: git is started without them, so the root decides the repository.
+    options.clone_without_trust()
+}
+
+/// Why the reader would find another home folder than git does, on Windows, where git takes `HOMEDRIVE` with
+/// `HOMEPATH` before `USERPROFILE` when `HOME` is unset (spec WT-3).
+fn home_differs() -> Option<String> {
+    if !cfg!(windows) || env::var_os("HOME").is_some() {
+        return None;
+    }
+
+    let (Some(drive), Some(path)) = (env::var_os("HOMEDRIVE"), env::var_os("HOMEPATH")) else {
+        return None;
+    };
+    let mut gits = drive;
+
+    gits.push(path);
+
+    let gits = PathBuf::from(gits);
+
+    (gits.is_dir() && env::home_dir().is_none_or(|home| home != gits)).then(|| {
+        "the home folder git takes, from HOMEDRIVE and HOMEPATH, is not the one the reader would take".to_owned()
+    })
+}
+
+/// Whether a variable's value is true as git reads a boolean.
+fn truthy(value: &OsString) -> bool {
+    matches!(
+        value.to_string_lossy().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
+}
+
+/// The index of the repository, or why the reader does not read it (spec WT-8). A missing index is an empty
+/// one, as git takes it.
+fn index(repo: &gix::Repository) -> Result<gix::index::State, String> {
+    let path = repo.index_path();
+    let data = match fs::read(&path) {
+        Ok(data) => data,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(gix::index::State::new(repo.object_hash())),
+        Err(error) => return Err(format!("the index cannot be read ({error})")),
+    };
+    let hash = repo.object_hash();
+    let length = hash.len_in_bytes();
+
+    // git checks the checksum at the end of the index unless it is all zeros, which `index.skipHash` writes.
+    if data.len() > length {
+        let (body, stored) = data.split_at(data.len() - length);
+
+        if stored.iter().any(|byte| *byte != 0) {
+            let mut hasher = gix::hash::hasher(hash);
+
+            hasher.update(body);
+
+            let computed = hasher
+                .try_finalize()
+                .map_err(|error| format!("the index's checksum cannot be computed ({error})"))?;
+
+            if computed.as_slice() != stored {
+                return Err("the index fails its checksum".to_owned());
+            }
+        }
+    }
+
+    let (mut state, _) = gix::index::State::from_bytes(
+        &data,
+        filetime::FileTime::now(),
+        hash,
+        gix::index::decode::Options::default(),
+    )
+    .map_err(|error| format!("the index does not parse ({error})"))?;
+
+    if state.link().is_some() {
+        return Err("the index is a split index".to_owned());
+    }
+
+    if state.is_sparse() {
+        return Err("the index is a sparse index".to_owned());
+    }
+
+    for entry in state.entries_mut() {
+        entry.flags.insert(Flags::UPTODATE);
+    }
+
+    Ok(state)
+}
+
+/// The root's folder from the top of its work tree, ending in `/`, or empty at the top, as `git rev-parse
+/// --show-prefix` prints it.
+fn place(repo: &gix::Repository, root: &Path) -> String {
+    let (Some(top), Ok(root)) = (
+        repo.workdir().and_then(|top| fs::canonicalize(top).ok()),
+        fs::canonicalize(root),
+    ) else {
+        return String::new();
+    };
+
+    root.strip_prefix(&top).ok().map_or_else(String::new, |inside| {
+        inside.components().fold(String::new(), |mut place, segment| {
+            place.push_str(&segment.as_os_str().to_string_lossy());
+            place.push('/');
+            place
+        })
+    })
+}
+
+/// A path from the root as a path from the top of the work tree, with `.` and `..` worked out, or none where it
+/// leaves the work tree.
+fn from_top(prefix: &str, path: &str) -> Option<String> {
+    let mut segments: Vec<&str> = prefix.split('/').filter(|segment| !segment.is_empty()).collect();
+
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            _ => segments.push(segment),
+        }
+    }
+
+    Some(segments.join("/"))
+}
+
+/// Adds the notice of a working tree read through git, unless the run has it already (spec WT-8).
+fn through_git(reason: &str, notices: &mut Vec<Notice>) {
+    let notice = Notice::new(
+        THROUGH_GIT,
+        None,
+        format!("The working tree is read through git, since {reason}."),
+    );
+
+    if !notices.contains(&notice) {
+        notices.push(notice);
+    }
+}
+
+/// The stop for a reader that failed after it opened the repository, which is a fault.
+fn reader_fault(error: &dyn std::fmt::Display) -> Stop {
+    Stop::new(format!(
+        "the working tree cannot be read in-process ({error}); set {READ_THROUGH_GIT}=1 to read it through git, \
+         and report it"
+    ))
+}
+
+#[cfg(test)]
+mod tests;

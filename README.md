@@ -45,10 +45,20 @@ npx yak-analyzer --version
 It needs Node 22.18 or later, and there is a binary for Windows on x64, macOS on arm64 and x64,
 and Linux with glibc on x64 and arm64. No package runs a script when it is installed.
 
-To read a project it needs `git` 2.15 or later on the `PATH`: it asks git for the files and for
-what git ignores, and stops with one line naming both versions when the git it finds is older.
-An audit with `--base` in a partial clone needs git 2.44 or later, the first that reads a
-commit's files without fetching what the clone left out.
+It reads a checkout's files itself, as git would list them, and what git ignores, so a command
+that reads only the working tree (`graph`, `entry-points`, `complexity`, `duplication`, the
+`explain` commands and the MCP tools that answer them) starts no git and needs none. Reading a commit needs `git` 2.15 or
+later on the `PATH`: an audit reads its base, and it stops with one line naming both versions
+when the git it finds is older. An audit with `--base` in a partial clone needs git 2.44 or
+later, the first that reads a commit's files without fetching what the clone left out.
+
+A repository it cannot be sure it reads as git would (a split or sparse index, an index that
+fails its checksum, a format it does not know) is read through git as before, with a
+`read-through-git` notice saying why, and with git's needs above. `YAK_ANALYZER_READ_THROUGH_GIT=1`
+makes every run read through git. One known limit: the system settings file is read only where
+`GIT_CONFIG_SYSTEM` names it, or at `/etc/gitconfig` on Linux and macOS, so a `core.excludesFile`
+set only in git for Windows' or Homebrew's own system file is not seen. Name that file in
+`GIT_CONFIG_SYSTEM`, or read through git.
 
 If your own npm settings map the `@dabay6` scope to another registry, npm looks for the package
 there and does not find it. Remove that setting first:

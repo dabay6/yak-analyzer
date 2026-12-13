@@ -26,6 +26,7 @@ use crate::timings::Stages;
 use crate::tree::Tree;
 use crate::tsconfig;
 use crate::uses::{self, Uses};
+use crate::work_tree::WorkTree;
 
 /// What reading a project found.
 pub struct Reading {
@@ -126,9 +127,14 @@ pub fn working(hand_off_path: Option<&Path>, stages: &mut Stages) -> Result<Read
         root,
         mut notices,
     } = stages.time("handOff", || start(hand_off_path))?;
-    let listing = stages.time("files", || files::list(&root, &mut notices))?;
+    let (work, listing) = stages.time("files", || {
+        let work = WorkTree::open(root, &mut notices);
+        let listing = files::list(&work, &mut notices)?;
 
-    read(handed.as_ref(), &Tree::working(root), listing, notices, stages)
+        Ok::<_, Stop>((work, listing))
+    })?;
+
+    read(handed.as_ref(), &Tree::working(work), listing, notices, stages)
 }
 
 /// Reads a project from a tree and its file list, with the hand-off file's declarations where there is
@@ -147,10 +153,10 @@ pub fn read(
 /// a file that cannot be read or does not parse is kept apart, the places each script's code names
 /// things and the strings it uses are read, and no statement list is (yak-graph spec FACT-1, FACT-5).
 /// The faults that stop an audit's reading stop this one too, and a store's reading skips with them.
-pub fn store(handed: &HandOff, listing: Listing) -> Result<Reading, Stop> {
+pub fn store(handed: &HandOff, work: WorkTree, listing: Listing) -> Result<Reading, Stop> {
     read_as(
         Some(handed),
-        &Tree::working(handed.root.clone()),
+        &Tree::working(work),
         listing,
         Vec::new(),
         &mut Stages::new(false),
@@ -212,7 +218,7 @@ fn read_as(
     )?;
     let sheets = styles::read(tree, files, &marks.data, &marks.generated, lens);
     let resolver = stages.time("resolve", || Resolver::new(&listing, &packages, &configs));
-    let resolutions = stages.time("resolve", || resolver.resolve(tree.root(), &scripts))?;
+    let resolutions = stages.time("resolve", || resolver.resolve(tree, &scripts))?;
     let mut entries = stages.time("entries", || {
         entries::find(
             &entries::Project {

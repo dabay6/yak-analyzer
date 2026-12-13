@@ -5,16 +5,15 @@
 //! one.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use serde_json::{Map, Value};
 
 use crate::files::Listing;
-use crate::git;
 use crate::imports::{Form, Import};
 use crate::packages::{self, Package, Packages};
 use crate::scripts::Scripts;
 use crate::stop::Stop;
+use crate::tree::Tree;
 use crate::tsconfig::Configs;
 
 /// The modules built into Node, as `require('module').builtinModules` lists them in Node 22.19.0, those
@@ -237,7 +236,7 @@ impl<'p> Resolver<'p> {
     }
 
     /// Where every import of every script read leads, by the script's path, in the order of its imports.
-    pub fn resolve(&self, root: &Path, scripts: &Scripts) -> Result<BTreeMap<String, Vec<Resolution>>, Stop> {
+    pub fn resolve(&self, tree: &Tree, scripts: &Scripts) -> Result<BTreeMap<String, Vec<Resolution>>, Stop> {
         let mut found: Vec<(&str, Vec<(Found, Rule)>)> = Vec::with_capacity(scripts.read.len());
 
         for (path, read) in &scripts.read {
@@ -250,7 +249,7 @@ impl<'p> Resolver<'p> {
             ));
         }
 
-        // One start of git answers for every path that led to no file.
+        // One question answers for every path that led to no file.
         let asked: BTreeSet<&str> = found
             .iter()
             .flat_map(|(_, imports)| imports)
@@ -260,7 +259,8 @@ impl<'p> Resolver<'p> {
             })
             .flatten()
             .collect();
-        let ignored: BTreeSet<String> = git::ignored(root, &asked.into_iter().collect::<Vec<_>>())?
+        let ignored: BTreeSet<String> = tree
+            .ignored(&asked.into_iter().collect::<Vec<_>>())?
             .into_iter()
             .collect();
 
