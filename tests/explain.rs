@@ -131,6 +131,22 @@ fn explain_export_answers_each_export_of_the_name_its_uses_and_its_finding() {
     assert_eq!(start["exports"][0]["used"], json!(true));
     assert_eq!(start["uses"][0]["entry"]["from"], json!("main"), "{start}");
     assert_eq!(start["entry"][0]["from"], json!("main"), "{start}");
+
+    // An export in a file nothing reaches has no finding of its own, so it shows the file's unused-file
+    // finding, as the audit reports it (spec TOOL-8).
+    let load = asked(
+        &project,
+        "explain-export",
+        &["--path", "src/loader.ts", "--name", "load"],
+    );
+    let loader = asked(&project, "explain-file", &["--path", "src/loader.ts"]);
+
+    assert_eq!(loader["findings"][0]["rule"], json!("unused-file"));
+    assert_eq!(load["exports"][0]["used"], json!(false));
+    assert_eq!(
+        load["exports"][0]["finding"],
+        json!({ "fingerprint": loader["findings"][0]["fingerprint"], "rule": "unused-file" })
+    );
 }
 
 #[test]

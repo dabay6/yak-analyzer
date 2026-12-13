@@ -91,9 +91,9 @@ fn checked(question: &Question) -> Result<Question, Stop> {
 }
 
 /// Why the exports of a name a file declares are used or unused: each export with its kind, line, use
-/// in its own file and dead-code finding; the uses of the name; where the file stands with the entry
-/// points; and, when nothing uses it, the files with imports that cannot be followed (spec TOOL-5,
-/// design ENT-6).
+/// in its own file and dead-code finding, or, with none of its own, its file's unused-file finding; the
+/// uses of the name; where the file stands with the entry points; and, when nothing uses it, the files
+/// with imports that cannot be followed (spec TOOL-5, TOOL-8, design ENT-6).
 fn export(reading: &Reading, path: &str, name: &str) -> Result<Value, Stop> {
     listed(reading, path)?;
 
@@ -132,7 +132,10 @@ fn export(reading: &Reading, path: &str, name: &str) -> Result<Value, Stop> {
 
             json!({
                 "column": export.column,
-                "finding": finding(&found, &findings::fingerprint(rule, &[path, name])),
+                "finding": match finding(&found, &findings::fingerprint(rule, &[path, name])) {
+                    Value::Null => finding(&found, &findings::fingerprint(Rule::UnusedFile, &[path])),
+                    own => own,
+                },
                 "kind": kind(export),
                 "line": export.line,
                 "used": !uses.is_empty(),
