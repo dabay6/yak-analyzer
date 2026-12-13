@@ -109,6 +109,15 @@ fn a_real_path_is_printed_as_git_prints_it() {
     // A drive letter mapped to a share keeps its letter, as git does.
     assert_eq!(as_git(r"\\?\UNC\server\share\repo", r"Z:\repo", true), "Z:/repo");
     assert_eq!(as_git(r"\\?\UNC\server\share\repo", r"\\?\Z:\repo", true), "Z:/repo");
+    // Its `.` and `..` are worked out, as for a linked worktree's relative gitdir.
+    assert_eq!(
+        as_git(
+            r"\\?\UNC\server\share\repo\wt",
+            r"Z:\repo\.git\worktrees\x\.\..\..\..\wt",
+            true
+        ),
+        "Z:/repo/wt"
+    );
     // Elsewhere the path is left as it is.
     assert_eq!(as_git("/work/repo", "/work/repo", false), "/work/repo");
 }

@@ -688,11 +688,32 @@ fn as_git(real: &str, given: &str, windows: bool) -> String {
     let given = given.strip_prefix(r"\\?\").unwrap_or(given);
     let text = match real.strip_prefix(r"\\?\UNC\") {
         Some(share) if [r"\\", "//", r"UNC\"].iter().any(|start| given.starts_with(start)) => format!("//{share}"),
-        Some(_) => given.to_owned(),
+        Some(_) => lexical(given),
         None => real.strip_prefix(r"\\?\").unwrap_or(real).to_owned(),
     };
 
     text.replace('\\', "/")
+}
+
+/// A Windows path's text with its `.` and `..` worked out from the text alone, as git prints a path it was given;
+/// a `..` at the drive or after another `..` is kept.
+fn lexical(path: &str) -> String {
+    let mut segments: Vec<&str> = Vec::new();
+
+    for segment in path.split(['\\', '/']) {
+        match segment {
+            "." => {}
+            ".." if segments
+                .last()
+                .is_some_and(|last| !last.is_empty() && *last != ".." && !last.ends_with(':')) =>
+            {
+                segments.pop();
+            }
+            _ => segments.push(segment),
+        }
+    }
+
+    segments.join("/")
 }
 
 /// A path from the root as a path from the top of the work tree, with `.` and `..` worked out, or none where it
