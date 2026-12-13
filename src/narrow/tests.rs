@@ -104,3 +104,31 @@ fn refuses_a_path_that_leaves_the_root_and_a_range_with_no_file() {
     assert!(folder.text().contains("is a folder"), "{}", folder.text());
     assert_eq!(to_path("src/a.ts").checked(&root).unwrap(), to_path("src/a.ts"));
 }
+
+#[test]
+fn a_path_of_the_root_keeps_everything_and_a_leading_dot_slash_is_read_from_the_root() {
+    let root = env::temp_dir();
+
+    for whole in [".", "", "./"] {
+        let narrow = to_path(whole).checked(&root).unwrap();
+
+        assert!(narrow.holds("src/a.ts"), "{whole:?}");
+        assert!(narrow.holds("main.ts"), "{whole:?}");
+    }
+
+    let file = to_path("./src/a.ts").checked(&root).unwrap();
+
+    assert!(file.holds("src/a.ts"));
+    assert!(!file.holds("src/b.ts"));
+    assert!(to_path("./src/").checked(&root).unwrap().holds("src/a.ts"));
+
+    let range = Narrow {
+        path: Some("./src/a.ts".to_owned()),
+        start_line: Some(1),
+        ..Narrow::default()
+    }
+    .checked(&root)
+    .unwrap();
+
+    assert!(range.overlaps("src/a.ts", 3, 4));
+}

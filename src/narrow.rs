@@ -22,10 +22,12 @@ pub struct Narrow {
 impl Narrow {
     /// Checks a narrowing against the root it is about: a path that leaves the root, or holds a `\`, is
     /// refused (spec CHK-5), and so is a range of lines without a path, or with a path that is a folder
-    /// (spec TOOL-3).
-    pub fn checked(self, root: &Path) -> Result<Self, Stop> {
+    /// (spec TOOL-3). A path is read from the root: a leading `./` is dropped, and `.` or an empty path
+    /// is the root itself.
+    pub fn checked(mut self, root: &Path) -> Result<Self, Stop> {
         if let Some(path) = &self.path {
             refuse_leaving(path)?;
+            self.path = Some(from_root(path));
         }
 
         if self.start_line.is_some() || self.end_line.is_some() {
@@ -81,11 +83,26 @@ pub fn refuse_leaving(path: &str) -> Result<(), Stop> {
     Ok(())
 }
 
-/// Whether a path is the one given or under it, as a folder.
+/// A path as the reading writes it, from the root: with no leading `./` or trailing `/`, and `.` for the
+/// root itself.
+fn from_root(path: &str) -> String {
+    let mut rest = path;
+
+    while let Some(after) = rest.strip_prefix("./") {
+        rest = after;
+    }
+
+    match rest.trim_end_matches('/') {
+        "" => ".".to_owned(),
+        rest => rest.to_owned(),
+    }
+}
+
+/// Whether a path is the one given or under it, as a folder; every path is under the root, `.`.
 fn within(path: &str, narrowed: &str) -> bool {
     let narrowed = narrowed.trim_end_matches('/');
 
-    path == narrowed || path.strip_prefix(narrowed).is_some_and(|rest| rest.starts_with('/'))
+    narrowed == "." || path == narrowed || path.strip_prefix(narrowed).is_some_and(|rest| rest.starts_with('/'))
 }
 
 #[cfg(test)]
