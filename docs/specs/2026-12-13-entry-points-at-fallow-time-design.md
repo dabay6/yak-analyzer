@@ -345,7 +345,7 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   with only the features those need. The plan lists the features, and the build time and binary size
   they add on the five targets. No crate that reaches the network is compiled in, and the
   in-process reading never starts a program: gix's ways of starting git (finding its installation,
-  and any other) are turned off or left out (reading spec RUN-6; SAME-6 shows it). The `ignore` crate is added only if WT-3's reserve is taken.
+  and any other) are turned off or left out (reading spec RUN-6; SAME-6 shows it). The `ignore` crate is added only if WT-3a's reserve is taken.
 
 ### The two pull requests
 
@@ -371,7 +371,7 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 - **The `ignore` crate's parallel walk as the default**, as fallow does. Fastest in the spike on
   Windows (27 ms to 35 ms against gix's 79 ms to 93 ms on yakshaver), but it does not follow git's
   rules by construction: git's rule sources would be rebuilt by hand around it, where a difference
-  from git is the anti-goal. Kept as WT-3's reserve, should the timing miss because of the walk
+  from git is the anti-goal. Kept as WT-3a's reserve, should the timing miss because of the walk
   (session's call, from the spec review).
 - **An index reader of the analyzer's own.** Rejected (session's call, from the spec review): the
   index is the smallest part of what must be read in-process; configuration with includes, the
@@ -389,7 +389,7 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 
 - **The in-process list differs from git's.** Ignore rules have corners (negation under an ignored
   folder, a trailing `/`, `**`, letter case, rules above a sub-folder root). Handled by gix's walk,
-  which follows git's rules by construction (WT-3), by the fixtures run both ways on all five targets
+  which follows git's rules by construction (WT-3a), by the fixtures run both ways on all five targets
   (SAME-1 to SAME-3), and by the escape hatch (WT-8).
 - **A repository layout the reader does not read** (split or sparse index, a newer index version, a
   format extension). Handled by the fallback with its notice (WT-8, SAME-4); such a repository is
