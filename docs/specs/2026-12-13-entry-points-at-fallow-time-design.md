@@ -374,7 +374,7 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 
 ### The two pull requests
 
-- **PR-1** The first pull request holds the cut (CUT-1 to CUT-4), with `entry_points` timed on Linux
+- **PR-1** The first pull request holds the cut (CUT-1 to CUT-5), with `entry_points` timed on Linux
   beside fallow and the times written in the judged list (BAR-5), so the cut's gain is known before
   the listing changes (session's call).
 - **PR-2** The second, stacked on the first, holds the in-process reading (WT-1 to WT-11) with the
