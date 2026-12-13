@@ -546,11 +546,14 @@ fn a_conditional_include_decides_the_excludes_file_as_git_decides_it() {
     .expect("the file can be written");
     fs::write(settings.join("on-other.ignore"), "on-other/\n").expect("the file can be written");
 
-    let git_folder = fs::canonicalize(project.root.join(".git")).expect("the folder is there");
+    // The folder as git matches a condition against it: real, and on Windows without the `\\?\` the system
+    // puts before a real path, which no folder git compares the condition with starts with.
+    let real = unix(&fs::canonicalize(project.root.join(".git")).expect("the folder is there"));
+    let git_folder = real.strip_prefix("//?/").unwrap_or(&real);
 
     project.git(&[
         "config",
-        &format!("includeIf.gitdir:{}.path", unix(&git_folder)),
+        &format!("includeIf.gitdir:{git_folder}.path"),
         &unix(&settings.join("by-folder")),
     ]);
     assert_eq!(
@@ -558,11 +561,7 @@ fn a_conditional_include_decides_the_excludes_file_as_git_decides_it() {
         ["on-main/a.ts", "on-other/a.ts", "src/main.ts"]
     );
 
-    project.git(&[
-        "config",
-        "--unset",
-        &format!("includeIf.gitdir:{}.path", unix(&git_folder)),
-    ]);
+    project.git(&["config", "--unset", &format!("includeIf.gitdir:{git_folder}.path")]);
     project.git(&[
         "config",
         "includeIf.onbranch:main.path",
