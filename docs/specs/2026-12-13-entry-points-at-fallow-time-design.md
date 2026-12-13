@@ -169,8 +169,13 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   `GIT_WORK_TREE` and the rest) are not honoured, so the root decides the repository. The
   configuration it reads to find `core.excludesFile` is the one git would read with the same
   environment: the system, global and repository files, with `GIT_CONFIG_GLOBAL`,
-  `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` honoured as git honours them. It writes nothing,
-  inside `.git` or anywhere else (reading spec RUN-6).
+  `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` honoured as git honours them. One exception: the
+  system file is looked for only where `GIT_CONFIG_SYSTEM` names it, or at `/etc/gitconfig` on Linux
+  and macOS, never by asking git where it is installed, which is the only way to find it on Windows
+  (gix's `gix-path` starts git for it). So on Windows a `core.excludesFile` set only in the system
+  file of git's installation is not seen (session's call: git for Windows sets none there, and
+  asking would cost the start this work removes; see Risks). It writes nothing, inside `.git` or
+  anywhere else (reading spec RUN-6).
 - **WT-5** Whether git ignores a path that is not in the list (reading spec LIST-5) is answered
   in-process, from WT-3's rules through gix's exclude matcher, whether or not the path is on disk,
   with the answer `git check-ignore` gives. This serves every question asked today through `git::ignored`: the resolver's
@@ -187,8 +192,11 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   reads the working tree through git, as today, and adds one notice of the kind `read-through-git`
   that names the reason (owner). The reasons are at least: no repository found at or above the root;
   a repository git would refuse to read, such as one owned by another user and not listed in
-  `safe.directory`; an index of a version or with an extension the reader does not read, a split
-  index and a sparse index among them; an index that fails its checksum or does not parse; and a
+  `safe.directory`; an index of a version the reader does not read, or with a mandatory extension it
+  does not read (git's index format marks an extension optional when its name begins with an
+  upper-case letter, and those, such as the untracked cache `UNTR` and the monitor's `FSMN`, are
+  passed over as git passes them over), a split index (`link`) and a sparse index (`sdir`) among
+  them; an index that fails its checksum or does not parse; and a
   repository whose format the reader does not support. Once a run falls back, every question of
   that run about the working tree goes to git, so no run mixes the two. Where git then stops the run
   (no work tree, a refused repository), its stop is the one printed, as today. The environment
@@ -242,6 +250,11 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   any work tree, which stops with today's line.
 - **SAME-5** A fixture with two worktrees, one of them removed from disk without `git worktree
   remove`, compares WHERE-1's three answers with git's own, at the main checkout and in a worktree.
+- **SAME-6** A fixture runs `graph`, `entry-points` and the MCP `entry_points` tool with a `PATH` that
+  holds no git, on a repository the in-process reader reads: each succeeds with the same output as
+  with git on the `PATH`, which shows no git is started in the reading or the checkout check (WT-11,
+  WHERE-1). The same run with `YAK_ANALYZER_READ_THROUGH_GIT=1` stops with today's line for a git
+  that cannot be started.
 
 ### Meeting the bar
 
@@ -272,8 +285,9 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   checks, the index, the excludes, the walk and the worktree list (session's call: one crate that
   follows git, rather than several readers of the analyzer's own). It is pinned to one exact version,
   with only the features those need. The plan lists the features, and the build time and binary size
-  they add on the five targets. A crate that reaches the network, or starts a program, is not
-  compiled in (reading spec RUN-6). The `ignore` crate is added only if WT-3's reserve is taken.
+  they add on the five targets. No crate that reaches the network is compiled in, and the
+  in-process reading never starts a program: gix's ways of starting git (finding its installation,
+  and any other) are turned off or left out (reading spec RUN-6; SAME-6 shows it). The `ignore` crate is added only if WT-3's reserve is taken.
 
 ### The two pull requests
 
@@ -325,6 +339,10 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 - **The ignore answer and the list from two sources.** Today the list comes from `git ls-files` and
   the ignore answers from `git check-ignore`; after this work both come from one set of rules (WT-5),
   and a fallback moves both to git together (WT-8).
+- **The system configuration on Windows is not read** (WT-4): a `core.excludesFile` set only in
+  git for Windows' own system file would be missed, and the list would differ. Git for Windows sets
+  none there; a person who sets one meets it, and the escape hatch (WT-8) reads through git. Handled
+  as a known limit, written in the README beside the escape hatch.
 - **A dependency's weight.** gix is large, and some of its features reach the network. Handled by
   DEP-1: exact pins, only the features needed, no network crate, and the plan weighing an own reader.
 - **The bar is near run-to-run noise.** 10% of 0.12 s is 12 ms. Handled by PACE-2's medians and
