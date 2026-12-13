@@ -19,11 +19,12 @@ from a cache, and work items cannot yet be retitled, so this spec's title names 
   prints it": the same list and the same form, read without starting git (WHERE-1). PACE-4's resident
   cache for `entry_points` is not built; this work takes its place (BAR-3).
 
-**Builds on:** the MCP server item's branches. `entry_points`, the checkout check and the MCP server
-spec exist on `feat/mcp-server`, not yet on `main`, and this item's branch was made from `main`. So
-the first pull request is stacked on the MCP server item's top branch, or on `main` once that work
-has merged; it cannot be built from `main` before then. Every source file and symbol this spec
-names is cited as it stands on `feat/mcp-server` at `822c898`: among them `src/entry_points.rs`,
+**Builds on:** the MCP server item's work, merged into `main` by pull requests #100 and #101.
+`entry_points`, the checkout check and the MCP server spec are on `main`, and this item's branch is
+based on `main` after those merges, so the first pull request is built from `main`. Every source
+file and symbol this spec names is cited as it stands on `feat/mcp-server` at `822c898`; of those
+files only `src/serve/tools.rs` changed before the merge, gaining the explain tools, which this spec
+does not touch: among them `src/entry_points.rs`,
 `src/serve/checkout.rs`, `reading::read_as` with its `Mode::Checkout` and `Mode::Store`
 (`src/scripts.rs`), `git::default_base`, `git::state`, `src/store_reading.rs` and
 `src/readers/run.rs`. **The yak-graph store** is the reading of every project of a store's hand-off
@@ -74,7 +75,7 @@ many times slower than fallow on the same question, and fallow is the floor.
 Where the time goes, measured on Windows on yakshaver (the MCP server item's report folder,
 `pace/judged-pace-windows.md`):
 
-- **Reading it does not need.** `entry_points` (`src/entry_points.rs` on the MCP server branch) runs
+- **Reading it does not need.** `entry_points` (`src/entry_points.rs`) runs
   the whole reading `audit` runs (`reading::read`) and keeps only the entry points. Parsing every
   script, resolving every import and finding every use cost about 1.6 s of the 2.4 s. The answer
   needs only the files, the packages, the tsconfig files, the HTML pages and the entries stage
