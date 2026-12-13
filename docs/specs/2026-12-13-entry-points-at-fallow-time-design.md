@@ -262,8 +262,12 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   among them where gix's pinned version does not read one; an `includeIf` condition gix cannot
   evaluate as git would; and a trust gix grants differently from git (gix's reduced trust for a
   repository owned by another user is taken as git's refusal, unless `safe.directory` lists it).
-  References are never read by the working tree's reading, so their format (reftable or files)
-  decides nothing. The choice is made for each working tree (a checkout: the main one, or a linked
+  `includeIf "onbranch:"` is evaluated from `HEAD`, the one reference the working tree's reading
+  reads, and only where references are stored as files; in a repository whose references are in
+  reftable (`extensions.refStorage=reftable`) a configuration with an `onbranch:` condition falls
+  back. `includeIf "hasconfig:remote.*.url:"` is evaluated as git evaluates it, from the
+  configuration alone, where the pinned gix evaluates it, and falls back where it does not (session's
+  call). No other reference is read. The choice is made for each working tree (a checkout: the main one, or a linked
   worktree, which has its own index, `config.worktree` and owner), before anything in it is listed,
   by whichever part reaches it first. In the MCP server, the checkout check of each tool call
   (WHERE-1) judges the reasons it can see without the index (finding the repository, its trust, its
@@ -273,7 +277,11 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   reading starts. A fallback by any of them sends every later question about that working tree (the
   listing, the ignore answers, the paths above the root, the root's spelling) to git, and every
   question already answered for it is asked of git again, so none mixes the two; the notice is given
-  once. Where git then stops the run
+  once. The yak-graph store's reading prints no notices at all today (`src/readers/run.rs` drops the
+  listing's, and `src/store_reading.rs` keeps none), so there a fallback is not reported, like every
+  other notice of the listing there; it is still read correctly, through git (session's call: giving
+  the store a place for notices is a change to its output and work of its own, and the owner's
+  notice rule is for the commands and tools a person reads). Where git then stops the run
   (no work tree, a refused repository), its stop is the one printed, as today. The environment
   variable `YAK_ANALYZER_READ_THROUGH_GIT=1` makes every run fall back, with the same notice naming
   the variable as the reason (session's call: an escape hatch for a person who meets a difference,
@@ -329,7 +337,8 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   3 of one path); an intent-to-add entry (`git add -N`); a name that is not valid UTF-8 (on Linux,
   where a test can make one); a name in decomposed Unicode on macOS, with `core.precomposeUnicode`
   on and off; a folder holding a `.git` file that names no repository; an `includeIf "gitdir:"`
-  section that sets `core.excludesFile`; and a folder the walk cannot open (on Linux and macOS).
+  section that sets `core.excludesFile`, and an `includeIf "onbranch:"` one, each on and off its
+  branch; and a folder the walk cannot open (on Linux and macOS).
 - **SAME-3** For each fixture of SAME-1 and SAME-2, the listing is compared in full, not only by
   path: the files with whether each is tracked, the nested repositories and submodules, the links
   and the notices. They are everything git's records (mode, letter, a nested repository's trailing
