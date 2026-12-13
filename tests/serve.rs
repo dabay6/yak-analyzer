@@ -14,11 +14,11 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 
 use serde_json::{Value, json};
 
-use project::{Project, notices, printed};
+use project::{Project, READ_THROUGH_GIT, notices, printed};
 
 /// A server started in a project's checkout, and the lines it has written.
 struct Session {
@@ -35,11 +35,19 @@ struct Session {
 impl Session {
     /// Starts `serve` in the checkout, with the hand-off file given or with none, without the handshake.
     fn bare(project: &Project, hand_off: Option<&str>) -> Self {
+        Self::changed(project, hand_off, |_| {})
+    }
+
+    /// Starts `serve` in the checkout, with the hand-off file given or with none, after the change the test
+    /// asks for, without the handshake.
+    fn changed(project: &Project, hand_off: Option<&str>, change: impl FnOnce(&mut Command)) -> Self {
         let mut binary = project.binary("serve");
 
         if let Some(file) = hand_off {
             binary.args(["--hand-off", file]);
         }
+
+        change(&mut binary);
 
         let mut child = binary
             .stdin(Stdio::piped())
@@ -60,7 +68,11 @@ impl Session {
 
     /// Starts `serve` in the checkout and makes the handshake, at the protocol version `2025-11-25`.
     fn start(project: &Project, hand_off: Option<&str>) -> Self {
-        let mut session = Self::bare(project, hand_off);
+        Self::shaken(Self::bare(project, hand_off))
+    }
+
+    /// Makes the handshake with a server started bare, at the protocol version `2025-11-25`.
+    fn shaken(mut session: Self) -> Self {
         let answer = session.request(
             "initialize",
             &json!({
@@ -795,4 +807,93 @@ fn a_long_answer_is_cut_under_its_limit_and_says_what_it_left_out_and_how_to_nar
 
     assert_eq!(status.code(), Some(0));
     assert_eq!(error, "");
+}
+
+#[test]
+fn the_checkout_check_answers_in_process_as_git_answers_wherever_the_server_starts() {
+    let project = Project::new("serve-where");
+    let linked = project.home.join("linked");
+    let gone = project.home.join("gone");
+
+    project.write("app/src/main.ts", "").commit();
+    project.git(&["worktree", "add", "--quiet", "-b", "linked", &text(&linked)]);
+    project.git(&["worktree", "add", "--quiet", "-b", "gone", &text(&gone)]);
+    // A worktree removed from disk without `git worktree remove` is still one git lists.
+    fs::remove_dir_all(&gone).expect("the worktree's folder can be removed");
+
+    let mut starts = vec![project.root.join("app"), linked.join("app")];
+
+    #[cfg(unix)]
+    {
+        let through_link = project.home.join("through-link");
+
+        std::os::unix::fs::symlink(&project.root, &through_link).expect("a link can be made");
+        starts.push(through_link.join("app"));
+    }
+
+    // Where the file system ignores letter case, the same folder spelt otherwise.
+    if cfg!(any(windows, target_os = "macos")) {
+        starts.push(project.root.join("APP"));
+    }
+
+    for start in starts {
+        let answers = |through_git: &str| {
+            let mut session = Session::shaken(Session::changed(&project, None, |binary| {
+                binary.current_dir(&start).env(READ_THROUGH_GIT, through_git);
+            }));
+            let document = session.document("entry_points", &json!({}));
+            let refused = session.refusal("entry_points", &json!({ "checkout": text(&project.home) }));
+            let (status, error) = session.end();
+
+            assert_eq!(status.code(), Some(0), "{error}");
+
+            (document, refused)
+        };
+        let (in_process, in_process_refused) = answers("0");
+        let (through_git, through_git_refused) = answers("1");
+
+        assert!(!notices(&in_process).contains(&"read-through-git"), "{in_process}");
+        assert_eq!(
+            notices(&through_git)
+                .iter()
+                .filter(|kind| **kind == "read-through-git")
+                .count(),
+            1,
+            "{through_git}"
+        );
+        assert_eq!(in_process["checkout"], through_git["checkout"], "{}", start.display());
+        assert_eq!(in_process["place"], through_git["place"], "{}", start.display());
+        assert_eq!(in_process_refused, through_git_refused, "{}", start.display());
+        // A checkout gone from disk is one git lists, and the refusal leaves it out either way.
+        assert!(!in_process_refused.contains("gone"), "{in_process_refused}");
+    }
+}
+
+#[test]
+fn the_entry_points_tool_answers_with_no_git_on_the_path() {
+    let project = Project::new("serve-no-git");
+    let empty = project.home.join("empty-path");
+
+    fs::create_dir_all(&empty).expect("the folder can be made");
+    project
+        .write("package.json", r#"{ "name": "web", "main": "src/main.ts" }"#)
+        .write("src/main.ts", "")
+        .commit();
+
+    let answer = |change: &dyn Fn(&mut Command)| {
+        let mut session = Session::shaken(Session::changed(&project, None, change));
+        let document = session.document("entry_points", &json!({}));
+        let (status, error) = session.end();
+
+        assert_eq!(status.code(), Some(0), "{error}");
+
+        document
+    };
+
+    assert_eq!(
+        answer(&|binary| {
+            binary.env("PATH", &empty);
+        }),
+        answer(&|_| {})
+    );
 }

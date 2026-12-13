@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::git;
 use crate::notice::Notice;
 use crate::reading::{self, Start};
 use crate::stop::Stop;
+use crate::work_tree::Checkout;
 
 /// The kind of the notice for a checkout read with the server's own declarations (spec CHK-3).
 const NO_HAND_OFF_FOR_CHECKOUT: &str = "no-hand-off-for-checkout";
@@ -31,10 +31,14 @@ pub struct Asked {
 /// given, with the server's hand-off file or with none: each time it is asked, so a worktree made a
 /// moment ago, or a hand-off file yak has just written, is seen (spec SRV-7, CHK-2).
 pub fn asked(hand_off: Option<&Path>, checkout: Option<&str>) -> Result<Asked, Stop> {
-    let own = reading::start(hand_off)?;
-    let place = git::prefix(&own.root)?;
-    let own_top = canonical(&git::top(&own.root)?)?;
-    let tops: Vec<(String, PathBuf)> = git::worktrees(&own.root)?
+    let mut own = reading::start(hand_off)?;
+    let Checkout {
+        prefix: place,
+        top,
+        worktrees,
+    } = Checkout::of(&own.root, &mut own.notices)?;
+    let own_top = canonical(&top)?;
+    let tops: Vec<(String, PathBuf)> = worktrees
         .into_iter()
         .filter_map(|top| {
             let made = fs::canonicalize(&top).ok()?;
@@ -76,8 +80,8 @@ pub fn asked(hand_off: Option<&Path>, checkout: Option<&str>) -> Result<Asked, S
     };
 
     if let Some(file) = sibling(handed.siblings.as_deref(), &wanted, &tops)? {
-        let start = reading::start(Some(&file))?;
-        let found = git::prefix(&start.root)?;
+        let mut start = reading::start(Some(&file))?;
+        let found = Checkout::of(&start.root, &mut start.notices)?.prefix;
 
         return Ok(Asked {
             base: start.handed.as_ref().and_then(|handed| handed.base.clone()),

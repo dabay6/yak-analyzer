@@ -1,6 +1,6 @@
 //! The working tree read in-process, as git would read it, without starting git: the file list's records,
-//! whether git ignores a path, what git says of a path above the root, and the root's spelling (entry points at
-//! fallow's time spec WT-1 to WT-9).
+//! whether git ignores a path, what git says of a path above the root, the root's spelling, and the checkout's
+//! place, top and worktrees (entry points at fallow's time spec WT-1 to WT-9, WHERE-1).
 //!
 //! Where the reader cannot be sure it reads a working tree as git would, that working tree is read through git,
 //! as before, and a notice says why (spec WT-8). The reader starts no program (spec DEP-1).
@@ -103,6 +103,40 @@ impl WorkTree {
         match self.reader() {
             Some(mut reader) => reader.above(&self.root, path),
             None => git::above(&self.root, path),
+        }
+    }
+}
+
+/// The checkout a root is in, as git gives it: the root's place, the checkout's top, and the top of each of the
+/// repository's checkouts, the main one first (spec WHERE-1; MCP server spec CHK-1, CHK-2, CHK-4).
+pub struct Checkout {
+    /// The root's folder from the checkout's top, ending in `/`, or empty at the top.
+    pub prefix: String,
+    /// The checkout's top folder, as `git rev-parse --show-toplevel` prints it.
+    pub top: PathBuf,
+    /// The top folder of each checkout, as `git worktree list` prints them.
+    pub worktrees: Vec<String>,
+}
+
+impl Checkout {
+    /// The checkout the root is in, worked out each time it is asked (MCP server spec SRV-7). Where the reader
+    /// cannot be sure it reads the repository as git would, git answers, and the notice is added (spec WHERE-1).
+    pub fn of(root: &Path, notices: &mut Vec<Notice>) -> Result<Self, Stop> {
+        match repository(root) {
+            Ok(repo) => Ok(Self {
+                prefix: place(&repo, root),
+                top: shown(repo.workdir().unwrap_or_else(|| repo.git_dir())).into(),
+                worktrees: worktrees(&repo),
+            }),
+            Err(reason) => {
+                through_git(&reason, notices);
+
+                Ok(Self {
+                    prefix: git::prefix(root)?,
+                    top: git::top(root)?,
+                    worktrees: git::worktrees(root)?,
+                })
+            }
         }
     }
 }
@@ -599,6 +633,53 @@ fn place(repo: &gix::Repository, root: &Path) -> String {
             place
         })
     })
+}
+
+/// The top folder of each of the repository's checkouts, as `git worktree list` prints them: the main checkout
+/// first, then each linked one in the order its folder under the common folder's `worktrees` is read, one whose
+/// folder is gone included (spec WHERE-1).
+fn worktrees(repo: &gix::Repository) -> Vec<String> {
+    let common = repo.common_dir();
+    let main = shown(common);
+    let mut found = vec![main.strip_suffix("/.git").map_or_else(|| main.clone(), str::to_owned)];
+    let Ok(linked) = fs::read_dir(common.join("worktrees")) else {
+        return found;
+    };
+
+    for entry in linked.filter_map(Result::ok) {
+        let Ok(written) = fs::read_to_string(entry.path().join("gitdir")) else {
+            continue;
+        };
+        let written = written.trim_end();
+
+        if written.is_empty() {
+            continue;
+        }
+
+        let top = written.strip_suffix("/.git").unwrap_or(written);
+
+        found.push(if Path::new(top).is_absolute() {
+            top.to_owned()
+        } else {
+            shown(&entry.path().join(top))
+        });
+    }
+
+    found
+}
+
+/// A path as git prints it: made real where it can be, with forward slashes, and on Windows without the `\\?\`
+/// the system adds.
+fn shown(path: &Path) -> String {
+    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = real.to_string_lossy();
+    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.to_owned()
+    }
 }
 
 /// A path from the root as a path from the top of the work tree, with `.` and `..` worked out, or none where it
