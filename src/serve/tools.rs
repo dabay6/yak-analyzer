@@ -1,5 +1,5 @@
 //! The tools: what each is called, what it takes, what it answers, and how it is narrowed (MCP server
-//! spec TOOL-1 to TOOL-4, ANS-1 to ANS-5, CHK-1).
+//! spec TOOL-1 to TOOL-7, ANS-1 to ANS-5, CHK-1).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,6 +14,7 @@ use crate::cli;
 use crate::complexity;
 use crate::duplication;
 use crate::entry_points;
+use crate::explain::{self, Question};
 use crate::git;
 use crate::narrow::Narrow;
 use crate::stop::Stop;
@@ -29,6 +30,12 @@ pub enum Name {
     Duplicates,
     /// `entry_points` (spec TOOL-4).
     EntryPoints,
+    /// `explain_export` (spec TOOL-5).
+    ExplainExport,
+    /// `explain_file` (spec TOOL-6).
+    ExplainFile,
+    /// `import_path` (spec TOOL-7).
+    ImportPath,
 }
 
 /// The kind of an argument's value.
@@ -60,6 +67,13 @@ const PATH: Argument = (
     "A file or folder, by its path from the root, with `/` between folders: only what is in it is kept.",
 );
 
+/// The file a question is about.
+const FILE: Argument = (
+    "path",
+    Kind::Text,
+    "A file, by its path from the root, with `/` between folders.",
+);
+
 /// Whether a list holds everything.
 const ALL: Argument = (
     "all",
@@ -69,7 +83,7 @@ const ALL: Argument = (
 
 /// The tools, in the order `tools/list` gives them: each one's name, description, arguments and the
 /// line its cut and its over-time answer say narrows it.
-const TOOLS: [(Name, &str, &str, &[Argument], &str); 4] = [
+const TOOLS: [(Name, &str, &str, &[Argument], &str); 7] = [
     (
         Name::Audit,
         "audit",
@@ -129,14 +143,69 @@ const TOOLS: [(Name, &str, &str, &[Argument], &str); 4] = [
         &[PATH, CHECKOUT],
         "narrow it with `path`",
     ),
+    (
+        Name::ExplainExport,
+        "explain_export",
+        "Answers why an export of a file is used or unused: the export of that name with its line and its \
+         dead-code finding, every use of it, by a file and line or by an entry point, whether the entry points \
+         reach its file, and, when nothing uses it, the files whose imports cannot be followed. Use it before \
+         removing an export, or to see who depends on it.",
+        &[
+            FILE,
+            ("name", Kind::Text, "The export's name, as the file exports it."),
+            CHECKOUT,
+        ],
+        "no argument narrows it; ask `explain_file` about a file that uses it",
+    ),
+    (
+        Name::ExplainFile,
+        "explain_file",
+        "Answers a file's place in the import graph: its kind and package, whether it is an entry point and why, \
+         whether the entry points reach it, the files that import it, its own imports and where each leads, its \
+         exports and whether each is used, and its dead-code findings. Use it to see what depends on a file and \
+         what it depends on.",
+        &[FILE, CHECKOUT],
+        "no argument narrows it; ask `explain_export` about one of its exports",
+    ),
+    (
+        Name::ImportPath,
+        "import_path",
+        "Answers whether one file reaches another through imports, and the shortest chain of imports from the \
+         first to the second, each hop with its file, line and specifier and whether it imports types only. Use \
+         it to see why a file is loaded, or how two files are tied.",
+        &[
+            (
+                "from",
+                Kind::Text,
+                "The file the chain starts from, by its path from the root.",
+            ),
+            (
+                "to",
+                Kind::Text,
+                "The file the chain ends at, by its path from the root.",
+            ),
+            CHECKOUT,
+        ],
+        "no argument narrows it",
+    ),
 ];
+
+/// The arguments a tool needs, which every call of it gives (spec TOOL-5 to TOOL-7).
+const fn needs(tool: Name) -> &'static [&'static str] {
+    match tool {
+        Name::ExplainExport => &["path", "name"],
+        Name::ExplainFile => &["path"],
+        Name::ImportPath => &["from", "to"],
+        Name::Audit | Name::Complexity | Name::Duplicates | Name::EntryPoints => &[],
+    }
+}
 
 /// Every tool, as `tools/list` gives it, each with an input schema and the read-only annotation (spec
 /// ANS-5).
 pub fn listed() -> Vec<Tool> {
     TOOLS
         .iter()
-        .map(|(_, name, description, arguments, _)| {
+        .map(|(tool, name, description, arguments, _)| {
             let properties: Map<String, Value> = arguments
                 .iter()
                 .map(|(argument, kind, said)| {
@@ -154,6 +223,10 @@ pub fn listed() -> Vec<Tool> {
             schema.insert("type".to_owned(), json!("object"));
             schema.insert("properties".to_owned(), Value::Object(properties));
             schema.insert("additionalProperties".to_owned(), json!(false));
+
+            if !needs(*tool).is_empty() {
+                schema.insert("required".to_owned(), json!(needs(*tool)));
+            }
 
             Tool::new(*name, *description, Arc::new(schema)).with_annotations(ToolAnnotations::new().read_only(true))
         })
@@ -196,7 +269,7 @@ pub fn answer(tool: Name, hand_off: Option<&Path>, arguments: &JsonObject) -> Ca
 /// cut left out (spec ANS-2, ANS-3, CHK-4).
 fn document(tool: Name, hand_off: Option<&Path>, arguments: &JsonObject) -> Result<Value, Stop> {
     let (_, name, _, takes, narrowing) = tool_of(tool);
-    let given = Given::checked(name, takes, arguments)?;
+    let given = Given::checked(name, takes, needs(tool), arguments)?;
     let asked = checkout::asked(hand_off, given.text("checkout"))?;
     let narrow = Narrow {
         path: given.text("path").map(str::to_owned),
@@ -246,6 +319,40 @@ fn document(tool: Name, hand_off: Option<&Path>, arguments: &JsonObject) -> Resu
             &[("groups", "/groups")],
         ),
         Name::EntryPoints => (entry_points::document(start, &narrow)?, &[("entries", "/entries")]),
+        Name::ExplainExport => (
+            explain::document(
+                start,
+                &Question::Export {
+                    path: given.needed("path"),
+                    name: given.needed("name"),
+                },
+            )?,
+            &[("uses", "/uses"), ("unfollowed", "/unfollowed")],
+        ),
+        Name::ExplainFile => (
+            explain::document(
+                start,
+                &Question::File {
+                    path: given.needed("path"),
+                },
+            )?,
+            &[
+                ("importers", "/importers"),
+                ("imports", "/imports"),
+                ("exports", "/exports"),
+            ],
+        ),
+        // A chain of hops is never cut (spec TOOL-7).
+        Name::ImportPath => (
+            explain::document(
+                start,
+                &Question::Path {
+                    from: given.needed("from"),
+                    to: given.needed("to"),
+                },
+            )?,
+            &[],
+        ),
     };
     let said = cut::cut(&mut document, lists, narrowing);
 
@@ -278,9 +385,9 @@ fn new_first(report: &mut Value) {
 struct Given<'a>(&'a JsonObject);
 
 impl<'a> Given<'a> {
-    /// The arguments, when each is one the tool takes and of its kind; otherwise the refusal, naming the
-    /// argument and what the tool takes (spec ANS-4).
-    fn checked(tool: &str, takes: &[Argument], arguments: &'a JsonObject) -> Result<Self, Stop> {
+    /// The arguments, when each is one the tool takes and of its kind, and each it needs is given;
+    /// otherwise the refusal, naming the argument and what the tool takes (spec ANS-4).
+    fn checked(tool: &str, takes: &[Argument], needs: &[&str], arguments: &'a JsonObject) -> Result<Self, Stop> {
         let listed = takes
             .iter()
             .map(|(name, kind, _)| {
@@ -289,8 +396,9 @@ impl<'a> Given<'a> {
                     Kind::Flag => "true or false",
                     Kind::Line => "a line number from 1",
                 };
+                let needed = if needs.contains(name) { ", needed" } else { "" };
 
-                format!("`{name}` ({shown})")
+                format!("`{name}` ({shown}{needed})")
             })
             .collect::<Vec<_>>()
             .join(", ");
@@ -308,12 +416,23 @@ impl<'a> Given<'a> {
             if !fits {
                 return Err(Stop::new(format!(
                     "the argument `{name}` is not one `{tool}` takes, or not of its kind; it takes {listed}, each \
-                     optional"
+                     optional unless marked needed"
                 )));
             }
         }
 
+        if let Some(missing) = needs.iter().find(|needed| !arguments.contains_key(**needed)) {
+            return Err(Stop::new(format!(
+                "`{tool}` needs the argument `{missing}`; it takes {listed}, each optional unless marked needed"
+            )));
+        }
+
         Ok(Self(arguments))
+    }
+
+    /// A string argument the tool needs, which `checked` found given.
+    fn needed(&self, name: &str) -> String {
+        self.text(name).unwrap_or_default().to_owned()
     }
 
     /// A string argument, where it was given.
