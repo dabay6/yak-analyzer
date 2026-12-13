@@ -2708,7 +2708,7 @@ use gix::dir::{EntryRef, entry};
 use gix::index::entry::{Flags, Mode};
 use gix::open::permissions::{Attributes, Config, Environment};
 
-use crate::files::{Entry, Record};
+use crate::files::{Entry, Record, lowered, one_folder};
 use crate::git::{self, Above};
 use crate::notice::Notice;
 use crate::stop::Stop;
@@ -3328,18 +3328,6 @@ fn reader_fault(error: &dyn std::fmt::Display) -> Stop {
     ))
 }
 
-/// A path with each character put in lower case by itself (reading spec LIST-10).
-fn lowered(path: &str) -> String {
-    path.chars().flat_map(char::to_lowercase).collect()
-}
-
-/// Whether two paths are one folder on disk, by their identities (reading spec LIST-11).
-fn one_folder(first: &Path, second: &Path) -> bool {
-    let folder = |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_dir());
-
-    folder(first) && folder(second) && same_file::is_same_file(first, second).unwrap_or(false)
-}
-
 #[cfg(test)]
 mod tests;
 ```
@@ -3366,6 +3354,24 @@ use crate::work_tree::WorkTree;
         if one_folder(root, &Path::new(top).join(&spelling)) {
             return Err(misspelt(root, prefix, &spelling));
         }
+>>>>>>> replace
+<<<<<<< find
+/// Whether two paths are one folder on disk, by their identities (spec LIST-11).
+fn one_folder(first: &Path, second: &Path) -> bool {
+    let folder = |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_dir());
+=======
+/// Whether two paths are one folder on disk, by their identities (spec LIST-11).
+pub fn one_folder(first: &Path, second: &Path) -> bool {
+    let folder = |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_dir());
+>>>>>>> replace
+<<<<<<< find
+/// neighbours (spec LIST-10).
+fn lowered(path: &str) -> String {
+    path.chars().flat_map(char::to_lowercase).collect()
+=======
+/// neighbours (spec LIST-10).
+pub fn lowered(path: &str) -> String {
+    path.chars().flat_map(char::to_lowercase).collect()
 >>>>>>> replace
 <<<<<<< find
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
