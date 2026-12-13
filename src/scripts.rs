@@ -53,6 +53,10 @@ pub enum Mode {
     /// A store's reading, for the graph: such a file is kept apart with why, the rest of the project
     /// is read, and each script's references and strings are read too (yak-graph spec FACT-1, FACT-5).
     Store,
+    /// The entry points' reading, for `entry-points` and the `entry_points` tool: only the HTML pages
+    /// are read, for where their scripts lead, and no script, Vue component or MDX document is, so
+    /// none stops the run (entry points at fallow's time spec CUT-1, CUT-3).
+    Entries,
 }
 
 /// Why a file was not read.
@@ -95,7 +99,11 @@ pub fn read(
     stages: &mut Stages,
 ) -> Result<Scripts, Stop> {
     let mut scripts = Scripts::default();
-    let wanted = wanted(files, data);
+    // The entry points' reading reads the HTML pages alone (entry points at fallow's time spec CUT-1).
+    let wanted: Vec<&File> = wanted(files, data)
+        .into_iter()
+        .filter(|file| mode != Mode::Entries || matches!(file.kind, Kind::Page))
+        .collect();
     let read_ahead = if tree.is_base() {
         Vec::new()
     } else {
