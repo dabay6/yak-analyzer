@@ -271,8 +271,10 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   worktree, which has its own index, `config.worktree` and owner), before anything in it is listed,
   by whichever part reaches it first. In the MCP server, the checkout check of each tool call
   (WHERE-1) judges the reasons it can see without the index (finding the repository, its trust, its
-  format, its configuration) for the server's checkout; the reading then judges the index reasons
-  for the checkout it reads, the server's own or a sibling's. A command, and each project of the
+  format, its configuration) for the server's checkout; the reading then judges the rest for the
+  checkout it reads: the index reasons for the server's own, and every reason for a sibling
+  checkout, which the check has not judged (its owner and trust, its `config.worktree`, its
+  includes, its index) (session's call). A command, and each project of the
   yak-graph store (`src/store_reading.rs`, `src/readers/run.rs`), judges all of them when its
   reading starts. A fallback by any of them sends every later question about that working tree (the
   listing, the ignore answers, the paths above the root, the root's spelling) to git, and every
