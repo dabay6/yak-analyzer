@@ -47,10 +47,12 @@ and Linux with glibc on x64 and arm64. No package runs a script when it is insta
 
 It reads a checkout's files itself, as git would list them, and what git ignores, so a command
 that reads only the working tree (`graph`, `entry-points`, `complexity`, `duplication`, the
-`explain` commands and the MCP tools that answer them) starts no git and needs none. Reading a commit needs `git` 2.15 or
-later on the `PATH`: an audit reads its base, and it stops with one line naming both versions
-when the git it finds is older. An audit with `--base` in a partial clone needs git 2.44 or
-later, the first that reads a commit's files without fetching what the clone left out.
+`explain` commands and the MCP tools that answer them) starts no git and needs none.
+
+Reading a commit, as an audit reads its base, needs `git` 2.15 or later on the `PATH`, and it
+stops with one line naming both versions when the git it finds is older. An audit with `--base`
+in a partial clone needs git 2.44 or later, the first that reads a commit's files without
+fetching what the clone left out.
 
 A repository it cannot be sure it reads as git would (a split or sparse index, an index that
 fails its checksum, a format it does not know) is read through git as before, with a
