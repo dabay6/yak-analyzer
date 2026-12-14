@@ -1,0 +1,319 @@
+# Conventional Commits, checked when a commit is made and on each pull request
+
+**Status:** draft.
+
+**Work item:** `2026-12-13-ci-conventional-commits-check`. No issue.
+
+**Amends:** `docs/specs/2026-11-11-skeleton-and-release-pipeline-design.md` (**the skeleton spec**
+below): CI-1 and CI-2, whose list of jobs that run on a pull request gains one (CHECK-1); PUB-7,
+whose list of pins Dependabot moves gains the npm packages (PIN-3); PROT-1, whose required checks
+gain one (CHECK-5); and GATE-4, whose "no package beyond Node itself" stays true for the launcher
+and the scripts but no longer for the repository as a whole (PIN-1).
+
+**Builds from:** no requirement of the analyzer's design spec,
+`docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the yakshaver repository. This item
+guards the release notes and versions release-please makes, which the skeleton spec set up.
+
+How to read the marks: **owner** marks what the owner decided in this item's brainstorm, which is on
+the work item's record (`yak work brainstorm-show --item 2026-12-13-ci-conventional-commits-check`).
+Everything else is the **session's call**: the session that wrote this spec decided it, and the
+owner has not ruled on it.
+
+**Order (owner):** the build starts only once the work item
+`2026-12-14-unblock-releases-untagged-0-18-1` has merged. Both may touch
+`release-please-config.json`, and NOTE-1 is checked against a release that works.
+
+## Intent
+
+`CONTRIBUTING.md` asks for [Conventional Commits](https://www.conventionalcommits.org/):
+`type(scope): description`. release-please reads those types to choose the next version and to
+write the release notes: a `feat` raises the minor version and is listed under Features, a `fix` is
+listed under Bug Fixes, and a commit with no type is left out of both, without a word. Nothing
+checks the rule: no hook refuses a bad message when the commit is made, and no CI job reads a pull
+request's commits.
+
+It held for 588 commits on `main` by habit. Then pull requests #96 and #98 (2026-12-11 and 12)
+brought in 28 commits with no type, such as "List every direct use of a change with --direct". So
+#98's `--direct` feature is in no release notes, and 0.18.1 was a patch release that should have
+been a minor one. The cause: AI coding sessions on one of the owner's machines had no instruction
+to write Conventional Commits, and those on the other apparently did, from a setting that is not
+synced between machines. `CLAUDE.md` points at `CONTRIBUTING.md`, which states the rule, and that
+was not enough.
+
+So the rule becomes a check, in two places (owner):
+
+- **When a commit is made,** a git `commit-msg` hook refuses a message that breaks a rule, before
+  the commit exists, and says which rule and how to fix it. The hook's refusal is the instruction a
+  session lacked.
+- **On each pull request,** a CI job checks every commit from the pull request's base to its head,
+  with the same rules, and `main` cannot take the pull request until it passes. It catches what the
+  hook cannot: a checkout where the hook is not set up, `git commit --no-verify`, and a commit made
+  on GitHub's website.
+
+The rules are the owner's own, the ones the owner uses in other projects (owner), so the check is
+the real `commitlint`, with `cspell` for spelling, installed from npm (owner). The owner's
+JavaScript repositories, yakshaver among them, share one commitlint setup; the owner's .NET
+repositories check commits with a different set of rules in Husky.Net, a hook runner for .NET. The
+rules here are the two sets together (owner), and are written so that those other repositories can
+take them later (owner): the config here is shaped like a package of its own, and making it one is a
+separate work item.
+
+Terms:
+
+- **Header:** a commit message's first line, `type(scope)!: subject`; the scope and the `!` are
+  optional.
+- **Subject:** what follows `type(scope)!: ` on the header.
+- **Body lines:** every line after the header, the body's and the footer's alike.
+- **Merge commit:** a commit git or GitHub writes to join two branches, such as "Merge pull request
+  #97 from …" or "Merge remote-tracking branch 'origin/main' into …". Pull requests here are merged
+  with merge commits, and a branch takes `main` in by merging it.
+- **The commit config:** the commitlint configuration, its custom rules and the shared cspell
+  settings, kept together in one folder (CONF-1).
+
+## Goals, non-goals and anti-goals
+
+**Goals:**
+
+- A commit message that breaks a rule is refused when it is written, with the rule it broke and the
+  fix.
+- A pull request with such a commit cannot be merged into `main`.
+- The rules are the owner's own two sets, together, and nothing looser.
+- The commit config can be taken by another repository, JavaScript or .NET, without editing it.
+
+**Non-goals:**
+
+- Rewriting the 28 commits already on `main`. They stay as they are (owner).
+- Restoring `--direct` in the release notes. It belongs in the 0.18.1 release, written by hand when
+  the work item `2026-12-14-unblock-releases-untagged-0-18-1` fixes that stuck release (session's
+  call).
+- Publishing the commit config as a package, or moving the owner's other repositories onto it: a
+  separate work item, queued once this one merges (owner).
+- A commit-message rule in `.claude/rules/yak/`. Those rules come from yakshaver's pack and never
+  name a project; the hook's refusal is the instruction (session's call).
+- Checking pushes to `main`. Every change reaches `main` by a pull request (PROT-1), so the pull
+  request is where commits are checked (owner).
+
+**Anti-goals,** failures even if it technically works:
+
+- A hook that lets a commit through without checking it, because the tools are not installed.
+- A check that refuses Dependabot's pull requests, or release-please's, so that the pins and the
+  releases stall or people learn to override the check.
+- A spell check that refuses this project's ordinary words (`oxc`, `clippy`, `glibc`, spec IDs),
+  so that `--no-verify` becomes the habit.
+- npm packages installed in a job whose files are published.
+
+## Requirements
+
+### The rules
+
+- **RULE-1** The commit config extends `@commitlint/config-conventional`, and changes it only as
+  RULE-2 to RULE-8 say (owner).
+- **RULE-2** The type is one of `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`,
+  `chore`, `ci`, `build`, `revert`, `wip` and `deps` (owner). `wip` is allowed locally and in CI
+  alike: parking a work item makes WIP commits on its branch, and refusing them in CI would force a
+  history rewrite before every merge. The owner accepts the risk that a feature committed as `wip`
+  misses the release notes (owner).
+- **RULE-3** The scope, when there is one, is in kebab-case (owner).
+- **RULE-4** The subject is from 4 to 72 characters long, counted after `type(scope)!: ` (owner).
+  The plain limit on the whole header's length is off (owner), since a long scope would otherwise
+  eat into the subject.
+- **RULE-5** The subject is not in PascalCase or in upper case, and does not end in a period or in
+  white space (owner). Any other case is allowed, sentence case among them ("fix: Add the check"),
+  as in the owner's JavaScript repositories; this replaces config-conventional's own subject-case
+  rule (owner).
+- **RULE-6** Every body line is from 4 to 80 characters long, or empty (owner). Lines that begin
+  with `#`, git's comment lines, are skipped, and so is every line from git's scissors line
+  (`# ------------------------ >8 ------------------------`) to the end (owner).
+- **RULE-7** cspell checks the spelling of the type, the scope, the subject, the header, the body
+  and the footer (owner), with the settings of CONF-3 and the word list of CONF-4.
+- **RULE-8** A merge commit is not checked (owner), and neither is a commit Dependabot made, known
+  by its `Signed-off-by: dependabot[bot] <support@github.com>` line (session's call). Dependabot
+  writes its own bodies, with lines over 80 characters, three-character `---` and `...` lines and
+  crate names no word list holds, and nobody can change them from the pull request. Its headers
+  follow the convention already (`chore(deps): bump regex from 1.13.1 to 1.13.2`). release-please's
+  commit, `chore: release main` with no body, passes every rule and is checked like any other.
+- **RULE-9** A refused message prints, for each broken rule, what the rule asks and what was found:
+  the rule's name, and for a length rule the limit, the length found and, for RULE-6, the line's
+  number (session's call). The message ends by naming the two ways out: rewrite the message
+  (`git commit --amend` for the last commit), or, for a word cspell does not know that belongs to
+  this project, add it to the word list of CONF-4.
+
+### The hook
+
+- **HOOK-1** A `commit-msg` hook, committed to the repository, runs the commit config on the message
+  being written, and git makes no commit when it refuses (owner).
+- **HOOK-2** The hook fails closed (owner): where the tools it runs are not installed, in a fresh
+  worktree or a checkout where `npm ci` has not run, it refuses the commit and prints one line saying
+  to run `npm ci` in that folder. It never lets a commit through unchecked. One install per worktree
+  is the accepted cost (owner).
+- **HOOK-3** The hook runs in every worktree of a clone once `npm ci` has run in any one of them:
+  the setting that turns the hook on lives in the repository's shared git config, and the hook's
+  file is committed, so a worktree made later has it (session's call). With husky, which the
+  owner's JavaScript repositories use, the hook runs from a generated folder that git ignores, so a
+  fresh worktree has none and git runs no hook there at all, which HOOK-2 forbids. So the hook is a
+  committed file in a committed folder, `git config core.hooksPath` points at that folder, and the
+  root `package.json`'s `prepare` script sets it; husky is not used (session's call, an
+  escalation: it departs from the owner's earlier "with husky", for HOOK-2's sake).
+- **HOOK-4** The hook holds no rule. It only runs commitlint on the message file, so the rules live
+  in the commit config alone (owner, for CONF-2).
+
+### The CI job
+
+- **CHECK-1** `.github/workflows/ci.yml` gains a job of its own, named `Commit messages`, that runs
+  on pull requests only (owner), on `ubuntu-24.04` (session's call). It is not a step in the target
+  job, which runs five times, two of them in containers, and not in any job whose files are uploaded
+  or published.
+- **CHECK-2** The job checks out the repository's whole history (`fetch-depth: 0`), with
+  `persist-credentials: false` as every checkout in `ci.yml` has, and checks each commit from the
+  pull request's base (`github.event.pull_request.base.sha`) to its head
+  (`github.event.pull_request.head.sha`), not the merge commit GitHub makes for the run.
+- **CHECK-3** The job installs with `npm ci --ignore-scripts`, from the committed lockfile, on Node
+  22.18 as every other job, with `package-manager-cache: false`. `--ignore-scripts` keeps every
+  package's install scripts, and the root `prepare` script, from running in CI.
+- **CHECK-4** The job also runs the commit config's own tests (TEST-1), so a change to the rules is
+  tested on the pull request that makes it.
+- **CHECK-5** `Commit messages` is added to the required checks in `.github/rulesets/main.json`,
+  and to the live ruleset on GitHub, read back once set (session's call; PROT-3's way for a
+  setting that is not a file). A check that is not required stops nothing.
+- **CHECK-6** The job asks for no permission beyond `contents: read`, uses no secret, and pins each
+  action to a full commit hash with its version beside it, the hashes `ci.yml` already uses (CI-3,
+  CI-4).
+
+### Shaped for reuse
+
+- **CONF-1** The commit config lives in one folder of its own (session's call), laid out as a
+  package would be: one entry file whose default export is the commitlint configuration, its custom
+  rules as a local commitlint plugin beside it, and the shared cspell settings beside them. Nothing
+  in that folder names this project, its files or its words.
+- **CONF-2** The commit config depends on nothing but commitlint, its conventional config, the
+  cspell plugin and cspell (owner). A .NET repository's Husky.Net hook can run it with
+  `npx commitlint --edit "$1"`, given those packages; the hook runner is never part of the rules
+  (owner).
+- **CONF-3** The shared cspell settings hold what every one of the owner's projects wants: English,
+  and the list of British spellings to refuse that yakshaver uses (`colour`, `cancelled`,
+  `labelled`, …), since the owner's projects, this one included, write American English (session's
+  call; every message on `main` uses American spellings but one).
+- **CONF-4** This project's own words live outside the folder of CONF-1, in a word list of this
+  project's, joined to the shared settings by a cspell file at the repository's root. The list is
+  seeded before the check is turned on (session's call): cspell runs over every commit message on
+  `main`, and each word it flags that is a real term of this project (a crate, a tool, a spec ID's
+  prefix, a scope, `yak-brand`) goes on the list. A misspelling found that way does not; the plan
+  lists them.
+- **CONF-5** The commit config is a file the repository's root `commitlint` setup loads, by a
+  root config file one line long that re-exports it, so lifting the folder into a package later
+  changes only that line (session's call).
+
+### Packages and pins
+
+- **PIN-1** The repository gains a root `package.json` marked `"private": true`, holding only the
+  packages of CONF-2 as development dependencies, each pinned to one exact version, the versions
+  yakshaver pins today (owner), and a committed `package-lock.json`. The launcher, its tests and
+  the scripts in `scripts/` still need no package beyond Node itself; only the commit check does
+  (amends GATE-4).
+- **PIN-2** Every package of PIN-1 runs on Node 22.18, the Node every CI job uses. The builder
+  checks each package's `engines` before pinning it.
+- **PIN-3** `.github/dependabot.yml` gains an `npm` entry for `/`, weekly, with the packages of
+  PIN-1 in one group, since commitlint's packages are released together (session's call; amends
+  PUB-7).
+- **PIN-4** The root `package.json` and `package-lock.json` change nothing the gates, the packing
+  or the packed install do: the five target jobs and `Rehearse the publishing` still pass, and no
+  packed file holds anything from the root packages.
+
+### Release notes
+
+- **NOTE-1** `release-please-config.json` gains `changelog-sections`, listing release-please's
+  default sections as they are, with their names and which are hidden, and one more, `deps`, shown
+  as "Dependencies" (owner, for the section; session's call, for keeping the defaults). Setting
+  `changelog-sections` replaces the whole default list, so leaving one out would drop it from the
+  notes. A `deps` commit raises the version only as release-please's own rules say; the builder
+  checks what that is on the release the work item named under **Order** has fixed.
+
+### Contributing
+
+- **DOC-1** `CONTRIBUTING.md`'s toolchain section says the repository's root npm packages serve the
+  commit check only, and that `npm ci`, run once in each worktree, installs them and turns the hook
+  on. Its words "they need no package beyond Node itself" stay, for the launcher and the scripts.
+- **DOC-2** `CONTRIBUTING.md`'s commits section spells out the rules of RULE-2 to RULE-8; gives the
+  command that checks a branch's commits before pushing (`npx commitlint --from origin/main`); and
+  says how to fix each kind of refusal: a message not yet committed, the last commit
+  (`git commit --amend`), commits already pushed (`git rebase -i` to reword them, then
+  `git push --force-with-lease`), a commit made on GitHub's website (the same, from a checkout), and
+  a word of this project's that cspell flags (add it to the word list of CONF-4, in the same pull
+  request).
+
+### Tests
+
+- **TEST-1** The commit config's tests run with Node's own test runner, beside the config, and
+  check each rule both ways, with a message that passes and one that breaks it: RULE-2 to RULE-6,
+  RULE-7 with a project word and a misspelling, and RULE-8 with a merge commit and a real Dependabot
+  commit's message from this repository's history. They also check that release-please's commit
+  message passes and that each of three of the 28 untyped commits on `main` is refused. They need
+  the packages of PIN-1, so they run in the job of CHECK-1, not in the target jobs.
+- **TEST-2** The plan proves HOOK-2 and HOOK-3 by hand, each read back: in a worktree made after
+  `npm ci` ran elsewhere and before it runs there, a commit is refused with the `npm ci` line; after
+  it runs, a bad message is refused and a good one is committed.
+- **TEST-3** The plan proves CHECK-5 on a pull request with a commit that breaks a rule: the
+  `Commit messages` check fails, and GitHub shows the pull request cannot be merged. The commit is
+  then reworded on the branch, and the check passes.
+
+## Alternatives considered
+
+- **CI only, as the work item first said, with crate-ci's `committed`.** One Rust binary, no npm.
+  Rejected (owner): a session learns of a bad message only after pushing, and `committed` has
+  neither the spell check nor the owner's other rules.
+- **An instruction to agents only,** in `CLAUDE.md` or `.claude/rules/yak/`. `CONTRIBUTING.md`
+  already states the rule and `CLAUDE.md` points to it; sessions still missed it. An instruction
+  stops nothing (owner, for covering both hook and CI; session's call, for adding no rule file).
+- **A Node script with no dependencies,** matching every rule but the spell check. It keeps
+  `CONTRIBUTING.md`'s "nothing beyond Node" for the whole repository. Rejected (owner): the owner
+  wants the real commitlint and cspell, and the same rules as the other projects.
+- **The JavaScript repositories' rules alone,** without Husky.Net's. Rejected (owner): the
+  Husky.Net additions are rules the owner means to add to the other projects too.
+- **Husky.Net's 80-character subject.** Rejected (owner): commitlint's 72 wins.
+- **husky as the hook runner.** Rejected for HOOK-2 (session's call, escalated): its hook folder is
+  generated and ignored by git, so a fresh worktree runs no hook at all.
+- **A hook that warns and lets the commit through when the tools are missing,** leaving CI to catch
+  it. Rejected (owner): worktrees are where the sessions that caused this commit.
+- **A package for the commit config now.** Rejected for this item (owner): it is built here shaped
+  like one, and lifted out later.
+- **Refusing `wip` in CI.** Rejected (owner): see RULE-2.
+- **cspell and the body rule left for the extraction item,** as one reviewer of the idea proposed,
+  since the harm shown was missing types, not spelling. Rejected (owner): the rules are the owner's
+  full set.
+
+## Risks
+
+- **A fresh worktree refuses every commit until `npm ci` runs there.** Accepted (owner); HOOK-2's
+  message names the command, and DOC-1 says it.
+- **A clone where `npm ci` never ran has no hook.** The setting lives in the clone's git config,
+  which only `npm ci` writes. CI catches what such a clone commits (CHECK-1, CHECK-5).
+- **The word list misses a word, and an ordinary commit is refused.** CONF-4 seeds it from every
+  message on `main`; RULE-9 and DOC-2 name the fix, and the fix is one line in the same pull
+  request.
+- **A Dependabot body changes shape, or another bot starts committing.** RULE-8 knows Dependabot by
+  its sign-off line, which GitHub writes on every Dependabot commit. A new bot's commits fail the
+  check until RULE-8 covers it, which the failed check makes plain.
+- **Someone adds Dependabot's sign-off line to skip the check.** Only the owner and the owner's
+  sessions commit here; accepted.
+- **A compromised npm package.** The packages run only in the hook and in a job that uploads
+  nothing, with no secret and a read-only token, and with install scripts off in CI (CHECK-3,
+  CHECK-6). The lockfile pins every package below the ones PIN-1 names.
+- **The root `package.json` changes how npm behaves in the repository's scripts,** such as the
+  packing or the dry-run publish. PIN-4 requires the five target jobs and the rehearsal to pass
+  unchanged.
+- **The live ruleset drifts from `main.json`.** CHECK-5 has it read back once set, as PROT-3 asks
+  of every such setting.
+- **A .NET repository may not resolve the cspell plugin through `npx` without a `package.json` of
+  its own.** CONF-2 promises only that the rules need no JavaScript hook runner; how a .NET
+  repository installs the packages is the extraction item's question.
+- **`wip` commits reach `main` and miss the release notes.** Accepted (owner).
+
+## Left to the builder
+
+- The folder's name and place for CONF-1, its file names, and the word list's file name and place
+  for CONF-4.
+- The exact wording of RULE-9's messages and HOOK-2's line.
+- How the custom rules of RULE-4 to RULE-6 are split among commitlint rule names.
+- The group's name in PIN-3.
+- Whether the root `package.json` is an ES module package, so long as PIN-4 holds.
+- Which three of the 28 untyped commits TEST-1 uses.
