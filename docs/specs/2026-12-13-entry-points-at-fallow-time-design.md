@@ -575,3 +575,31 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
 - **PR-3** The third pull request, stacked on the second, holds PRES-1, PRES-2, PRES-4 and PRES-5.
   PRES-3 changes no code: it brings the spec in line with what the second pull request already does. No dependency is
   added (DEP-1).
+
+### 2026-12-14: The reader stops marking the index's entries up to date
+
+While plan 3 was prototyped, a fixture for PRES-2's "a tracked file whose path the disk holds as a
+folder" found that the second pull request lists that case differently from git. With a tracked
+`held.md` deleted and a folder `held.md/` made in its place holding `inner.ts`, git lists
+`held.md/inner.ts` as untracked, and the in-process reader leaves it out. The cause is that the reader
+marks every entry of the index it reads as up to date (gix's `UPTODATE` flag). gix's walk then takes a
+tracked path's kind from the index rather than from the disk, so it takes `held.md` for a file and never
+goes into it. That is a gap of the second pull request against WT-1, which asks for the same list as
+git's. In the prototype, dropping the marking fixed the case. All the working-tree fixtures still passed,
+both ways. On the four roots timed on Linux the output stayed the same, byte for byte, and the `files`
+stage was still faster than the second pull request's. With the owner's decision of 2026-12-14, the
+third pull request carries the fix.
+
+- **PRES-6** The reader no longer marks the index's entries up to date, so gix's walk takes each path's
+  kind from the folder's listing. An entry the index marks assume-valid (`git update-index
+  --assume-unchanged`) still has its kind taken from the index, as gix and git take it. This replaces
+  PRES-1's sentence that begins "The reader marks every index entry up to date". A tracked entry whose
+  kind on disk differs from the index's, such as a file the disk holds as a folder, is not one the walk
+  reports: it is looked at, as PRES-1 says of an entry the walk did not report. The walk goes into such
+  a folder as git does (owner).
+- **PRES-7** This replaces PRES-2's answer for a tracked file whose path the disk holds as a folder: the
+  file is listed, present, since the look succeeds; and the files in the folder are listed as
+  untracked, as git lists them. On this one case the output differs from the second pull request's,
+  which is the gap PRES-6 fixes. The fixture uses a tracked file that is not a script, so that the run
+  lists it and does not try to read it. Every other fixture and output stays as PRES-2 says.
+- **PR-4** The third pull request also holds PRES-6 and PRES-7.
