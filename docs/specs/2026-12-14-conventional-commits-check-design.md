@@ -7,8 +7,8 @@
 **Amends:** `docs/specs/2026-11-11-skeleton-and-release-pipeline-design.md` (**the skeleton spec**
 below): CI-1 and CI-2, whose list of jobs that run on a pull request gains one (CHECK-1); PUB-7,
 whose list of pins Dependabot moves gains the npm packages (PIN-3); PROT-1, whose required checks
-gain one (CHECK-5); and GATE-4, whose "no package beyond Node itself" stays true for the launcher
-and the scripts but no longer for the repository as a whole (PIN-1).
+gain one (CHECK-5). GATE-4's "The launcher's tests need no package beyond Node itself" stays true
+and is not amended: only the commit check needs npm packages (PIN-1).
 
 **Builds from:** no requirement of the analyzer's design spec,
 `docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the yakshaver repository. This item
@@ -78,7 +78,9 @@ Terms:
   fix.
 - A pull request with such a commit cannot be merged into `main`.
 - The rules are the owner's own two sets, together, and nothing looser.
-- The commit config can be taken by another repository, JavaScript or .NET, without editing it.
+- The commit config is kept apart from everything of this project's (CONF-1), so another repository,
+  JavaScript or .NET, can take it later. Whether a .NET repository can run it as it is, is the
+  extraction item's to prove, not this one's.
 
 **Non-goals:**
 
@@ -126,8 +128,11 @@ Terms:
   (`# ------------------------ >8 ------------------------`) to the end (owner).
 - **RULE-7** cspell checks the spelling of the type, the scope, the subject, the header, the body
   and the footer (owner), with the settings of CONF-3 and the word list of CONF-4.
-- **RULE-8** A merge commit is not checked (owner), and neither is a commit Dependabot made, known
-  by its `Signed-off-by: dependabot[bot] <support@github.com>` line (session's call). Dependabot
+- **RULE-8** A merge commit is not checked (owner): commitlint's default ignores stay on, as in the
+  owner's JavaScript repositories, and they skip merge commits. They also skip `fixup!`, `squash!`
+  and `amend!` commits, meant to be folded into another before merge, and git's own `Revert "…"`
+  messages (session's call: the owner's rules keep these ignores, and turning them off would refuse
+  `git commit --fixup` locally). A commit Dependabot made is not checked either neither is a commit Dependabot made, known by its `Signed-off-by: dependabot[bot] <support@github.com>` line (session's call). Dependabot
   writes its own bodies, with lines over 80 characters, three-character `---` and `...` lines and
   crate names no word list holds, and nobody can change them from the pull request. Its headers
   follow the convention already (`chore(deps): bump regex from 1.13.1 to 1.13.2`). release-please's
@@ -184,7 +189,9 @@ Terms:
 - **CONF-1** The commit config lives in one folder of its own (session's call), laid out as a
   package would be: one entry file whose default export is the commitlint configuration, its custom
   rules as a local commitlint plugin beside it, and the shared cspell settings beside them. Nothing
-  in that folder names this project, its files or its words.
+  in that folder names this project, its files or its words. The folder is not under `npm/` or
+  `scripts/`, whose tests the target jobs run without the npm packages (`ci.yml`'s
+  `node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"`).
 - **CONF-2** The commit config depends on nothing but commitlint, its conventional config, the
   cspell plugin and cspell (owner). A .NET repository's Husky.Net hook can run it with
   `npx commitlint --edit "$1"`, given those packages; the hook runner is never part of the rules
@@ -232,7 +239,8 @@ Terms:
 
 - **DOC-1** `CONTRIBUTING.md`'s toolchain section says the repository's root npm packages serve the
   commit check only, and that `npm ci`, run once in each worktree, installs them and turns the hook
-  on. Its words "they need no package beyond Node itself" stay, for the launcher and the scripts.
+  on, and that from then on git runs hooks only from the committed hook folder, not `.git/hooks`.
+  Its words "they need no package beyond Node itself" stay, for the launcher and the scripts.
 - **DOC-2** `CONTRIBUTING.md`'s commits section spells out the rules of RULE-2 to RULE-8; gives the
   command that checks a branch's commits before pushing (`npx commitlint --from origin/main`); and
   says how to fix each kind of refusal: a message not yet committed, the last commit
@@ -283,6 +291,11 @@ Terms:
 
 ## Risks
 
+- **`core.hooksPath` turns off `.git/hooks`.** Once set, git runs hooks only from the committed
+  folder, in every worktree of the clone; a hook someone kept in `.git/hooks` stops running. None is
+  kept there for this repository; DOC-1 says so.
+- **`fixup!`, `squash!` and `Revert "…"` commits pass unchecked** (RULE-8) and could reach `main`
+  without a type. Accepted: they are rare here, and the owner's other repositories accept the same.
 - **A fresh worktree refuses every commit until `npm ci` runs there.** Accepted (owner); HOOK-2's
   message names the command, and DOC-1 says it.
 - **A clone where `npm ci` never ran has no hook.** The setting lives in the clone's git config,
