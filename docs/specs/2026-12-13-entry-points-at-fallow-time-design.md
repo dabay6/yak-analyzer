@@ -590,8 +590,9 @@ that gix's walk would take every index entry for tracked, as git does. But gix's
 marked entry's kind (file, folder or link) from the index rather than from the disk, so it takes
 `held.md` for a file and never goes into it. gix's walk does the same for an entry with git's
 assume-unchanged mark (`git update-index --assume-unchanged`, which gix calls `ASSUME_VALID`). An entry
-with neither mark is still taken for tracked when its kind on disk agrees with the index's, so dropping
-the marks changes only the paths whose kind on disk differs. The fixtures of PRES-8 pin those against
+with neither mark is still taken for tracked when its kind on disk agrees with the index's in the one
+way gix compares, both a folder or both not, so dropping the marks changes only the paths where one is a
+folder and the other is not. The fixtures of PRES-8 pin those against
 git's list, and so does SAME-2's existing fixture for nested repositories, submodules and links, which
 already holds a tracked link checked out as a file and a checked-out submodule, and still passes both
 ways.
@@ -600,14 +601,19 @@ In the prototype (a scratch copy, never committed, whose diff is the code plan 3
 are in `pace/pr3-prototype/` in the item's report folder), dropping both marks fixed the case. All the working-tree fixtures still passed, both
 ways. On the four repositories timed on Linux, which hold the six roots of the bar, the output stayed
 the same, byte for byte, and the `files` stage was still faster than the second pull request's. gix's
-walk says that without the up-to-date mark it may have to look at the disk to learn a path's kind; on
-Linux and Windows it takes the kind from the folder's listing, but that timing on Linux is not proof for
-Windows, where the miss was, so PRES-5's timing on both machines is what checks it. With the owner's
+walk says that without the up-to-date mark it may have to look at the disk to learn a path's kind. It
+takes the kind from the folder's listing where the file system gives it there (Linux's usual file
+systems, NTFS, APFS), and costs one look an entry where it does not, which PRES-4's count does not see.
+That timing on Linux is not proof for Windows, where the miss was, so PRES-5's timing on both machines is what checks it. With the owner's
 decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-6 to PRES-8 too.
 
-- **PRES-6** The reader no longer marks the index's entries up to date, and it clears the
-  assume-unchanged mark on the entries it reads, in memory only, so gix's walk takes every path's kind
-  from the folder's listing, as git takes it. The reader never writes the index, and none of its answers
+- **PRES-6** The reader marks up to date only the skip-worktree entries, and it clears the
+  assume-unchanged mark on the entries it reads, in memory only, so gix's walk takes every other path's
+  kind from the folder's listing, as git takes it. A skip-worktree entry is missing whatever the disk
+  holds (WT-2), so its kind on disk decides nothing; and without the mark on it, gix takes a folder
+  whose tracked files are all skip-worktree for one outside the sparse checkout and leaves the folder's
+  untracked files out, where git lists them (session's call, from the critic review, which found the
+  case in the prototype). The reader never writes the index, and none of its answers
   reads either mark. This replaces PRES-1's sentence that begins "The reader marks every index entry up
   to date". A tracked entry whose kind on disk differs from the index's, such as a file the disk holds
   as a folder, is then not one the walk reports: it gets a look of its own, as PRES-1 says of an entry
@@ -626,8 +632,9 @@ decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-
 - **PRES-8** Dropping the marks changes how gix's walk classifies other paths too, so four more
   fixtures pin the list against git's, each run both ways, with the answers the prototype gave and git
   gave alike:
-  - a folder whose tracked files are all skip-worktree, holding a new untracked file: the untracked file
-    is listed, the skip-worktree file is not;
+  - a folder whose two tracked files are both skip-worktree, holding a new untracked file: the untracked
+    file is listed, the skip-worktree files are not (with one such file gix takes another path, so the
+    fixture has two);
   - a folder holding a tracked file, which the disk holds as a file instead: the file on disk is listed
     as untracked, the tracked file in the folder is missing, and no `paths-not-read` notice is given;
   - a deleted file with the assume-unchanged mark: it is missing, as git lists it;
