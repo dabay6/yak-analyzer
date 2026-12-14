@@ -511,35 +511,48 @@ third pull request, as follows. It settles the "Left to the builder" question of
 presence is checked. BAR-3's "after both pull requests" and BAR-4's "before the second pull request
 leaves draft" now count the third too, and "The two pull requests" gains PR-3.
 
-- **PRES-1** The walk is told to report the tracked entries it finds on disk as well as the untracked
-  ones (gix's `emit_tracked`, today turned off). A
-  tracked entry it reports, whose kind on disk agrees with the index (both a folder, or both not), is
-  present, with no check of its own. A reported path matches an index entry only when the two are the
-  same bytes, so letter case counts in the match. "Kind" here is only folder or not folder: a
-  file and a symbolic link are both not folders, and a submodule entry counts as a folder, which is
-  how the walk reports a checked-out submodule (a nested repository). Every other tracked entry under
-  the root, skip-worktree entries aside (always missing, WT-2), is checked on disk as the second pull
-  request checks it: one look at the path itself, not following a symbolic link at its end. The entry
-  is present when the look succeeds, whatever the path holds; missing when the path or a folder on the
-  way is not there; and missing, and counted in the `paths-not-read` notice (PRES-4), for any other
-  failure, such as a folder on the way that cannot be opened (owner).
+- **PRES-1** The walk that lists the root is told to report the tracked entries it finds on disk as
+  well as the untracked ones (gix's `emit_tracked`, today turned off). The walk WT-6 uses for a path
+  above the root keeps it off. A tracked entry the walk reports, whose kind on disk agrees with the
+  index (both a folder, or both not), is present, with no check of its own. A reported path matches an
+  index entry only when the two are the same bytes, so letter case counts in the match. "Kind" here is
+  only folder or not folder: a file and a symbolic link are both not folders, and a submodule entry
+  counts as a folder, which is how the walk reports a checked-out submodule (a nested repository).
+  Every other tracked entry under the root, skip-worktree entries aside (always missing, WT-2), is
+  checked on disk as the second pull request checks it: one look at the path itself, not following a
+  symbolic link at its end. The entry is present when the look succeeds, whatever the path holds;
+  missing when the path or a folder on the way is not there; and missing, and counted in the
+  `paths-not-read` notice (PRES-3), for any other failure, such as a folder on the way that cannot be
+  entered (owner).
 - **PRES-2** The list, its notices and every other output are the same as the second pull request's on
   every fixture, run both ways (SAME-1 to SAME-3). New fixtures pin, each with its answer:
-  - a tracked file inside an ignored folder: listed, present (gix's walk goes into an ignored folder
-    that holds tracked entries, as git does, and still lists nothing untracked there, WT-3);
+  - a tracked file inside an ignored folder: listed, present, and nothing untracked listed there
+    (WT-3). That gix's walk goes into an ignored folder holding tracked entries, as git does, is an
+    assumption from its source (gix-dir 0.33.0 classifies a tracked path before it looks at the
+    ignore rules); this fixture is what holds it;
   - a tracked file whose path the disk holds as a folder: listed, present, since the look succeeds;
-  - a tracked file under a folder that cannot be opened: missing, and named in `paths-not-read`;
+  - on Linux and macOS, where a folder's permissions can be taken away, a tracked file in a folder
+    with none (mode `000`): missing, and the folder and the file both counted in `paths-not-read`;
+    and a tracked file in a folder that can be entered but not listed (mode `311`): present, since the
+    look succeeds, with the folder counted in `paths-not-read`;
   - where the file system ignores letter case (Windows and macOS), a tracked file whose name on disk
     differs from the index's only in case: the walk does not match it, the look succeeds, so it is
     listed, present.
-- **PRES-4** Replaces WT-3b's "such a tracked file kept as present": a tracked file whose presence
-  cannot be checked for a reason other than its absence is listed as missing, as git 2.56.1 lists it
-  (owner, in approving the second pull request's plan, which departed from WT-3b in this). The
-  `paths-not-read` notice still names how many and the first.
-- **PRES-3** The third pull request is timed again as BAR-1 to BAR-5 say, on both machines, against
-  fallow and, for BAR-4, against the commit the first pull request is stacked on. The second pull
-  request, kept a draft since the Windows miss (session's call, as BAR-4 keeps it a draft for a slower
-  tool), and the third are marked ready for review together once the bar is met, and merge in stack
-order; if the bar is still missed, BAR-3 applies again.
-- **PR-3** The third pull request, stacked on the second, holds PRES-1 to PRES-4. No dependency is
+- **PRES-3** Replaces WT-3b's "such a tracked file kept as present": a tracked file whose presence
+  cannot be checked for a reason other than its absence is listed as missing (owner, in approving the
+  second pull request's plan, which departed from WT-3b in this because git 2.56.1 was seen to list
+  such a file as deleted). The `paths-not-read` notice still names how many and the first.
+- **PRES-4** A unit test counts the looks of PRES-1: on a checkout where every tracked file is on disk
+  and the walk reaches it, there are none; one tracked file the walk cannot match gets exactly one. So
+  a walk that stops reporting tracked entries fails a test, not only a timing, since the output alone
+  is the same either way.
+- **PRES-5** The third pull request is timed again as BAR-1 to BAR-5 say, on both machines, against
+  fallow and, for BAR-4, against the commit the first pull request is stacked on. The saving assumes
+  the walk adds no call of its own a tracked entry, as it takes each entry's kind from the folder's
+  listing; this timing is what checks it. BAR-3's stage timings show only the whole `files` stage, so
+  where the split within it is needed, a probe build is used again. The second pull request, kept a
+  draft since the Windows miss (session's call, as BAR-4 keeps it a draft for a slower tool), and the
+  third are marked ready for review together once the bar is met, and merge in stack order; if the bar
+  is still missed, BAR-3 applies again.
+- **PR-3** The third pull request, stacked on the second, holds PRES-1 to PRES-5. No dependency is
   added (DEP-1).
