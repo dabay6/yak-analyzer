@@ -513,8 +513,11 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
 
 - **PRES-1** The walk that lists the root is told to report the tracked entries it finds on disk as
   well as the untracked ones (gix's `emit_tracked`, today turned off). The walk WT-6 uses for a path
-  above the root keeps it off. A tracked entry the walk reports, whose kind on disk agrees with the
-  index (both a folder, or both not), is present, with no check of its own. A reported path matches an
+  above the root keeps it off. A skip-worktree entry is missing whatever the walk reports, as WT-2's
+  `S` makes it; this is decided first. Any other tracked entry the walk reports, whose kind on disk
+  agrees with the index (both a folder, or both not), is present, with no check of its own. For an
+  entry marked assume-valid (`git update-index --assume-unchanged`) the walk gives the index's kind,
+  so the check passes on its own; the name was still read from the folder, so the entry is there. A reported path matches an
   index entry only when the two are the same bytes, so letter case counts in the match. "Kind" here is
   only folder or not folder: a file and a symbolic link are both not folders, and a submodule entry
   counts as a folder, which is how the walk reports a checked-out submodule (a nested repository).
@@ -531,13 +534,16 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
     assumption from its source (gix-dir 0.33.0 classifies a tracked path before it looks at the
     ignore rules); this fixture is what holds it;
   - a tracked file whose path the disk holds as a folder: listed, present, since the look succeeds;
+  - a skip-worktree tracked file that is still on disk: missing, as WT-2's `S` makes it, though the
+    walk reports it;
   - on Linux and macOS, where a folder's permissions can be taken away, a tracked file in a folder
     with none (mode `000`): missing, and the folder and the file both counted in `paths-not-read`;
     and a tracked file in a folder that can be entered but not listed (mode `311`): present, since the
     look succeeds, with the folder counted in `paths-not-read`;
   - where the file system ignores letter case (Windows and macOS), a tracked file whose name on disk
     differs from the index's only in case: the walk does not match it, the look succeeds, so it is
-    listed, present.
+    listed, present; and the disk's spelling is also listed as untracked, as in the second pull
+    request, since `core.ignorecase` is off (WT-4).
 - **PRES-3** Replaces WT-3b's "such a tracked file kept as present": a tracked file whose presence
   cannot be checked for a reason other than its absence is listed as missing (owner, in approving the
   second pull request's plan, which departed from WT-3b in this because git 2.56.1 was seen to list
@@ -548,11 +554,13 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
   is the same either way.
 - **PRES-5** The third pull request is timed again as BAR-1 to BAR-5 say, on both machines, against
   fallow and, for BAR-4, against the commit the first pull request is stacked on. The saving assumes
-  the walk adds no call of its own a tracked entry, as it takes each entry's kind from the folder's
-  listing; this timing is what checks it. BAR-3's stage timings show only the whole `files` stage, so
+  the walk adds no call of its own a tracked entry: gix-dir 0.33.0 takes each entry's kind from the
+  folder's listing (`walk/readdir.rs`), which on Linux and Windows costs no call of its own; this
+  timing is what checks it. BAR-3's stage timings show only the whole `files` stage, so
   where the split within it is needed, a probe build is used again. The second pull request, kept a
   draft since the Windows miss (session's call, as BAR-4 keeps it a draft for a slower tool), and the
   third are marked ready for review together once the bar is met, and merge in stack order; if the bar
   is still missed, BAR-3 applies again.
-- **PR-3** The third pull request, stacked on the second, holds PRES-1 to PRES-5. No dependency is
+- **PR-3** The third pull request, stacked on the second, holds PRES-1, PRES-2, PRES-4 and PRES-5.
+  PRES-3 changes no code: it brings the spec in line with what the second pull request already does. No dependency is
   added (DEP-1).
