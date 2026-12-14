@@ -651,3 +651,20 @@ decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-
   untracked and the reader leaves out; and a folder holding a skip-worktree file whose path the disk
   holds as a file, which git lists and the reader leaves out, with a `paths-not-read` notice git does
   not give. No fixture pins either.
+
+### 2026-12-14: A tracked name spelt differently on disk is listed once
+
+The third pull request's CI ran PRES-2's letter-case fixture on macOS and Windows for the first time,
+and it failed there, both ways alike. The fixture commits `Name.ts` and renames it on disk to `name.ts`.
+PRES-2 says the disk's spelling is "also listed as untracked", and the fixture expected the file list
+to hold both `Name.ts` and `name.ts`. Each reader does hand the file list both names, as PRES-2 says.
+But the file list then applies the reading-a-project spec's LIST-10, which was there before this work:
+an untracked path that is the same file on disk as a listed tracked file is left out, and the tracked
+path stands for the file. So the list holds `Name.ts` alone, from either reader, and the two runs
+printed the same `["Name.ts", "src/main.ts"]`.
+
+- **PRES-10** Corrects PRES-2's letter-case case. Where the file system ignores letter case (Windows
+  and macOS), a tracked file whose name on disk differs from the index's only in case is listed,
+  present. The disk's spelling reaches the file list as untracked, from either reader, and LIST-10
+  leaves it out of the list, since it is the same file as the tracked one. The fixture expects the
+  tracked name alone, and is named for that. No code changes (owner).
