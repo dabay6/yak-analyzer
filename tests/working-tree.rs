@@ -865,7 +865,7 @@ fn a_folder_that_can_be_listed_or_gone_into_but_not_both_decides_its_tracked_fil
 
 #[cfg(any(windows, target_os = "macos"))]
 #[test]
-fn a_tracked_name_whose_letter_case_differs_on_disk_is_present_and_its_spelling_untracked() {
+fn a_tracked_name_whose_letter_case_differs_on_disk_is_listed_once_by_its_tracked_name() {
     let project = Project::new("tree-letter-case");
 
     project.write("src/main.ts", "").write("Name.ts", "").commit();
@@ -873,7 +873,9 @@ fn a_tracked_name_whose_letter_case_differs_on_disk_is_present_and_its_spelling_
 
     let document = in_process(&project, |_| {});
 
-    assert_eq!(paths(&document), ["Name.ts", "name.ts", "src/main.ts"]);
+    // Each reader hands on the disk's spelling as untracked; the file list leaves it out as the same file as
+    // the tracked name (reading-a-project spec LIST-10).
+    assert_eq!(paths(&document), ["Name.ts", "src/main.ts"]);
 }
 
 #[test]
