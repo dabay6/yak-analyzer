@@ -514,26 +514,27 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
 - **PRES-1** The walk that lists the root is told to report the tracked entries it finds on disk as
   well as the untracked ones (gix's `emit_tracked`, today turned off). The walk WT-6 uses for a path
   above the root keeps it off. A skip-worktree entry is missing whatever the walk reports, as WT-2's
-  `S` makes it; this is decided first. Any other tracked entry the walk reports, whose kind on disk
-  agrees with the index (both a folder, or both not), is present, with no check of its own. For an
-  entry marked assume-valid (`git update-index --assume-unchanged`) the walk gives the index's kind,
-  so the check passes on its own; the name was still read from the folder, so the entry is there. A reported path matches an
-  index entry only when the two are the same bytes, so letter case counts in the match. "Kind" here is
-  only folder or not folder: a file and a symbolic link are both not folders, and a submodule entry
-  counts as a folder, which is how the walk reports a checked-out submodule (a nested repository).
-  Every other tracked entry under the root, skip-worktree entries aside (always missing, WT-2), is
-  checked on disk as the second pull request checks it: one look at the path itself, not following a
-  symbolic link at its end. The entry is present when the look succeeds, whatever the path holds;
-  missing when the path or a folder on the way is not there; and missing, and counted in the
-  `paths-not-read` notice (PRES-3), for any other failure, such as a folder on the way that cannot be
-  entered (owner).
+  `S` makes it; this is decided first. Any other tracked entry the walk reports is present, with no
+  check of its own, whatever kind the disk holds there: the walk reports only names it read from a
+  folder's listing, and the look below succeeds for any path that is there, so the two agree. The
+  reader marks every index entry up to date, so gix's walk gives the index's kind for a tracked entry
+  rather than the disk's; since no kind is compared, that does not matter (session's call, from the
+  readiness review: a kind check would always pass, and dropping it changes no answer). A reported
+  path matches an index entry only when the two are the same bytes, so letter case counts in the
+  match. A submodule entry matches the nested repository the walk reports at its path.
+  Every other tracked entry under the root is checked on disk as the second pull request checks it:
+  one look at the path itself, not following a symbolic link at its end. The entry is present when
+  the look succeeds, whatever the path holds; missing when the path or a folder on the way is not
+  there; and missing, and counted in the `paths-not-read` notice (PRES-3), for any other failure,
+  such as a folder on the way that cannot be entered (owner).
 - **PRES-2** The list, its notices and every other output are the same as the second pull request's on
   every fixture, run both ways (SAME-1 to SAME-3). New fixtures pin, each with its answer:
   - a tracked file inside an ignored folder: listed, present, and nothing untracked listed there
     (WT-3). That gix's walk goes into an ignored folder holding tracked entries, as git does, is an
     assumption from its source (gix-dir 0.33.0 classifies a tracked path before it looks at the
     ignore rules); this fixture is what holds it;
-  - a tracked file whose path the disk holds as a folder: listed, present, since the look succeeds;
+  - a tracked file whose path the disk holds as a folder: listed, present, as the second pull request
+    lists it, now because the walk reports the path;
   - a skip-worktree tracked file that is still on disk: missing, as WT-2's `S` makes it, though the
     walk reports it;
   - on Linux and macOS, where a folder's permissions can be taken away, a tracked file in a folder
