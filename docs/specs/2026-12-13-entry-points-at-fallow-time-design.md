@@ -636,9 +636,10 @@ decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-
 - **PRES-8** Dropping the marks changes how gix's walk classifies other paths too, so four more
   fixtures pin the list against git's, each run both ways, with the answers the prototype gave and git
   gave alike:
-  - a folder whose two tracked files are both skip-worktree, holding a new untracked file: the untracked
-    file is listed, the skip-worktree files are not (with one such file gix takes another path, so the
-    fixture has two);
+  - a folder whose two tracked files are both skip-worktree, and a folder whose one tracked file is,
+    each holding a new untracked file: the untracked files are listed, the skip-worktree files are not
+    (gix takes the two by different paths, so the fixture holds both; the prototype lists both as git
+    does);
   - a folder holding a tracked file, which the disk holds as a file instead: the file on disk is listed
     as untracked, the tracked file in the folder is missing, and no `paths-not-read` notice is given;
   - a deleted file with the assume-unchanged mark: it is missing, as git lists it;
