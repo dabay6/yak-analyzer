@@ -654,17 +654,24 @@ decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-
 
 ### 2026-12-14: A tracked name spelt differently on disk is listed once
 
-The third pull request's CI ran PRES-2's letter-case fixture on macOS and Windows for the first time,
-and it failed there, both ways alike. The fixture commits `Name.ts` and renames it on disk to `name.ts`.
-PRES-2 says the disk's spelling is "also listed as untracked", and the fixture expected the file list
-to hold both `Name.ts` and `name.ts`. Each reader does hand the file list both names, as PRES-2 says.
-But the file list then applies the reading-a-project spec's LIST-10, which was there before this work:
-an untracked path that is the same file on disk as a listed tracked file is left out, and the tracked
-path stands for the file. So the list holds `Name.ts` alone, from either reader, and the two runs
-printed the same `["Name.ts", "src/main.ts"]`.
+The letter-case fixture of PRES-2 is new in the third pull request and runs only where the file system
+ignores letter case, so CI's macOS and Windows runs were the first to run it, and it failed there, both
+ways alike. The fixture commits `Name.ts` and renames it on disk to `name.ts`. PRES-2 says the disk's
+spelling is "also listed as untracked", and the fixture expected the paths of `graph`'s `files` to be
+`Name.ts`, `name.ts` and `src/main.ts`. Each reader does hand the file list both names, as PRES-2 says:
+git's `ls-files` and gix's walk both run with `core.ignorecase` off (WT-4), so neither matches `name.ts`
+to the index's `Name.ts`. But the file list then applies the reading spec's LIST-10, which was there
+before this work: an untracked path that is the same file on disk as a listed tracked file is left out,
+the tracked path stands for the file, and the run gives a `paths-differ-in-case` notice (the reading
+spec's FIX-7). So both runs printed the paths `Name.ts` and `src/main.ts` with that notice, as the
+second pull request's reader also does, since the file list is shared.
 
-- **PRES-10** Corrects PRES-2's letter-case case. Where the file system ignores letter case (Windows
+- **PRES-10** Corrects PRES-2's letter-case bullet. Where the file system ignores letter case (Windows
   and macOS), a tracked file whose name on disk differs from the index's only in case is listed,
-  present. The disk's spelling reaches the file list as untracked, from either reader, and LIST-10
-  leaves it out of the list, since it is the same file as the tracked one. The fixture expects the
-  tracked name alone, and is named for that. No code changes (owner).
+  present, under the index's name. The disk's spelling reaches the file list as untracked, from either
+  reader, and LIST-10 leaves it out of the list, as the same file as the tracked one, with a
+  `paths-differ-in-case` notice. The fixture, renamed from
+  `a_tracked_name_whose_letter_case_differs_on_disk_is_present_and_its_spelling_untracked` to
+  `a_tracked_name_whose_letter_case_differs_on_disk_is_listed_once_by_its_tracked_name`, expects those
+  two paths and that notice; the notice is what shows a reader handed on the disk's spelling. The
+  analyzer's source does not change, only the fixture. PR-3 holds PRES-10 (owner).

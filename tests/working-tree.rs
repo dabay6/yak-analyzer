@@ -876,6 +876,7 @@ fn a_tracked_name_whose_letter_case_differs_on_disk_is_listed_once_by_its_tracke
     // Each reader hands on the disk's spelling as untracked; the file list leaves it out as the same file as
     // the tracked name (reading-a-project spec LIST-10).
     assert_eq!(paths(&document), ["Name.ts", "src/main.ts"]);
+    assert!(notices(&document).contains(&"paths-differ-in-case"), "{document}");
 }
 
 #[test]
