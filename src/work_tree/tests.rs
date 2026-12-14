@@ -166,6 +166,7 @@ fn a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder() {
         "src/c.ts",
         "src/d.ts",
         "vendor/kept.ts",
+        "vendor/also.ts",
         "gone.ts",
         "held.md",
     ] {
@@ -199,7 +200,8 @@ fn a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder() {
 
     // One look for each of the three folders holding tracked files the walk reported (the top, `src` and the
     // ignored `vendor`), one each for the deleted file and the file the disk holds as a folder, which it could
-    // not report, and none for the skip-worktree file.
+    // not report, and none for the skip-worktree file. `vendor` holds two tracked files, so a walk that stopped
+    // reporting them in the ignored folder would cost two looks there and make the count 6.
     assert_eq!(looks, 5);
     assert_eq!(missing, ["gone.ts", "src/d.ts"]);
     assert_eq!(notices, [] as [crate::notice::Notice; 0]);
