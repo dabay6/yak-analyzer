@@ -276,13 +276,21 @@ fn a_folder_whose_tracked_files_are_all_skip_worktree_is_listed_as_git_lists_it(
         .write("src/main.ts", "")
         .write("docs/left.ts", "")
         .write("docs/right.ts", "")
+        .write("notes/only.ts", "")
         .commit();
-    project.git(&["update-index", "--skip-worktree", "docs/left.ts", "docs/right.ts"]);
-    project.write("docs/new.ts", "");
+    // gix takes a folder of one skip-worktree file and a folder of several by different paths.
+    project.git(&[
+        "update-index",
+        "--skip-worktree",
+        "docs/left.ts",
+        "docs/right.ts",
+        "notes/only.ts",
+    ]);
+    project.write("docs/new.ts", "").write("notes/new.ts", "");
 
     let document = in_process(&project, |_| {});
 
-    assert_eq!(paths(&document), ["docs/new.ts", "src/main.ts"]);
+    assert_eq!(paths(&document), ["docs/new.ts", "notes/new.ts", "src/main.ts"]);
 }
 
 #[test]
