@@ -165,8 +165,9 @@ Terms:
   worktree or a checkout where `npm ci` has not run, it refuses the commit and prints one line
   saying to run `npm ci` in that folder. The hook is a POSIX `sh` script, as git runs on every
   target. It knows by looking for commitlint's own file in that worktree's `node_modules/.bin/`, and
-  runs that file, never `npx`, which could fetch a package from the registry instead of failing. It
-  never lets a commit through unchecked. One install per worktree is the accepted cost (owner).
+  runs that file, never `npx`, which could fetch a package from the registry instead of failing. On
+  a branch that holds the hook folder, it never lets a commit through unchecked (see Risks for a
+  branch that does not). One install per worktree is the accepted cost (owner).
 - **HOOK-3** The hook runs in every worktree of a clone once `npm ci` has run in any one of them:
   the setting that turns the hook on lives in the repository's shared git config, and the hook's
   file is committed, so a worktree made later has it (session's call). With husky, which the owner's
@@ -189,17 +190,22 @@ Terms:
   or published.
 - **CHECK-2** The job checks out the repository's whole history (`fetch-depth: 0`), with
   `persist-credentials: false` as every checkout in `ci.yml` has, and checks each commit from the
-  pull request's base (`github.event.pull_request.base.sha`) to its head
-  (`github.event.pull_request.head.sha`), not the merge commit GitHub makes for the run, with
-  `commitlint --from <base> --to <head>`.
+  base branch as it stands when the job runs (`origin/<base branch>`, from the full history) to the
+  pull request's head (`github.event.pull_request.head.sha`), not the merge commit GitHub makes for
+  the run, with `commitlint --from origin/<base branch> --to <head>` (session's call). git lists the
+  commits the head has and the base branch does not, so a commit that came in from `main` by a
+  merge is never checked again, however old the event's own `base.sha` is.
 - **CHECK-3** The job installs with `npm ci --ignore-scripts`, from the committed lockfile, on Node
   22.18 as every other job, with `package-manager-cache: false`. `--ignore-scripts` keeps every
   package's install scripts, and the root `prepare` script, from running in CI.
-- **CHECK-4** The job also runs the commit config's tests (TEST-1, TEST-1b), so a change to the
+- **CHECK-4** The job also runs the commit config's tests (TEST-1, TEST-1a), so a change to the
   rules is tested on the pull request that makes it.
 - **CHECK-5** `Commit messages` is added to the required checks in `.github/rulesets/main.json`,
   and to the live ruleset on GitHub, read back once set (session's call; PROT-3's way for a
-  setting that is not a file). A check that is not required stops nothing.
+  setting that is not a file). A check that is not required stops nothing. The live ruleset gains
+  it only once this item's pull request has merged, so that no open pull request is held by a check
+  its branch cannot yet run; such a pull request runs the job once it takes `main` in, which the
+  ruleset's up-to-date rule already asks of it (session's call).
 - **CHECK-6** The job asks for no permission beyond `contents: read`, uses no secret, and pins each
   action to a full commit hash with its version beside it, the hashes `ci.yml` already uses (CI-3,
   CI-4).
@@ -220,13 +226,16 @@ Terms:
   and the list of British spellings to refuse that yakshaver uses, its `cspell.json`'s `flagWords`
   (`colour->color`, `cancelled->canceled`, `labelled->labeled`, …), copied as it is, since the
   owner's projects, this one included, write American English (session's call; every message on
-  `main` uses American spellings but one).
+  `main` uses American spellings but one). They also skip what is not prose: text in backticks,
+  URLs, file paths and commit hashes, through cspell's ignore patterns (session's call; yakshaver's
+  settings have none, and without them the word list would grow with nearly every commit, since
+  messages here quote code and paths).
 - **CONF-4** This project's own words live outside the folder of CONF-1, in a word list of this
   project's, joined to the shared settings by a cspell file at the repository's root. The list is
-  seeded before the check is turned on (session's call): cspell runs over every commit message on
-  `main`, and each word it flags that is a real term of this project (a crate, a tool, a spec ID's
-  prefix, a scope, `yak-brand`) goes on the list. A misspelling found that way does not; the plan
-  lists them.
+  seeded before the check is turned on (session's call): cspell, with the settings of CONF-3, runs
+  over every commit message on `main` that RULE-8 checks, so neither merge commits nor Dependabot's,
+  and each word it flags that is a real term of this project (a crate, a tool, a spec ID's prefix, a
+  scope, `yak-brand`) goes on the list. A misspelling found that way does not; the plan lists them.
 - **CONF-5** The commit config is a file the repository's root `commitlint` setup loads, by a
   root config file one line long that re-exports it, so lifting the folder into a package later
   changes only that line (session's call).
@@ -244,9 +253,10 @@ Terms:
   checks each package's `engines` before pinning it.
 - **PIN-3** `.github/dependabot.yml` gains an `npm` entry for `/`, weekly, with the packages of
   PIN-1 in one group, since commitlint's packages are released together (session's call; amends
-  PUB-7). Dependabot keeps writing its commits as `chore(deps): …`, as it does today with no
-  `commit-message` setting, so they stay out of the release notes (session's call, an escalation:
-  see NOTE-1).
+  PUB-7). Dependabot keeps writing its commits as it does today with no `commit-message` setting:
+  `chore(deps): …` for the Cargo crates and actions, and, as it usually does for development
+  dependencies, `chore(deps-dev): …` for these packages; both stay out of the release notes
+  (session's call, an escalation: see NOTE-1).
 - **PIN-4** The root `package.json` and `package-lock.json` change nothing the gates, the packing
   or the packed install do: the five target jobs and `Rehearse the publishing` still pass, and no
   packed file holds anything from the root packages.
@@ -254,21 +264,20 @@ Terms:
 ### Release notes
 
 - **NOTE-1** `release-please-config.json` gains `changelog-sections`, listing release-please's
-  default sections as they are, with their names and which are hidden: `feat` "Features", `fix`
-  "Bug Fixes", `perf` "Performance Improvements" and `revert` "Reverts", shown; `docs`
-  "Documentation", `style` "Styles", `chore` "Miscellaneous Chores", `refactor` "Code
-  Refactoring", `test` "Tests", `build` "Build System" and `ci` "Continuous Integration", hidden.
-  The builder checks this list against release-please's `DEFAULT_CHANGELOG_SECTIONS` in the
-  release-please version that `release-please-action` v5.0.0 runs, and the list there wins. Then
-  one more, `deps`, shown
-  as "Dependencies" (owner, for the section; session's call, for keeping the defaults). Setting
+  default sections as they are, with their names and which are hidden: `feat` "Features", `fix` "Bug
+  Fixes", `perf` "Performance Improvements" and `revert` "Reverts", shown; `docs` "Documentation",
+  `style` "Styles", `chore` "Miscellaneous Chores", `refactor` "Code Refactoring", `test` "Tests",
+  `build` "Build System" and `ci` "Continuous Integration", hidden. The builder checks this list
+  against release-please's `DEFAULT_CHANGELOG_SECTIONS` in the release-please version that
+  `release-please-action` v5.0.0 runs, and the list there wins. Then one more, `deps`, shown as
+  "Dependencies" (owner, for the section; session's call, for keeping the defaults). Setting
   `changelog-sections` replaces the whole default list, so leaving one out would drop it from the
   notes. A `deps` commit raises the version only as release-please's own rules say; the builder
-  checks what that is on the release the work item named under **Order** has fixed. A `deps`
-  commit is one a person or a session writes when moving a dependency by hand; Dependabot's own
-  commits stay `chore(deps)` (PIN-3), which release-please hides, so the section fills only from
-  those hand-made commits (session's call, escalated: Dependabot could instead be set to write
-  `deps:`, putting every weekly pin bump in the notes).
+  checks what that is on the release the work item named under **Order** has fixed. A `deps` commit
+  is one a person or a session writes when moving a dependency by hand; Dependabot's own commits
+  stay `chore(deps)` and `chore(deps-dev)` (PIN-3), which release-please hides, so the section fills
+  only from those hand-made commits (session's call, escalated: Dependabot could instead be set to
+  write `deps:`, putting every weekly pin bump in the notes).
 
 ### Contributing
 
@@ -283,7 +292,7 @@ Terms:
   pushed (`git rebase -i` to reword them, then `git push --force-with-lease`), a commit made on
   GitHub's website (the same, from a checkout), and a word of this project's that cspell flags (add
   it to the word list of CONF-4, in the same pull request). It also gives the command that runs the
-  commit config's tests (TEST-1, TEST-1b), to run after changing the config; they are not among the
+  commit config's tests (TEST-1, TEST-1a), to run after changing the config; they are not among the
   four gates, since only a change to the config can break them, and CI runs them on every pull
   request (CHECK-4).
 
@@ -293,21 +302,21 @@ Terms:
   the folder of CONF-1, and check each rule both ways with made-up messages that name nothing of
   this project: RULE-2 to RULE-6, RULE-7 with a misspelling, and RULE-8 with a merge commit and a
   message shaped as Dependabot writes them.
-- **TEST-1b** This project's tests of the commit config live outside that folder, beside the root
+- **TEST-1a** This project's tests of the commit config live outside that folder, beside the root
   config of CONF-5, and run it with this project's word list: a project word passes RULE-7; a real
   Dependabot commit's message from this repository's history and release-please's commit message
-  pass; and each of three of the 28 untyped commits on `main` is refused. TEST-1 and TEST-1b need
+  pass; and each of three of the 28 untyped commits on `main` is refused. TEST-1 and TEST-1a need
   the packages of PIN-1, so both run in the job of CHECK-1, not in the target jobs, under one
   command DOC-2 gives.
-- **TEST-1a** The existing tests in `scripts/` that read the repository's settings as text grow
+- **TEST-1b** The existing tests in `scripts/` that read the repository's settings as text grow
   with them, and keep needing no npm package, since the target jobs run them: the test of the
   required checks on `main` (`scripts/workflow.test.mjs`) expects eight, `Commit messages` among
   them; a test in the same file checks that the `Commit messages` job runs on pull requests only,
   checks out the whole history, installs with `npm ci --ignore-scripts`, uploads nothing and asks
   for no permission beyond reading (CHECK-1 to CHECK-3, CHECK-6; the existing test that every
   action is pinned covers the rest of CHECK-6);
-  the Dependabot test (`scripts/dependabot.test.mjs`) expects the `npm` entry (PIN-3); and the
-  release settings test (`scripts/release-settings.test.mjs`) expects the sections of NOTE-1.
+  and in `scripts/release-settings.test.mjs`, the test of Dependabot's ecosystems (PUB-7) expects
+  `npm` too (PIN-3), and a new test expects the sections of NOTE-1.
 - **TEST-2** The plan proves HOOK-2 and HOOK-3 by hand, each read back: in a worktree made after
   `npm ci` ran elsewhere and before it runs there, a commit is refused with the `npm ci` line; after
   it runs, a bad message is refused and a good one is committed.
@@ -349,6 +358,10 @@ Terms:
   without a type. Accepted: they are rare here, and the owner's other repositories accept the same.
 - **A fresh worktree refuses every commit until `npm ci` runs there.** Accepted (owner); HOOK-2's
   message names the command, and DOC-1 says it.
+- **A worktree whose branch was cut before this item merged has no hook folder.** `core.hooksPath`
+  is shared by every worktree of the clone, so on such a branch git finds no hook and runs none,
+  and HOOK-2's refusal cannot happen there. It lasts until the branch takes `main` in; CI catches
+  what it commits meanwhile. Accepted (session's call).
 - **A clone where `npm ci` never ran has no hook.** The setting lives in the clone's git config,
   which only `npm ci` writes. CI catches what such a clone commits (CHECK-1, CHECK-5).
 - **The word list misses a word, and an ordinary commit is refused.** CONF-4 seeds it from every
@@ -384,4 +397,4 @@ Terms:
   CONF-5, or a formatter.
 - The group's name in PIN-3.
 - Whether the root `package.json` is an ES module package, so long as PIN-4 holds.
-- Which three of the 28 untyped commits TEST-1 uses.
+- Which three of the 28 untyped commits TEST-1a uses.
