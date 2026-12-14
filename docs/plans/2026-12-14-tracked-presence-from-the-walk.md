@@ -10,13 +10,13 @@ on, and keeps the tracked paths the walk reports in `Walked::tracked`. Each inde
 skip-worktree first (missing); a reported entry whose folder's first look succeeded is present with no
 look; any other is looked at as the second pull request looks at it. A private `Reader::listed` returns
 the records with the number of looks, which the unit test reads (PRES-4); `records` keeps its signature.
-`index` no longer sets `UPTODATE` on the entries and clears `ASSUME_VALID`, in memory, so gix's walk
-takes each kind from the disk (PRES-6).
+`index` sets `UPTODATE` only on skip-worktree entries and clears `ASSUME_VALID`, in memory, so gix's
+walk takes every other path's kind from the disk (PRES-6).
 The walk WT-6 makes for a path above the root keeps `emit_tracked` off.
 
 **Spec:** docs/specs/2026-12-13-entry-points-at-fallow-time-design.md
 
-**Implements:** PRES-1 to PRES-8, PR-3
+**Implements:** PRES-1 to PRES-9, PR-3
 
 ## Global constraints
 
@@ -57,15 +57,18 @@ The walk WT-6 makes for a path above the root keeps `emit_tracked` off.
 ## Review focus
 
 - **A walk that stops reporting tracked entries** after a gix update: the output stays the same, so only
-  `a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder`'s count of 4 catches it (PRES-4).
+  `a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder`'s count of 5 catches it (PRES-4).
 - **gix's walk without `UPTODATE`** may make a disk access of its own for a tracked entry; on Linux the
   `files` stage went from 15 ms to 9 ms on the largest root, and Task 2 times Windows (PRES-5, PRES-6).
+- **The known gaps of PRES-9** (a skip-worktree path the disk holds as the other kind) stay as the
+  second pull request has them; no fixture pins them, and `2026-12-14-sparse-checkout-kind-mismatch`
+  is queued for them.
 - **A path the walk reports in a different letter case from the index** (Windows, macOS): it matches
   nothing and takes its own look; only CI's Windows and macOS runs execute that fixture.
 
 ### Task 1: Presence from the walk
 
-**Implements:** PRES-1, PRES-2, PRES-3, PRES-4, PRES-6, PRES-7, PRES-8, PR-3
+**Implements:** PRES-1, PRES-2, PRES-3, PRES-4, PRES-6, PRES-7, PRES-8, PRES-9, PR-3
 
 **Test:** `cargo test --release --locked --bin yak-analyzer work_tree && cargo test --release --locked --test working-tree`
 
@@ -124,7 +127,15 @@ fn a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder() {
     let _ = fs::remove_dir_all(&path);
     let folder = Folder(path);
 
-    for file in ["a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "vendor/kept.ts", "gone.ts"] {
+    for file in [
+        "a.ts",
+        "src/b.ts",
+        "src/c.ts",
+        "src/d.ts",
+        "vendor/kept.ts",
+        "gone.ts",
+        "held.md",
+    ] {
         let file = folder.0.join(file);
 
         fs::create_dir_all(file.parent().expect("a file has a folder")).expect("the folder can be made");
@@ -137,6 +148,8 @@ fn a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder() {
     git(&folder.0, &["update-index", "--skip-worktree", "src/d.ts"]);
     fs::write(folder.0.join(".gitignore"), "vendor/\n").expect("the file can be written");
     fs::remove_file(folder.0.join("gone.ts")).expect("the file can be removed");
+    fs::remove_file(folder.0.join("held.md")).expect("the file can be removed");
+    fs::create_dir(folder.0.join("held.md")).expect("the folder can be made");
 
     let reader = Reader::open(&folder.0).expect("the reader opens the repository");
     let mut notices = Vec::new();
@@ -152,8 +165,9 @@ fn a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder() {
         .collect();
 
     // One look for each of the three folders holding tracked files the walk reported (the top, `src` and the
-    // ignored `vendor`), one for the deleted file it could not report, and none for the skip-worktree file.
-    assert_eq!(looks, 4);
+    // ignored `vendor`), one each for the deleted file and the file the disk holds as a folder, which it could
+    // not report, and none for the skip-worktree file.
+    assert_eq!(looks, 5);
     assert_eq!(missing, ["gone.ts", "src/d.ts"]);
     assert_eq!(notices, [] as [crate::notice::Notice; 0]);
 }
@@ -258,8 +272,12 @@ fn a_tracked_name_whose_letter_case_differs_on_disk_is_present_and_its_spelling_
 fn a_folder_whose_tracked_files_are_all_skip_worktree_is_listed_as_git_lists_it() {
     let project = Project::new("tree-sparse-folder");
 
-    project.write("src/main.ts", "").write("docs/left.ts", "").commit();
-    project.git(&["update-index", "--skip-worktree", "docs/left.ts"]);
+    project
+        .write("src/main.ts", "")
+        .write("docs/left.ts", "")
+        .write("docs/right.ts", "")
+        .commit();
+    project.git(&["update-index", "--skip-worktree", "docs/left.ts", "docs/right.ts"]);
     project.write("docs/new.ts", "");
 
     let document = in_process(&project, |_| {});
@@ -278,6 +296,7 @@ fn a_tracked_folder_the_disk_holds_as_a_file_is_listed_as_git_lists_it() {
     let document = in_process(&project, |_| {});
 
     assert_eq!(paths(&document), ["held", "src/main.ts"]);
+    assert!(!notices(&document).contains(&"paths-not-read"), "{document}");
 }
 
 #[test]
@@ -324,8 +343,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 <<<<<<< find
     /// Its index, each entry marked up to date, so the walk takes every entry for tracked as git does.
 =======
-    /// Its index, with no entry marked up to date or assume-unchanged, so the walk takes every path's kind from
-    /// the disk, as git does (spec PRES-6).
+    /// Its index, with no entry marked assume-unchanged and only skip-worktree entries marked up to date, so the
+    /// walk takes every other path's kind from the disk, as git does (spec PRES-6).
 >>>>>>> replace
 <<<<<<< find
         let mut records = Vec::new();
@@ -454,11 +473,16 @@ use std::collections::{BTreeSet, HashMap, HashSet};
     for entry in state.entries_mut() {
         entry.flags.insert(Flags::UPTODATE);
 =======
-    // gix's walk takes an assume-unchanged entry's kind from the index, where git takes it from the disk, so a
-    // file the disk holds as a folder would not be walked into (spec PRES-6). The reader never writes the index,
-    // and no answer it gives reads the flag.
+    // gix's walk takes the kind of an entry marked up to date or assume-unchanged from the index, where git takes
+    // it from the disk, so a file the disk holds as a folder would not be walked into: only a skip-worktree entry,
+    // missing whatever the disk holds, is marked up to date, which keeps gix from taking a folder whose tracked
+    // files are all skip-worktree for one outside the sparse checkout (spec PRES-6). The reader never writes the
+    // index, and no answer it gives reads either mark.
     for entry in state.entries_mut() {
         entry.flags.remove(Flags::ASSUME_VALID);
+        entry
+            .flags
+            .set(Flags::UPTODATE, entry.flags.contains(Flags::SKIP_WORKTREE));
 >>>>>>> replace
 ```
 
