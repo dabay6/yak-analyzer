@@ -11,12 +11,12 @@ skip-worktree first (missing); a reported entry whose folder's first look succee
 look; any other is looked at as the second pull request looks at it. A private `Reader::listed` returns
 the records with the number of looks, which the unit test reads (PRES-4); `records` keeps its signature.
 `index` no longer sets `UPTODATE` on the entries and clears `ASSUME_VALID`, in memory, so gix's walk
-takes each kind from the disk (PRES-6, PRES-9).
+takes each kind from the disk (PRES-6).
 The walk WT-6 makes for a path above the root keeps `emit_tracked` off.
 
 **Spec:** docs/specs/2026-12-13-entry-points-at-fallow-time-design.md
 
-**Implements:** PRES-1 to PRES-9, PR-3
+**Implements:** PRES-1 to PRES-8, PR-3
 
 ## Global constraints
 
@@ -57,7 +57,7 @@ The walk WT-6 makes for a path above the root keeps `emit_tracked` off.
 ## Review focus
 
 - **A walk that stops reporting tracked entries** after a gix update: the output stays the same, so only
-  `a_tracked_file_the_walk_reports_is_present_after_one_look_a_folder`'s count of 4 catches it (PRES-4).
+  `a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder`'s count of 4 catches it (PRES-4).
 - **gix's walk without `UPTODATE`** may make a disk access of its own for a tracked entry; on Linux the
   `files` stage went from 15 ms to 9 ms on the largest root, and Task 2 times Windows (PRES-5, PRES-6).
 - **A path the walk reports in a different letter case from the index** (Windows, macOS): it matches
@@ -65,7 +65,7 @@ The walk WT-6 makes for a path above the root keeps `emit_tracked` off.
 
 ### Task 1: Presence from the walk
 
-**Implements:** PRES-1, PRES-2, PRES-3, PRES-4, PRES-6, PRES-7, PRES-8, PRES-9, PR-3
+**Implements:** PRES-1, PRES-2, PRES-3, PRES-4, PRES-6, PRES-7, PRES-8, PR-3
 
 **Test:** `cargo test --release --locked --bin yak-analyzer work_tree && cargo test --release --locked --test working-tree`
 
@@ -119,7 +119,7 @@ fn git(folder: &Path, args: &[&str]) {
 }
 
 #[test]
-fn a_tracked_file_the_walk_reports_is_present_after_one_look_a_folder() {
+fn a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder() {
     let path = std::env::temp_dir().join(format!("yak-analyzer-looks-{}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     let folder = Folder(path);
@@ -181,6 +181,19 @@ fn a_tracked_path_the_disk_holds_as_a_folder_is_listed_as_present_and_the_folder
     let document = in_process(&project, |_| {});
 
     assert_eq!(paths(&document), ["held.md", "held.md/inner.ts", "src/main.ts"]);
+}
+
+#[test]
+fn a_tracked_script_the_disk_holds_as_a_folder_stops_the_run_as_any_unreadable_script_does() {
+    let project = Project::new("tree-script-as-folder");
+
+    project.write("src/main.ts", "").write("held.ts", "").commit();
+    fs::remove_file(project.root.join("held.ts")).expect("the file can be removed");
+    project.write("held.ts/inner.ts", "");
+
+    let line = stopped(&project.run(|_| {}));
+
+    assert!(line.contains("the file held.ts cannot be read"), "{line}");
 }
 
 #[cfg(unix)]
@@ -307,6 +320,12 @@ Expected: FAIL. The unit tests do not build, since `Reader::listed` does not exi
 use std::collections::BTreeSet;
 =======
 use std::collections::{BTreeSet, HashMap, HashSet};
+>>>>>>> replace
+<<<<<<< find
+    /// Its index, each entry marked up to date, so the walk takes every entry for tracked as git does.
+=======
+    /// Its index, with no entry marked up to date or assume-unchanged, so the walk takes every path's kind from
+    /// the disk, as git does (spec PRES-6).
 >>>>>>> replace
 <<<<<<< find
         let mut records = Vec::new();
@@ -436,7 +455,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
         entry.flags.insert(Flags::UPTODATE);
 =======
     // gix's walk takes an assume-unchanged entry's kind from the index, where git takes it from the disk, so a
-    // file the disk holds as a folder would not be walked into (spec PRES-9). The reader never writes the index,
+    // file the disk holds as a folder would not be walked into (spec PRES-6). The reader never writes the index,
     // and no answer it gives reads the flag.
     for entry in state.entries_mut() {
         entry.flags.remove(Flags::ASSUME_VALID);
