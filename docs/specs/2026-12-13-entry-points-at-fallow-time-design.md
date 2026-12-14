@@ -494,31 +494,42 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 
 The second pull request met the bar on Linux but missed it on Windows on two roots: on one, the first
 call took 1.43 times fallow's, and on the other 1.24 times (BAR-2), each after its retime. The `files`
-stage, split by a probe build on that machine, showed the cause: the walk took 53 ms, but the check of
-each tracked file's presence on disk, one system call a file in turn, took 171 ms of the 235 ms. That is
-about 60 µs a file on Windows, against 2.5 µs on Linux, and it is the same cost as the system's own
-per-file call there. Taking that check away saves about 170 ms on the first root, whose miss is
+stage was split into its steps by a probe build: a scratch build, never committed, that prints each
+step's time. It showed the cause: the walk took 53 ms, but the check of each tracked file's presence on
+disk, one system call a file in turn, took 171 ms of the 235 ms. That is about 60 µs a file on Windows,
+against 2.5 µs on Linux, and a plain PowerShell `GetAttributes` loop over the same files costs the
+same: the cost is the system's file call on that machine, not the analyzer's code around it. The times
+and the split are in the judged list's Windows file and its notes on the miss, in the item's report
+folder (BAR-5). Taking that check away saves about 170 ms on the first root, whose miss is
 about 80 ms, and about 84 ms on the second, whose miss is 20 ms to 30 ms. Since the walk is not where
 the miss is, WT-3a's reserve does not apply. Running the checks in parallel was considered and
 rejected: it is still one system call a file, and what it gains depends on how the machine's endpoint
-agent copes with parallel calls. With the owner's decision of 2026-12-14, under BAR-3, the fix is a
+agent (security software that inspects each file call, running on the Windows machine) copes with
+parallel calls. With the owner's decision of 2026-12-14, under BAR-3, the fix is a
 third pull request, as follows. It settles the "Left to the builder" question of how a tracked file's
 presence is checked. BAR-3's "after both pull requests" and BAR-4's "before the second pull request
 leaves draft" now count the third too, and "The two pull requests" gains PR-3.
 
 - **PRES-1** The walk reports the tracked entries it finds on disk as well as the untracked ones. A
   tracked entry it reports, whose kind on disk agrees with the index (both a folder, or both not), is
-  present, with no check of its own; a submodule entry counts as a folder, and the walk reports a
-  checked-out submodule as a nested repository, which is a folder. Every other tracked entry under the root, skip-worktree entries
-  aside, is checked on disk as WT-2 and WT-3b say today, so an entry the walk did not reach, such as
-  one under a folder it could not open or not entered, is decided as before (owner).
+  present, with no check of its own. A reported path matches an index entry only when the two are the
+  same bytes; letter case counts, as WT-4 makes it count. "Kind" here is only folder or not folder: a
+  file and a symbolic link are both not folders, and a submodule entry counts as a folder, which is
+  how the walk reports a checked-out submodule (a nested repository). Every other tracked entry under
+  the root, skip-worktree entries aside, is checked on disk exactly as the second pull request checks
+  it, so an entry the walk did not reach or did not match, such as one under a folder it could not
+  open, is decided as before. That includes the second pull request's plan's departure from WT-3b: a
+  tracked file whose presence cannot be checked is listed as missing, as git 2.56.1 lists it (owner).
 - **PRES-2** The list, its notices and every other output are the same as the second pull request's on
-  every fixture, run both ways (SAME-1 to SAME-3). A fixture pins a tracked file inside an ignored
-  folder (which the walk must enter for it), a tracked file whose path the disk holds as a folder, a
-  tracked file under a folder the walk cannot open, and, where the file system ignores letter case
-  (Windows and macOS), a tracked file whose name on disk differs from the index's only in case.
+  every fixture, run both ways (SAME-1 to SAME-3), and each fixture below expects the second pull
+  request's answer. They pin a tracked file inside an ignored folder (gix's walk goes into an ignored
+  folder that holds tracked entries, as git does, and still lists nothing untracked there, WT-3), a
+  tracked file whose path the disk holds as a folder, a tracked file under a folder the walk cannot
+  open, and, where the file system ignores letter case (Windows and macOS), a tracked file whose name
+  on disk differs from the index's only in case.
 - **PRES-3** The third pull request is timed again as BAR-1 to BAR-5 say, on both machines, against
   fallow and, for BAR-4, against the commit the first pull request is stacked on. The second pull
-  request leaves draft with the third once the bar is met, or BAR-3 applies again.
+  request and the third are marked ready for review together once the bar is met, and merge in stack
+order; if the bar is still missed, BAR-3 applies again.
 - **PR-3** The third pull request, stacked on the second, holds PRES-1 to PRES-3. No dependency is
   added (DEP-1).
