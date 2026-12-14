@@ -137,17 +137,20 @@ Terms:
   with `#`, git's comment lines, are skipped, and so is every line from git's scissors line
   (`# ------------------------ >8 ------------------------`) to the end (owner).
 - **RULE-7** cspell checks the spelling of the type, the scope, the subject, the header, the body
-  and the footer (owner), with the settings of CONF-3 and the word list of CONF-4.
+  and the footer (owner), with the settings of CONF-3 and the word list of CONF-4. Like RULE-6, it
+  skips git's comment lines and everything from the scissors line on, so the status block git writes
+  into the editor, and the diff `git commit -v` adds, are never spell-checked.
 - **RULE-8** A merge commit is not checked (owner): commitlint's default ignores stay on, as in the
   owner's JavaScript repositories, and they skip merge commits. They also skip `fixup!`, `squash!`
   and `amend!` commits, meant to be folded into another before merge, and git's own `Revert "…"`
   messages (session's call: the owner's rules keep these ignores, and turning them off would refuse
-  `git commit --fixup` locally). Nor is a commit Dependabot made, known by its
-  `Signed-off-by: dependabot[bot] <support@github.com>` line (session's call). Dependabot writes its
-  own bodies, with lines over 80 characters, three-character `---` and `...` lines and
-  crate names no word list holds, and nobody can change them from the pull request. Its headers
-  follow the convention already (`chore(deps): bump regex from 1.13.1 to 1.13.2`). release-please's
-  commit, `chore: release main` with no body, passes every rule and is checked like any other.
+  `git commit --fixup` locally). Nor is a commit Dependabot made, known by its `Signed-off-by:
+  dependabot[bot] <support@github.com>` line (session's call, escalated: it loosens the owner's
+  rules for those commits). Dependabot writes its own bodies, with lines over 80 characters,
+  three-character `---` and `...` lines and crate names no word list holds, and nobody can change
+  them from the pull request. Its headers follow the convention already (`chore(deps): bump regex
+  from 1.13.1 to 1.13.2`). release-please's commit, `chore: release main` with no body, passes every
+  rule and is checked like any other.
 - **RULE-9** A refused message prints, for each broken rule, what the rule asks and what was found:
   the rule's name as commitlint prints it (such as `type-enum` or `scope-case`), and for a length
   rule the limit. The rules of the plugin (CONF-1) also print the length found, and RULE-6's the
@@ -164,10 +167,12 @@ Terms:
 - **HOOK-2** The hook fails closed (owner): where the tools it runs are not installed, in a fresh
   worktree or a checkout where `npm ci` has not run, it refuses the commit and prints one line
   saying to run `npm ci` in that folder. The hook is a POSIX `sh` script, as git runs on every
-  target. It knows by looking for commitlint's own file in that worktree's `node_modules/.bin/`, and
-  runs that file, never `npx`, which could fetch a package from the registry instead of failing. On
-  a branch that holds the hook folder, it never lets a commit through unchecked (see Risks for a
-  branch that does not). One install per worktree is the accepted cost (owner).
+  target. It knows by finding `node` on the path and commitlint's own file in that worktree's
+  `node_modules/.bin/`, and runs that file, never `npx`, which could fetch a package from the
+  registry instead of failing. On a branch that holds the hook folder, it never lets a commit
+  through unchecked (see Risks for a branch that does not). One install per worktree is the accepted
+  cost (owner). An install that is there but broken makes commitlint itself fail, which refuses the
+  commit with commitlint's own error: closed still, if less plain.
 - **HOOK-3** The hook runs in every worktree of a clone once `npm ci` has run in any one of them:
   the setting that turns the hook on lives in the repository's shared git config, and the hook's
   file is committed, so a worktree made later has it (session's call). With husky, which the owner's
@@ -227,9 +232,9 @@ Terms:
   (`colour->color`, `cancelled->canceled`, `labelled->labeled`, …), copied as it is, since the
   owner's projects, this one included, write American English (session's call; every message on
   `main` uses American spellings but one). They also skip what is not prose: text in backticks,
-  URLs, file paths and commit hashes, through cspell's ignore patterns (session's call; yakshaver's
-  settings have none, and without them the word list would grow with nearly every commit, since
-  messages here quote code and paths).
+  URLs, file paths and commit hashes, through cspell's ignore patterns (session's call, escalated:
+  it loosens the owner's spell check; yakshaver's settings have none, and without them the word list
+  would grow with nearly every commit, since messages here quote code and paths).
 - **CONF-4** This project's own words live outside the folder of CONF-1, in a word list of this
   project's, joined to the shared settings by a cspell file at the repository's root. The list is
   seeded before the check is turned on (session's call): cspell, with the settings of CONF-3, runs
@@ -298,25 +303,29 @@ Terms:
 
 ### Tests
 
-- **TEST-1** The commit config's own tests run with Node's own test runner, beside the config in
-  the folder of CONF-1, and check each rule both ways with made-up messages that name nothing of
-  this project: RULE-2 to RULE-6, RULE-7 with a misspelling, and RULE-8 with a merge commit and a
-  message shaped as Dependabot writes them.
+- **TEST-1** The commit config's own tests run with Node's own test runner, beside the config in the
+  folder of CONF-1, and check each rule both ways with made-up messages that name nothing of this
+  project: RULE-2 to RULE-6, RULE-7 with a misspelling, and RULE-8 with a merge commit and a message
+  shaped as Dependabot writes them. They also check that a misspelling inside backticks, a URL, a
+  path or a hash passes (CONF-3), that a misspelling in git's comment lines or below the scissors
+  line passes (RULE-7), and that a refusal's output names the rule broken and its limit, and for the
+  plugin's rules the length found (RULE-9).
 - **TEST-1a** This project's tests of the commit config live outside that folder, beside the root
   config of CONF-5, and run it with this project's word list: a project word passes RULE-7; a real
   Dependabot commit's message from this repository's history and release-please's commit message
   pass; and each of three of the 28 untyped commits on `main` is refused. TEST-1 and TEST-1a need
   the packages of PIN-1, so both run in the job of CHECK-1, not in the target jobs, under one
   command DOC-2 gives.
-- **TEST-1b** The existing tests in `scripts/` that read the repository's settings as text grow
-  with them, and keep needing no npm package, since the target jobs run them: the test of the
-  required checks on `main` (`scripts/workflow.test.mjs`) expects eight, `Commit messages` among
-  them; a test in the same file checks that the `Commit messages` job runs on pull requests only,
-  checks out the whole history, installs with `npm ci --ignore-scripts`, uploads nothing and asks
-  for no permission beyond reading (CHECK-1 to CHECK-3, CHECK-6; the existing test that every
-  action is pinned covers the rest of CHECK-6);
-  and in `scripts/release-settings.test.mjs`, the test of Dependabot's ecosystems (PUB-7) expects
-  `npm` too (PIN-3), and a new test expects the sections of NOTE-1.
+- **TEST-1b** The existing tests in `scripts/` that read the repository's settings as text grow with
+  them, and keep needing no npm package, since the target jobs run them: the test of the required
+  checks on `main` (`scripts/workflow.test.mjs`) expects eight, `Commit messages` among them; a test
+  in the same file checks that the `Commit messages` job runs on pull requests only, checks out the
+  whole history, installs with `npm ci --ignore-scripts`, uploads nothing and asks for no permission
+  beyond reading (CHECK-1 to CHECK-3, CHECK-6; the existing test that every action is pinned covers
+  the rest of CHECK-6); and in `scripts/release-settings.test.mjs`, the test of Dependabot's
+  ecosystems (PUB-7) expects `npm` too (PIN-3), and a new test expects the sections of NOTE-1.
+  `scripts/contributing.test.mjs` gains a test that `CONTRIBUTING.md` names `npm ci` and the
+  commands of DOC-2 (DOC-1, DOC-2).
 - **TEST-2** The plan proves HOOK-2 and HOOK-3 by hand, each read back: in a worktree made after
   `npm ci` ran elsewhere and before it runs there, a commit is refused with the `npm ci` line; after
   it runs, a bad message is refused and a good one is committed.
@@ -362,6 +371,10 @@ Terms:
   is shared by every worktree of the clone, so on such a branch git finds no hook and runs none,
   and HOOK-2's refusal cannot happen there. It lasts until the branch takes `main` in; CI catches
   what it commits meanwhile. Accepted (session's call).
+- **Each of the owner's machines has no hook until `npm ci` runs there once.** The machine where
+  the untyped commits began is one of them. The plan ends with the owner running `npm ci` in the
+  main checkout of each machine's clone, read back by a refused bad message (TEST-2); until then CI
+  is the only check there.
 - **A clone where `npm ci` never ran has no hook.** The setting lives in the clone's git config,
   which only `npm ci` writes. CI catches what such a clone commits (CHECK-1, CHECK-5).
 - **The word list misses a word, and an ordinary commit is refused.** CONF-4 seeds it from every
