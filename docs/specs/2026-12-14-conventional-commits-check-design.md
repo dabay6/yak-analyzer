@@ -132,16 +132,18 @@ Terms:
   owner's JavaScript repositories, and they skip merge commits. They also skip `fixup!`, `squash!`
   and `amend!` commits, meant to be folded into another before merge, and git's own `Revert "…"`
   messages (session's call: the owner's rules keep these ignores, and turning them off would refuse
-  `git commit --fixup` locally). A commit Dependabot made is not checked either neither is a commit Dependabot made, known by its `Signed-off-by: dependabot[bot] <support@github.com>` line (session's call). Dependabot
-  writes its own bodies, with lines over 80 characters, three-character `---` and `...` lines and
+  `git commit --fixup` locally). Nor is a commit Dependabot made, known by its
+  `Signed-off-by: dependabot[bot] <support@github.com>` line (session's call). Dependabot writes its
+  own bodies, with lines over 80 characters, three-character `---` and `...` lines and
   crate names no word list holds, and nobody can change them from the pull request. Its headers
   follow the convention already (`chore(deps): bump regex from 1.13.1 to 1.13.2`). release-please's
   commit, `chore: release main` with no body, passes every rule and is checked like any other.
 - **RULE-9** A refused message prints, for each broken rule, what the rule asks and what was found:
   the rule's name, and for a length rule the limit, the length found and, for RULE-6, the line's
-  number (session's call). The message ends by naming the two ways out: rewrite the message
-  (`git commit --amend` for the last commit), or, for a word cspell does not know that belongs to
-  this project, add it to the word list of CONF-4.
+  number (session's call). The output then names the two ways out, or points to DOC-2's section
+  of `CONTRIBUTING.md` that names them: rewrite the message (`git commit --amend` for the last
+  commit), or, for a word cspell does not know that belongs to this project, add it to the word
+  list of CONF-4.
 
 ### The hook
 
@@ -247,7 +249,9 @@ Terms:
   (`git commit --amend`), commits already pushed (`git rebase -i` to reword them, then
   `git push --force-with-lease`), a commit made on GitHub's website (the same, from a checkout), and
   a word of this project's that cspell flags (add it to the word list of CONF-4, in the same pull
-  request).
+  request). It also gives the command that runs the commit config's tests (TEST-1), to run after
+  changing the config; they are not among the four gates, since only a change to the config can
+  break them, and CI runs them on every pull request (CHECK-4).
 
 ### Tests
 
@@ -257,6 +261,13 @@ Terms:
   commit's message from this repository's history. They also check that release-please's commit
   message passes and that each of three of the 28 untyped commits on `main` is refused. They need
   the packages of PIN-1, so they run in the job of CHECK-1, not in the target jobs.
+- **TEST-1a** The existing tests in `scripts/` that read the repository's settings as text grow
+  with them, and keep needing no npm package, since the target jobs run them: the test of the
+  required checks on `main` (`scripts/workflow.test.mjs`) expects eight, `Commit messages` among
+  them; a test checks that the `Commit messages` job runs on pull requests only, checks out the
+  whole history, installs with `npm ci --ignore-scripts` and uploads nothing (CHECK-1 to CHECK-3);
+  the Dependabot test (`scripts/dependabot.test.mjs`) expects the `npm` entry (PIN-3); and the
+  release settings test (`scripts/release-settings.test.mjs`) expects the sections of NOTE-1.
 - **TEST-2** The plan proves HOOK-2 and HOOK-3 by hand, each read back: in a worktree made after
   `npm ci` ran elsewhere and before it runs there, a commit is refused with the `npm ci` line; after
   it runs, a bad message is refused and a good one is committed.
@@ -326,7 +337,11 @@ Terms:
 - The folder's name and place for CONF-1, its file names, and the word list's file name and place
   for CONF-4.
 - The exact wording of RULE-9's messages and HOOK-2's line.
-- How the custom rules of RULE-4 to RULE-6 are split among commitlint rule names.
+- Which parts of RULE-4 to RULE-6 use commitlint's own rules (`subject-min-length`,
+  `subject-case`, `subject-full-stop` and the like) and which need a custom rule in the plugin of
+  CONF-1 (the subject's length after the type and scope, trailing white space, the body lines).
+- How RULE-9's last lines are printed: a help link to DOC-2's section, set in the root config of
+  CONF-5, or a formatter.
 - The group's name in PIN-3.
 - Whether the root `package.json` is an ES module package, so long as PIN-4 holds.
 - Which three of the 28 untyped commits TEST-1 uses.
