@@ -591,8 +591,10 @@ marked entry's kind (file, folder or link) from the index rather than from the d
 `held.md` for a file and never goes into it. gix's walk does the same for an entry with git's
 assume-unchanged mark (`git update-index --assume-unchanged`, which gix calls `ASSUME_VALID`). An entry
 with neither mark is still taken for tracked when its kind on disk agrees with the index's in the one
-way gix compares, both a folder or both not, so dropping the marks changes only the paths where one is a
-folder and the other is not. The fixtures of PRES-8 pin those against
+way gix compares, both a folder or both not (a submodule and a folder holding entries in conflict are
+taken for tracked either way), so dropping the marks changes only the paths where one is a folder and
+the other is not. The same walk answers WT-6's question about a path above the root, so under such a
+path that answer follows git's list too. The fixtures of PRES-8 pin those against
 git's list, and so does SAME-2's existing fixture for nested repositories, submodules and links, which
 already holds a tracked link checked out as a file and a checked-out submodule, and still passes both
 ways.
@@ -605,15 +607,17 @@ walk says that without the up-to-date mark it may have to look at the disk to le
 takes the kind from the folder's listing where the file system gives it there (Linux's usual file
 systems, NTFS, APFS), and costs one look an entry where it does not, which PRES-4's count does not see.
 That timing on Linux is not proof for Windows, where the miss was, so PRES-5's timing on both machines is what checks it. With the owner's
-decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-6 to PRES-8 too.
+decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-6 to PRES-9 too.
 
 - **PRES-6** The reader marks up to date only the skip-worktree entries, and it clears the
   assume-unchanged mark on the entries it reads, in memory only, so gix's walk takes every other path's
-  kind from the folder's listing, as git takes it. A skip-worktree entry is missing whatever the disk
-  holds (WT-2), so its kind on disk decides nothing; and without the mark on it, gix takes a folder
-  whose tracked files are all skip-worktree for one outside the sparse checkout and leaves the folder's
-  untracked files out, where git lists them (session's call, from the critic review, which found the
-  case in the prototype). The reader never writes the index, and none of its answers
+  kind from the folder's listing, as git takes it. A skip-worktree entry keeps the mark because,
+  without it, gix takes a folder whose tracked files are all skip-worktree for one outside the sparse
+  checkout and leaves the folder's untracked files out, where git lists them. Marking every entry (the
+  second pull request's way) leaves PRES-7's gap, and marking none leaves this one, so the mark goes on
+  the skip-worktree entries alone (session's call, from the critic review, which found the case in the
+  prototype). A skip-worktree entry is missing whatever the disk holds (WT-2), but its kind still
+  steers the walk where the disk holds the other kind: PRES-9 names those cases as known gaps. The reader never writes the index, and none of its answers
   reads either mark. This replaces PRES-1's sentence that begins "The reader marks every index entry up
   to date". A tracked entry whose kind on disk differs from the index's, such as a file the disk holds
   as a folder, is then not one the walk reports: it gets a look of its own, as PRES-1 says of an entry
@@ -640,3 +644,9 @@ decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-
   - a deleted file with the assume-unchanged mark: it is missing, as git lists it;
   - a file with the assume-unchanged mark that the disk holds as a folder: it is listed, present, and the
     folder's file (`kept.md/inner.ts`) is listed as untracked.
+- **PRES-9** Two cases stay known gaps, shared with the second pull request, which lists them the same
+  way, and queued as their own work item (`2026-12-14-sparse-checkout-kind-mismatch`), not fixed here
+  (owner): a skip-worktree file whose path the disk holds as a folder, whose files git lists as
+  untracked and the reader leaves out; and a folder holding a skip-worktree file whose path the disk
+  holds as a file, which git lists and the reader leaves out, with a `paths-not-read` notice git does
+  not give. No fixture pins either.
