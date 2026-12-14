@@ -590,7 +590,7 @@ both ways. On the four roots timed on Linux the output stayed the same, byte for
 stage was still faster than the second pull request's. gix-dir warns that a walk without the marking may
 make a costly disk access, so that timing on Linux is not proof for Windows, where the miss was: PRES-5's
 timing on both machines is what checks it. With the owner's decision of 2026-12-14, the third pull
-request (PR-3) carries the fix, with PRES-6 to PRES-8.
+request (PR-3) carries the fix, with PRES-6 to PRES-9.
 
 - **PRES-6** The reader no longer marks the index's entries up to date, so gix's walk takes each path's
   kind from the folder's listing. An entry the index marks assume-valid (`git update-index
@@ -612,3 +612,10 @@ request (PR-3) carries the fix, with PRES-6 to PRES-8.
   untracked file is listed, the skip-worktree file is not); a tracked folder the disk holds as a file
   (the file is listed as untracked, and the folder's tracked file is missing); and a deleted file
   marked assume-unchanged (it is missing, as git lists it).
+- **PRES-9** This replaces PRES-6's sentence on assume-valid entries. The reader also clears the
+  assume-unchanged mark (`git update-index --assume-unchanged`) on the entries it reads, in memory
+  only, so the walk takes every path's kind from the disk, as git does. Without it, an assume-unchanged
+  file the disk holds as a folder is not walked into, and the folder's files are left out, where git
+  lists them as untracked; a fixture pins that case, run both ways (`kept.md` listed, present, and
+  `kept.md/inner.ts` untracked). The reader never writes the index, and none of its answers reads the
+  mark (session's call, from the zoom-out review).
