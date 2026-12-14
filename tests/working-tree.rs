@@ -790,3 +790,154 @@ exit 1
         assert!(!ran.exists(), "{command} started git");
     }
 }
+
+#[test]
+fn a_tracked_path_the_disk_holds_as_a_folder_is_listed_as_present_and_the_folder_is_walked() {
+    let project = Project::new("tree-file-as-folder");
+
+    // A file that is not a script is listed and never read, so the listing alone is what is seen.
+    project.write("src/main.ts", "").write("held.md", "").commit();
+    fs::remove_file(project.root.join("held.md")).expect("the file can be removed");
+    project.write("held.md/inner.ts", "");
+
+    let document = in_process(&project, |_| {});
+
+    assert_eq!(paths(&document), ["held.md", "held.md/inner.ts", "src/main.ts"]);
+}
+
+#[test]
+fn a_tracked_script_the_disk_holds_as_a_folder_stops_the_run_as_any_unreadable_script_does() {
+    let project = Project::new("tree-script-as-folder");
+
+    project.write("src/main.ts", "").write("held.ts", "").commit();
+    fs::remove_file(project.root.join("held.ts")).expect("the file can be removed");
+    project.write("held.ts/inner.ts", "");
+
+    let line = stopped(&project.run(|_| {}));
+
+    assert!(line.contains("the file held.ts cannot be read"), "{line}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_can_be_listed_or_gone_into_but_not_both_decides_its_tracked_files_as_git_does() {
+    use std::os::unix::fs::PermissionsExt;
+
+    for name in ["tree-unlisted/checkout/unlisted", "tree-unlisted/checkout/unentered"] {
+        // A run that stopped half-way leaves the folder held back, which no new project could then remove.
+        let _ = fs::set_permissions(
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join(name),
+            fs::Permissions::from_mode(0o755),
+        );
+    }
+
+    let project = Project::new("tree-unlisted");
+
+    project
+        .write("src/main.ts", "")
+        .write("unlisted/held.ts", "")
+        .write("unentered/held.ts", "")
+        .commit();
+    fs::set_permissions(project.root.join("unlisted"), fs::Permissions::from_mode(0o311))
+        .expect("the folder's permissions can be set");
+    fs::set_permissions(project.root.join("unentered"), fs::Permissions::from_mode(0o644))
+        .expect("the folder's permissions can be set");
+
+    let held_back = fs::read_dir(project.root.join("unlisted")).is_err()
+        && fs::symlink_metadata(project.root.join("unentered/held.ts")).is_err();
+    let ran = project.run(|_| {});
+
+    for name in ["unlisted", "unentered"] {
+        fs::set_permissions(project.root.join(name), fs::Permissions::from_mode(0o755))
+            .expect("the folder's permissions can be set back");
+    }
+
+    if held_back {
+        let document = printed(&ran);
+
+        assert_eq!(paths(&document), ["src/main.ts", "unlisted/held.ts"]);
+        assert!(
+            sentence(&document, "paths-not-read").starts_with("2 path(s) could not be opened"),
+            "{document}"
+        );
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn a_tracked_name_whose_letter_case_differs_on_disk_is_present_and_its_spelling_untracked() {
+    let project = Project::new("tree-letter-case");
+
+    project.write("src/main.ts", "").write("Name.ts", "").commit();
+    fs::rename(project.root.join("Name.ts"), project.root.join("name.ts")).expect("the file can be renamed");
+
+    let document = in_process(&project, |_| {});
+
+    assert_eq!(paths(&document), ["Name.ts", "name.ts", "src/main.ts"]);
+}
+
+#[test]
+fn a_folder_whose_tracked_files_are_all_skip_worktree_is_listed_as_git_lists_it() {
+    let project = Project::new("tree-sparse-folder");
+
+    project
+        .write("src/main.ts", "")
+        .write("docs/left.ts", "")
+        .write("docs/right.ts", "")
+        .write("notes/only.ts", "")
+        .commit();
+    // gix takes a folder of one skip-worktree file and a folder of several by different paths.
+    project.git(&[
+        "update-index",
+        "--skip-worktree",
+        "docs/left.ts",
+        "docs/right.ts",
+        "notes/only.ts",
+    ]);
+    project.write("docs/new.ts", "").write("notes/new.ts", "");
+
+    let document = in_process(&project, |_| {});
+
+    assert_eq!(paths(&document), ["docs/new.ts", "notes/new.ts", "src/main.ts"]);
+}
+
+#[test]
+fn a_tracked_folder_the_disk_holds_as_a_file_is_listed_as_git_lists_it() {
+    let project = Project::new("tree-folder-as-file");
+
+    project.write("src/main.ts", "").write("held/inner.md", "").commit();
+    fs::remove_dir_all(project.root.join("held")).expect("the folder can be removed");
+    project.write("held", "");
+
+    let document = in_process(&project, |_| {});
+
+    assert_eq!(paths(&document), ["held", "src/main.ts"]);
+    assert!(!notices(&document).contains(&"paths-not-read"), "{document}");
+}
+
+#[test]
+fn a_deleted_file_marked_assume_unchanged_is_listed_as_git_lists_it() {
+    let project = Project::new("tree-assume-unchanged");
+
+    project.write("src/main.ts", "").write("kept.md", "").commit();
+    project.git(&["update-index", "--assume-unchanged", "kept.md"]);
+    fs::remove_file(project.root.join("kept.md")).expect("the file can be removed");
+
+    let document = in_process(&project, |_| {});
+
+    assert_eq!(paths(&document), ["src/main.ts"]);
+}
+
+#[test]
+fn a_file_marked_assume_unchanged_the_disk_holds_as_a_folder_is_walked_as_git_walks_it() {
+    let project = Project::new("tree-assume-folder");
+
+    project.write("src/main.ts", "").write("kept.md", "").commit();
+    project.git(&["update-index", "--assume-unchanged", "kept.md"]);
+    fs::remove_file(project.root.join("kept.md")).expect("the file can be removed");
+    project.write("kept.md/inner.ts", "");
+
+    let document = in_process(&project, |_| {});
+
+    assert_eq!(paths(&document), ["kept.md", "kept.md/inner.ts", "src/main.ts"]);
+}
