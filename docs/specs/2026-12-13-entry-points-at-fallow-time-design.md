@@ -591,10 +591,13 @@ marked entry's kind (file, folder or link) from the index rather than from the d
 `held.md` for a file and never goes into it. gix's walk does the same for an entry with git's
 assume-unchanged mark (`git update-index --assume-unchanged`, which gix calls `ASSUME_VALID`). An entry
 with neither mark is still taken for tracked when its kind on disk agrees with the index's, so dropping
-the marks changes only the paths whose kind on disk differs; the fixtures of PRES-8 pin those against
-git's list.
+the marks changes only the paths whose kind on disk differs. The fixtures of PRES-8 pin those against
+git's list, and so does SAME-2's existing fixture for nested repositories, submodules and links, which
+already holds a tracked link checked out as a file and a checked-out submodule, and still passes both
+ways.
 
-In the prototype, dropping both marks fixed the case. All the working-tree fixtures still passed, both
+In the prototype (a scratch copy, never committed, whose diff is the code plan 3 carries; its results
+are in `pace/pr3-prototype/` in the item's report folder), dropping both marks fixed the case. All the working-tree fixtures still passed, both
 ways. On the four repositories timed on Linux, which hold the six roots of the bar, the output stayed
 the same, byte for byte, and the `files` stage was still faster than the second pull request's. gix's
 walk says that without the up-to-date mark it may have to look at the disk to learn a path's kind; on
@@ -611,18 +614,22 @@ decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-
   the walk did not report, and the walk goes into the folder as git does (owner; the assume-unchanged
   mark is the session's call, from the zoom-out review).
 - **PRES-7** This replaces PRES-2's answer for a tracked file whose path the disk holds as a folder.
-  When the file is not a script, so that the run lists it and never reads it, it is listed, present,
-  since its own look succeeds, and the files in the folder are listed as untracked, as git lists them.
-  On this one case the output differs from the second pull request's, which is the gap PRES-6 fixes.
-  When it is a script, the run stops, both ways, with the line that the file cannot be read, as it does
-  today for any script it cannot read. Every other fixture and output stays as PRES-2 says.
+  The file is listed, present, since its own look succeeds, and the files in the folder are listed as
+  untracked, as git lists them; on this case the list differs from the second pull request's, which is
+  the gap PRES-6 fixes. What a command then does with the file is unchanged: one that reads it (a
+  script for `graph` or `complexity`, or any other file a command reads) stops, both ways, with the
+  line it gives today for a file it cannot read, such as `the file held.ts cannot be read (Is a
+  directory (os error 21)); fix it, or declare it as data if it is broken on purpose`; one that does not
+  read it, such as `entry-points`, which reads no scripts (CUT-1), goes on. The fixture uses a file no
+  command reads (`held.md`) for the list, and a script for the stop. The unit test of PRES-4 counts the
+  folder's own look. Every other fixture and output stays as PRES-2 says.
 - **PRES-8** Dropping the marks changes how gix's walk classifies other paths too, so four more
   fixtures pin the list against git's, each run both ways, with the answers the prototype gave and git
   gave alike:
   - a folder whose tracked files are all skip-worktree, holding a new untracked file: the untracked file
     is listed, the skip-worktree file is not;
-  - a folder of tracked files that the disk holds as a file: the file is listed as untracked, and the
-    tracked file is missing;
+  - a folder holding a tracked file, which the disk holds as a file instead: the file on disk is listed
+    as untracked, the tracked file in the folder is missing, and no `paths-not-read` notice is given;
   - a deleted file with the assume-unchanged mark: it is missing, as git lists it;
   - a file with the assume-unchanged mark that the disk holds as a folder: it is listed, present, and the
     folder's file (`kept.md/inner.ts`) is listed as untracked.
