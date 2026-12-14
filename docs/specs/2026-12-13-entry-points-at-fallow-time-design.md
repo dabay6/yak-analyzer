@@ -487,3 +487,30 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   hold for it (empty).
 - Whether the yak-graph readers (`src/readers/run.rs`), which use `files::list`, need anything beyond
   getting the new listing.
+
+## Amendments
+
+### 2026-12-14: A third pull request takes tracked files' presence from the walk
+
+The second pull request met the bar on Linux but missed it on Windows on two roots: on one, the first
+call took 1.43 times fallow's, and on the other 1.24 times (BAR-2), each after its retime. The `files`
+stage, split by a probe build on that machine, showed the cause: the walk took 53 ms, but the check of
+each tracked file's presence on disk, one system call a file in turn, took 171 ms of the 235 ms. That is
+about 60 µs a file on Windows, against 2.5 µs on Linux, and it is the same cost as the system's own
+per-file call there. Since the walk is not where the miss is, WT-3a's reserve does not apply. With the
+owner's decision of 2026-12-14, under BAR-3, the fix is a third pull request, as follows.
+
+- **PRES-1** The walk reports the tracked entries it finds on disk as well as the untracked ones. A
+  tracked entry it reports, whose kind on disk agrees with the index (both a folder, or both not), is
+  present, with no check of its own. Every other tracked entry under the root, skip-worktree entries
+  aside, is checked on disk as WT-2 and WT-3b say today, so an entry the walk did not reach, such as
+  one under a folder it could not open or not entered, is decided as before (owner).
+- **PRES-2** The list, its notices and every other output are the same as the second pull request's on
+  every fixture, run both ways (SAME-1 to SAME-3). A fixture pins a tracked file inside an ignored
+  folder (which the walk must enter for it), a tracked file whose path the disk holds as a folder, and
+  a tracked file under a folder the walk cannot open.
+- **PRES-3** The third pull request is timed again as BAR-1 to BAR-5 say, on both machines, against
+  fallow and, for BAR-4, against the commit the first pull request is stacked on. The second pull
+  request leaves draft with the third once the bar is met, or BAR-3 applies again.
+- **PR-3** The third pull request, stacked on the second, holds PRES-1 to PRES-3. No dependency is
+  added (DEP-1).
