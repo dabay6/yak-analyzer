@@ -254,8 +254,12 @@ Terms:
   and a committed `package-lock.json`. The rules of the JavaScript repositories that RULE-1 to
   RULE-7 carry over are those of yakshaver's `commitlint.config.mjs`. The launcher, its tests and
   the scripts in `scripts/` still need no package beyond Node itself; only the commit check does.
-- **PIN-2** Every package of PIN-1 runs on Node 22.18, the Node every CI job uses. The builder
-  checks each package's `engines` before pinning it.
+- **PIN-2** Every package of PIN-1 runs on Node 22.18, the Node every CI job uses: `cspell` 10.3.3
+  asks for 22.18.0 or later, both commitlint packages for 22.12.0 or later, and
+  `commitlint-plugin-cspell` 0.9.3 names none (read from each package's `engines` on 2026-12-14).
+  Should a later pin ask for a newer Node, the `Commit messages` job moves to that Node, and the pin
+  stays (session's call): Node 22.18 is a floor kept for the launcher (CI-1a), not for the commit
+  check, and the hook runs on whatever Node the machine has.
 - **PIN-3** `.github/dependabot.yml` gains an `npm` entry for `/`, weekly, with the packages of
   PIN-1 in one group, since commitlint's packages are released together (session's call; amends
   PUB-7). Dependabot keeps writing its commits as it does today with no `commit-message` setting:
