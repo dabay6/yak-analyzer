@@ -514,9 +514,14 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
 - **PRES-1** The walk that lists the root is told to report the tracked entries it finds on disk as
   well as the untracked ones (gix's `emit_tracked`, today turned off). The walk WT-6 uses for a path
   above the root keeps it off. A skip-worktree entry is missing whatever the walk reports, as WT-2's
-  `S` makes it; this is decided first. Any other tracked entry the walk reports is present, with no
-  check of its own, whatever kind the disk holds there: the walk reports only names it read from a
-  folder's listing, and the look below succeeds for any path that is there, so the two agree. The
+  `S` makes it; this is decided first. Any other tracked entry the walk reports is present whatever
+  kind the disk holds there, with one look (below) for each folder it was reported in, not one for
+  each entry: the walk reports only names it read from a folder's listing, but a listing needs only
+  leave to read the folder, while a look needs leave to go into it. So the first reported entry of
+  each folder is looked at; when that look succeeds, the folder can be gone into and every entry the
+  walk reported in it is present; when it fails, each of them is looked at as an entry the walk did not
+  report (session's call, from the readiness review: one look a folder keeps every answer the second
+  pull request gives, at about a fifteenth of the looks on the roots timed). The
   reader marks every index entry up to date, so gix's walk gives the index's kind for a tracked entry
   rather than the disk's; since no kind is compared, that does not matter (session's call, from the
   readiness review: a kind check would always pass, and dropping it changes no answer). A reported
@@ -539,8 +544,10 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
     walk reports it;
   - on Linux and macOS, where a folder's permissions can be taken away, a tracked file in a folder
     with none (mode `000`): missing, and the folder and the file both counted in `paths-not-read`;
-    and a tracked file in a folder that can be entered but not listed (mode `311`): present, since the
-    look succeeds, with the folder counted in `paths-not-read`;
+    a tracked file in a folder that can be entered but not listed (mode `311`): present, since the
+    look succeeds, with the folder counted in `paths-not-read`; and a tracked file in a folder that
+    can be listed but not entered (mode `644`): missing, and counted in `paths-not-read`, since the
+    folder's look fails;
   - where the file system ignores letter case (Windows and macOS), a tracked file whose name on disk
     differs from the index's only in case: the walk does not match it, the look succeeds, so it is
     listed, present; and the disk's spelling is also listed as untracked, as in the second pull
@@ -549,10 +556,13 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
   cannot be checked for a reason other than its absence is listed as missing (owner, in approving the
   second pull request's plan, which departed from WT-3b in this because git 2.56.1 was seen to list
   such a file as deleted). The `paths-not-read` notice still names how many and the first.
-- **PRES-4** A unit test counts the looks of PRES-1: on a checkout where every tracked file is on disk
-  and the walk reaches it, there are none; one tracked file the walk cannot match gets exactly one. So
-  a walk that stops reporting tracked entries fails a test, not only a timing, since the output alone
-  is the same either way.
+- **PRES-4** The looks of PRES-1 are counted, and the count is part of what a test expects: on a
+  checkout where every tracked file is on disk and the walk reaches it, one look for each folder that
+  holds tracked files; one more for each tracked file the walk cannot match. The fixtures of PRES-2
+  that rest on what gix's walk does (the ignored folder, the path the disk holds as a folder) expect
+  their count too. Since the output alone is the same either way, a walk that stops reporting tracked
+  entries then fails a test, not only a timing, and such a failure is a fault to fix, not a slower
+  path to accept.
 - **PRES-5** The third pull request is timed again as BAR-1 to BAR-5 say, on both machines, against
   fallow and, for BAR-4, against the commit the first pull request is stacked on. The saving assumes
   the walk adds no call of its own a tracked entry: gix-dir 0.33.0 takes each entry's kind from the
