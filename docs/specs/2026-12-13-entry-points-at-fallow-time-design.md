@@ -578,44 +578,51 @@ leaves draft" now count the third too, and "The two pull requests" gains PR-3.
 
 ### 2026-12-14: The reader stops marking the index's entries up to date
 
-While plan 3 was prototyped, a fixture for PRES-2's "a tracked file whose path the disk holds as a
-folder" found that the second pull request lists that case differently from git. With a tracked
-`held.md` deleted and a folder `held.md/` made in its place holding `inner.ts`, git lists
-`held.md/inner.ts` as untracked, and the in-process reader leaves it out. The cause is that the reader
-marks every entry of the index it reads as up to date (gix's `UPTODATE` flag). gix's walk then takes a
-tracked path's kind from the index rather than from the disk, so it takes `held.md` for a file and never
-goes into it. That is a gap of the second pull request against WT-1, which asks for the same list as
-git's. In the prototype, dropping the marking fixed the case. All the working-tree fixtures still passed,
-both ways. On the four roots timed on Linux the output stayed the same, byte for byte, and the `files`
-stage was still faster than the second pull request's. gix-dir warns that a walk without the marking may
-make a costly disk access, so that timing on Linux is not proof for Windows, where the miss was: PRES-5's
-timing on both machines is what checks it. With the owner's decision of 2026-12-14, the third pull
-request (PR-3) carries the fix, with PRES-6 to PRES-9.
+Plan 3, the plan of the third pull request (PR-3), was first tried in a prototype. There a fixture for
+PRES-2's "a tracked file whose path the disk holds as a folder" found that the second pull request lists
+that case differently from git. With a tracked `held.md` deleted and a folder `held.md/` made in its
+place holding `inner.ts`, git lists `held.md/inner.ts` as untracked, and the in-process reader leaves it
+out. That is a gap of the second pull request against WT-1, which asks for the same list as git's.
 
-- **PRES-6** The reader no longer marks the index's entries up to date, so gix's walk takes each path's
-  kind from the folder's listing. An entry the index marks assume-valid (`git update-index
-  --assume-unchanged`) still has its kind taken from the index by gix's walk (gix-dir 0.33.0,
-  `walk/classify.rs`); a fixture (PRES-8) pins that the list is still git's. This replaces
-  PRES-1's sentence that begins "The reader marks every index entry up to date". A tracked entry whose
-  kind on disk differs from the index's, such as a file the disk holds as a folder, is not one the walk
-  reports: it is looked at, as PRES-1 says of an entry the walk did not report. The walk goes into such
-  a folder as git does (owner).
-- **PRES-7** This replaces PRES-2's answer for a tracked file whose path the disk holds as a folder: the
-  file is listed, present, since the look succeeds; and the files in the folder are listed as
-  untracked, as git lists them. On this one case the output differs from the second pull request's,
-  which is the gap PRES-6 fixes. The fixture uses a tracked file that is not a script, so that the run
-  lists it and does not try to read it. The walk does not report the path, so it takes a look of its
-  own (PRES-4). Every other fixture and output stays as PRES-2 says.
-- **PRES-8** Dropping the marking changes how gix's walk classifies other paths too, so three more
+The cause is a mark the reader puts on every entry of the index it reads, in memory: gix's `UPTODATE`
+flag, which says the entry's file was checked and has not changed. The second pull request set it so
+that gix's walk would take every index entry for tracked, as git does. But gix's walk also takes a
+marked entry's kind (file, folder or link) from the index rather than from the disk, so it takes
+`held.md` for a file and never goes into it. gix's walk does the same for an entry with git's
+assume-unchanged mark (`git update-index --assume-unchanged`, which gix calls `ASSUME_VALID`). An entry
+with neither mark is still taken for tracked when its kind on disk agrees with the index's, so dropping
+the marks changes only the paths whose kind on disk differs; the fixtures of PRES-8 pin those against
+git's list.
+
+In the prototype, dropping both marks fixed the case. All the working-tree fixtures still passed, both
+ways. On the four repositories timed on Linux, which hold the six roots of the bar, the output stayed
+the same, byte for byte, and the `files` stage was still faster than the second pull request's. gix's
+walk says that without the up-to-date mark it may have to look at the disk to learn a path's kind; on
+Linux and Windows it takes the kind from the folder's listing, but that timing on Linux is not proof for
+Windows, where the miss was, so PRES-5's timing on both machines is what checks it. With the owner's
+decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-6 to PRES-8 too.
+
+- **PRES-6** The reader no longer marks the index's entries up to date, and it clears the
+  assume-unchanged mark on the entries it reads, in memory only, so gix's walk takes every path's kind
+  from the folder's listing, as git takes it. The reader never writes the index, and none of its answers
+  reads either mark. This replaces PRES-1's sentence that begins "The reader marks every index entry up
+  to date". A tracked entry whose kind on disk differs from the index's, such as a file the disk holds
+  as a folder, is then not one the walk reports: it gets a look of its own, as PRES-1 says of an entry
+  the walk did not report, and the walk goes into the folder as git does (owner; the assume-unchanged
+  mark is the session's call, from the zoom-out review).
+- **PRES-7** This replaces PRES-2's answer for a tracked file whose path the disk holds as a folder.
+  When the file is not a script, so that the run lists it and never reads it, it is listed, present,
+  since its own look succeeds, and the files in the folder are listed as untracked, as git lists them.
+  On this one case the output differs from the second pull request's, which is the gap PRES-6 fixes.
+  When it is a script, the run stops, both ways, with the line that the file cannot be read, as it does
+  today for any script it cannot read. Every other fixture and output stays as PRES-2 says.
+- **PRES-8** Dropping the marks changes how gix's walk classifies other paths too, so four more
   fixtures pin the list against git's, each run both ways, with the answers the prototype gave and git
-  gave alike: a folder whose tracked files are all skip-worktree, holding a new untracked file (the
-  untracked file is listed, the skip-worktree file is not); a tracked folder the disk holds as a file
-  (the file is listed as untracked, and the folder's tracked file is missing); and a deleted file
-  marked assume-unchanged (it is missing, as git lists it).
-- **PRES-9** This replaces PRES-6's sentence on assume-valid entries. The reader also clears the
-  assume-unchanged mark (`git update-index --assume-unchanged`) on the entries it reads, in memory
-  only, so the walk takes every path's kind from the disk, as git does. Without it, an assume-unchanged
-  file the disk holds as a folder is not walked into, and the folder's files are left out, where git
-  lists them as untracked; a fixture pins that case, run both ways (`kept.md` listed, present, and
-  `kept.md/inner.ts` untracked). The reader never writes the index, and none of its answers reads the
-  mark (session's call, from the zoom-out review).
+  gave alike:
+  - a folder whose tracked files are all skip-worktree, holding a new untracked file: the untracked file
+    is listed, the skip-worktree file is not;
+  - a folder of tracked files that the disk holds as a file: the file is listed as untracked, and the
+    tracked file is missing;
+  - a deleted file with the assume-unchanged mark: it is missing, as git lists it;
+  - a file with the assume-unchanged mark that the disk holds as a folder: it is listed, present, and the
+    folder's file (`kept.md/inner.ts`) is listed as untracked.
