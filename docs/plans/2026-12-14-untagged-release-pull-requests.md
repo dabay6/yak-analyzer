@@ -219,6 +219,12 @@ test('when the release-please job failed, the failure says to run it again (unta
   assert.ok(message.includes("This run's release-please job failed: run it again"));
 });
 
+test('when the release-please job neither passed nor failed, the failure says how it ended (untagged spec CATCH-5)', () => {
+  const message = failure([pull(97, 'e423a71c01c652fbeb18d067c7364e47e655d29b', [PENDING])], 'unknown');
+
+  assert.ok(message.includes("This run's release-please job ended as unknown, and left them untagged."));
+});
+
 test('a passing run says what it checked, and what it left out (untagged spec CATCH-5)', () => {
   const lines = passed(1, [pull(102, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', [PENDING])]);
 
@@ -293,7 +299,7 @@ export function untagged(pulls, isInHistory) {
  * the fix is written.
  *
  * @param {readonly PullRequest[]} counted - The pull requests that count.
- * @param {string | undefined} result - How this run's release-please job ended, as GitHub says it.
+ * @param {string} result - How this run's release-please job ended, as GitHub says it, or `unknown`.
  * @returns {string} The message.
  */
 export function failure(counted, result) {
@@ -394,7 +400,7 @@ const { counted } = untagged(
 );
 
 if (counted.length > 0) {
-  fail(failure(counted, process.env.RELEASE_PLEASE_RESULT));
+  fail(failure(counted, process.env.RELEASE_PLEASE_RESULT ?? 'unknown'));
 }
 
 console.log(passed(listed.length, first.later));
@@ -406,7 +412,7 @@ console.log(passed(listed.length, first.later));
 node --test scripts/untagged.test.mjs
 ```
 
-Expected: PASS, six tests.
+Expected: PASS, seven tests.
 
 - [ ] **Step 5: Commit**
 
@@ -546,7 +552,7 @@ import { ENTRY } from './lib/untagged.mjs';
 test("the guide says how a reader is released on its own, and how its first release is made (yak-graph spec VERS-2)", () => {
 =======
 test('the guide says each package has a release pull request of its own, released and approved on its own (untagged spec DOCS-1)', () => {
-  const text = guide.replaceAll(/\s+/gu, ' ');
+  const text = guide.replace(/\s+/gu, ' ');
 
   for (const said of [
     'one release pull request open for each package',
@@ -558,7 +564,7 @@ test('the guide says each package has a release pull request of its own, release
 });
 
 test('the guide says how to fix a merged release pull request left untagged, under the title the check names (untagged spec DOCS-2, CATCH-7)', () => {
-  const text = guide.replaceAll(/\s+/gu, ' ');
+  const text = guide.replace(/\s+/gu, ' ');
   const entry = text.indexOf(`- **${ENTRY}.**`);
 
   assert.ok(entry > text.indexOf('### When a release fails'));
