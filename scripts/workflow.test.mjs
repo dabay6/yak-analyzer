@@ -24,8 +24,8 @@ const ruleset = (name) => JSON.parse(readFileSync(join(ROOT, '.github', 'ruleset
  */
 const count = (text) => workflow.split(text).length - 1;
 
-/** The three jobs a pull request runs that are not a target's. */
-const NAMED = ['Pack the main package', 'Pack the readers', 'Rehearse the publishing'];
+/** The four jobs a pull request runs that are not a target's. */
+const NAMED = ['Pack the main package', 'Pack the readers', 'Rehearse the publishing', 'Commit messages'];
 
 /**
  * A job's text in the workflow: from its key to the next job's.
@@ -42,7 +42,7 @@ const job = (key) => {
   return next < 0 ? workflow.slice(start) : workflow.slice(start, start + 1 + next);
 };
 
-test('the checks required on main are the eight jobs a pull request runs (spec PROT-1, PUB-17)', () => {
+test('the checks required on main are the nine jobs a pull request runs (spec PROT-1, PUB-17; commits spec CHECK-5)', () => {
   const required = ruleset('main.json').rules[0].parameters.required_status_checks.map(({ context }) => context);
   const built = [...workflow.matchAll(/- \{ target: ([\w-]+), runner: [\w.-]+, image: /gu)].map(([, target]) => target);
 
@@ -51,6 +51,31 @@ test('the checks required on main are the eight jobs a pull request runs (spec P
 
   for (const name of NAMED) {
     assert.match(workflow, new RegExp(`\\n    name: ${name}\\r?\\n`, 'u'), name);
+  }
+});
+
+test("the commit messages job checks a pull request's commits from the base branch, and publishes nothing (commits spec CHECK-1 to CHECK-4, CHECK-6)", () => {
+  const commits = job('commits').replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '\n    name: Commit messages\n',
+    "\n    if: github.event_name == 'pull_request'\n",
+    '\n    runs-on: ubuntu-24.04\n',
+    '\n          fetch-depth: 0\n',
+    '\n          persist-credentials: false\n',
+    '\n          node-version: 22.18.0\n',
+    '\n          package-manager-cache: false\n',
+    'npm ci --ignore-scripts',
+    'npm run test:commits',
+    'commitlint --from "origin/$BASE_REF" --to "$HEAD_SHA"',
+    'BASE_REF: ${{ github.base_ref }}',
+    'HEAD_SHA: ${{ github.event.pull_request.head.sha }}',
+  ]) {
+    assert.ok(commits.includes(said), said);
+  }
+
+  for (const absent of ['upload-artifact', 'permissions:', 'secrets.', 'environment:', 'needs:']) {
+    assert.ok(!commits.includes(absent), absent);
   }
 });
 

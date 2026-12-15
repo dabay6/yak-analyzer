@@ -35,6 +35,18 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
+- npm packages for the commit check only: commitlint, cspell and husky, pinned in the root
+  `package.json`, with `package-lock.json` committed. Run `npm ci` once in each checkout or
+  worktree: it installs them and, through husky, turns on the `commit-msg` hook. From then on git
+  runs this clone's hooks from husky's folder, `.husky/_/`, not from `.git/hooks`. yak carries that
+  folder from the main checkout into each worktree it makes, so run `npm ci` in the main checkout
+  first. The carry is a setting of yak's in the main checkout's `yak.json`, not a file of the
+  repository: on each machine, add it once with `yak project carry-add /.husky/_/` and
+  `yak project carry-add '!/node_modules/'`, and check its `carry` list in that `yak.json`. A
+  worktree made another way runs no hook until `npm ci` runs in it, and after a husky upgrade, run
+  `npm ci` again in each older worktree. When yak offers to carry `.husky/_/`, never decline it:
+  a decline turns the hook off on that machine for good. Where the packages are not installed, the hook refuses every commit and says to run
+  `npm ci`.
 - The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`. `global.json` runs
   their tests on Microsoft.Testing.Platform, and their packages are pinned in
   `readers/dotnet/Directory.Packages.props`.
@@ -390,7 +402,31 @@ to refuse tokens.
 ## Commits and pull requests
 
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
-  `type(scope): description`, in the imperative, with no trailing period.
+  `type(scope): description`, in the imperative, with no trailing period. The `commit-msg` hook
+  checks each message as it is written, and the `Commit messages` job checks each commit a pull
+  request brings, both with `commitlint.config.mjs`:
+  - the type is one of `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`,
+    `build`, `revert`, `wip` and `deps`;
+  - the scope, when there is one, is in kebab-case;
+  - the subject, after `type(scope): `, is from 4 to 72 characters, is not in PascalCase or upper
+    case, and ends in neither a period nor white space;
+  - every line after the first is empty or from 4 to 80 characters; git's `#` lines and
+    everything below the scissors line are not checked;
+  - cspell checks the spelling of every part, but not text in backticks, URLs, paths or commit
+    hashes, and refuses British spellings;
+  - merge commits, `fixup!`, `squash!` and `amend!` commits, git's own `Revert "…"` messages and
+    Dependabot's commits are not checked.
+- release-please writes the notes from the types: `feat`, `fix`, `perf`, `revert` and `deps` are
+  listed, and the rest, `wip` among them, are not. A feature committed as `wip` is left out of the
+  notes.
+- To check a branch's commits before pushing, run `npx commitlint --from origin/main`. When a
+  message is refused, write it again before committing; reword the last commit with
+  `git commit --amend`; reword commits already pushed, or made on GitHub's website, from a checkout
+  with `git rebase -i`, then `git push --force-with-lease`. A word of this project's that cspell
+  does not know goes in `.cspell/project-words.txt`, in the same pull request.
+- After changing the commit config, run its tests with `npm run test:commits`. They are not among
+  the gates, since only a change to the config can break them, and CI runs them on every pull
+  request.
 - Work reaches `main` through a pull request, from a topic branch.
 - Pull requests are merged with a merge commit or a rebase, never a squash, so each commit's type
   stays visible to the release tooling.
