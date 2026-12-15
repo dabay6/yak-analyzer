@@ -27,7 +27,7 @@ CACHE-1 to CACHE-4 unbuilt.
 **Names used below.** The analyzer's command `duplication` and the MCP server's tool `duplicates`
 both call `duplication::document` (`src/duplication.rs`), so everything here applies to both;
 **`duplicates`** below means either. Its other commands are `audit`, `complexity`, `graph` and
-`entry-points`; the MCP server's other tools are `audit`, `complexity`, `entry_points` and **the
+`entry-points`, and `links` and `impact`, which read a store for yak's code graph; the MCP server's other tools are `audit`, `complexity`, `entry_points` and **the
 explain tools** (`explain_export`, `explain_file`, `import_path`). **A reading** is one run of
 `reading::read_as` (`src/reading.rs`) over a tree and its file list, in one of the modes of
 `scripts::Mode` (`src/scripts.rs`): `Checkout` (`graph`, `audit`, `complexity`, `duplicates` today,
@@ -36,7 +36,11 @@ the explain tools), `Store` (a store's projects, for yak's code graph) and `Entr
 git process (`Tree::base`, `src/tree.rs`). **The statement lists** are what `forms::lists`
 (`src/forms.rs`) reads from a script's parse, and what `duplication::groups` finds copies in; a
 stylesheet's lists come from `styles::read` (`src/styles.rs`). **The grouping step** is
-`duplication::groups`. **The five list kinds** are `ListKind`'s statements, properties, children,
+`duplication::groups`. **The lens** (`duplication::Lens`) is what a parse reads statement lists
+through: it exists only where the hand-off file declares a `duplicationMinimum` (`Settings::lens`), so
+"under a lens" means "where duplication is looked for". **A store's hand-off file** is the hand-off
+file, format 2, that yak writes for a store, naming each of its projects (yak-graph first slice spec,
+`docs/specs/2026-11-30-yak-graph-first-slice-design.md`). **The five list kinds** are `ListKind`'s statements, properties, children,
 rules and markup. **The MCP server item's report folder** is `<git common dir>/yak-reports/2026-12-12-mcp-server/`, where
 `<git common dir>` is what `git rev-parse --path-format=absolute --git-common-dir` prints; it lives on
 each of the owner's machines and is never committed. Its `pace/judged-pace.md` (Linux) and
@@ -150,7 +154,11 @@ than Linux, so whatever gap Linux shows is wider there.
   own (the playback, owner; session's call to drop packages, tsconfig and entries, which the grouping
   step never reads). A generated script or Vue component is not parsed at all: today it is parsed
   only for its imports and gives no copy (`looking` in `scripts::read`), so it is nothing the grouping
-  step reads.
+  step reads. With no `duplicationMinimum`, so no lens, the grouping step finds nothing (`groups`
+  returns no group), so the lists-only reading parses no script, Vue component or stylesheet at all,
+  and `duplicates` prints its settings and the notice that no duplication is looked for
+  (`duplication-not-checked`), with the notices of the stages it still runs (session's call, from the
+  comprehension review: it reports only about duplication).
 - **ONLY-2** A script or Vue component is parsed for its statement lists alone, exactly as today up
   to the lists: the source type chosen from its path, or from a Vue script block's `lang`
   (`imports::source_type`, `imports::read_block`); oxc's parse keeping its tokens; the same check of
@@ -158,8 +166,8 @@ than Linux, so whatever gap Linux shows is wider there.
   the module's error given when both fail (`imports::read_as`); then the statement lists
   (`forms::lists`). No semantic build, no import, export or use finder, and no complexity scoring. A
   Vue component's blocks are read as `pages::vue` reads them under a lens. Since the parse, its check
-  and its retry are the same, a script or Vue component that is not generated and stops today's
-  `duplicates` stops it still, with the same line.
+  and its retry are the same, where a `duplicationMinimum` is declared, a script or Vue component that
+  is not generated and stops today's `duplicates` stops it still, with the same line.
 - **ONLY-3** `duplicates` reports only about duplication (owner). Its groups, its `settings`, and the
   notices of the stages it still runs stay byte for byte as today: the hand-off file's, the listing's,
   the marks', the loop's for scripts and Vue components (`file-gone`, `untracked-file-skipped`,
@@ -167,7 +175,8 @@ than Linux, so whatever gap Linux shows is wider there.
   leave its output: every notice and stop of the `package.json` and tsconfig stages, of the resolver
   and of the entry points stage; and every notice and stop of a type declaration file, MDX document or
   HTML page, and of a generated script or Vue component, in the loop (a tracked `.d.ts`, or a tracked
-  generated script, that does not parse no longer stops `duplicates`; `mdx-line-not-read`, and the
+  generated script, that does not parse no longer stops `duplicates`, nor does any script with no
+  `duplicationMinimum` declared; `mdx-line-not-read`, and the
   `file-gone`, `untracked-file-skipped` and `vue-block-not-read` of those files, leave). `audit`
   and `graph` keep reporting all of them, as entry points at fallow's time spec CUT-3 did for
   `entry_points` (owner).
@@ -219,11 +228,13 @@ than Linux, so whatever gap Linux shows is wider there.
   "On the base the loop reads each file through `Tree::read` as today" (session's call: the base
   keeps its reads' order and gains the parse).
 - **THR-5** Stylesheets (`styles::read`, which reads them one after another today, outside the
-  scripts' loop) go on threads too, in the readings that read them, through THR-2's helper and in two
+  scripts' loop) go on threads too, in the readings that read them (those with a lens: `duplicates`, and `audit`'s working tree and
+  base, `audit` grouping duplication on both), through THR-2's helper and in two
   passes as the scripts do: on the working tree, their bytes are read on threads, then parsed on
   threads; on the base, their bytes are read one at a time through its one git process in list order
   (THR-4), then parsed on threads. Their results are taken in list order, so their notices keep their
-  order. No timing key covers them, today or after: their time stays in `other` (session's call: the
+  order. No timing key covers them, today or after: their time stays in what the timed stages leave unexplained, the `other` the cold and warm
+  measurements spec derives (its MEAS-3) (session's call: the
   owner's "every reading" covers them, and the frontend roots hold many).
 - **THR-6** The timing switch keeps its keys and its line (parallel reading spec CLOCK-1; TIME-5 of
   `docs/specs/2026-11-19-cold-warm-measurements-design.md`): `scriptsRead` stays the wall-clock time of the working tree's pre-read, and each file's read
@@ -263,9 +274,9 @@ than Linux, so whatever gap Linux shows is wider there.
   fresh server, the two tools taking turns, then five warm calls straight after a first, medians
   counting (MCP server spec PACE-1, PACE-2); on the six roots at the commits they were pinned at, with
   the same fallow configuration, on the owner's Linux machine and Windows machine (owner). fallow is at
-  the version yakshaver's pack pins on the day. The CLI's times are diagnostics only.
+  the version yakshaver's pack pins on the day, as the MCP server spec's FLOOR-1 takes it. The CLI's times are diagnostics only.
 - **MEET-2** The bar is met when, on every root and both machines, the first-call median of
-  `duplicates` is at most 1.1 times fallow's (owner). Where it is within a tenth of that limit, the pair
+  `duplicates` is at most 1.1 times fallow's (owner). Where the first-call median of `duplicates` lies between 1.0 and 1.2 times fallow's, the pair
   is timed once more and the second timing decides, as PACE-3 does. A warm median where fallow is
   faster than `duplicates` is written in the judged list with its split (a probe build of
   `duplicates`, as GRP-1's) and looked into; it does not miss the bar (owner).
@@ -285,7 +296,8 @@ than Linux, so whatever gap Linux shows is wider there.
   timed once more, and if still slower is a fault fixed before the pull request leaves draft
   (session's call; it holds the anti-goal).
 - **MEET-6** The Windows timing runs from a package sent to the Windows machine by Taildrop: the
-  Windows build of the analyzer, the hand-off files, the pace scripts and their settings, and a file of
+  Windows build of the analyzer, the six roots' hand-off files the pace scripts use
+  (`pace/scripts/handoffs.py` writes them), the pace scripts and their settings, and a file of
   instructions an agent there follows to run the timing and bring back the results, as the entry
   points item's Windows timing was run (owner). The package holds no private repository; the roots
   are already on that machine.
@@ -296,9 +308,10 @@ than Linux, so whatever gap Linux shows is wider there.
 ### The two pull requests
 
 - **PR-1** The first pull request holds the lists-only reading (ONLY-1 to ONLY-6) and parsing on
-  threads (THR-1 to THR-7), with MEET-7's comparison and `duplicates` timed on Linux (MEET-1), so the
-  gain of the two is known before the grouping step changes (session's call: the spike measured them
-  together).
+  threads (THR-1 to THR-7), with MEET-7's comparison, `duplicates` timed on Linux (MEET-1), and
+  MEET-5's check on Linux, since parsing on threads lands here, so the gain of the two is known, and no
+  other command slower, before the grouping step changes (session's call: the spike measured them
+  together). It leaves draft only once that check passes.
 - **PR-2** The second, stacked on the first, holds the grouping step (GRP-1 to GRP-3) and the
   measuring against the bar on both machines (MEET-1 to MEET-7).
 
@@ -329,7 +342,7 @@ than Linux, so whatever gap Linux shows is wider there.
 
 - **The cut drops something the grouping step reads.** Handled by ONLY-5 (every duplication fixture
   through both readings) and MEET-7 (the six roots compared with today's output).
-- **The two parses drift apart.** Handled by ONLY-4 (one function for the lists) and ONLY-5.
+- **The two parses drift apart.** Handled by ONLY-4 (one shared parse, the lists a step after it) and ONLY-5.
 - **Threads change an output's order or which broken file stops a run.** Handled by THR-1's results in
   list order, THR-7's thread counts, and the existing tests of two broken files.
 - **Memory.** Every parsing thread reserves `STACK`, 256 MiB of address space, given memory only as it
