@@ -84,7 +84,8 @@ Where the time goes (code read, 2026-12-13):
   parse's program and tokens alone.
 - **One thread.** The files' bytes are read ahead on several threads (parallel reading spec PAR-1),
   but every parse runs on one thread, one file after another. Fallow's duplicate finder parses only,
-  with no semantic build, on several threads.
+  with no semantic build, on several threads (fallow's source, read in the brainstorm on 2026-12-13;
+  the brainstorm record holds it).
 
 The spike, on Linux, yakshaver at `f85e12b`, the CLI, five runs each, median:
 
@@ -134,7 +135,7 @@ than Linux, so whatever gap Linux shows is wider there.
 - Any change to any other command's output or exit, on any project, whatever the number of threads:
   findings, notices and their order, the set of gone files, and which broken file's line stops a run
   when two are broken (parallel reading spec, anti-goals).
-- `audit`, or any other command, getting slower.
+- `audit`, or any other command, getting slower beyond run-to-run noise, as MEET-5 judges it.
 - A new option, setting or environment variable for the number of threads.
 - Two ways of reading the statement lists that could drift apart (ONLY-4).
 
@@ -154,11 +155,11 @@ than Linux, so whatever gap Linux shows is wider there.
   passed-over blocks (`Scripts::texts`, `Scripts::blocks`); and the stylesheets, as `styles::read`
   reads them today. It does not read `package.json` or tsconfig files, type declaration files, MDX
   documents or HTML pages; it does not build the resolver, resolve any import, find the entry points
-  or find any use. The parts of `Reading` it does not read are empty, as `Mode::Entries` leaves its
-  own (the playback, owner; session's call to drop packages, tsconfig and entries, which the grouping
-  step never reads). A generated script or Vue component is not parsed at all: today it is parsed
-  only for its imports and gives no copy (`looking` in `scripts::read`), so it is nothing the grouping
-  step reads. With no `duplicationMinimum`, so no lens, the grouping step finds nothing (`groups`
+  or find any use. The parts of `Reading` it does not read hold empty values, as `Mode::Entries`
+  leaves `uses` (the playback, owner; session's call to drop packages, tsconfig and entries, which the grouping
+  step never reads). A generated script or Vue component is not parsed at all: today it is parsed,
+  its lists included, and the grouping step then leaves it out (`groups` keeps no generated file), so
+  it gives nothing the grouping step uses. With no `duplicationMinimum`, so no lens, the grouping step finds nothing (`groups`
   returns no group), so the lists-only reading parses no script, Vue component or stylesheet at all,
   and `duplicates` prints its settings and the notice that no duplication is looked for
   (`duplication-not-checked`), with the notices of the stages it still runs (session's call, from the
@@ -193,11 +194,15 @@ than Linux, so whatever gap Linux shows is wider there.
   each parse runs the steps it needs on the same parse, and a later change to the parse or to how
   lists are read lands on both (session's call, from the design-critic's review of the idea and the
   zoom-out review; a later cut for `complexity` could take the scoring alone the same way).
-- **ONLY-5** A test runs every duplication fixture (`tests/duplication.test.rs`, `tests/pieces.rs`,
-  `tests/templates.rs`, `tests/style-blocks.rs`, `tests/stylesheets.rs`, `tests/markup-base.rs`,
-  `tests/rules-base.rs`) through both the full reading and the lists-only one, and checks that the
-  grouping step gives the same groups, in the same order, with the same duplication notices
-  (session's call). The existing tests of `duplication` pass unchanged, their written-down output
+- **ONLY-5** A unit test inside the crate (the crate is a binary, so the tests under `tests/` reach
+  only the commands) reads each working-tree project of the duplication fixtures
+  (`tests/duplication.test.rs`, `tests/pieces.rs`, `tests/templates.rs`, `tests/style-blocks.rs`,
+  `tests/stylesheets.rs`) through both the full reading (`reading::read`) and the lists-only one, and
+  checks that the grouping step gives the same groups, in the same order, with the same duplication
+  notices (session's call). The base fixtures (`tests/markup-base.rs`, `tests/rules-base.rs`) run
+  `audit --base`, which the lists-only reading never serves, and stay as they are. How the test
+  gets the fixtures' projects (shared with the tests under `tests/`, or made in the test as
+  `src/scripts/tests.rs` makes its own) is left to the builder. The existing tests of `duplication` pass unchanged, their written-down output
   included, except where a fixture holds a notice ONLY-3 removes.
 - **ONLY-6** New fixtures show ONLY-3 where it matters: a tracked `.d.ts` that does not parse, beside
   two copies of a script, makes `duplication` print its groups, where `audit` and `graph` still stop
@@ -255,7 +260,8 @@ than Linux, so whatever gap Linux shows is wider there.
   read and a missing file among them, and checks that every run gives the same results at the same
   positions as parsing one after another (as parallel reading spec PTEST-1 does for the reading). The
   existing tests that two broken tracked scripts stop on the first by path, and every other existing
-  test, pass unchanged.
+  test, pass unchanged, apart from the pre-read's own tests, which call `ahead` with the shape THR-2
+  gives it and keep every check they make.
 
 ### A faster grouping step
 
@@ -267,7 +273,8 @@ than Linux, so whatever gap Linux shows is wider there.
 - **GRP-2** The parts the split shows to be most of the step are made faster, without changing what
   the step gives. The plan names each change with the part it speeds up and its timing before and
   after. Two candidates the code read found, not a list to build: the five list kinds are found
-  independently and can be found on threads; and `outermost` compares every pair of groups, where
+  independently and can be found on threads, through THR-2's one helper with its thread count,
+  `STACK`, and rules for refusal and panics; and `outermost` compares every pair of groups, where
   groups sorted by file and start need compare only those that can overlap.
 - **GRP-3** Whatever changes, the groups, their order, their copies' order, their acceptance and the
   notices are the same as before on every fixture and on the six roots (owner). Where a part is
@@ -295,7 +302,8 @@ than Linux, so whatever gap Linux shows is wider there.
 - **MEET-4** The times, fallow's beside them, the split of GRP-1 and each judgment go in the judged
   list in this item's report folder
   (`<git common dir>/yak-reports/2026-12-12-mcp-duplicates-resident-cache/`), never in the repository.
-- **MEET-5** The same sitting times the tools `audit`, `complexity` and the explain tools, as MEET-1 times `duplicates`,
+- **MEET-5** The same sitting times the tools `audit`, `complexity`, `entry_points` (whose HTML
+  pages are parsed on threads too, few as they are) and the explain tools, as MEET-1 times `duplicates`,
   once with this work's build and once with `f85e12b`'s; the commands `audit`, `complexity` and
   `graph` run the same reading, so the tools' times stand for them. The `audit` tool is timed with a
   base (MCP server spec PACE-2), so it covers two readings parsing on threads at once. A store's
@@ -353,11 +361,15 @@ than Linux, so whatever gap Linux shows is wider there.
 - **The two parses drift apart.** Handled by ONLY-4 (one shared parse, the lists a step after it) and ONLY-5.
 - **Threads change an output's order or which broken file stops a run.** Handled by THR-1's results in
   list order, THR-7's thread counts, and the existing tests of two broken files.
-- **Memory.** Every parsing thread reserves `STACK`, 256 MiB of address space, given memory only as it
-  is used; `audit --base` parses both sides at once, so up to twice the machine's parallelism of them.
+- **Memory.** Every helper thread reserves `STACK`, 256 MiB of address space, which the system gives
+  memory only as it is used (`STACK`'s own comment in `src/main.rs`; true of Linux's default
+  overcommit, of Windows' reserved stacks and of macOS); `audit --base` parses both sides at once, so up to twice the machine's parallelism of them.
   On 64-bit systems the reservation is far inside the address space. A host that limits address space
-  (`ulimit -v`) may refuse a thread; THR-2 leaves its files to the others, so the run is slower, not
-  wrong. Each thread also holds one parse's tree at a time, freed before the next file.
+  (`ulimit -v`), or that turns overcommit off, may refuse a thread; THR-2 leaves its files to the others, so the run is slower, not
+  wrong. Each thread also holds one parse's tree at a time, freed before the next file. The base's file
+  bytes are now all held at once before its parse (THR-4, THR-5), as the working tree's already are
+  after the pre-read, so `audit --base` holds both sides' bytes at once: on the six roots, a few
+  tens of megabytes.
 - **A broken file now costs every file's parse before the stop**, where today the loop stops as soon
   as it reaches it. Accepted: it costs at most one threaded parse, and the stop and its line are
   unchanged.
