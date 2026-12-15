@@ -2,9 +2,11 @@
 //! leaves to git (entry points at fallow's time spec WT-4, WT-8, DEP-1, SAME-6).
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use super::{THROUGH_GIT, as_git, opened, place, repository, through_git};
+use super::{Reader, THROUGH_GIT, as_git, opened, place, repository, through_git};
+use crate::files::Record;
 
 /// A folder of the test's own under the system's temporary folder, removed when the test ends.
 struct Folder(PathBuf);
@@ -136,4 +138,71 @@ fn a_run_holds_one_notice_of_a_reading_through_git_whatever_the_reasons() {
         notices[0].sentence(),
         "The working tree is read through git, since the server's checkout is not trusted."
     );
+}
+
+/// Runs git in the folder, with no settings of the user's or the system's, and checks that it succeeded.
+fn git(folder: &Path, args: &[&str]) {
+    let ran = Command::new("git")
+        .args(["-c", "user.name=test", "-c", "user.email=test@example.invalid"])
+        .args(args)
+        .current_dir(folder)
+        .env("GIT_CONFIG_GLOBAL", folder.join(".git/none"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("git starts");
+
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+}
+
+#[test]
+fn a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder() {
+    let path = std::env::temp_dir().join(format!("yak-analyzer-looks-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&path);
+    let folder = Folder(path);
+
+    for file in [
+        "a.ts",
+        "src/b.ts",
+        "src/c.ts",
+        "src/d.ts",
+        "vendor/kept.ts",
+        "vendor/also.ts",
+        "gone.ts",
+        "held.md",
+    ] {
+        let file = folder.0.join(file);
+
+        fs::create_dir_all(file.parent().expect("a file has a folder")).expect("the folder can be made");
+        fs::write(file, "").expect("the file can be written");
+    }
+
+    git(&folder.0, &["init", "--quiet", "--initial-branch", "main"]);
+    git(&folder.0, &["add", "."]);
+    git(&folder.0, &["commit", "--quiet", "--message", "the files"]);
+    git(&folder.0, &["update-index", "--skip-worktree", "src/d.ts"]);
+    fs::write(folder.0.join(".gitignore"), "vendor/\n").expect("the file can be written");
+    fs::remove_file(folder.0.join("gone.ts")).expect("the file can be removed");
+    fs::remove_file(folder.0.join("held.md")).expect("the file can be removed");
+    fs::create_dir(folder.0.join("held.md")).expect("the folder can be made");
+
+    let reader = Reader::open(&folder.0).expect("the reader opens the repository");
+    let mut notices = Vec::new();
+    let (records, looks) = reader.listed(&folder.0, &mut notices).expect("the files are listed");
+    let missing: Vec<&str> = records
+        .iter()
+        .filter_map(|record| match record {
+            Record::Tracked {
+                name, missing: true, ..
+            } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+
+    // One look for each of the three folders holding tracked files the walk reported (the top, `src` and the
+    // ignored `vendor`), one each for the deleted file and the file the disk holds as a folder, which it could
+    // not report, and none for the skip-worktree file. `vendor` holds two tracked files, so a walk that stopped
+    // reporting them in the ignored folder would cost two looks there and make the count 6.
+    assert_eq!(looks, 5);
+    assert_eq!(missing, ["gone.ts", "src/d.ts"]);
+    assert_eq!(notices, [] as [crate::notice::Notice; 0]);
 }

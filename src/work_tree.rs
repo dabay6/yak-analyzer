@@ -5,7 +5,7 @@
 //! Where the reader cannot be sure it reads a working tree as git would, that working tree is read through git,
 //! as before, and a notice says why (spec WT-8). The reader starts no program (spec DEP-1).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -145,7 +145,8 @@ impl Checkout {
 pub struct Reader {
     /// The repository.
     repo: gix::Repository,
-    /// Its index, each entry marked up to date, so the walk takes every entry for tracked as git does.
+    /// Its index, with no entry marked assume-unchanged and only skip-worktree entries marked up to date, so the
+    /// walk takes every other path's kind from the disk, as git does (spec PRES-6).
     index: gix::index::State,
     /// The root's folder from the top of the work tree, ending in `/`, or empty at the top.
     prefix: String,
@@ -200,8 +201,18 @@ impl Reader {
     /// working tree, then every untracked file and nested repository the walk finds that git does not ignore
     /// (spec WT-1 to WT-3b). The folders and files it could not open are added to the notices.
     pub fn records(&self, root: &Path, notices: &mut Vec<Notice>) -> Result<Vec<Record>, Stop> {
+        self.listed(root, notices).map(|(records, _)| records)
+    }
+
+    /// The file list's records, as [`Reader::records`] gives them, with how many paths were looked at on disk
+    /// to find whether a tracked entry is there (spec PRES-1, PRES-4).
+    fn listed(&self, root: &Path, notices: &mut Vec<Notice>) -> Result<(Vec<Record>, usize), Stop> {
         let mut records = Vec::new();
         let mut unopened: Vec<String> = Vec::new();
+        let walked = self.walk(self.prefix.trim_end_matches('/'), true)?;
+        // Whether each folder the walk reported a tracked entry in can be gone into, from a look at the first.
+        let mut folders: HashMap<&str, bool> = HashMap::new();
+        let mut looks = 0;
 
         for entry in self.index.entries() {
             let Some(name) = entry.path(&self.index).strip_prefix(self.prefix.as_bytes()) else {
@@ -212,19 +223,37 @@ impl Reader {
 
                 continue;
             };
-            // A skip-worktree entry is missing whatever the disk holds, as git's `S` letter makes it; any other is
-            // missing when it cannot be looked at, as git's `R` makes it, which says so when nothing is there.
-            let missing = entry.flags.contains(Flags::SKIP_WORKTREE)
-                || match fs::symlink_metadata(root.join(name)) {
-                    Ok(_) => false,
-                    Err(error) => {
-                        if !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) {
-                            unopened.push(name.to_owned());
-                        }
+            // A skip-worktree entry is missing whatever the disk holds, as git's `S` letter makes it, and whatever
+            // the walk reports. An entry the walk reported is there when its folder can be gone into, which a
+            // look at the folder's first such entry says; any other is looked at, and is missing when it cannot
+            // be, as git's `R` makes it, which says so when nothing is there.
+            let missing = entry.flags.contains(Flags::SKIP_WORKTREE) || {
+                let reported = walked.tracked.contains(entry.path(&self.index));
+                let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
 
-                        true
+                if reported && folders.get(folder) == Some(&true) {
+                    false
+                } else {
+                    looks += 1;
+
+                    let looked = fs::symlink_metadata(root.join(name));
+
+                    if reported {
+                        folders.entry(folder).or_insert(looked.is_ok());
                     }
-                };
+
+                    match looked {
+                        Ok(_) => false,
+                        Err(error) => {
+                            if !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) {
+                                unopened.push(name.to_owned());
+                            }
+
+                            true
+                        }
+                    }
+                }
+            };
 
             records.push(Record::Tracked {
                 name: name.to_owned(),
@@ -239,9 +268,7 @@ impl Reader {
             });
         }
 
-        let walked = self.walk(self.prefix.trim_end_matches('/'))?;
-
-        for (path, kind) in walked.untracked {
+        for (path, kind) in &walked.untracked {
             let Some(name) = path.strip_prefix(self.prefix.as_bytes()) else {
                 continue;
             };
@@ -251,7 +278,7 @@ impl Reader {
                 continue;
             };
 
-            records.push(match kind {
+            records.push(match *kind {
                 entry::Kind::Repository => Record::Nested(name.to_owned()),
                 _ => Record::Untracked(name.to_owned()),
             });
@@ -276,7 +303,7 @@ impl Reader {
             ));
         }
 
-        Ok(records)
+        Ok((records, looks))
     }
 
     /// Which of the paths given, relative to the root, git ignores, with the answer `git check-ignore` gives: a
@@ -305,7 +332,7 @@ impl Reader {
             return Ok(Above::OutsideWorkTree);
         };
 
-        if self.holds(&from_top) || !self.walk(&from_top)?.untracked.is_empty() {
+        if self.holds(&from_top) || !self.walk(&from_top, false)?.untracked.is_empty() {
             Ok(Above::File)
         } else if self.excluded(root, &from_top)? {
             Ok(Above::Ignored)
@@ -360,13 +387,14 @@ impl Reader {
     }
 
     /// The untracked files and nested repositories at or under a path from the top of the work tree that git
-    /// does not ignore, and the folders under it the walk could not open.
-    fn walk(&self, from_top: &str) -> Result<Walked, Stop> {
+    /// does not ignore, the folders under it the walk could not open, and, when asked, the tracked entries it
+    /// found on disk (spec PRES-1).
+    fn walk(&self, from_top: &str, tracked: bool) -> Result<Walked, Stop> {
         let options = self
             .repo
             .dirwalk_options()
             .map_err(|error| reader_fault(&error))?
-            .emit_tracked(false)
+            .emit_tracked(tracked)
             .emit_ignored(None)
             .emit_pruned(false)
             .emit_empty_directories(false)
@@ -406,6 +434,9 @@ struct Walked {
     /// The untracked files, links and nested repositories git does not ignore, each with its kind, by its path
     /// from the top of the work tree.
     untracked: Vec<(BString, entry::Kind)>,
+    /// The tracked entries the walk found on disk, by their path from the top of the work tree, when it was asked
+    /// for them.
+    tracked: HashSet<BString>,
     /// Every folder the walk went into.
     entered: Vec<BString>,
     /// The folders the walk could not open.
@@ -419,6 +450,8 @@ impl Delegate for Walked {
             && let Some(kind @ (entry::Kind::File | entry::Kind::Symlink | entry::Kind::Repository)) = entry.disk_kind
         {
             self.untracked.push((entry.rela_path.into_owned(), kind));
+        } else if entry.status == entry::Status::Tracked {
+            self.tracked.insert(entry.rela_path.into_owned());
         }
 
         Action::Continue(())
@@ -610,8 +643,16 @@ fn index(repo: &gix::Repository) -> Result<gix::index::State, String> {
         return Err("the index is a sparse index".to_owned());
     }
 
+    // gix's walk takes the kind of an entry marked up to date or assume-unchanged from the index, where git takes
+    // it from the disk, so a file the disk holds as a folder would not be walked into: only a skip-worktree entry,
+    // missing whatever the disk holds, is marked up to date, which keeps gix from taking a folder whose tracked
+    // files are all skip-worktree for one outside the sparse checkout (spec PRES-6). The reader never writes the
+    // index, and no answer it gives reads either mark.
     for entry in state.entries_mut() {
-        entry.flags.insert(Flags::UPTODATE);
+        entry.flags.remove(Flags::ASSUME_VALID);
+        entry
+            .flags
+            .set(Flags::UPTODATE, entry.flags.contains(Flags::SKIP_WORKTREE));
     }
 
     Ok(state)

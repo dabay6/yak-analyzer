@@ -487,3 +487,191 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   hold for it (empty).
 - Whether the yak-graph readers (`src/readers/run.rs`), which use `files::list`, need anything beyond
   getting the new listing.
+
+## Amendments
+
+### 2026-12-14: A third pull request takes tracked files' presence from the walk
+
+The second pull request met the bar on Linux but missed it on Windows on two roots (named in the
+judged list, since private names stay out of the repository): on one, the first
+call took 1.43 times fallow's, and on the other 1.24 times (BAR-2), each after its retime. The `files`
+stage was split into its steps by a probe build: a scratch build, never committed, that prints each
+step's time. It showed the cause: the walk took 53 ms, but the check of each tracked file's presence on
+disk, one system call a file in turn, took 171 ms of the 235 ms. That is about 60 µs a file on Windows,
+against 2.5 µs on Linux, and a plain PowerShell `GetAttributes` loop over the same files costs the
+same: the cost is the system's file call on that machine, not the analyzer's code around it. The times
+and the split are in `judged-pace-pr2-windows.md` and `bricklog-miss-notes.md`, in the item's report
+folder (BAR-5). Taking that check away saves about 170 ms on the first root, whose miss is
+about 80 ms, and about 84 ms on the second, whose miss is 20 ms to 30 ms. Since the walk is not where
+the miss is, WT-3a's reserve does not apply. Running the checks in parallel was considered and
+rejected: it is still one system call a file, and what it gains depends on how the machine's endpoint
+agent (security software that inspects each file call, running on the Windows machine) copes with
+parallel calls. With the owner's decision of 2026-12-14, under BAR-3, the fix is a
+third pull request, as follows. It settles the "Left to the builder" question of how a tracked file's
+presence is checked. BAR-3's "after both pull requests" and BAR-4's "before the second pull request
+leaves draft" now count the third too, and "The two pull requests" gains PR-3.
+
+- **PRES-1** The walk that lists the root is told to report the tracked entries it finds on disk as
+  well as the untracked ones (gix's `emit_tracked`, today turned off). The walk WT-6 uses for a path
+  above the root keeps it off. A skip-worktree entry is missing whatever the walk reports, as WT-2's
+  `S` makes it; this is decided first. Any other tracked entry the walk reports is present whatever
+  kind the disk holds there, with one look (below) for each folder it was reported in, not one for
+  each entry: the walk reports only names it read from a folder's listing, but a listing needs only
+  leave to read the folder, while a look needs leave to go into it. So the first reported entry of
+  each folder is looked at; when that look succeeds, the folder can be gone into and every entry the
+  walk reported in it is present; when it fails, each of them is looked at as an entry the walk did not
+  report (session's call, from the readiness review: one look a folder keeps every answer the second
+  pull request gives, at about a fifteenth of the looks on the roots timed). The
+  reader marks every index entry up to date, so gix's walk gives the index's kind for a tracked entry
+  rather than the disk's; since no kind is compared, that does not matter (session's call, from the
+  readiness review: a kind check would always pass, and dropping it changes no answer). A reported
+  path matches an index entry only when the two are the same bytes, so letter case counts in the
+  match. A submodule entry matches the nested repository the walk reports at its path.
+  Every other tracked entry under the root is checked on disk as the second pull request checks it:
+  one look at the path itself, not following a symbolic link at its end. The entry is present when
+  the look succeeds, whatever the path holds; missing when the path or a folder on the way is not
+  there; and missing, and counted in the `paths-not-read` notice (PRES-3), for any other failure,
+  such as a folder on the way that cannot be entered (owner).
+- **PRES-2** The list, its notices and every other output are the same as the second pull request's on
+  every fixture, run both ways (SAME-1 to SAME-3). New fixtures pin, each with its answer:
+  - a tracked file inside an ignored folder: listed, present, and nothing untracked listed there
+    (WT-3). That gix's walk goes into an ignored folder holding tracked entries, as git does, is an
+    assumption from its source (gix-dir 0.33.0 classifies a tracked path before it looks at the
+    ignore rules); this fixture is what holds it;
+  - a tracked file whose path the disk holds as a folder: listed, present, as the second pull request
+    lists it, now because the walk reports the path;
+  - a skip-worktree tracked file that is still on disk: missing, as WT-2's `S` makes it, though the
+    walk reports it;
+  - on Linux and macOS, where a folder's permissions can be taken away, a tracked file in a folder
+    with none (mode `000`): missing, and the folder and the file both counted in `paths-not-read`;
+    a tracked file in a folder that can be entered but not listed (mode `311`): present, since the
+    look succeeds, with the folder counted in `paths-not-read`; and a tracked file in a folder that
+    can be listed but not entered (mode `644`): missing, and counted in `paths-not-read`, since the
+    folder's look fails;
+  - where the file system ignores letter case (Windows and macOS), a tracked file whose name on disk
+    differs from the index's only in case: the walk does not match it, the look succeeds, so it is
+    listed, present; and the disk's spelling is also listed as untracked, as in the second pull
+    request, since `core.ignorecase` is off (WT-4).
+- **PRES-3** Replaces WT-3b's "such a tracked file kept as present": a tracked file whose presence
+  cannot be checked for a reason other than its absence is listed as missing (owner, in approving the
+  second pull request's plan, which departed from WT-3b in this because git 2.56.1 was seen to list
+  such a file as deleted). The `paths-not-read` notice still names how many and the first.
+- **PRES-4** The looks of PRES-1 are counted, and the count is part of what a test expects: on a
+  checkout where every tracked file is on disk and the walk reaches it, one look for each folder that
+  holds tracked files; one more for each tracked file the walk cannot match. The fixtures of PRES-2
+  that rest on what gix's walk does (the ignored folder, the path the disk holds as a folder) expect
+  their count too. Since the output alone is the same either way, a walk that stops reporting tracked
+  entries then fails a test, not only a timing, and such a failure is a fault to fix, not a slower
+  path to accept.
+- **PRES-5** The third pull request is timed again as BAR-1 to BAR-5 say, on both machines, against
+  fallow and, for BAR-4, against the commit the first pull request is stacked on. The saving assumes
+  the walk adds no call of its own a tracked entry: gix-dir 0.33.0 takes each entry's kind from the
+  folder's listing (`walk/readdir.rs`), which on Linux and Windows costs no call of its own; this
+  timing is what checks it. BAR-3's stage timings show only the whole `files` stage, so
+  where the split within it is needed, a probe build is used again. The second pull request, kept a
+  draft since the Windows miss (session's call, as BAR-4 keeps it a draft for a slower tool), and the
+  third are marked ready for review together once the bar is met, and merge in stack order; if the bar
+  is still missed, BAR-3 applies again.
+- **PR-3** The third pull request, stacked on the second, holds PRES-1, PRES-2, PRES-4 and PRES-5.
+  PRES-3 changes no code: it brings the spec in line with what the second pull request already does. No dependency is
+  added (DEP-1).
+
+### 2026-12-14: The reader stops marking the index's entries up to date
+
+Plan 3, the plan of the third pull request (PR-3), was first tried in a prototype. There a fixture for
+PRES-2's "a tracked file whose path the disk holds as a folder" found that the second pull request lists
+that case differently from git. With a tracked `held.md` deleted and a folder `held.md/` made in its
+place holding `inner.ts`, git lists `held.md/inner.ts` as untracked, and the in-process reader leaves it
+out. That is a gap of the second pull request against WT-1, which asks for the same list as git's.
+
+The cause is a mark the reader puts on every entry of the index it reads, in memory: gix's `UPTODATE`
+flag, which says the entry's file was checked and has not changed. The second pull request set it so
+that gix's walk would take every index entry for tracked, as git does. But gix's walk also takes a
+marked entry's kind (file, folder or link) from the index rather than from the disk, so it takes
+`held.md` for a file and never goes into it. gix's walk does the same for an entry with git's
+assume-unchanged mark (`git update-index --assume-unchanged`, which gix calls `ASSUME_VALID`). An entry
+with neither mark is still taken for tracked when its kind on disk agrees with the index's in the one
+way gix compares, both a folder or both not (a submodule and a folder holding entries in conflict are
+taken for tracked either way), so dropping the marks changes only the paths where one is a folder and
+the other is not. The same walk answers WT-6's question about a path above the root, so under such a
+path that answer follows git's list too. The fixtures of PRES-8 pin those against
+git's list, and so does SAME-2's existing fixture for nested repositories, submodules and links, which
+already holds a tracked link checked out as a file and a checked-out submodule, and still passes both
+ways.
+
+In the prototype (a scratch copy, never committed, whose diff is the code plan 3 carries; its results
+are in `pace/pr3-prototype/` in the item's report folder), dropping both marks fixed the case. All the working-tree fixtures still passed, both
+ways. On the four repositories timed on Linux, which hold the six roots of the bar, the output stayed
+the same, byte for byte, and the `files` stage was still faster than the second pull request's. gix's
+walk says that without the up-to-date mark it may have to look at the disk to learn a path's kind. It
+takes the kind from the folder's listing where the file system gives it there (Linux's usual file
+systems, NTFS, APFS), and costs one look an entry where it does not, which PRES-4's count does not see.
+That timing on Linux is not proof for Windows, where the miss was, so PRES-5's timing on both machines is what checks it. With the owner's
+decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-6 to PRES-9 too.
+
+- **PRES-6** The reader marks up to date only the skip-worktree entries, and it clears the
+  assume-unchanged mark on the entries it reads, in memory only, so gix's walk takes every other path's
+  kind from the folder's listing, as git takes it. A skip-worktree entry keeps the mark because,
+  without it, gix takes a folder whose tracked files are all skip-worktree for one outside the sparse
+  checkout and leaves the folder's untracked files out, where git lists them. Marking every entry (the
+  second pull request's way) leaves PRES-7's gap, and marking none leaves this one, so the mark goes on
+  the skip-worktree entries alone (session's call, from the critic review, which found the case in the
+  prototype). A skip-worktree entry is missing whatever the disk holds (WT-2), but its kind still
+  steers the walk where the disk holds the other kind: PRES-9 names those cases as known gaps. The reader never writes the index, and none of its answers
+  reads either mark. This replaces PRES-1's sentence that begins "The reader marks every index entry up
+  to date". A tracked entry whose kind on disk differs from the index's, such as a file the disk holds
+  as a folder, is then not one the walk reports: it gets a look of its own, as PRES-1 says of an entry
+  the walk did not report, and the walk goes into the folder as git does (owner; the assume-unchanged
+  mark is the session's call, from the zoom-out review).
+- **PRES-7** This replaces PRES-2's answer for a tracked file whose path the disk holds as a folder.
+  The file is listed, present, since its own look succeeds, and the files in the folder are listed as
+  untracked, as git lists them; on this case the list differs from the second pull request's, which is
+  the gap PRES-6 fixes. What a command then does with the file is unchanged: one that reads it (a
+  script for `graph` or `complexity`, or any other file a command reads) stops, both ways, with the
+  line it gives today for a file it cannot read, such as `the file held.ts cannot be read (Is a
+  directory (os error 21)); fix it, or declare it as data if it is broken on purpose`; one that does not
+  read it, such as `entry-points`, which reads no scripts (CUT-1), goes on. The fixture uses a file no
+  command reads (`held.md`) for the list, and a script for the stop. The unit test of PRES-4 counts the
+  folder's own look. Every other fixture and output stays as PRES-2 says.
+- **PRES-8** Dropping the marks changes how gix's walk classifies other paths too, so four more
+  fixtures pin the list against git's, each run both ways, with the answers the prototype gave and git
+  gave alike:
+  - a folder whose two tracked files are both skip-worktree, and a folder whose one tracked file is,
+    each holding a new untracked file: the untracked files are listed, the skip-worktree files are not
+    (gix takes the two by different paths, so the fixture holds both; the prototype lists both as git
+    does);
+  - a folder holding a tracked file, which the disk holds as a file instead: the file on disk is listed
+    as untracked, the tracked file in the folder is missing, and no `paths-not-read` notice is given;
+  - a deleted file with the assume-unchanged mark: it is missing, as git lists it;
+  - a file with the assume-unchanged mark that the disk holds as a folder: it is listed, present, and the
+    folder's file (`kept.md/inner.ts`) is listed as untracked.
+- **PRES-9** Two cases stay known gaps, shared with the second pull request, which lists them the same
+  way, and queued as their own work item (`2026-12-14-sparse-checkout-kind-mismatch`), not fixed here
+  (owner): a skip-worktree file whose path the disk holds as a folder, whose files git lists as
+  untracked and the reader leaves out; and a folder holding a skip-worktree file whose path the disk
+  holds as a file, which git lists and the reader leaves out, with a `paths-not-read` notice git does
+  not give. No fixture pins either.
+
+### 2026-12-14: A tracked name spelt differently on disk is listed once
+
+The letter-case fixture of PRES-2 is new in the third pull request and runs only where the file system
+ignores letter case, so CI's macOS and Windows runs were the first to run it, and it failed there, both
+ways alike. The fixture commits `Name.ts` and renames it on disk to `name.ts`. PRES-2 says the disk's
+spelling is "also listed as untracked", and the fixture expected the paths of `graph`'s `files` to be
+`Name.ts`, `name.ts` and `src/main.ts`. Each reader does hand the file list both names, as PRES-2 says:
+git's `ls-files` and gix's walk both run with `core.ignorecase` off (WT-4), so neither matches `name.ts`
+to the index's `Name.ts`. But the file list then applies the reading spec's LIST-10, which was there
+before this work: an untracked path that is the same file on disk as a listed tracked file is left out,
+the tracked path stands for the file, and the run gives a `paths-differ-in-case` notice (the reading
+spec's FIX-7). So both runs printed the paths `Name.ts` and `src/main.ts` with that notice, as the
+second pull request's reader also does, since the file list is shared.
+
+- **PRES-10** Corrects PRES-2's letter-case bullet. Where the file system ignores letter case (Windows
+  and macOS), a tracked file whose name on disk differs from the index's only in case is listed,
+  present, under the index's name. The disk's spelling reaches the file list as untracked, from either
+  reader, and LIST-10 leaves it out of the list, as the same file as the tracked one, with a
+  `paths-differ-in-case` notice. The fixture, renamed from
+  `a_tracked_name_whose_letter_case_differs_on_disk_is_present_and_its_spelling_untracked` to
+  `a_tracked_name_whose_letter_case_differs_on_disk_is_listed_once_by_its_tracked_name`, expects those
+  two paths and that notice; the notice is what shows a reader handed on the disk's spelling. The
+  analyzer's source does not change, only the fixture. PR-3 holds PRES-10 (owner).
