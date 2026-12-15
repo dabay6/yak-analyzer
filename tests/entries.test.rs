@@ -1241,3 +1241,68 @@ fn the_entry_points_command_prints_graph_s_entry_points_narrowed_to_a_file_or_fo
 
     assert!(line.contains("leaves the root"), "{line}");
 }
+
+#[test]
+fn the_entry_points_command_reads_no_script_so_one_that_does_not_parse_stops_only_graph_and_audit() {
+    let project = Project::new("entries-cut");
+
+    project
+        .write("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#)
+        .write(
+            "public/admin.html",
+            r#"<script type="module" src="../src/main.ts"></script>"#,
+        )
+        .write("src/index.ts", "export const a = 1;\n")
+        .write("src/main.ts", "")
+        .write(
+            "src/Coffee.vue",
+            "<template><p /></template>\n<script lang=\"coffee\">\nimport x from './x'\n</script>\n",
+        )
+        .write(
+            "docs/intro.mdx",
+            "Some prose.\n\nimport the right tools before you start.\n",
+        )
+        .commit()
+        // An untracked script that does not parse is skipped by `graph`, with a notice.
+        .write("src/scratch.ts", "const = ;\n");
+
+    let listed = || printed(&project.start("entry-points", |_| {}));
+    let graph = project.graph();
+    let before = listed();
+
+    // The entry points `graph` finds, from a reading that parses no script (spec CUT-1, CUT-2).
+    assert_eq!(before["entries"], graph["entries"]);
+    assert_eq!(before["entryFaults"], graph["entryFaults"]);
+    assert_eq!(
+        entries(&before),
+        [
+            ("src/index.ts", vec![named("main", "package.json")]),
+            ("src/main.ts", vec![named("page", "public/admin.html")]),
+        ]
+    );
+
+    // The notices only the skipped stages give leave its output, and `graph` still gives them (spec
+    // CUT-3).
+    for kind in ["vue-block-not-read", "mdx-line-not-read", "untracked-file-skipped"] {
+        assert!(notices(&graph).contains(&kind), "{kind}");
+    }
+    assert_eq!(notices(&before), ["no-hand-off-file"]);
+
+    // Once tracked, the script that does not parse stops `graph` and `audit`, and not `entry-points`
+    // (spec CUT-3, CUT-5).
+    project.commit();
+
+    let after = listed();
+
+    assert_eq!(after["entries"], before["entries"]);
+    assert_eq!(notices(&after), ["no-hand-off-file"]);
+
+    for command in ["graph", "audit"] {
+        let line = stopped(&project.start(command, |_| {}));
+
+        assert!(
+            line.starts_with("yak-analyzer: the file src/scratch.ts does not parse"),
+            "{command}: {line}"
+        );
+    }
+}

@@ -156,9 +156,10 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
   under that folder, and with `--start-line <line>`, `--end-line <line>` or both, a copy in that file
   whose lines overlap the range. A command line it refuses exits 2. yak never runs it: it is for a
   person or an agent, and the server's `duplicates` tool answers the same document.
-- `yak-analyzer entry-points` reads the project as `audit` does and prints one JSON document: the
-  entry points, each with every source that made it one, as `graph` prints them, the packages whose
-  entry points could not all be found, and the notices. `--hand-off <file>` reads with the hand-off
+- `yak-analyzer entry-points` reads only what the entry points need, parsing no script, so a script
+  that does not parse does not stop it and gives no notice, and prints one JSON document: the entry
+  points, each with every source that made it one, as `graph` prints them, the packages whose entry
+  points could not all be found, and the notices. `--hand-off <file>` reads with the hand-off
   file's declarations, and `--path <path>` keeps the entry points in that file or under that folder. A
   command line it refuses exits 2. The server's `entry_points` tool answers the same document.
 - `yak-analyzer explain-export --path <path> --name <name>` reads the project as `audit` does and

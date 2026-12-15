@@ -38,7 +38,7 @@ test('the guide names the commands, and says how a fixture is written and run (s
     '`yak-analyzer duplication` reads the project as `audit` does',
     'each group of copies with its kind, its size, its copies',
     '`yak-analyzer duplication --hand-off <file> --all`',
-    '`yak-analyzer entry-points` reads the project as `audit` does',
+    '`yak-analyzer entry-points` reads only what the entry points need, parsing no script',
     '`yak-analyzer serve` starts an MCP server over standard input and output',
     '`--start-line <line>`, `--end-line <line>`',
     '`--rule <rule>` the findings of that rule',
