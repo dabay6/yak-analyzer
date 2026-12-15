@@ -297,10 +297,11 @@ export function untagged(pulls, isInHistory) {
  * @returns {string} The message.
  */
 export function failure(counted, result) {
+  const ended = result === 'success' ? 'passed' : `ended as ${result}`;
   const next =
     result === 'failure'
       ? "This run's release-please job failed: run it again, and it tags them as usual."
-      : `This run's release-please job ${result === 'success' ? 'passed' : `ended as ${result}`}, and left them untagged.`;
+      : `This run's release-please job ${ended}, and left them untagged.`;
 
   return [
     ...counted.map(({ mergeCommit, number, title }) => {
@@ -348,7 +349,7 @@ const FIELDS = 'number,title,mergeCommit,labels';
  * @param {readonly string[]} args - gh's arguments.
  * @returns {any} What it printed.
  */
-function gh(args) {
+const gh = (args) => {
   const ended = spawnSync('gh', args, { encoding: 'utf8' });
 
   if (ended.status !== 0) {
@@ -356,7 +357,7 @@ function gh(args) {
   }
 
   return JSON.parse(ended.stdout);
-}
+};
 
 /** The commit this run built. */
 const commit = thisCommit();
@@ -368,7 +369,7 @@ const commit = thisCommit();
  * @param {string} merged - The commit.
  * @returns {boolean} True when it is.
  */
-function isInHistory(merged) {
+const isInHistory = (merged) => {
   const ended = spawnSync('git', ['merge-base', '--is-ancestor', merged, commit], { encoding: 'utf8' });
 
   if (ended.status !== 0 && ended.status !== 1) {
@@ -376,7 +377,7 @@ function isInHistory(merged) {
   }
 
   return ended.status === 0;
-}
+};
 
 /** The merged pull requests still labeled pending, as the list has them. */
 const listed = gh(['pr', 'list', '--state', 'merged', '--label', PENDING, '--limit', '100', '--json', FIELDS]);
