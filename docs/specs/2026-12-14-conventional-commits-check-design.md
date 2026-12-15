@@ -446,9 +446,15 @@ what it commits.
 - **HOOK-5** Replaces HOOK-3's sentences on `yak.json`; the rest of HOOK-3 stands. The carry entry
   `/.husky/_/` is set with yak's own command, `project_carry-add` (`yak project carry-add` at a
   terminal), which writes it to `yak.json`. yak, not git, holds that setting on each of the owner's
-  machines (owner).
-- **TEST-4** Replaces TEST-1b's test that reads `yak.json`; the rest of TEST-1b stands. TEST-2's live
-  check, a commit refused with the `npm ci` line in a fresh worktree yak makes, is run on each of the
-  owner's machines, which proves the carry setting there (session's call).
+  machines (owner). yak copies a carried path from the clone's main checkout into each worktree it
+  makes (yakshaver's `worktree-create.ts`, `completeCarry`), so `.husky/_/` reaches a new worktree
+  only once `npm ci` has run in the main checkout. This replaces HOOK-3's "once `npm ci` has run in
+  any worktree of the clone": the main checkout is the one that must have run it.
+- **TEST-4** Replaces TEST-1b's test that reads `yak.json`; the rest of TEST-1b stands. On each of the owner's
+  machines, once `npm ci` has run in the clone's main checkout, TEST-2's live check, a commit refused
+  with the `npm ci` line in a fresh worktree yak makes, is run there, which proves the carry setting
+  on that machine (session's call).
 - **DOC-3** Adds to DOC-1: `CONTRIBUTING.md` says the carry entry is a setting of yak's, not a file
-  of the repository, set once with `yak project carry-add /.husky/_/` (session's call).
+  of the repository; that yak copies `.husky/_/` from the main checkout, so `npm ci` runs there
+  first; how to check the setting (`yak project show`); and, where the entry is missing, the command
+  that adds it, `yak project carry-add /.husky/_/` (session's call).
