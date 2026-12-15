@@ -111,6 +111,21 @@ test("release-please alone has the token that opens the release pull request, in
   assert.equal(count('environment: release'), 1);
 });
 
+test('a job turns every run on main red while a merged release pull request waits for its tag, reading and nothing more (untagged spec CATCH-1, CATCH-2, CATCH-6)', () => {
+  const untagged = job('untagged');
+
+  assert.ok(untagged.includes('name: No merged release pull request left untagged'));
+  assert.ok(untagged.includes("if: github.event_name == 'push' && !cancelled()"));
+  assert.ok(untagged.includes('needs: release-please'));
+  assert.match(untagged, /\n {4}permissions:\r?\n {6}contents: read\r?\n {6}pull-requests: read\r?\n {4}steps:/u);
+  assert.ok(untagged.includes('fetch-depth: 0'));
+  assert.ok(untagged.includes('run: node scripts/check-untagged.mjs'));
+  assert.ok(untagged.includes('GH_TOKEN: ${{ github.token }}'));
+  assert.ok(untagged.includes('RELEASE_PLEASE_RESULT: ${{ needs.release-please.result }}'));
+  assert.ok(!untagged.includes('environment:'));
+  assert.ok(!untagged.includes('RELEASE_PLEASE_TOKEN'));
+});
+
 test('only administrators can make, move or delete a release tag (spec PROT-1a)', () => {
   const tags = ruleset('release-tags.json');
 
