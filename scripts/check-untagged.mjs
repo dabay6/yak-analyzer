@@ -32,15 +32,21 @@ const commit = thisCommit();
 
 /**
  * Whether a commit is this run's commit or in its history. The checkout is full, so a commit the clone lacks was
- * merged after it and is not. Otherwise git answers 0 for yes and 1 for no; anything else stops the job rather
- * than hide a pull request.
+ * merged after it and is not. Each git command answers 0 for yes and 1 for no (cat-file: the clone has it or lacks
+ * it); anything else stops the job rather than hide a pull request.
  *
  * @param {string} merged - The commit.
  * @returns {boolean} True when it is.
  */
 const isInHistory = (merged) => {
-  if (spawnSync('git', ['cat-file', '-e', `${merged}^{commit}`]).status !== 0) {
+  const found = spawnSync('git', ['cat-file', '-e', merged], { encoding: 'utf8' });
+
+  if (found.status === 1) {
     return false;
+  }
+
+  if (found.status !== 0) {
+    fail(`git cat-file -e ${merged} failed: ${found.error?.message ?? found.stderr}`);
   }
 
   const ended = spawnSync('git', ['merge-base', '--is-ancestor', merged, commit], { encoding: 'utf8' });
