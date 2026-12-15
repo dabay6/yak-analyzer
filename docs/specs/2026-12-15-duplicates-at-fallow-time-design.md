@@ -218,8 +218,13 @@ than Linux, so whatever gap Linux shows is wider there.
   spec, non-goal "Reading the base in parallel"); only the parse runs on threads. This replaces PAR-2's
   "On the base the loop reads each file through `Tree::read` as today" (session's call: the base
   keeps its reads' order and gains the parse).
-- **THR-5** Stylesheets are parsed on threads too, by THR-1's rule, in the readings that read them
-  (session's call: the owner's "every reading" covers them, and the frontend roots hold many).
+- **THR-5** Stylesheets (`styles::read`, which reads them one after another today, outside the
+  scripts' loop) go on threads too, in the readings that read them, through THR-2's helper and in two
+  passes as the scripts do: on the working tree, their bytes are read on threads, then parsed on
+  threads; on the base, their bytes are read one at a time through its one git process in list order
+  (THR-4), then parsed on threads. Their results are taken in list order, so their notices keep their
+  order. No timing key covers them, today or after: their time stays in `other` (session's call: the
+  owner's "every reading" covers them, and the frontend roots hold many).
 - **THR-6** The timing switch keeps its keys and its line (parallel reading spec CLOCK-1; TIME-5 of
   `docs/specs/2026-11-19-cold-warm-measurements-design.md`): `scriptsRead` stays the wall-clock time of the working tree's pre-read, and each file's read
   summed on the base; `scriptsParse` becomes the wall-clock time of the parse on threads, so the keys
@@ -262,8 +267,8 @@ than Linux, so whatever gap Linux shows is wider there.
 - **MEET-2** The bar is met when, on every root and both machines, the first-call median of
   `duplicates` is at most 1.1 times fallow's (owner). Where it is within a tenth of that limit, the pair
   is timed once more and the second timing decides, as PACE-3 does. A warm median where fallow is
-  faster than `duplicates` is written in the judged list with its stage split (GRP-1's probe build, or
-  the timing switch through `graph` for the reading) and looked into; it does not miss the bar (owner).
+  faster than `duplicates` is written in the judged list with its split (a probe build of
+  `duplicates`, as GRP-1's) and looked into; it does not miss the bar (owner).
 - **MEET-3** A root that still misses the bar after both pull requests does not hold the item: the
   item merges what it gained, and the root's times and split go in the judged list and open a
   follow-up item, for a cache or more work, through `yak work open` (owner). This takes the place of
