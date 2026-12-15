@@ -161,6 +161,35 @@ test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC
   }
 });
 
+test('the guide says how commits are checked, and how a refused one is fixed (commits spec DOC-1, DOC-2)', () => {
+  for (const said of [
+    'They need no\n  package beyond Node itself.',
+    'for the commit check only',
+    'Run `npm ci` once in each checkout or',
+    'not from `.git/hooks`',
+    '`.husky/_/`',
+    '`yak project carry-add /.husky/_/`',
+    "`yak project carry-add '!/node_modules/'`",
+    'never decline',
+    'from the main checkout into each worktree',
+    '## Commits and pull requests',
+    'in the imperative',
+    '`build`, `revert`, `wip` and `deps`',
+    'from 4 to 72 characters',
+    'from 4 to 80 characters',
+    'below the scissors line',
+    'URLs, paths or commit',
+    "Dependabot's commits are not checked",
+    '`npx commitlint --from origin/main`',
+    '`git commit --amend`',
+    '`git push --force-with-lease`',
+    '`.cspell/project-words.txt`',
+    '`npm run test:commits`',
+  ]) {
+    assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
+  }
+});
+
 test("the gates it names run the scripts' tests as well as the launcher's (spec GATE-2)", () => {
   assert.ok(guide.includes('node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"'));
 });
