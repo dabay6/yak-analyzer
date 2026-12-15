@@ -3,7 +3,7 @@
 
 use std::hash::{Hash, Hasher};
 
-use super::{Digested, Text, suffixes};
+use super::{Digested, KINDS, Settings, Text, each_kind, found, suffixes};
 use crate::forms::{DIGEST, Held, Item, List, ListKind};
 
 /// The suffix array as it was made before this change: prefix doubling, each round put in order by a
@@ -133,6 +133,47 @@ fn makes_the_suffix_array_a_comparison_sort_made() {
 
     for symbols in &sequences {
         assert_eq!(suffixes(symbols), doubled(symbols), "{} symbols", symbols.len());
+    }
+}
+
+#[test]
+fn finds_each_kind_in_its_place_whatever_the_number_of_threads() {
+    let lists = |line: usize| {
+        [
+            list(
+                ListKind::Statements,
+                vec![
+                    item(digest(1, 1), true, line),
+                    item(digest(2, 2), true, line + 1),
+                    item(digest(3, 3), true, line + 2),
+                ],
+            ),
+            list(
+                ListKind::Properties,
+                vec![item(digest(4, 4), true, line + 3), item(digest(5, 5), true, line + 4)],
+            ),
+        ]
+    };
+    let (a, b) = (lists(1), lists(11));
+    let files = [("a.ts", a.as_slice()), ("b.ts", b.as_slice())];
+    let settings = Settings {
+        minimum_tokens: Some(1),
+        copies: 2,
+        ..Settings::default()
+    };
+    let one: Vec<_> = KINDS.iter().map(|&kind| found(&files, kind, &settings, 1)).collect();
+
+    assert_eq!(one[0].len(), 1, "a group of statements");
+    assert_eq!(one[0][0].kind, ListKind::Statements);
+    assert_eq!(one[1].len(), 1, "a group of properties");
+    assert_eq!(one[1][0].kind, ListKind::Properties);
+
+    for threads in [1, 2, 3, 5] {
+        assert_eq!(
+            each_kind(threads, |kind| found(&files, kind, &settings, 1)),
+            one,
+            "{threads} threads"
+        );
     }
 }
 

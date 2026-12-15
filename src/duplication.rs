@@ -19,6 +19,7 @@ mod tests;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::path::Path;
+use std::thread;
 
 use serde_json::{Map, Value, json};
 
@@ -32,6 +33,7 @@ use crate::hand_off::{HandOff, Stack};
 use crate::narrow::Narrow;
 use crate::notice::{self, Notice};
 use crate::reading::{self, Reading, Start};
+use crate::scripts;
 use crate::stop::Stop;
 use crate::tree::Tree;
 use crate::work_tree::WorkTree;
@@ -44,6 +46,16 @@ const NOT_FOUND: &str = "accepted-group-not-found";
 
 /// The fewest copies a group needs where no declaration says (spec TUNE-3).
 const COPIES: u64 = 2;
+
+/// The list kinds, in the order their groups are chosen: statements, then the four kinds of pieces
+/// (inside statements spec NEST-1).
+const KINDS: [ListKind; 5] = [
+    ListKind::Statements,
+    ListKind::Properties,
+    ListKind::Children,
+    ListKind::Rules,
+    ListKind::Markup,
+];
 
 /// What the parse needs of the declarations to read a script's statements (spec SAME-2, COPY-3).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -288,14 +300,9 @@ pub fn groups(reading: &Reading) -> Grouped {
             lists.map(|lists| (file.path.as_str(), lists.as_slice()))
         })
         .collect();
-    let found = |kind: ListKind| -> Vec<Group> {
-        let text = Text::of(&files, kind);
-
-        text.repeats()
-            .into_iter()
-            .filter_map(|(length, at)| text.group(length, at, settings, minimum))
-            .collect()
-    };
+    let count = scripts::threads(thread::available_parallelism(), KINDS.len());
+    // Statements first, as `KINDS` orders them, then the pieces.
+    let mut kinds = each_kind(count, |kind| found(&files, kind, settings, minimum)).into_iter();
     let accepted: BTreeSet<&str> = settings
         .accepted
         .iter()
@@ -311,20 +318,12 @@ pub fn groups(reading: &Reading) -> Grouped {
     // A group kept only by its copy in an unreported file can now lie inside a wider one, so the rule
     // runs again (spec SAME-4). Acceptance comes after, so an accepted group still hides the groups
     // inside it (spec QUIET-1).
-    let statements: Vec<(Group, String)> = kept(unreported.removed(widest(found(ListKind::Statements))));
+    let statements: Vec<(Group, String)> = kept(unreported.removed(widest(kinds.next().unwrap_or_default())));
     // The groups of pieces, made as large as they go and hidden behind one another (inside statements
     // spec NEST-1, step 1), lose their copies in unreported files (step 2), are hidden behind the chosen
     // groups of statements (step 3), and behind one another again (step 4).
     let pieces: Vec<(Group, String)> = unreported
-        .removed(widest(
-            [
-                found(ListKind::Properties),
-                found(ListKind::Children),
-                found(ListKind::Rules),
-                found(ListKind::Markup),
-            ]
-            .concat(),
-        ))
+        .removed(widest(kinds.flatten().collect()))
         .into_iter()
         .filter(|(group, _)| {
             !statements
@@ -377,6 +376,29 @@ pub fn groups(reading: &Reading) -> Grouped {
     groups.sort_by(|a, b| order(a).cmp(&order(b)));
 
     Grouped { groups, notices, left }
+}
+
+/// The groups each list kind's runs make, as large as they go, in `KINDS`' order, the kinds found on the
+/// number of threads given through the helper every pass on threads runs through, each taken in its
+/// turn, so a panic finding one is passed on when its turn comes (duplicates at fallow's time spec
+/// GRP-2, THR-2).
+fn each_kind(threads: usize, found: impl Fn(ListKind) -> Vec<Group> + Sync) -> Vec<Vec<Group>> {
+    scripts::ahead(&KINDS, threads, |_| true, |kind| found(*kind))
+        .into_iter()
+        .zip(KINDS)
+        .map(|(slot, kind)| scripts::taken(slot).unwrap_or_else(|| found(kind)))
+        .collect()
+}
+
+/// The groups the runs of one list kind of the files make, each as large as it goes, with enough copies
+/// and large enough (spec SAME-3, SAME-4, SIZE-2).
+fn found(files: &[(&str, &[List])], kind: ListKind, settings: &Settings, minimum: u64) -> Vec<Group> {
+    let text = Text::of(files, kind);
+
+    text.repeats()
+        .into_iter()
+        .filter_map(|(length, at)| text.group(length, at, settings, minimum))
+        .collect()
 }
 
 /// The message of a group's finding: how many copies it has, of a run of what kind and how many pieces
