@@ -13,6 +13,9 @@
 //! runs of statements only (inside statements spec EXACT-1; duplication in Vue templates and CSS spec
 //! BIG-4, TELL-6).
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
@@ -618,7 +621,9 @@ impl<'f, 'r> Text<'f, 'r> {
     }
 }
 
-/// The suffix array of a sequence: its places, sorted by what follows each, by prefix doubling.
+/// The suffix array of a sequence: its places, sorted by what follows each, by prefix doubling, each
+/// round put in order by two counting sorts, by the rank of what follows a place and then by its own
+/// (duplicates at fallow's time spec GRP-2).
 fn suffixes(symbols: &[u64]) -> Vec<usize> {
     let count = symbols.len();
     let mut order: Vec<usize> = (0..count).collect();
@@ -636,13 +641,16 @@ fn suffixes(symbols: &[u64]) -> Vec<usize> {
         .iter()
         .map(|symbol| sorted.partition_point(|other| other < symbol))
         .collect();
+    let places: Vec<usize> = (0..count).collect();
     let mut next = vec![0; count];
     let mut step = 1;
 
     loop {
-        let key = |place: usize| (rank[place], rank.get(place + step).map_or(0, |after| after + 1));
+        // What follows a place: one more than its rank, and 0 where nothing does, so below `count + 1`.
+        let after = |place: usize| rank.get(place + step).map_or(0, |after| after + 1);
+        let key = |place: usize| (rank[place], after(place));
 
-        order.sort_unstable_by_key(|place| key(*place));
+        order = counted(&counted(&places, count + 1, after), count, |place| rank[place]);
         next[order[0]] = 0;
 
         for pair in order.windows(2) {
@@ -659,6 +667,36 @@ fn suffixes(symbols: &[u64]) -> Vec<usize> {
     }
 
     order
+}
+
+/// The places given, ordered by their keys, each below `keys`, places with the same key keeping their
+/// order: a counting sort.
+fn counted(places: &[usize], keys: usize, key: impl Fn(usize) -> usize) -> Vec<usize> {
+    let mut starts = vec![0; keys];
+
+    for &place in places {
+        starts[key(place)] += 1;
+    }
+
+    let mut before = 0;
+
+    for start in &mut starts {
+        let here = *start;
+
+        *start = before;
+        before += here;
+    }
+
+    let mut sorted = vec![0; places.len()];
+
+    for &place in places {
+        let start = &mut starts[key(place)];
+
+        sorted[*start] = place;
+        *start += 1;
+    }
+
+    sorted
 }
 
 /// For each place of the suffix array, the length of the prefix it shares with the place before it; 0
