@@ -425,3 +425,21 @@ Terms:
 - The group's name in PIN-3.
 - Whether the root `package.json` is an ES module package, so long as PIN-4 holds.
 - Which three of the 28 untyped commits TEST-1a uses.
+
+## Amendments
+
+### 2026-12-15: yak's carry setting is not a file of the repository
+
+HOOK-3 says this repository's `yak.json` gains `/.husky/_/` in its `carry` list and that `yak.json`
+is committed, and TEST-1b has a test in `scripts/` read it. Planning found that `yak.json` is not
+committed: yak keeps it out of git through the clone's `.git/info/exclude`, as it does in yakshaver,
+and holds it across the owner's machines itself (owner). A test in `scripts/` that reads it would
+fail in CI, where the checkout has no `yak.json`.
+
+- **HOOK-5** Replaces HOOK-3's sentences on `yak.json`; the rest of HOOK-3 stands. The carry entry
+  `/.husky/_/` is set with yak's own command, `project_carry-add` (`yak project carry-add` at a
+  terminal), which writes it to `yak.json`. yak, not git, holds that setting on each of the owner's
+  machines (owner).
+- **TEST-4** Replaces TEST-1b's test that reads `yak.json`; the rest of TEST-1b stands. The plan's
+  live checks read the carry setting back with `project_show` or `yak.json` on each of the owner's
+  machines, and see `.husky/_/` in a worktree yak makes there (session's call).
