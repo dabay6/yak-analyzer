@@ -62,6 +62,10 @@ pub enum Mode {
     /// are read, for where their scripts lead, and no script, Vue component or MDX document is, so
     /// none stops the run (entry points at fallow's time spec CUT-1, CUT-3).
     Entries,
+    /// The lists-only reading, for `duplication` and the `duplicates` tool: only the scripts and Vue
+    /// components that are not generated are read, for their statement lists alone, and none where no
+    /// lens is given; no Vue component's text is kept (duplicates at fallow's time spec ONLY-1, ONLY-2).
+    Lists,
 }
 
 thread_local! {
@@ -127,16 +131,25 @@ pub fn read(
     stages: &mut Stages,
 ) -> Result<Scripts, Stop> {
     let mut scripts = Scripts::default();
-    // The entry points' reading reads the HTML pages alone (entry points at fallow's time spec CUT-1).
+    // The entry points' reading reads the HTML pages alone (entry points at fallow's time spec CUT-1),
+    // and the lists-only reading the scripts and Vue components it looks for copies in (duplicates at
+    // fallow's time spec ONLY-1).
     let wanted: Vec<&File> = wanted(files, data)
         .into_iter()
-        .filter(|file| mode != Mode::Entries || matches!(file.kind, Kind::Page))
+        .filter(|file| match mode {
+            Mode::Entries => matches!(file.kind, Kind::Page),
+            Mode::Lists => {
+                lens.is_some() && matches!(file.kind, Kind::Script | Kind::Vue) && !generated.contains(&file.path)
+            }
+            Mode::Checkout | Mode::Store => true,
+        })
         .collect();
     let count = threads(thread::available_parallelism(), wanted.len());
     let read = stages.time("scriptsRead", || bytes(tree, &wanted, count));
 
     for (file, bytes) in wanted.iter().zip(&read) {
-        if lens.is_some()
+        if mode != Mode::Lists
+            && lens.is_some()
             && !generated.contains(&file.path)
             && matches!(file.kind, Kind::Vue)
             && let Ok(bytes) = bytes
@@ -148,7 +161,12 @@ pub fn read(
     }
 
     let read: Vec<(&File, io::Result<Vec<u8>>)> = wanted.into_iter().zip(read).collect();
-    let parse = |(file, bytes): &(&File, io::Result<Vec<u8>>)| one(file, bytes, lens, mode == Mode::Store);
+    let depth = match mode {
+        Mode::Store => Depth::Facts,
+        Mode::Lists => Depth::Lists,
+        Mode::Checkout | Mode::Entries => Depth::Whole,
+    };
+    let parse = |(file, bytes): &(&File, io::Result<Vec<u8>>)| one(file, bytes, lens, depth);
     let parsed = stages.time("scriptsParse", || ahead(&read, count, |_| true, parse));
 
     for (pair, slot) in read.iter().zip(parsed) {
@@ -368,14 +386,14 @@ fn passed_over(path: &str, skipped: Skipped) -> Notice {
 }
 
 /// Finds the imports of one file from what reading it from its tree gave, with what its reader passed
-/// over. A script's and a Vue component's statement lists are read through the lens, and no other
-/// file's (duplication spec COPY-4); with `facts`, the places its code names things and the strings it
-/// uses (yak-graph spec FACT-1).
+/// over, as deep as the depth given says. A script's and a Vue component's statement lists are read
+/// through the lens, and no other file's (duplication spec COPY-4); at `Depth::Facts`, the places its
+/// code names things and the strings it uses (yak-graph spec FACT-1).
 fn one(
     file: &File,
     bytes: &io::Result<Vec<u8>>,
     lens: Option<&Lens>,
-    facts: bool,
+    depth: Depth,
 ) -> Result<(Read, Vec<Skipped>), Unread> {
     let path = file.path.as_str();
     let bytes = match bytes {
@@ -393,8 +411,6 @@ fn one(
             None => format!("does not parse ({message})"),
         })
     };
-
-    let depth = if facts { Depth::Facts } else { Depth::Whole };
 
     // An MDX document and an HTML page hold nothing that fails to parse (spec PARSE-2).
     match file.kind {

@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use super::{ahead, bytes, kept, one, taken, threads, wanted};
 use crate::duplication::Lens;
 use crate::files::{File, Kind};
+use crate::imports::Depth;
 use crate::tree::Tree;
 use crate::work_tree::WorkTree;
 
@@ -206,7 +207,8 @@ fn parses_to_the_same_results_in_the_same_places_whatever_the_number_of_threads(
     let read = bytes(&tree, &wanted, 1);
     let pairs: Vec<(&File, io::Result<Vec<u8>>)> = wanted.iter().copied().zip(read).collect();
     let lens = Lens::default();
-    let parse = |(file, bytes): &(&File, io::Result<Vec<u8>>)| format!("{:?}", one(file, bytes, Some(&lens), false));
+    let parse =
+        |(file, bytes): &(&File, io::Result<Vec<u8>>)| format!("{:?}", one(file, bytes, Some(&lens), Depth::Whole));
     // Parsing each file one after another, as the loop did before the parse on threads.
     let expected: Vec<String> = pairs.iter().map(parse).collect();
 
