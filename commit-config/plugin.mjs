@@ -19,6 +19,17 @@ const writtenLines = (raw) => {
 };
 
 /**
+ * Whether a written line is not empty and has fewer or more characters than the rule allows.
+ *
+ * @param {string} text - The line.
+ * @param {[number, number]} value - The least and the most characters.
+ * @returns {boolean} Whether the line breaks the rule.
+ */
+const outOfRange = (text, [least, most]) => {
+  return text.length > 0 && (text.length < least || text.length > most);
+};
+
+/**
  * Every line after the header is empty, or from the least to the most characters long.
  *
  * @param {{ raw?: string }} parsed - The parsed message.
@@ -28,23 +39,18 @@ const writtenLines = (raw) => {
  */
 const bodyLineLength = (parsed, when = 'always', value = [4, 80]) => {
   const [least, most] = value;
-  const wrong = writtenLines(parsed.raw ?? '').find(
-    ({ text }) => text.length > 0 && (text.length < least || text.length > most),
-  );
-  const valid = when === 'never' ? wrong !== undefined : wrong === undefined;
+  const wrong = writtenLines(parsed.raw ?? '').find(({ text }) => outOfRange(text, value));
 
-  if (valid) {
-    return [true];
+  if (when === 'never') {
+    return wrong === undefined ? [false, `a body line must be under ${least} or over ${most} characters`] : [true];
   }
 
-  if (wrong === undefined) {
-    return [false, `a body line must be under ${least} or over ${most} characters`];
-  }
-
-  return [
-    false,
-    `body line ${wrong.number} must be from ${least} to ${most} characters, current length is ${wrong.text.length}`,
-  ];
+  return wrong === undefined
+    ? [true]
+    : [
+        false,
+        `body line ${wrong.number} must be from ${least} to ${most} characters, current length is ${wrong.text.length}`,
+      ];
 };
 
 /** The commit config's own rules, as a commitlint plugin. */
