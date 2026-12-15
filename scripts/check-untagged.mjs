@@ -31,13 +31,18 @@ const gh = (args) => {
 const commit = thisCommit();
 
 /**
- * Whether a commit is this run's commit or in its history. git answers 0 for yes and 1 for no; anything else,
- * such as a commit a shallow checkout lacks, stops the job rather than hide a pull request.
+ * Whether a commit is this run's commit or in its history. The checkout is full, so a commit the clone lacks was
+ * merged after it and is not. Otherwise git answers 0 for yes and 1 for no; anything else stops the job rather
+ * than hide a pull request.
  *
  * @param {string} merged - The commit.
  * @returns {boolean} True when it is.
  */
 const isInHistory = (merged) => {
+  if (spawnSync('git', ['cat-file', '-e', `${merged}^{commit}`]).status !== 0) {
+    return false;
+  }
+
   const ended = spawnSync('git', ['merge-base', '--is-ancestor', merged, commit], { encoding: 'utf8' });
 
   if (ended.status !== 0 && ended.status !== 1) {
