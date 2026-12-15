@@ -433,11 +433,13 @@ Terms:
 HOOK-3 says this repository's `yak.json` gains `/.husky/_/` in its `carry` list and that `yak.json`
 is committed, and TEST-1b has a test in `scripts/` read it. Planning found that `yak.json` is not
 committed: yak keeps it out of git through the clone's `.git/info/exclude`, as it does in yakshaver.
-A test in `scripts/` that reads it would fail in CI, where the checkout has no `yak.json`. The owner
-said yak holds `yak.json` across machines; yak's code reads the carry list only from the local main
-checkout's `yak.json` (yakshaver's `packages/core/src/work/carry/carry-into-worktree.ts`,
-`mainCarryList`, on yakshaver's `main` on 2026-12-15), so this amendment does not rely on it: the
-entry is added on each machine, and adding it where it is already there changes nothing.
+A test in `scripts/` that reads it would fail in CI, where the checkout has no `yak.json`. Nor does
+anything carry `yak.json` from one of the owner's machines to another today; whether something
+should is a decision for yakshaver, outside this item (owner). yak's code reads the carry list only
+from the local main checkout's `yak.json` (yakshaver's
+`packages/core/src/work/carry/carry-into-worktree.ts`, `mainCarryList`, on yakshaver's `main` on
+2026-12-15), so: the entry is added on each machine, and adding it where it is already there changes
+nothing.
 
 The hook's reach still rests on a setting outside git, as the Intent's cause did; CI stays the
 backstop wherever the setting is missing. The Risks entry on "a worktree yak did not make, or made
