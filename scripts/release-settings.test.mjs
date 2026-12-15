@@ -34,6 +34,10 @@ test("it bumps the main package's optional dependencies too, and nothing else by
   );
 });
 
+test('release-please opens a release pull request of its own for each package, so each is read back by its component (untagged spec SPLIT-1)', () => {
+  assert.equal(JSON.parse(read('release-please-config.json'))['separate-pull-requests'], true);
+});
+
 test('the tag of a release is `v` and the version, with no name before it (spec PUB-2a)', () => {
   assert.equal(settings['include-component-in-tag'], false);
   assert.equal(settings['include-v-in-tag'], true);
