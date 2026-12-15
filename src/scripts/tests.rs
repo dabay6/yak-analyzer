@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use super::{ahead, threads, wanted};
 use crate::files::{File, Kind};
 use crate::tree::Tree;
+use crate::work_tree::WorkTree;
 
 /// What reading one file gave, in a form two readings can be compared by: its bytes, or its error's
 /// kind, since `io::Error` can't be compared.
@@ -128,7 +129,7 @@ fn gives_the_same_results_in_the_same_places_whatever_the_number_of_threads() {
     let files = project(&folder);
     let data = data();
     let wanted = wanted(&files, &data);
-    let tree = Tree::working(folder.0.clone());
+    let tree = Tree::working(WorkTree::open(folder.0.clone(), &mut Vec::new()));
     let expected = one_by_one(&tree, &wanted);
     let place = |path: &str| {
         wanted
@@ -158,7 +159,7 @@ fn reads_every_file_when_threads_cannot_start() {
     let files = project(&folder);
     let data = data();
     let wanted = wanted(&files, &data);
-    let tree = Tree::working(folder.0.clone());
+    let tree = Tree::working(WorkTree::open(folder.0.clone(), &mut Vec::new()));
     let expected = one_by_one(&tree, &wanted);
     let refusals: [Refusal; 2] = [("every thread", |_| false), ("the second thread", |number| number != 2)];
 

@@ -8,6 +8,7 @@ use std::path::Path;
 use crate::git;
 use crate::notice::Notice;
 use crate::stop::Stop;
+use crate::work_tree::WorkTree;
 
 /// The command that lists everything in one start of git: tracked files with their modes, untracked
 /// files that nothing ignores, and tracked files missing from the working tree, each name ended by a
@@ -164,12 +165,7 @@ fn root_spelling(root: &Path) -> Result<(), Stop> {
 
     for spelling in spellings {
         if one_folder(root, &Path::new(top).join(&spelling)) {
-            return Err(Stop::new(format!(
-                "the root {} is spelt `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
-                 folder on disk to git's spelling, or record the disk's with `git mv`, and run again",
-                root.display(),
-                prefix.trim_end_matches('/')
-            )));
+            return Err(misspelt(root, prefix, &spelling));
         }
     }
 
@@ -177,7 +173,7 @@ fn root_spelling(root: &Path) -> Result<(), Stop> {
 }
 
 /// Whether two paths are one folder on disk, by their identities (spec LIST-11).
-fn one_folder(first: &Path, second: &Path) -> bool {
+pub fn one_folder(first: &Path, second: &Path) -> bool {
     let folder = |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_dir());
 
     folder(first) && folder(second) && same_file::is_same_file(first, second).unwrap_or(false)
@@ -185,7 +181,7 @@ fn one_folder(first: &Path, second: &Path) -> bool {
 
 /// A path with each character put in lower case by itself, so that no letter's mapping depends on its
 /// neighbours (spec LIST-10).
-fn lowered(path: &str) -> String {
+pub fn lowered(path: &str) -> String {
     path.chars().flat_map(char::to_lowercase).collect()
 }
 
@@ -200,7 +196,7 @@ fn one_file(first: &Path, second: &Path) -> bool {
 
 /// What git records a tracked path as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Entry {
+pub enum Entry {
     /// A file, which is read.
     File,
     /// A symbolic link, which is never followed or read, but is on disk.
@@ -221,14 +217,56 @@ pub struct Listing {
     pub links: BTreeSet<String>,
 }
 
-/// Asks git for the file list of the root. What was left out on the way is added to the notices.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one pass over git's list, each step of spec LIST-1 to LIST-10 in order; split, the steps would lose the state they share"
-)]
-pub fn list(root: &Path, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
-    root_spelling(root)?;
+/// One record of the working tree's list, as git's index and the walk give it, or `git ls-files` (spec
+/// LIST-2, LIST-3; entry points at fallow's time spec WT-1).
+pub enum Record {
+    /// A path the index holds, with what it records it as, and whether it is missing from the working tree:
+    /// deleted, or left out by a sparse checkout.
+    Tracked {
+        /// Its path from the root.
+        name: String,
+        /// What the index records it as.
+        entry: Entry,
+        /// Whether it is missing from the working tree.
+        missing: bool,
+    },
+    /// An untracked file that git does not ignore, by its path from the root.
+    Untracked(String),
+    /// The folder of an untracked nested repository, which is never entered (spec LIST-3).
+    Nested(String),
+    /// A path whose name is not valid UTF-8.
+    Unreadable,
+}
 
+/// The file list of the working tree: read in-process, or through git where the working tree is (entry points
+/// at fallow's time spec WT-1, WT-8). What was left out on the way is added to the notices.
+pub fn list(work: &WorkTree, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
+    let records = if let Some(reader) = work.reader() {
+        if let Some(spelling) = reader.spelling(work.root()) {
+            return Err(misspelt(work.root(), reader.prefix(), &spelling));
+        }
+
+        reader.records(work.root(), notices)?
+    } else {
+        root_spelling(work.root())?;
+        listed(work.root(), notices)?
+    };
+
+    Ok(folded(work.root(), records, notices))
+}
+
+/// The stop for a root spelt on disk otherwise than git holds the files under it (spec LIST-11).
+fn misspelt(root: &Path, prefix: &str, spelling: &str) -> Stop {
+    Stop::new(format!(
+        "the root {} is spelt `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
+         folder on disk to git's spelling, or record the disk's with `git mv`, and run again",
+        root.display(),
+        prefix.trim_end_matches('/')
+    ))
+}
+
+/// Asks git for the records of the working tree's list. A warning git gave is added to the notices.
+fn listed(root: &Path, notices: &mut Vec<Notice>) -> Result<Vec<Record>, Stop> {
     let answer = git::read(root, &LIST)?;
 
     if let Some(warning) = answer.warning {
@@ -239,14 +277,7 @@ pub fn list(root: &Path, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
         ));
     }
 
-    // The tracked names with what each is, the untracked names, and the tracked names that are missing
-    // from the working tree.
-    let mut tracked: BTreeMap<String, Entry> = BTreeMap::new();
-    let mut untracked: BTreeSet<String> = BTreeSet::new();
-    let mut missing: BTreeSet<String> = BTreeSet::new();
-    let mut elsewhere: BTreeSet<String> = BTreeSet::new();
-    let mut link_paths: BTreeSet<String> = BTreeSet::new();
-    let mut unreadable_names = 0_usize;
+    let mut records = Vec::new();
 
     for record in answer
         .output
@@ -254,21 +285,17 @@ pub fn list(root: &Path, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
         .filter(|record| !record.is_empty())
     {
         let Ok(record) = std::str::from_utf8(record) else {
-            unreadable_names += 1;
+            records.push(Record::Unreadable);
 
             continue;
         };
 
         if let Some(name) = record.strip_prefix("? ") {
             // A name that ends in a slash is a nested repository, which is never entered (spec LIST-3).
-            match name.strip_suffix('/') {
-                Some(folder) => {
-                    elsewhere.insert(folder.to_owned());
-                }
-                None => {
-                    untracked.insert(name.to_owned());
-                }
-            }
+            records.push(match name.strip_suffix('/') {
+                Some(folder) => Record::Nested(folder.to_owned()),
+                None => Record::Untracked(name.to_owned()),
+            });
 
             continue;
         }
@@ -285,24 +312,65 @@ pub fn list(root: &Path, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
             )));
         };
 
-        // `R` marks a tracked file missing from the working tree, and `S` one a sparse checkout left out.
-        if matches!(letter, "R" | "S") {
-            missing.insert(name.to_owned());
-        }
+        records.push(Record::Tracked {
+            name: name.to_owned(),
+            entry: match mode {
+                LINK_MODE => Entry::Link,
+                SUBMODULE_MODE => Entry::Submodule,
+                _ => Entry::File,
+            },
+            // `R` marks a tracked file missing from the working tree, and `S` one a sparse checkout left out.
+            missing: matches!(letter, "R" | "S"),
+        });
+    }
 
-        if mode == LINK_MODE {
-            link_paths.insert(name.to_owned());
-            tracked.insert(name.to_owned(), Entry::Link);
-        } else {
-            if mode == SUBMODULE_MODE {
-                elsewhere.insert(name.to_owned());
+    Ok(records)
+}
+
+/// The file list from the working tree's records (spec LIST-1 to LIST-10).
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over the records, each step of spec LIST-1 to LIST-10 in order; split, the steps would lose the state they share"
+)]
+fn folded(root: &Path, records: Vec<Record>, notices: &mut Vec<Notice>) -> Listing {
+    // The tracked names with what each is, the untracked names, and the tracked names that are missing
+    // from the working tree.
+    let mut tracked: BTreeMap<String, Entry> = BTreeMap::new();
+    let mut untracked: BTreeSet<String> = BTreeSet::new();
+    let mut missing: BTreeSet<String> = BTreeSet::new();
+    let mut elsewhere: BTreeSet<String> = BTreeSet::new();
+    let mut link_paths: BTreeSet<String> = BTreeSet::new();
+    let mut unreadable_names = 0_usize;
+
+    for record in records {
+        match record {
+            Record::Unreadable => unreadable_names += 1,
+            Record::Nested(folder) => {
+                elsewhere.insert(folder);
             }
+            Record::Untracked(name) => {
+                untracked.insert(name);
+            }
+            Record::Tracked {
+                name,
+                entry,
+                missing: gone,
+            } => {
+                if gone {
+                    missing.insert(name.clone());
+                }
 
-            tracked.entry(name.to_owned()).or_insert(if mode == SUBMODULE_MODE {
-                Entry::Submodule
-            } else {
-                Entry::File
-            });
+                if entry == Entry::Link {
+                    link_paths.insert(name.clone());
+                    tracked.insert(name, Entry::Link);
+                } else {
+                    if entry == Entry::Submodule {
+                        elsewhere.insert(name.clone());
+                    }
+
+                    tracked.entry(name).or_insert(entry);
+                }
+            }
         }
     }
 
@@ -392,11 +460,11 @@ pub fn list(root: &Path, notices: &mut Vec<Notice>) -> Result<Listing, Stop> {
 
     files.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
 
-    Ok(Listing {
+    Listing {
         files,
         elsewhere,
         links: link_paths,
-    })
+    }
 }
 
 /// The file list of a commit: every file git stores at it under the root, each tracked, with the object

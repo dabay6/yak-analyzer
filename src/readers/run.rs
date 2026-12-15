@@ -27,6 +27,7 @@ use crate::hand_off::store::{self, Project, Store, Supply};
 use crate::marks;
 use crate::packages::PNPM_LIST;
 use crate::stop::Stop;
+use crate::work_tree::WorkTree;
 
 /// The language a skip of the built-in reader's files names (yak-graph spec SKIP-1).
 pub const BUILT_IN: &str = "TypeScript and JavaScript";
@@ -119,6 +120,8 @@ pub enum Skip {
 struct Listed {
     /// The whole list, from which the built-in reader takes what it reads.
     all: Listing,
+    /// The working tree the list was read from.
+    work: WorkTree,
     /// For each reader entry, in the hand-off file's order, the files whose extensions it takes.
     taken: Vec<Listing>,
 }
@@ -194,11 +197,13 @@ fn read_with(store: &Store, built_in: &mut dyn Reader, readers: &mut [&mut dyn R
     reads
 }
 
-/// A project's files through git, the whole list and each reader entry's, or the line it is skipped with
-/// when git cannot list them (yak-graph spec READ-4, FACT-5).
+/// A project's files as git lists them, read in-process or through git, the whole list and each reader
+/// entry's, or the line it is skipped with when they cannot be listed (yak-graph spec READ-4, FACT-5;
+/// entry points at fallow's time spec WT-8).
 fn listed(project: &Project, store: &Store) -> Result<Listed, String> {
     let mut notices = Vec::new();
-    let all = files::list(&project.root, &mut notices).map_err(|stop| stop.text().to_owned())?;
+    let work = WorkTree::open(project.root.clone(), &mut notices);
+    let all = files::list(&work, &mut notices).map_err(|stop| stop.text().to_owned())?;
     let handed = HandOff {
         root: project.root.clone(),
         folders: project.folders.clone(),
@@ -222,7 +227,7 @@ fn listed(project: &Project, store: &Store) -> Result<Listed, String> {
         }
     }
 
-    Ok(Listed { all, taken })
+    Ok(Listed { all, work, taken })
 }
 
 /// The reader entry that takes a file: the one one of whose file names names it, else the one with the
@@ -264,6 +269,7 @@ fn read_project(
     let outcome = built_in.read(&Request {
         project,
         listing: &listed.all,
+        work: &listed.work,
     });
 
     read.take(outcome, BUILT_IN, &BUILT_IN_SUPPLIES);
@@ -276,6 +282,7 @@ fn read_project(
         let outcome = reader.read(&Request {
             project,
             listing: taken,
+            work: &listed.work,
         });
 
         read.take(outcome, &entry.name, &entry.supplies);

@@ -13,6 +13,7 @@ use crate::files::{File, Kind, Listing};
 use crate::hand_off::rules::Position;
 use crate::hand_off::store::Project;
 use crate::readers::{Outcome, Reader, Request};
+use crate::work_tree::WorkTree;
 
 /// A folder of the test's own under the system's temporary folder, removed when the test ends.
 struct Folder(PathBuf);
@@ -72,6 +73,7 @@ fn read(name: &str, files: &[(&str, Kind, &str)]) -> Outcome {
     BuiltIn.read(&Request {
         project: &project,
         listing: &listing,
+        work: &WorkTree::open(folder.0.clone(), &mut Vec::new()),
     })
 }
 

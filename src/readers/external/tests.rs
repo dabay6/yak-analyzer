@@ -15,6 +15,7 @@ use crate::files::{File as Listed, Kind, Listing};
 use crate::hand_off::store::{self, Project, Start, Supply};
 use crate::readers::protocol::{hello, read, shutdown};
 use crate::readers::{Outcome, Reader, Request};
+use crate::work_tree::WorkTree;
 
 /// The `hello` of the reader the tests' entry names, its extension written in upper case.
 const HELLO: &str = r#"{"type":"hello","protocols":[1],"name":"csharp","version":"1.0.0","extensions":[".CS"]}"#;
@@ -150,6 +151,7 @@ fn ask(reader: &mut dyn Reader, paths: &[&str]) -> Outcome {
     reader.read(&Request {
         project: &project("acme/api", "/work/api"),
         listing: &listing(paths),
+        work: &WorkTree::open("/work/api".into(), &mut Vec::new()),
     })
 }
 
@@ -176,6 +178,7 @@ fn reads_each_project_in_one_session_and_shuts_it_down_after_the_last() {
     let second = reader.read(&Request {
         project: &project("acme/jobs", "/work/jobs"),
         listing: &listing(&["src/Run.cs"]),
+        work: &WorkTree::open("/work/jobs".into(), &mut Vec::new()),
     });
 
     reader.finish();

@@ -22,6 +22,7 @@ use crate::stop::Stop;
 use crate::timings::Stages;
 use crate::tree::Tree;
 use crate::uses::{Reach, Use};
+use crate::work_tree::WorkTree;
 
 /// A question an explain command or tool answers, its paths from the root.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,10 +51,11 @@ pub fn document(start: Start, question: &Question) -> Result<Value, Stop> {
         root,
         mut notices,
     } = start;
-    let listing = files::list(&root, &mut notices)?;
+    let work = WorkTree::open(root, &mut notices);
+    let listing = files::list(&work, &mut notices)?;
     let reading = reading::read(
         handed.as_ref(),
-        &Tree::working(root),
+        &Tree::working(work),
         listing,
         notices,
         &mut Stages::new(false),

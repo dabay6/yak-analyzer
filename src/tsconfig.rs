@@ -20,7 +20,7 @@ use oxc_resolver::{
 use serde_json::{Map, Value, json};
 
 use crate::files::{File, Kind};
-use crate::git::{self, Above};
+use crate::git::Above;
 use crate::notice::Notice;
 use crate::packages::{Packages, misshapen};
 use crate::resolve;
@@ -672,7 +672,7 @@ impl Finder<'_> {
 
         let asked: Vec<&str> = tried.iter().map(String::as_str).collect();
 
-        Ok(if git::ignored(self.tree.root(), &asked)?.is_empty() {
+        Ok(if self.tree.ignored(&asked)?.is_empty() {
             Target::Missing(tried[0].clone())
         } else {
             Target::Without("a file git ignores")
