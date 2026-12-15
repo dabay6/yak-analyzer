@@ -360,8 +360,12 @@ const bodyLineLength = (parsed, when = 'always', value = [4, 80]) => {
   );
   const valid = when === 'never' ? wrong !== undefined : wrong === undefined;
 
-  if (valid || wrong === undefined) {
-    return [valid];
+  if (valid) {
+    return [true];
+  }
+
+  if (wrong === undefined) {
+    return [false, `a body line must be under ${least} or over ${most} characters`];
   }
 
   return [
