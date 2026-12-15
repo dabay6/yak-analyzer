@@ -436,10 +436,19 @@ committed: yak keeps it out of git through the clone's `.git/info/exclude`, as i
 and holds it across the owner's machines itself (owner). A test in `scripts/` that reads it would
 fail in CI, where the checkout has no `yak.json`.
 
+The hook's reach still rests on a setting outside git, as the Intent's cause did; the difference is
+that yak holds this one across the owner's machines (owner), and CI stays the backstop wherever it
+is missing. The Risks entry on "a worktree yak did not make, or made before the carry entry is on its
+branch" now reads: a worktree yak did not make, or made on a machine whose yak carry setting for this
+project lacks `/.husky/_/`, has no `.husky/_/` and runs no hook until `npm ci` runs in it; CI catches
+what it commits.
+
 - **HOOK-5** Replaces HOOK-3's sentences on `yak.json`; the rest of HOOK-3 stands. The carry entry
   `/.husky/_/` is set with yak's own command, `project_carry-add` (`yak project carry-add` at a
   terminal), which writes it to `yak.json`. yak, not git, holds that setting on each of the owner's
   machines (owner).
-- **TEST-4** Replaces TEST-1b's test that reads `yak.json`; the rest of TEST-1b stands. The plan's
-  live checks read the carry setting back with `project_show` or `yak.json` on each of the owner's
-  machines, and see `.husky/_/` in a worktree yak makes there (session's call).
+- **TEST-4** Replaces TEST-1b's test that reads `yak.json`; the rest of TEST-1b stands. TEST-2's live
+  check, a commit refused with the `npm ci` line in a fresh worktree yak makes, is run on each of the
+  owner's machines, which proves the carry setting there (session's call).
+- **DOC-3** Adds to DOC-1: `CONTRIBUTING.md` says the carry entry is a setting of yak's, not a file
+  of the repository, set once with `yak project carry-add /.husky/_/` (session's call).
