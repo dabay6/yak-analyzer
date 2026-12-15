@@ -368,8 +368,8 @@ than Linux, so whatever gap Linux shows is wider there.
   (`ulimit -v`), or that turns overcommit off, may refuse a thread; THR-2 leaves its files to the others, so the run is slower, not
   wrong. Each thread also holds one parse's tree at a time, freed before the next file. The base's file
   bytes are now all held at once before its parse (THR-4, THR-5), as the working tree's already are
-  after the pre-read, so `audit --base` holds both sides' bytes at once: on the six roots, a few
-  tens of megabytes.
+  after the pre-read, so `audit --base` holds both sides' bytes at once: the size of the files it
+  parses, twice. Accepted: the working tree's pre-read already holds one side's.
 - **A broken file now costs every file's parse before the stop**, where today the loop stops as soon
   as it reaches it. Accepted: it costs at most one threaded parse, and the stop and its line are
   unchanged.
