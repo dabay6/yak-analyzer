@@ -480,11 +480,12 @@ main checkout.
   made by yak after `npm ci` ran in the main checkout. TEST-4 and TEST-5 run after this item's pull
   request has merged, in this order on each machine: the main checkout takes `main` in (`git pull`),
   so it holds this item's `package.json`; `npm ci` runs there; then yak makes the worktree. Until
-  the merge, the hook is tried only in this item's own worktree, and that, with TEST-3 on the pull
-  request, is what the owner validates before review and merge. TEST-4 and TEST-5 are checks after
-  the merge that the record does not gate, as CHECK-5's live ruleset is: they change no file, only
-  each machine's carry setting, so where one fails on a machine, the entries are added there and it
-  is run again, with no new pull request (session's call).
+  the merge, the hook is tried only in this item's own worktree, and the `Commit messages` job runs
+  on this item's own pull request; that is what the owner validates before review and merge. TEST-4
+  and TEST-5 are checks after the merge that the record does not gate, as CHECK-5's live ruleset and
+  TEST-3, which needs it, are: they change no file, only each machine's carry setting, so where one
+  fails on a machine, the entries are added there and it is run again, with no new pull request
+  (session's call).
 - **DOC-3** Adds to DOC-1: `CONTRIBUTING.md` says the carry entries are a setting of yak's, in the
   main checkout's `yak.json`, not a file of the repository; that yak copies `.husky/_/` from the
   main checkout, so `npm ci` runs there first; that each machine adds the entries once, with `yak
