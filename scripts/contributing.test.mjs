@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { ROOT } from './lib/run.mjs';
+import { ENTRY } from './lib/untagged.mjs';
 
 /** The contributing guide's text. */
 const guide = readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf8');
@@ -97,6 +98,36 @@ test('the guide says what the MCP server and its explain tools add to interface 
   }
 
   assert.ok(!text.includes("draft until the analyzer's stage 5"));
+});
+
+test('the guide says each package has a release pull request of its own, released and approved on its own (untagged spec DOCS-1)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+
+  for (const said of [
+    'one release pull request open for each package',
+    'each release waits for its own approval',
+    'its own notes, its own release pull request, and its own tag',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
+test('the guide says how to fix a merged release pull request left untagged, under the title the check names (untagged spec DOCS-2, CATCH-7)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+  const entry = text.indexOf(`- **${ENTRY}.**`);
+
+  assert.ok(entry > text.indexOf('### When a release fails'));
+
+  for (const said of [
+    '"No merged release pull request left untagged"',
+    'run it again',
+    'gh release create <tag> --target <merge commit> --title <title> --notes-file <file>',
+    '`yak-reader-csharp: v0.2.0`',
+    'gh pr edit <number> --remove-label "autorelease: pending" --add-label "autorelease: tagged"',
+    "Run every job of the merge commit's CI run again",
+  ]) {
+    assert.ok(text.slice(entry).includes(said), said);
+  }
 });
 
 test("the guide says how a reader is released on its own, and how its first release is made (yak-graph spec VERS-2)", () => {
