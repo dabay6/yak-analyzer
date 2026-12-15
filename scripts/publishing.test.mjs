@@ -4,7 +4,8 @@ import { readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
-import { MAIN_DIR, PACKAGE_DIRS, PUBLISHER, REGISTRY, ROOT, TARGETS } from './lib/run.mjs';
+import { READERS } from './lib/readers.mjs';
+import { MAIN_DIR, manifest, npm, PACKAGE_DIRS, PUBLISHER, REGISTRY, releaseLines, RELEASES, ROOT, TARGETS } from './lib/run.mjs';
 
 /** The script that publishes, and tries the publishing. */
 const SCRIPT = join(ROOT, 'scripts', 'dry-run-publish.mjs');
@@ -45,6 +46,51 @@ test('the packages are published platform packages first and the main package la
   assert.equal(PACKAGE_DIRS.length, 6);
   assert.equal(PACKAGE_DIRS.at(-1), MAIN_DIR);
   assert.deepEqual(PACKAGE_DIRS.slice(0, 5).map((dir) => basename(dir)), TARGETS);
+});
+
+test("the analyzer's release is published first, then each reader's on its own, each tagged with its name and version (yak-graph spec VERS-2)", () => {
+  assert.deepEqual(
+    RELEASES.map(({ dirs, tag }) => ({ dirs, tag })),
+    [
+      { dirs: PACKAGE_DIRS, tag: `v${manifest(MAIN_DIR).version}` },
+      ...READERS.map(({ component, dir }) => ({ dirs: [dir], tag: `${component}-v${manifest(dir).version}` })),
+    ]
+  );
+});
+
+test("each release's line names only the packages of that release the run published (spec PUB-13)", () => {
+  const published = new Map([
+    ['v1.2.0', ['@dabay6/yak-analyzer-linux-x64', '@dabay6/yak-analyzer']],
+    ['yak-reader-csharp-v0.3.0', ['@dabay6/yak-reader-csharp']],
+  ]);
+
+  assert.deepEqual(releaseLines(published, false), {
+    'v1.2.0':
+      'Published to npm by one run of the job: @dabay6/yak-analyzer-linux-x64, @dabay6/yak-analyzer. No token was stored for this run, so they were published by trusted publishing.',
+    'yak-reader-csharp-v0.3.0':
+      'Published to npm by one run of the job: @dabay6/yak-reader-csharp. No token was stored for this run, so they were published by trusted publishing.',
+  });
+  assert.equal(
+    releaseLines(published, true)['yak-reader-csharp-v0.3.0'],
+    'Published to npm by one run of the job: @dabay6/yak-reader-csharp. A token was stored for this run, so it does not show which way npm took.'
+  );
+  assert.deepEqual(releaseLines(new Map(), false), {});
+});
+
+test('no package ships a brand file: no image, nothing from docs/brand and no brand notice (yak-brand LIC-3)', () => {
+  for (const dir of PACKAGE_DIRS) {
+    const packed = npm('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: dir });
+
+    assert.equal(packed.status, 0, `${basename(dir)}: ${packed.stderr}`);
+
+    const paths = JSON.parse(packed.stdout)[0].files.map(({ path }) => path);
+
+    assert.ok(paths.includes('package.json'), basename(dir));
+
+    for (const path of paths) {
+      assert.doesNotMatch(path, /(?:^|\/)(?:docs|brand)\/|\.(?:svg|png|ico)$|NOTICE/iu, `${basename(dir)} ships ${path}`);
+    }
+  }
 });
 
 test('the targets are the folders under npm/platforms', () => {

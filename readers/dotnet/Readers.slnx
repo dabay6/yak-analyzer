@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="CSharp/CSharp.csproj" />
+  <Project Path="Protocol/Protocol.csproj" />
+  <Project Path="Sql/Sql.csproj" />
+  <Project Path="Tests/Tests.csproj" />
+</Solution>

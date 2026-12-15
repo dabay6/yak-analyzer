@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Yak.Readers.Protocol</AssemblyName>
+    <RootNamespace>Yak.Readers.Protocol</RootNamespace>
+  </PropertyGroup>
+</Project>

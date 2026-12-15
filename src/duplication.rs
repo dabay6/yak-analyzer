@@ -25,6 +25,7 @@ use crate::files::{self, Kind};
 use crate::findings::{self, Rule};
 use crate::forms::{DIGEST, Item, List, ListKind};
 use crate::hand_off::{HandOff, Stack};
+use crate::narrow::Narrow;
 use crate::notice::{self, Notice};
 use crate::reading::{self, Reading, Start};
 use crate::stop::Stop;
@@ -847,13 +848,23 @@ fn outermost(found: &[&Group]) -> Vec<bool> {
 
 /// Reads the working tree as `audit` does, with the hand-off file given or with none, and returns the
 /// document `duplication` prints: the settings, the groups a person has not accepted, or with `all`
-/// every group, and the notices (spec SHOW-1 to SHOW-3).
-pub fn run(hand_off: Option<&Path>, all: bool) -> Result<String, Stop> {
+/// every group, with a copy where the narrowing keeps one, and the notices (spec SHOW-1 to SHOW-3; MCP
+/// server spec CLI-2).
+pub fn run(hand_off: Option<&Path>, all: bool, narrow: Narrow) -> Result<String, Stop> {
+    let start = reading::start(hand_off)?;
+    let narrow = narrow.checked(&start.root)?;
+
+    document(start, all, &narrow).map(|document| format!("{document:#}"))
+}
+
+/// Reads the working tree from the start given and returns `duplication`'s document, with the groups
+/// that have a copy the narrowing keeps (MCP server spec TOOL-3).
+pub fn document(start: Start, all: bool, narrow: &Narrow) -> Result<Value, Stop> {
     let Start {
         handed,
         root,
         mut notices,
-    } = reading::start(hand_off)?;
+    } = start;
     let listing = files::list(&root, &mut notices)?;
     let mut reading = reading::read(
         handed.as_ref(),
@@ -866,7 +877,13 @@ pub fn run(hand_off: Option<&Path>, all: bool) -> Result<String, Stop> {
     let listed: Vec<Value> = grouped
         .groups
         .iter()
-        .filter(|group| all || !group.accepted)
+        .filter(|group| {
+            (all || !group.accepted)
+                && group
+                    .copies
+                    .iter()
+                    .any(|copy| narrow.overlaps(&copy.path, copy.start_line, copy.end_line))
+        })
         .map(entry)
         .collect();
 
@@ -885,7 +902,7 @@ pub fn run(hand_off: Option<&Path>, all: bool) -> Result<String, Stop> {
     // An object's keys in order, whatever order they were added in.
     document.sort_all_objects();
 
-    Ok(format!("{document:#}"))
+    Ok(document)
 }
 
 /// One group as the document lists it, with its kind (spec SHOW-2; inside statements spec TELL-4).

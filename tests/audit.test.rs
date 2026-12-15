@@ -1110,6 +1110,63 @@ fn a_base_whose_files_cannot_be_read_skips_them_and_marks_every_finding_new() {
 }
 
 #[test]
+fn a_skipped_jsconfig_at_the_base_ends_no_run() {
+    // Each case: its name, the configs in `web/` at the base, and the one the base skips. The working
+    // tree mends each broken config to `{}`.
+    type Case = (&'static str, &'static [(&'static str, &'static str)], &'static str);
+
+    let cases: [Case; 4] = [
+        (
+            "base-jsconfig-unparsed",
+            &[("web/jsconfig.json", "{ broken")],
+            "web/jsconfig.json",
+        ),
+        (
+            "base-jsconfig-extends-missing",
+            &[("web/jsconfig.json", r#"{ "extends": "./missing.json" }"#)],
+            "web/jsconfig.json",
+        ),
+        (
+            "base-jsconfig-misshapen",
+            &[("web/jsconfig.json", r#"{ "include": "src" }"#)],
+            "web/jsconfig.json",
+        ),
+        (
+            "base-tsconfig-beside-jsconfig",
+            &[("web/tsconfig.json", "{ broken"), ("web/jsconfig.json", "{}")],
+            "web/tsconfig.json",
+        ),
+    ];
+
+    for (name, configs, skipped) in cases {
+        let mut base = vec![
+            ("package.json", r#"{ "name": "app", "main": "./web/app.js" }"#),
+            ("web/app.js", "export {};\n"),
+        ];
+
+        base.extend_from_slice(configs);
+
+        let project = branched(name, &base);
+
+        for (path, _) in configs {
+            project.write(path, "{}");
+        }
+
+        project.commit();
+
+        // The run finishes, and the base's skipped config is the one skipped notice (spec SKIP-1,
+        // SKIP-3 (c), PROOF-1, PROOF-2).
+        let run = audited(&project, &["--base", "main"]);
+        let skips: Vec<_> = marked(&run)
+            .into_iter()
+            .filter(|(kind, _, _)| *kind == "file-skipped")
+            .collect();
+
+        assert_eq!(skips, [("file-skipped", Some(skipped), true)], "{name}");
+    }
+}
+
+#[test]
 fn the_base_is_read_with_the_hand_off_files_declarations_and_the_working_trees_ignore_rules() {
     let project = branched(
         "base-declarations",
@@ -2070,4 +2127,49 @@ fn a_generated_script_skipped_at_the_base_leaves_the_groups_compared() {
         )]
     );
     assert!(!marked(&run).contains(&("duplication-not-compared", None, false)));
+}
+
+#[test]
+fn the_path_and_the_rule_narrow_the_report_after_it_is_compared_with_the_base() {
+    let project = branched(
+        "audit-narrowed",
+        &[
+            ("package.json", r#"{ "name": "app", "main": "./src/index.ts" }"#),
+            (
+                "src/index.ts",
+                "import { a } from './lib/a';\nimport './missing';\na();\n",
+            ),
+            (
+                "src/lib/a.ts",
+                "export const a = (): void => {};\nexport const old = 1;\n",
+            ),
+        ],
+    );
+
+    project
+        .write(
+            "src/lib/a.ts",
+            "export const a = (): void => {};\nexport const old = 1;\nexport const fresh = 2;\n",
+        )
+        .commit();
+
+    // MCP server spec CLI-2: what is kept is marked as it is in the whole report.
+    assert_eq!(
+        states(&audited(&project, &["--base", "main", "--path", "src/lib"])),
+        [
+            ("unused-export", "src/lib/a.ts", Some(2), Some("unchanged")),
+            ("unused-export", "src/lib/a.ts", Some(3), Some("new")),
+        ]
+    );
+    assert_eq!(
+        states(&audited(&project, &["--rule", "unresolved-import"])),
+        [("unresolved-import", "src/index.ts", Some(2), None)]
+    );
+    assert_eq!(
+        states(&audited(
+            &project,
+            &["--path", "src/index.ts", "--rule", "unused-export"]
+        )),
+        []
+    );
 }

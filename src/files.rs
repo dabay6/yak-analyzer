@@ -30,10 +30,10 @@ const LINK_MODE: &str = "120000";
 const SUBMODULE_MODE: &str = "160000";
 
 /// The endings of a type declaration file. They are asked before a script's, which they end in.
-const DECLARATION_ENDINGS: [&str; 3] = [".d.ts", ".d.mts", ".d.cts"];
+pub const DECLARATION_ENDINGS: [&str; 3] = [".d.ts", ".d.mts", ".d.cts"];
 
 /// The endings of a script.
-const SCRIPT_ENDINGS: [&str; 8] = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+pub const SCRIPT_ENDINGS: [&str; 8] = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 
 /// What kind of file a listed file is, from its name (spec LIST-6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,7 +126,7 @@ impl Kind {
 }
 
 /// One file of the list.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct File {
     /// Its path, relative to the root, with forward slashes.
     pub path: String,
@@ -210,7 +210,7 @@ enum Entry {
 }
 
 /// The file list, and the paths it leaves out that an import can still lead into.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Listing {
     /// The files, sorted by path, byte by byte.
     pub files: Vec<File>,

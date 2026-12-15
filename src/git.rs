@@ -6,7 +6,7 @@
 //! point git at another repository.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
 use std::thread::{self, JoinHandle};
 
@@ -178,6 +178,45 @@ pub fn commit(root: &Path, name: &str) -> Result<String, Stop> {
     }
 }
 
+/// The top folder of the work tree that holds the root, as git prints it (MCP server spec CHK-1).
+pub fn top(root: &Path) -> Result<PathBuf, Stop> {
+    let answer = read(root, &["rev-parse", "--show-toplevel"])?;
+
+    Ok(PathBuf::from(String::from_utf8_lossy(&answer.output).trim()))
+}
+
+/// The top folder of each of the repository's checkouts, as `git worktree list` prints them, the main
+/// checkout first (MCP server spec CHK-2).
+pub fn worktrees(root: &Path) -> Result<Vec<String>, Stop> {
+    let answer = read(root, &["worktree", "list", "--porcelain"])?;
+
+    // Each checkout is a run of lines ended by an empty one; the first of each run names its folder.
+    // `-z`, which would keep a folder's line break, is newer than the oldest git the analyzer works with.
+    Ok(String::from_utf8_lossy(&answer.output)
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// The merge base of `HEAD` with the remote's default branch, `origin/HEAD`, or nothing when the
+/// repository has no `origin/HEAD` (design spec MCP-1a; MCP server spec TOOL-1).
+pub fn default_base(root: &Path) -> Result<Option<String>, Stop> {
+    let named = output(
+        root,
+        &["rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD"],
+        None,
+    )?;
+
+    if !named.status.success() {
+        return Ok(None);
+    }
+
+    let answer = read(root, &["merge-base", "HEAD", "refs/remotes/origin/HEAD"])?;
+
+    Ok(Some(String::from_utf8_lossy(&answer.output).trim().to_owned()))
+}
+
 /// Whether the root's repository is a partial clone: its settings name a promisor remote (dead-code
 /// spec COMMIT-2).
 pub fn partial(root: &Path) -> Result<bool, Stop> {
@@ -203,6 +242,55 @@ pub fn older_than(wanted: (u32, u32)) -> Option<String> {
     version()
         .filter(|(numbers, _)| *numbers < wanted)
         .map(|(_, written)| written)
+}
+
+/// The commit a checkout has checked out, and whether its files have changes not committed (yak-graph
+/// spec SCOPE-3).
+pub struct State {
+    /// The full name of the commit checked out, or nothing in a repository with no commit yet.
+    pub commit: Option<String>,
+    /// Whether a file git lists differs from that commit, or is not tracked and not ignored.
+    pub changed: bool,
+}
+
+/// What the root has checked out, and whether it has changes not committed: a file under the root that
+/// differs from the commit, or one git does not track and does not ignore, since the file list takes it
+/// too. A change elsewhere in the root's repository, outside the root, is not the project's.
+pub fn state(root: &Path) -> Result<State, Stop> {
+    let named = output(root, &["rev-parse", "--verify", "--quiet", "HEAD"], None)?;
+    let commit = String::from_utf8_lossy(&named.stdout).trim().to_owned();
+    let status = read(
+        root,
+        &["status", "--porcelain", "-z", "--untracked-files=all", "--", "."],
+    )?;
+
+    Ok(State {
+        commit: (named.status.success() && !commit.is_empty()).then_some(commit),
+        changed: !status.output.is_empty(),
+    })
+}
+
+/// Stops the run when git cannot be started, or is older than the oldest the analyzer works with: a
+/// store's reading skips a project git cannot read, which only a git that runs can tell (yak-graph spec
+/// FACT-5).
+pub fn usable() -> Result<(), Stop> {
+    Command::new("git")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(not_started)?;
+
+    let (oldest_major, oldest_minor) = OLDEST;
+
+    match older_than(OLDEST) {
+        Some(version) => Err(Stop::new(format!(
+            "git {version} is older than {oldest_major}.{oldest_minor}, the oldest the analyzer works with; \
+             update git"
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// The files git stores at a commit under the root, each with its mode, its type, its object and its

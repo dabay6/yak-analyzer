@@ -3,6 +3,12 @@
 //! The file is checked in a fixed order, so that two faults in one file always give the same line: that
 //! it can be read, its format version, the shape of each field, and then each stack's interface version
 //! (spec RUN-4).
+//!
+//! A store's hand-off file, format 2, is read by `store`, with the link rules it carries read by
+//! `rules`; each command takes one of the two formats and refuses the other (yak-graph spec HO-1, HO-4).
+
+pub mod rules;
+pub mod store;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,10 +36,16 @@ pub struct HandOff {
     pub truncated: bool,
     /// The stacks that carry declarations, in the order yak applies them.
     pub stacks: Vec<Stack>,
+    /// The folder where yak writes the hand-off files of the repository's other checkouts for this tool
+    /// (design spec HAND-2; MCP server spec CHK-3); none for a project of a store.
+    pub siblings: Option<PathBuf>,
+    /// The full name of the base the gate would use for the checkout's branch, where yak states one
+    /// (design spec MCP-1a; MCP server spec TOOL-1).
+    pub base: Option<String>,
 }
 
 /// One stack and the declarations it carries, the pack's kept apart from the project's.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Stack {
     /// The stack's name.
     pub name: String,
@@ -48,22 +60,7 @@ pub struct Stack {
 /// Reads and checks the hand-off file at the path given.
 pub fn read(path: &Path) -> Result<HandOff, Stop> {
     let shown = path.display();
-    let bytes = fs::read(path).map_err(|error| {
-        Stop::new(format!(
-            "the hand-off file {shown} cannot be read ({error}); pass the path of the file yak wrote for this \
-             checkout"
-        ))
-    })?;
-    // A byte-order mark at the start of a file is passed over (spec PARSE-1).
-    let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    let document: Value = serde_json::from_slice(text).map_err(|error| {
-        Stop::new(format!(
-            "the hand-off file {shown} is not JSON (line {}, column {}); yak writes this file, so write it again \
-             with yak",
-            error.line(),
-            error.column()
-        ))
-    })?;
+    let document = loaded(path, "this checkout")?;
     let shape = |problem: String| {
         Stop::new(format!(
             "the hand-off file {shown} is not format 1: {problem}; yak writes this file, so write it again with \
@@ -74,7 +71,7 @@ pub fn read(path: &Path) -> Result<HandOff, Stop> {
         .as_object()
         .ok_or_else(|| shape("the file must hold one object".to_owned()))?;
 
-    format_version(fields, &shown.to_string()).map_err(|stopped| match stopped {
+    format_version(fields, &shown.to_string(), Format::Checkout).map_err(|stopped| match stopped {
         Fault::Stop(stop) => stop,
         Fault::Shape(problem) => shape(problem),
     })?;
@@ -87,14 +84,16 @@ pub fn read(path: &Path) -> Result<HandOff, Stop> {
     let truncated = truncated(fields).map_err(shape)?;
     let stacks = stacks(fields).map_err(shape)?;
 
-    absolute_path(fields, "siblings").map_err(shape)?;
-    base(fields).map_err(shape)?;
+    let siblings = absolute_path(fields, "siblings").map_err(shape)?;
+    let base = base(fields).map_err(shape)?;
 
     let handed = HandOff {
         root,
         folders,
         truncated,
         stacks,
+        siblings: Some(siblings),
+        base,
     };
 
     for stack in &handed.stacks {
@@ -102,6 +101,64 @@ pub fn read(path: &Path) -> Result<HandOff, Stop> {
     }
 
     Ok(handed)
+}
+
+/// The hand-off file at the path given, parsed, with a byte-order mark at its start passed over (spec
+/// PARSE-1). `written_for` says what yak wrote the file for, in the line of a file that cannot be read.
+fn loaded(path: &Path, written_for: &str) -> Result<Value, Stop> {
+    let shown = path.display();
+    let bytes = fs::read(path).map_err(|error| {
+        Stop::new(format!(
+            "the hand-off file {shown} cannot be read ({error}); pass the path of the file yak wrote for \
+             {written_for}"
+        ))
+    })?;
+    let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+
+    serde_json::from_slice(text).map_err(|error| {
+        Stop::new(format!(
+            "the hand-off file {shown} is not JSON (line {}, column {}); yak writes this file, so write it again \
+             with yak",
+            error.line(),
+            error.column()
+        ))
+    })
+}
+
+/// The two formats of hand-off file: one checkout's, which the commands that read a checkout take, and a
+/// store's, which the commands that read a store take (yak-graph spec HO-1, HO-4).
+#[derive(Clone, Copy)]
+enum Format {
+    /// Format 1, one checkout's.
+    Checkout,
+    /// Format 2, a store's.
+    Store,
+}
+
+impl Format {
+    /// The format's version, as a file states it.
+    const fn version(self) -> f64 {
+        match self {
+            Self::Checkout => 1.0,
+            Self::Store => 2.0,
+        }
+    }
+
+    /// The other format.
+    const fn other(self) -> Self {
+        match self {
+            Self::Checkout => Self::Store,
+            Self::Store => Self::Checkout,
+        }
+    }
+
+    /// What a file of the format describes, for the line that refuses it.
+    const fn describes(self) -> &'static str {
+        match self {
+            Self::Checkout => "one checkout",
+            Self::Store => "a store",
+        }
+    }
 }
 
 /// What can be wrong with the format version: a format the analyzer does not read, or a shape.
@@ -112,14 +169,34 @@ enum Fault {
     Shape(String),
 }
 
-/// Checks the format version, before any other field is looked at (spec HO-3).
-fn format_version(fields: &Map<String, Value>, shown: &str) -> Result<(), Fault> {
+/// Checks the format version, before any other field is looked at (spec HO-3): the format the command
+/// takes, and not the other one (yak-graph spec HO-4).
+fn format_version(fields: &Map<String, Value>, shown: &str, wanted: Format) -> Result<(), Fault> {
     let stated = fields
         .get("formatVersion")
         .ok_or_else(|| Fault::Shape("`formatVersion` is missing".to_owned()))?
         .as_f64()
         .filter(|number| number.fract() == 0.0)
         .ok_or_else(|| Fault::Shape("`formatVersion` must be a whole number".to_owned()))?;
+    let given = |format: Format| (stated - format.version()).abs() < f64::EPSILON;
+
+    if given(wanted) {
+        return Ok(());
+    }
+
+    let other = wanted.other();
+
+    if given(other) {
+        return Err(Fault::Stop(Stop::new(format!(
+            "the hand-off file {shown} is format {stated}, which describes {}, and this command takes format {}, \
+             which describes {}; pass the hand-off file yak writes for {}",
+            other.describes(),
+            wanted.version(),
+            wanted.describes(),
+            wanted.describes()
+        ))));
+    }
+
     let reads = HAND_OFF_FORMATS.map(|format| format.to_string()).join(", ");
     let oldest = f64::from(HAND_OFF_FORMATS[0]);
     let newest = f64::from(HAND_OFF_FORMATS[HAND_OFF_FORMATS.len() - 1]);
@@ -293,9 +370,9 @@ fn is_project_value(value: &Value) -> bool {
 
 /// Checks the base commit, where the file states one: a commit's full name in lower-case hexadecimal
 /// digits.
-fn base(fields: &Map<String, Value>) -> Result<(), String> {
+fn base(fields: &Map<String, Value>) -> Result<Option<String>, String> {
     let Some(base) = fields.get("base") else {
-        return Ok(());
+        return Ok(None);
     };
 
     base.as_str()
@@ -305,7 +382,7 @@ fn base(fields: &Map<String, Value>) -> Result<(), String> {
                     .bytes()
                     .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit))
         })
-        .map(|_| ())
+        .map(|name| Some(name.to_owned()))
         .ok_or_else(|| "`base` must be a commit's full name, 40 or 64 hexadecimal digits".to_owned())
 }
 

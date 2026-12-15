@@ -1,7 +1,7 @@
 //! tsconfig files: each one read, as JSON that may hold comments; which ones a file the analyzer reads
 //! depends on; the one that governs a file, with its `paths` and `baseUrl`; and the `outDir` and
 //! `rootDir` that MAP-1 maps build output back with (spec CFG-1 to CFG-4, RES-9, MAP-1, MAP-3, LIST-4,
-//! LIST-8, LIST-9).
+//! LIST-8, LIST-9; yak-graph spec EXT-1).
 //!
 //! `oxc_resolver` finds the config that governs a file, through `references` and `extends`, from a file
 //! system of the analyzer's own. That file system answers only for the configs the analyzer read, each
@@ -23,6 +23,7 @@ use crate::files::{File, Kind};
 use crate::git::{self, Above};
 use crate::notice::Notice;
 use crate::packages::{Packages, misshapen};
+use crate::resolve;
 use crate::scripts;
 use crate::stop::{Fault, Stop};
 use crate::tree::Tree;
@@ -105,10 +106,10 @@ pub struct Configs {
     pub named_files: Vec<(String, String)>,
 }
 
-/// Reads every tsconfig in the list that is not data, and the configs above the root they extend. A
-/// config that a file the analyzer reads depends on stops the run when it cannot be read, or when it
-/// extends a file that should be read and is not there; any other is left out with a notice (spec
-/// CFG-1, CFG-3, CFG-4). `packages` is there when the `package.json` files' fields hold their forms,
+/// Reads every tsconfig in the list that is not data, and the configs they extend: above the root, or in
+/// the list whatever their names (yak-graph spec EXT-1). A config that a file the analyzer reads depends
+/// on stops the run when it cannot be read, or when it extends a file that should be read and is not
+/// there; any other is left out with a notice (spec CFG-1, CFG-3, CFG-4). `packages` is there when the `package.json` files' fields hold their forms,
 /// for an `extends` that names a workspace package. At the base, a config that would stop the run is
 /// skipped with a notice instead, and governs nothing (dead-code spec COMMIT-4).
 #[expect(
@@ -128,6 +129,13 @@ pub fn load(
         .filter(|file| file.kind == Kind::Tsconfig && !data.contains(&file.path))
         .map(|file| file.path.as_str())
         .collect();
+    // A file an `extends` names is read as a tsconfig whatever its name, when it is listed and not data;
+    // its kind in the list does not change (spec EXT-1).
+    let readable: BTreeSet<&str> = files
+        .iter()
+        .filter(|file| !data.contains(&file.path))
+        .map(|file| file.path.as_str())
+        .collect();
     let mut parsed: BTreeMap<String, Result<Map<String, Value>, String>> = listed
         .iter()
         .map(|path| ((*path).to_owned(), parse(tree, path)))
@@ -135,12 +143,12 @@ pub fn load(
     let finder = Finder {
         tree,
         listed: &listed,
+        readable: &readable,
         data,
         packages,
     };
 
-    // The targets of each config read, with the text it wrote for each. A config above the root that one
-    // extends is read when it is first named.
+    // The targets of each config read, with the text it wrote for each.
     let mut targets: BTreeMap<String, Targets> = BTreeMap::new();
     let mut waiting: Vec<String> = parsed.keys().cloned().collect();
 
@@ -154,11 +162,13 @@ pub fn load(
         for text in extends {
             let target = finder.extended(&path, &text)?;
 
-            if let Target::Read(above) = &target
-                && !parsed.contains_key(above)
+            // A config above the root, or one whose name is not a tsconfig's, is read when it is first
+            // named.
+            if let Target::Read(named) = &target
+                && !parsed.contains_key(named)
             {
-                parsed.insert(above.clone(), parse(tree, above));
-                waiting.push(above.clone());
+                parsed.insert(named.clone(), parse(tree, named));
+                waiting.push(named.clone());
             }
 
             found.push((text, target));
@@ -346,9 +356,11 @@ impl Loaded {
             if file_name(path) == "jsconfig.json" {
                 let stand_in = absolute(&self.root, &within(parent(path), "tsconfig.json"));
 
-                if !served.contains_key(&stand_in) {
-                    let content = served[&absolute(&self.root, path)].clone();
-
+                // A skipped `jsconfig.json` is not served, so it gets no stand-in, and the search goes on
+                // upward (spec SKIP-2, STAND-1).
+                if !served.contains_key(&stand_in)
+                    && let Some(content) = served.get(&absolute(&self.root, path)).cloned()
+                {
                     served.insert(stand_in, content);
                 }
             }
@@ -438,7 +450,11 @@ impl Loaded {
     fn builds(&self) -> BTreeMap<String, Vec<Build>> {
         let mut builds: BTreeMap<String, Vec<(bool, Build)>> = BTreeMap::new();
 
-        for path in self.configs.keys().filter(|path| !is_above(path)) {
+        for path in self
+            .configs
+            .keys()
+            .filter(|path| !is_above(path) && !self.emits_nothing(path, &mut BTreeSet::new()))
+        {
             let folder = parent(path);
             let Some(out_dir) = self
                 .stated(path, "outDir", &mut BTreeSet::new())
@@ -466,6 +482,32 @@ impl Loaded {
                 (folder, found.into_iter().map(|(_, build)| build).collect())
             })
             .collect()
+    }
+
+    /// Whether a config states `noEmit: true` in `compilerOptions`, its own or through `extends`, the later
+    /// of two it extends winning: it builds nothing, so no output maps back to its sources (spec MAP-1).
+    fn emits_nothing(&self, path: &str, seen: &mut BTreeSet<String>) -> bool {
+        self.no_emit(path, seen).unwrap_or(false)
+    }
+
+    /// The `noEmit` a config states, its own or one it takes through `extends`, the later of two it extends
+    /// winning; none where none states it.
+    fn no_emit(&self, path: &str, seen: &mut BTreeSet<String>) -> Option<bool> {
+        let config = self.configs.get(path)?;
+
+        if let Some(Value::Bool(stated)) = config
+            .fields
+            .get("compilerOptions")
+            .and_then(|options| options.get("noEmit"))
+        {
+            return Some(*stated);
+        }
+
+        config.extends.iter().rev().find_map(|target| {
+            seen.insert(target.clone())
+                .then(|| self.no_emit(target, seen))
+                .flatten()
+        })
     }
 
     /// A folder a config states in `compilerOptions`, its own or one it takes through `extends`, the later
@@ -572,16 +614,19 @@ impl Configs {
 /// Finds the targets of `extends` and `references`.
 struct Finder<'a> {
     tree: &'a Tree,
+    /// The tsconfigs of the list that are not data.
     listed: &'a BTreeSet<&'a str>,
+    /// Every file of the list that is not data, which an `extends` may name (spec EXT-1).
+    readable: &'a BTreeSet<&'a str>,
     data: &'a BTreeSet<String>,
     packages: Option<&'a Packages>,
 }
 
 impl Finder<'_> {
-    /// What a config's `extends` names (spec CFG-3). A relative target is read when it is in the list,
-    /// or, above the root, when it is a file of the work tree that git does not ignore; one that git
-    /// ignores, or that is data, is left out, and one that is not there should be. A target in a
-    /// workspace package is read; one in a package outside the project is left out.
+    /// What a config's `extends` names (spec CFG-3, EXT-1). A relative target is read when it is in the
+    /// list, whatever its name, or, above the root, when it is a file of the work tree that git does not
+    /// ignore; one that git ignores, or that is data, is left out, and one that is not there should be. A
+    /// target in a workspace package is read; one in a package outside the project is left out.
     fn extended(&self, config: &str, text: &str) -> Result<Target, Stop> {
         if !(text.starts_with("./") || text.starts_with("../")) {
             return Ok(self.in_package(text));
@@ -614,7 +659,10 @@ impl Finder<'_> {
             return Ok(Target::Missing(tried[0].clone()));
         }
 
-        if let Some(found) = tried.iter().find(|candidate| self.listed.contains(candidate.as_str())) {
+        if let Some(found) = tried
+            .iter()
+            .find(|candidate| self.readable.contains(candidate.as_str()))
+        {
             return Ok(Target::Read(found.clone()));
         }
 
@@ -632,7 +680,9 @@ impl Finder<'_> {
     }
 
     /// What an `extends` that is not a relative path names: a config in a workspace package, by the
-    /// package's name and a path inside it, `tsconfig.json` where it names none (spec CFG-3).
+    /// package's name and a path inside it, `tsconfig.json` where it names none (spec CFG-3). The path is
+    /// found through the package's `exports` as an import of it is, every condition taken; with no
+    /// `exports`, it is a file of the package's folder, as written or with `.json` added (spec EXT-1).
     fn in_package(&self, text: &str) -> Target {
         let outside = Target::Without("which is not in the project");
         let segments = if text.starts_with('@') { 2 } else { 1 };
@@ -656,10 +706,14 @@ impl Finder<'_> {
         } else {
             normalized(folder, inside)
         };
+        let candidates = match &package.exports {
+            Some(exports) => exported(folder, exports, inside),
+            None => vec![path.clone(), format!("{path}.json")],
+        };
 
-        [path.clone(), format!("{path}.json")]
+        candidates
             .into_iter()
-            .find(|candidate| self.listed.contains(candidate.as_str()))
+            .find(|candidate| !is_above(candidate) && self.readable.contains(candidate.as_str()))
             .map_or(Target::Missing(path), Target::Read)
     }
 
@@ -723,6 +777,47 @@ fn depended_on(
     }
 
     named
+}
+
+/// The files a package's `exports` serves for a subpath, from the root, as an import of the package
+/// finds them: the key the subpath matches, each `*` filled in, every condition and every entry of a
+/// list followed, in order (spec RES-6, EXT-1).
+fn exported(folder: &str, exports: &Value, inside: &str) -> Vec<String> {
+    let wanted = if inside.is_empty() {
+        ".".to_owned()
+    } else {
+        format!("./{inside}")
+    };
+    let value = match exports
+        .as_object()
+        .filter(|keys| keys.keys().any(|key| key.starts_with('.')))
+    {
+        Some(map) => resolve::matched(map, &wanted),
+        None => inside.is_empty().then_some((exports, None)),
+    };
+    let mut found = Vec::new();
+
+    if let Some((value, star)) = value {
+        served(folder, value, star, &mut found);
+    }
+
+    found
+}
+
+/// Each file a target of `exports` names, in order, into `found`.
+fn served(folder: &str, value: &Value, star: Option<&str>, found: &mut Vec<String>) {
+    match value {
+        Value::String(target) => {
+            if let Some(inside) = target.strip_prefix("./") {
+                let inside = star.map_or_else(|| inside.to_owned(), |star| inside.replace('*', star));
+
+                found.push(normalized(folder, &inside));
+            }
+        }
+        Value::Array(list) => list.iter().for_each(|each| served(folder, each, star, found)),
+        Value::Object(conditions) => conditions.values().for_each(|each| served(folder, each, star, found)),
+        _ => {}
+    }
 }
 
 /// The targets that are read, by path, but those skipped at the base.
@@ -988,3 +1083,6 @@ impl FileSystem for Served {
         Ok(clean(path))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -107,6 +107,42 @@ fn a_package_jsons_main_module_types_and_bin_name_entry_points_mapped_back_to_th
 }
 
 #[test]
+fn a_config_that_emits_nothing_maps_no_build_output_back_to_its_sources() {
+    let project = Project::new("entries-no-emit");
+
+    project
+        .write("package.json", r#"{ "private": true, "workspaces": ["packages/*"] }"#)
+        .write(
+            "packages/sign/package.json",
+            r#"{ "name": "sign", "exports": { "./*.js": "./dist/*.js" } }"#,
+        )
+        .write(
+            "packages/sign/tsconfig.json",
+            r#"{ "compilerOptions": { "outDir": "./dist", "rootDir": "./src" } }"#,
+        )
+        // It takes `outDir` from the config it extends, but emits nothing, so `dist` holds none of its
+        // files: its `rootDir` maps no output back.
+        .write(
+            "packages/sign/tsconfig.tooling.json",
+            r#"{ "extends": "./tsconfig.json", "compilerOptions": { "noEmit": true, "rootDir": "." } }"#,
+        )
+        .write("packages/sign/src/statement.ts", "")
+        .write("packages/sign/scripts/capture.mjs", "")
+        .write("packages/sign/eslint.config.mjs", "")
+        .commit();
+
+    let document = project.graph();
+
+    assert_eq!(
+        entries(&document),
+        [(
+            "packages/sign/src/statement.ts",
+            vec![named("exports", "packages/sign/package.json")]
+        )]
+    );
+}
+
+#[test]
 fn exports_patterns_fill_one_star_twice_hide_what_a_null_key_matches_and_add_nothing_when_internal() {
     let project = Project::new("entries-exports");
 
@@ -1162,4 +1198,46 @@ fn reaches_files_through_every_form_of_import_and_reads_one_imported_with_a_quer
     assert_eq!(uses("src/never.ts"), Vec::<Value>::new());
     // The script a component's block names is the component's own.
     assert_eq!(uses("src/logic.ts"), [json!(["*", "src/App.vue", 1])]);
+}
+
+#[test]
+fn the_entry_points_command_prints_graph_s_entry_points_narrowed_to_a_file_or_folder() {
+    let project = Project::new("entries-narrowed");
+
+    project
+        .write(
+            "package.json",
+            r#"{ "name": "app", "main": "./src/index.ts", "bin": { "app": "./bin/cli.js" } }"#,
+        )
+        .write("src/index.ts", "export const a = 1;\n")
+        .write("bin/cli.js", "console.log(1);\n")
+        .commit();
+
+    let graph = project.graph();
+    let listed = |options: &[&str]| {
+        printed(&project.start("entry-points", |binary| {
+            binary.args(options);
+        }))
+    };
+    let all = listed(&[]);
+
+    // The entry points and their faults as `graph` prints them, with the notices (MCP server spec
+    // TOOL-4, CLI-1).
+    assert_eq!(all["entries"], graph["entries"]);
+    assert_eq!(all["entryFaults"], graph["entryFaults"]);
+    assert_eq!(all["interfaceVersion"], json!(1));
+    assert_eq!(notices(&all), notices(&graph));
+    assert_eq!(
+        entries(&listed(&["--path", "src"])),
+        [("src/index.ts", vec![named("main", "package.json")])]
+    );
+    assert_eq!(entries(&listed(&["--path", "bin/cli.js"])).len(), 1);
+    assert_eq!(listed(&["--path", "lib"])["entries"], json!([]));
+
+    // A path that leaves the root stops the run (MCP server spec CHK-5, CLI-3).
+    let line = stopped(&project.start("entry-points", |binary| {
+        binary.args(["--path", "../elsewhere"]);
+    }));
+
+    assert!(line.contains("leaves the root"), "{line}");
 }

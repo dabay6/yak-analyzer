@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { ROOT } from './lib/run.mjs';
+import { ENTRY } from './lib/untagged.mjs';
 
 /** The contributing guide's text. */
 const guide = readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf8');
@@ -37,6 +38,10 @@ test('the guide names the commands, and says how a fixture is written and run (s
     '`yak-analyzer duplication` reads the project as `audit` does',
     'each group of copies with its kind, its size, its copies',
     '`yak-analyzer duplication --hand-off <file> --all`',
+    '`yak-analyzer entry-points` reads the project as `audit` does',
+    '`yak-analyzer serve` starts an MCP server over standard input and output',
+    '`--start-line <line>`, `--end-line <line>`',
+    '`--rule <rule>` the findings of that rule',
     'not part of the interface\nversion',
     '## Fixtures',
     '`tests/support/project.rs`',
@@ -76,6 +81,73 @@ test('the guide says what interface version 1 covers, and that a change that bre
   }
 });
 
+test('the guide says what the MCP server and its explain tools add to interface version 1, and that their documents are outside it (MCP server spec VER-1 to VER-3)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+
+  for (const said of [
+    'The MCP server adds to interface version 1 and breaks nothing in it',
+    '`audit`, `complexity`, `duplicates`, `entry_points`, `explain_export`, `explain_file` and `import_path`',
+    '`complexity`, `duplication`, `entry-points`, `explain-export`, `explain-file` and `import-path`',
+    '`yak-analyzer explain-export --path <path> --name <name>` reads the project as `audit` does',
+    '`yak-analyzer explain-file --path <path>` prints a file\'s place in the import graph',
+    '`yak-analyzer import-path --from <path> --to <path>` prints the shortest chain of imports',
+    'are not part of the interface version',
+    'A field may be added at any time',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+
+  assert.ok(!text.includes("draft until the analyzer's stage 5"));
+});
+
+test('the guide says each package has a release pull request of its own, released and approved on its own (untagged spec DOCS-1)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+
+  for (const said of [
+    'one release pull request open for each package',
+    'each release waits for its own approval',
+    'its own notes, its own release pull request, and its own tag',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
+test('the guide says how to fix a merged release pull request left untagged, under the title the check names (untagged spec DOCS-2, CATCH-7)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+  const entry = text.indexOf(`- **${ENTRY}.**`);
+
+  assert.ok(entry > text.indexOf('### When a release fails'));
+
+  for (const said of [
+    '"No merged release pull request left untagged"',
+    'run it again',
+    'gh release create <tag> --target <merge commit> --title <title> --notes-file <file>',
+    '`yak-reader-csharp: v0.2.0`',
+    'gh pr edit <number> --remove-label "autorelease: pending" --add-label "autorelease: tagged"',
+    "Run every job of the merge commit's CI run again",
+  ]) {
+    assert.ok(text.slice(entry).includes(said), said);
+  }
+});
+
+test("the guide says how a reader is released on its own, and how its first release is made (yak-graph spec VERS-2)", () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '### The readers\' releases',
+    '`@dabay6/yak-reader-csharp` and `@dabay6/yak-reader-sql`',
+    '`dotnet <package>/reader/<assembly>.dll`',
+    '`yak-reader-csharp-v0.1.0`',
+    'The analyzer\'s release leaves out\n`readers/` and `npm/readers/`',
+    'touches the reader\'s folder too',
+    'before npm stops publishing with tokens in January 2027',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+
+  assert.ok(text.indexOf('### The readers\' releases') < text.indexOf('### When a release fails'));
+});
+
 test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC-2, LINT-5)', () => {
   for (const said of [
     "turns on clippy's pedantic group",
@@ -91,4 +163,61 @@ test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC
 
 test("the gates it names run the scripts' tests as well as the launcher's (spec GATE-2)", () => {
   assert.ok(guide.includes('node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"'));
+});
+
+test('the gates build and test the readers before the Rust tests, and the toolchain names the .NET SDK (yak-graph spec AMD-2)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+  const readers = text.indexOf('dotnet test --solution readers/dotnet/Readers.slnx\n');
+
+  assert.ok(text.includes('- The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`.'));
+  assert.ok(readers > 0);
+  assert.ok(readers < text.indexOf('cargo test --release --locked\n'));
+});
+
+test('the gates and the toolchain name the Python reader and its tests, which run before the Rust tests (yak-graph Python spec DOC-1)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+  const python = text.indexOf('python -m unittest discover -s readers/python/tests -t readers/python\n');
+
+  assert.ok(text.includes('- Python 3.11 or later, for the Python reader in `readers/python/`'));
+  assert.ok(text.includes('`readers/python/` holds the Python reader'));
+  assert.ok(text.includes('Six commands. All six pass'));
+  assert.ok(python > 0);
+  assert.ok(python < text.indexOf('cargo test --release --locked\n'));
+  assert.ok(text.includes('fails with one\nline naming it and `YAK_TEST_PYTHON`.'));
+});
+
+test('the guide says how the Python reader is released and started (yak-graph Python spec REL-1)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '`@dabay6/yak-reader-python`',
+    '`yak-reader-python-v0.1.0`',
+    '`python -I -S -B -X utf8 <package>/reader/main.py`',
+    'or\nwith Python for the Python reader',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
+test('the guide names the store commands and what a store adds to interface version 1 (yak-graph spec CMD-1, CMD-2, VERS-1)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  for (const said of [
+    '`yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json] [--direct]`',
+    '`yak-analyzer links --hand-off <file>` reads the store as `impact` does',
+    'the reader protocol versions it speaks, and the\n  kinds of link rule it knows',
+    'A store adds to interface version 1 and breaks nothing in it',
+    '`httpRoute`, `httpCall`, `dispatch` and `procedure`',
+    "`impact`'s JSON document is part of the interface from the release that yak first reads it in",
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
+test('the rule that the analyzer only reads names the readers it starts, and holds them to it (yak-graph spec AMD-1, AMD-2)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  assert.ok(text.includes('The programs it may start are `git` and the reader\n  programs a store\'s hand-off file names.'));
+  assert.ok(text.includes('A reader is held to the same rule'));
+  assert.ok(text.includes('fails with one line naming that command; it never skips.'));
 });

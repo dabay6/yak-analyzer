@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>yak-reader-sql</AssemblyName>
+    <RootNamespace>Yak.Readers.Sql</RootNamespace>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Protocol/Protocol.csproj" />
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
+    <InternalsVisibleTo Include="Yak.Readers.Tests" />
+  </ItemGroup>
+</Project>

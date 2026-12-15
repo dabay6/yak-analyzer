@@ -666,3 +666,34 @@ fn lists_the_functions_over_a_limit_with_the_measures_they_are_over() {
         [("caught".to_owned(), json!(["cognitive"]))]
     );
 }
+
+#[test]
+fn the_path_narrows_the_functions_to_a_file_or_folder() {
+    let project = Project::new("complexity-narrowed");
+
+    project
+        .write("src/a/one.ts", "export function one(a) { if (a) {} }\n")
+        .write("src/a/two.ts", "export function two(a) { if (a) {} }\n")
+        .write("src/b.ts", "export function three(a) { if (a) {} }\n")
+        .commit();
+
+    let hand_off = declaring(&project, &json!({ "cyclomaticLimit": 1 }), &json!({}));
+    let narrowed = |path: &str| {
+        listed(&complexity(&project, &["--hand-off", &hand_off, "--path", path]))
+            .into_iter()
+            .map(|(file, name)| (file.to_owned(), name.to_owned()))
+            .collect::<Vec<_>>()
+    };
+
+    // MCP server spec CLI-2.
+    assert_eq!(
+        narrowed("src/a"),
+        [
+            ("src/a/one.ts".to_owned(), "one".to_owned()),
+            ("src/a/two.ts".to_owned(), "two".to_owned())
+        ]
+    );
+    assert_eq!(narrowed("src/b.ts"), [("src/b.ts".to_owned(), "three".to_owned())]);
+    assert_eq!(narrowed("src/a/one"), []);
+    assert_eq!(listed(&complexity(&project, &["--hand-off", &hand_off])).len(), 3);
+}

@@ -1,68 +1,38 @@
 /**
  * Says whether this commit is a release with something left to publish, from two facts that are still true when
- * a job is run again (spec PUB-2a): a tag for the version in the tree points at this very commit, and that
- * version is not yet whole on npmjs.com. It never asks release-please whether a release was just made.
+ * a job is run again (spec PUB-2a): a release's tag points at this very commit, and that release's packages are
+ * not yet whole on npmjs.com. It asks for each release, the analyzer's and each reader's (yak-graph spec VERS-2),
+ * and never asks release-please whether a release was just made.
  *
- * It hands the workflow `tagged` (the tag is on this commit) and `publish` (and a package is still missing).
+ * It hands the workflow `tagged` (a release's tag is on this commit) and `publish` (and a package of it is still
+ * missing).
  */
-import { spawnSync } from 'node:child_process';
-
-import { fail, isPublished, MAIN_DIR, manifest, output, PACKAGE_DIRS } from './lib/run.mjs';
-
-/** The version in the tree. */
-const { version } = manifest(MAIN_DIR);
-
-/** The tag a release of that version has. */
-const tag = `v${version}`;
-
-/**
- * Runs git and gives what it printed.
- *
- * @param {readonly string[]} args - git's arguments.
- * @returns {string} Its standard output, trimmed.
- */
-const git = (args) => {
-  const ended = spawnSync('git', args, { encoding: 'utf8' });
-
-  if (ended.status !== 0) {
-    fail(`git ${args.join(' ')} failed: ${ended.error?.message ?? ended.stderr}`);
-  }
-
-  return ended.stdout.trim();
-};
+import { isPublished, manifest, output, RELEASES, taggedCommit, thisCommit } from './lib/run.mjs';
 
 /** The commit this run built. */
-const commit = process.env.GITHUB_SHA ?? git(['rev-parse', 'HEAD']);
+const commit = thisCommit();
 
-/** The tag as the repository on GitHub has it: its own line, and a second line when the tag is an object. */
-const listed = git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`])
-  .split('\n')
-  .filter((line) => {
-    return line.length > 0;
-  })
-  .map((line) => {
-    const [sha, ref] = line.split('\t');
+/** The releases whose tag is on this commit. */
+const here = RELEASES.filter(({ tag }) => {
+  const tagged = taggedCommit(tag);
 
-    return { ref, sha };
+  console.log(`${tag} is ${tagged === undefined ? 'not a tag yet' : tagged === commit ? 'on this commit' : 'on another commit'}`);
+
+  return tagged === commit;
+});
+
+/** Those of them with a package still missing from npmjs.com. */
+const missing = here.filter(({ dirs, tag }) => {
+  const isMissingOne = dirs.some((dir) => {
+    const { name, version } = manifest(dir);
+
+    return !isPublished(name, version);
   });
 
-/** The commit the tag points at, through a tag object when there is one. */
-const tagged = (listed.find(({ ref }) => ref.endsWith('^{}')) ?? listed[0])?.sha;
+  console.log(`${tag}: ${isMissingOne ? 'a package is still to be published' : 'every package is published'}`);
 
-/** Whether the tag is on this commit. */
-const isTagged = tagged === commit;
+  return isMissingOne;
+});
 
-/** Whether a package of the version is still missing from npmjs.com. Asked only for a tagged commit. */
-const isMissingOne =
-  isTagged &&
-  PACKAGE_DIRS.some((dir) => {
-    return !isPublished(manifest(dir).name, version);
-  });
-
-console.log(
-  isTagged
-    ? `${tag} is on this commit; ${isMissingOne ? 'a package is still to be published' : 'all six packages are published'}`
-    : `${tag} is ${tagged === undefined ? 'not a tag yet' : 'on another commit'}; nothing to publish`
-);
-output('tagged', String(isTagged));
-output('publish', String(isMissingOne));
+output('tagged', String(here.length > 0));
+output('publish', String(missing.length > 0));

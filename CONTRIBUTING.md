@@ -22,7 +22,11 @@ contract is made in the spec first.
   than yakshaver, which this program is built for; and nothing copies a private repository's
   code. That includes the repositories the analyzer is checked against.
 - **It only reads.** A change that makes the analyzer run a project's code, write inside a
-  checkout, or use the network is not accepted.
+  checkout, or use the network is not accepted. The programs it may start are `git` and the reader
+  programs a store's hand-off file names. A reader is held to the same rule: it reads the files it
+  is given, and never runs the project's code, writes inside a checkout or uses the network. The
+  readers in `readers/` have a test each that reading a project changes no file in it; a reader
+  that breaks the rule is not accepted.
 - **Dependencies are pinned to exact versions.** oxc changes in ordinary weekly releases.
 
 ## Toolchain
@@ -31,20 +35,43 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
+- The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`. `global.json` runs
+  their tests on Microsoft.Testing.Platform, and their packages are pinned in
+  `readers/dotnet/Directory.Packages.props`.
+- Python 3.11 or later, for the Python reader in `readers/python/` and the Rust tests that start
+  it. It uses the standard library alone, so nothing is installed for it. The Rust tests take the
+  Python that `YAK_TEST_PYTHON` names, else the first of `python3` and `python` on the `PATH` that
+  is 3.11 or later, never the `py` launcher.
+
+`readers/` holds one folder for each runtime a reader is written for. `readers/dotnet/` holds the
+.NET readers: their solution `Readers.slnx`, their shared `Directory.Build.props` and
+`Directory.Packages.props`, the protocol library, each reader's project and their tests.
+`readers/python/` holds the Python reader: its main file `main.py`, its package `yak_reader`, and
+its tests. A reader written in another language goes in a folder of its own beside them, with its own
+build and its own tests, so no reader's build reaches another's.
 
 Every dependency in `Cargo.toml` is pinned to one exact version, written with `=`, and
 `Cargo.lock` is committed.
 
 ## The gates
 
-Four commands. All four pass before a change is reviewable.
+Six commands. All six pass before a change is reviewable.
 
 ```bash
 cargo fmt --check
 cargo clippy --release --all-targets --locked -- -D warnings
+dotnet test --solution readers/dotnet/Readers.slnx
+python -m unittest discover -s readers/python/tests -t readers/python
 cargo test --release --locked
 node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"
 ```
+
+`dotnet test` builds the readers and leaves them under `target/readers/`, where the Rust tests
+that start a reader look for them, so it runs before `cargo test`. A Rust test that needs a reader
+and finds none built fails with one line naming that command; it never skips. The Python reader has
+no build: its tests run from its folder, which `-t readers/python` puts on their import path, and
+the Rust tests start it from there. A Rust test that finds no Python 3.11 or later fails with one
+line naming it and `YAK_TEST_PYTHON`.
 
 CI runs them on all five targets, each on a runner of its own operating system and processor. It
 then packs the npm packages, installs the packed files into a new folder with no registry to
@@ -101,7 +128,8 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
 
 - `yak-analyzer --version` prints the version.
 - `yak-analyzer interface` prints one line of JSON: the interface version, the hand-off formats
-  the analyzer reads, and the declaration keys it knows.
+  the analyzer reads, the declaration keys it knows, the reader protocol versions it speaks, and the
+  kinds of link rule it knows.
 - `yak-analyzer graph` reads the project in the folder it is started in and prints what it read,
   as one JSON document: the packages, the files, each file's imports and where each leads, the
   entry points with what made each one, the files they reach, the uses of each export, and the
@@ -110,22 +138,67 @@ renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it
 - `yak-analyzer audit` reads the project as `graph` does and prints one SARIF 2.1.0 report of seven
   kinds, the five dead-code kinds, complexity and duplication, with the notices as the run's notifications. `yak-analyzer audit
   --hand-off <file> --base <commit>` reads with the hand-off file's declarations, reads the base
-  commit from git as well, and marks each finding new or unchanged. A command line it refuses
-  exits 2.
+  commit from git as well, and marks each finding new or unchanged. `--path <path>` keeps the
+  findings in that file or under that folder, and `--rule <rule>` the findings of that rule. A command
+  line it refuses exits 2.
 - `yak-analyzer complexity` reads the project as `audit` does and prints one JSON document: the
   limits the declarations give `cyclomaticLimit` and `cognitiveLimit`, each function over a limit
   with its scores, the measures it is over and the fingerprint of its finding, and the notices.
   `yak-analyzer complexity --hand-off <file> --all` reads with the hand-off file's declarations
-  and lists every function. A command line it refuses exits 2. yak never runs it: it is for a
-  person or an agent, and its name, options and document are a draft until the analyzer's stage 5
-  releases it as an MCP tool.
+  and lists every function; `--path <path>` keeps the functions in that file or under that folder. A
+  command line it refuses exits 2. yak never runs it: it is for a person or an agent, and the server's
+  `complexity` tool answers the same document.
 - `yak-analyzer duplication` reads the project as `audit` does and prints one JSON document: the
   settings the declarations give duplication, each group of copies with its kind, its size, its copies
   and the fingerprint of its finding, and the notices.
   `yak-analyzer duplication --hand-off <file> --all` reads with the hand-off file's declarations and
-  lists the groups a person accepted too. A command line it refuses exits 2. yak never runs it: it is
-  for a person or an agent, and its name, options and document are a draft until the analyzer's
-  stage 5.
+  lists the groups a person accepted too; `--path <path>` keeps the groups with a copy in that file or
+  under that folder, and with `--start-line <line>`, `--end-line <line>` or both, a copy in that file
+  whose lines overlap the range. A command line it refuses exits 2. yak never runs it: it is for a
+  person or an agent, and the server's `duplicates` tool answers the same document.
+- `yak-analyzer entry-points` reads the project as `audit` does and prints one JSON document: the
+  entry points, each with every source that made it one, as `graph` prints them, the packages whose
+  entry points could not all be found, and the notices. `--hand-off <file>` reads with the hand-off
+  file's declarations, and `--path <path>` keeps the entry points in that file or under that folder. A
+  command line it refuses exits 2. The server's `entry_points` tool answers the same document.
+- `yak-analyzer explain-export --path <path> --name <name>` reads the project as `audit` does and
+  prints one JSON document: the export of that name the file declares, with its kind, its line,
+  whether it is used, whether its own file refers to it and its dead-code finding; every use of the
+  name, as `graph` prints a use; whether the file is an entry point and whether the entry points reach
+  it; when nothing uses it, the files whose imports cannot be followed; and the notices.
+  `yak-analyzer explain-file --path <path>` prints a file's place in the import graph: its kind,
+  package and marks, whether it is an entry point and whether it is reached, the files that import it,
+  its imports with where each leads, its exports with whether each is used, and its dead-code findings.
+  `yak-analyzer import-path --from <path> --to <path>` prints the shortest chain of imports from the
+  first file to the second, counting every import that leads to a file. Each takes `--hand-off
+  <file>`, stops on a file the checkout does not hold or a name the file does not export, and exits 2
+  on a command line it refuses. The server's `explain_export`, `explain_file` and `import_path` tools
+  answer the same documents.
+- `yak-analyzer serve` starts an MCP server over standard input and output, for an agent, with the
+  tools `audit`, `complexity`, `duplicates`, `entry_points`, `explain_export`, `explain_file` and
+  `import_path`. Each tool answers its command's
+  document, compact, about the server's checkout or another checkout of the repository named by its
+  `checkout` argument, with the checkout and the root's place in it, and cuts a long answer, saying
+  what it left out and how to narrow the question. `yak-analyzer serve --hand-off <file>` reads with
+  the hand-off file's declarations, afresh at each call. It ends with exit 0 when its standard input
+  closes.
+- `yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json] [--direct]`
+  reads every project of the store a format 2 hand-off file describes, with the built-in reader and
+  the reader programs the file names, links them with the rules it carries, and prints what changing
+  the file, or the symbol in it, affects: each place once, with the chain that reaches it, and the
+  call sites that may reach it, to check by hand. It also prints what it could not see: each
+  project's folder, commit and changes not committed, its files not read with why and the fix, the
+  files that did not parse, the names not resolved, and the call ends that matched nothing. It
+  prints text for a person, or with `--json` one JSON document for yak. An answer is cut at 500
+  places, keeping those nearest the change; with `--direct` it lists every direct use of the change
+  instead, the places an edit such as a rename must change, and nothing further away, uncut. A question
+  the store cannot
+  answer, such as a path no project holds, stops the run with one line and exit 1; a command line it
+  refuses exits 2.
+- `yak-analyzer links --hand-off <file>` reads the store as `impact` does and prints one JSON
+  document: every link end, every link with its state, and every end that matched nothing. It is the
+  builder's, the tests' and a person's view of what the rules made, as `graph` is of a reading, and
+  is outside the interface version.
 
 Interface version 1 covers what yak relies on, fixed when the analyzer's stage 2 ended on
 2026-11-17: the hand-off format the analyzer reads; the declaration keys and their shapes,
@@ -136,6 +209,18 @@ reports, `unused-file`, `unused-export`, `unused-type`, `unresolved-import`,
 `yakAnalyzer/v1`; `audit`'s options; and what `interface` prints. A change that breaks any of them
 raises the interface version, which `interface` prints and yak checks before it runs the analyzer.
 A change that only adds, such as a new rule name, does not raise it.
+
+The MCP server adds to interface version 1 and breaks nothing in it: the command `serve`; its tools'
+names, `audit`, `complexity`, `duplicates`, `entry_points`, `explain_export`, `explain_file` and
+`import_path`, and their arguments' names and meanings; and the names and options of the commands
+`complexity`, `duplication`, `entry-points`, `explain-export`, `explain-file` and `import-path`, and of
+`audit`'s `--path` and `--rule`. From the release that brings them they are fixed, and a change that
+breaks them raises the interface version. The documents the tools answer, and the documents
+`complexity`, `duplication`, `entry-points`, `explain-export`, `explain-file` and `import-path` print,
+are not part of the interface version: an agent
+or a person reads them, and yak parses none. A field may be added at any time, and a field removed or
+renamed is said in the release's notes. The `audit` tool's report is `audit`'s report, which interface
+version 1 already covers.
 
 A `complexity` finding carries its function's scores in its property bag, `complexity`:
 `function`, `cyclomatic`, `cognitive`, `cyclomaticLimit`, `cognitiveLimit` and `over`, and with a
@@ -169,6 +254,15 @@ say in notices of the kind `findings-unreported` how many findings each glob lef
 kind is not part of the interface. The analyzer release that knows a new key comes before any
 project writes it, and the pack pins that release first.
 
+A store adds to interface version 1 and breaks nothing in it: hand-off format 2, which describes
+a store's projects, its reader programs and the link rules each project's packs state; the reader
+protocol, version 1; the rule kinds `httpRoute`, `httpCall`, `dispatch` and `procedure`; and the
+`impact` command and its options. `interface` lists the hand-off formats, 1 and 2, the reader
+protocol versions and the rule kinds, from which yak can tell what the analyzer its pack pins takes.
+`impact`'s JSON document is part of the interface from the release that yak first reads it in;
+until then it is a draft, and changing it raises nothing. The commands that read a checkout refuse
+a store's file, and `impact` and `links` refuse a checkout's.
+
 What `graph` prints is the builder's and the tests' view of a reading, not part of the interface
 version; its form may change. When it does, the fixtures' written-down output changes in the same
 change, and none of the facts they hold: each file, and each import's outcome.
@@ -192,10 +286,13 @@ cargo test --release --locked --test resolve
 
 ## Releasing
 
-A release is two acts of the owner's: merging the release pull request, and approving the
-publishing job. Nothing else publishes. release-please keeps the release pull request open and up
-to date from the commits on `main`; it holds the next version, written into every file that
-carries it, and the notes.
+A release is two acts of the owner's: merging a release pull request, and approving the
+publishing job. Nothing else publishes. release-please keeps one release pull request open for
+each package with something to release, the analyzer's and each reader's, up to date from the
+commits on `main`; each holds its package's next version, written into every file that carries
+it, and its notes. Merging one releases that package alone. Each merge is its own commit and its own run on
+`main`, whose publishing job publishes only the releases tagged on that commit, so each release
+waits for its own approval.
 
 1. Read npm's page on trusted publishers again (docs.npmjs.com/trusted-publishers), and its page
    on access tokens. If a rule has changed so that the steps below no longer work, stop: the work
@@ -219,6 +316,41 @@ A package's setup stands once that package has been published by trusted publish
 that is new, a later platform's for one, cannot start this way, since a setup needs a package
 that exists: it is first published with a token, as the first six were.
 
+### The readers' releases
+
+The C# and SQL readers are released on their own, apart from the analyzer and from each other, as
+the npm packages `@dabay6/yak-reader-csharp` and `@dabay6/yak-reader-sql`. Each holds the reader's
+framework-dependent build, which runs on the .NET runtime of any platform, started as
+`dotnet <package>/reader/<assembly>.dll`. Each reader's folder, `readers/dotnet/CSharp` and
+`readers/dotnet/Sql`, is a release component of its own: release-please gives it its own version,
+written into its project file and its package under `npm/readers/`, its own notes, its own
+release pull request, and its own tag, `yak-reader-csharp-v0.1.0` for one. The analyzer's release leaves out
+`readers/` and `npm/readers/`, so a reader's release never moves the analyzer's version.
+
+The Python reader is released the same way, as `@dabay6/yak-reader-python`, from its folder
+`readers/python`, a release component of its own whose first tag is `yak-reader-python-v0.1.0`. Its
+package holds the reader's Python files, started as
+`python -I -S -B -X utf8 <package>/reader/main.py`. release-please writes its version into
+`yak_reader/__init__.py`, on the line it marks, and into its package. It is built from its folder
+alone, so only a commit that changes its package under `npm/readers/` also has to touch its folder.
+
+release-please releases a reader only for the commits that touch its folder. A commit that changes
+what a reader is built from, the protocol library in `readers/dotnet/Protocol`, the readers' shared
+`Directory.Build.props` and `Directory.Packages.props`, or the reader's package under
+`npm/readers/`, touches the reader's folder too, such as a line in its `README.md` on what the
+change brings. A pull request with a commit that does not is stopped by the job that packs the
+readers.
+
+A reader's release is made as the analyzer's is: the merge of its release pull request and the
+approval of the publishing job, which publishes each release whose tag is on the merged commit,
+and nothing else. Five jobs then install each reader published, start it with the .NET runtime, or
+with Python for the Python reader, and read its `hello` back. A reader's first release is the first publish of a new package, so it is made
+with a token, before npm stops publishing with tokens in January 2027: make an access token that can
+write to `@dabay6`, with "Bypass 2FA" chosen and a life of days, and store it as the secret
+`NPM_TOKEN` of the environment `npm` before approving the job. Afterwards delete the token, on
+GitHub and on npmjs.com, set up trusted publishing for the new package as step 3 says, and set it
+to refuse tokens.
+
 ### When a release fails
 
 - **A target's job fails after the merge.** Nothing is published. Run the failed job again. If
@@ -237,6 +369,23 @@ that exists: it is first published with a token, as the first six were.
   again at the next release.
 - **A published package cannot be installed.** One of the five check jobs fails. Mark that
   version deprecated on npmjs.com with a line saying why, and fix it in the next version.
+- **A merged release pull request is not tagged.** The job "No merged release pull request left
+  untagged" fails on every push to `main` while one is, naming it. When that run's release-please
+  job failed, run it again: it tags the pull request as usual. When it passed, release-please will
+  not tag it, and the owner does it by hand with `gh`, as an administrator, whom the rule on the
+  release tags lets through:
+  1. Make the tag and the GitHub release together on the pull request's merge commit, with that
+     version's section of the package's `CHANGELOG.md` in a file as the notes:
+     `gh release create <tag> --target <merge commit> --title <title> --notes-file <file>`. The
+     tag and title are release-please's: `v0.18.1` for both, for the analyzer; the tag
+     `yak-reader-csharp-v0.2.0` with the title `yak-reader-csharp: v0.2.0`, for a reader.
+  2. Relabel the pull request, so release-please stops aborting:
+     `gh pr edit <number> --remove-label "autorelease: pending" --add-label "autorelease: tagged"`.
+  3. Run every job of the merge commit's CI run again. It publishes the version after the usual
+     approval, and its release-please job opens the next release pull request.
+
+  Then find why release-please left it untagged before the next release, since the next release
+  pull request may meet the same cause.
 ## Commits and pull requests
 
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
