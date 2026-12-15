@@ -286,10 +286,13 @@ cargo test --release --locked --test resolve
 
 ## Releasing
 
-A release is two acts of the owner's: merging the release pull request, and approving the
-publishing job. Nothing else publishes. release-please keeps the release pull request open and up
-to date from the commits on `main`; it holds the next version, written into every file that
-carries it, and the notes.
+A release is two acts of the owner's: merging a release pull request, and approving the
+publishing job. Nothing else publishes. release-please keeps one release pull request open for
+each package with something to release, the analyzer's and each reader's, up to date from the
+commits on `main`; each holds its package's next version, written into every file that carries
+it, and its notes. Merging one releases that package alone. Each merge is its own commit and its own run on
+`main`, whose publishing job publishes only the releases tagged on that commit, so each release
+waits for its own approval.
 
 1. Read npm's page on trusted publishers again (docs.npmjs.com/trusted-publishers), and its page
    on access tokens. If a rule has changed so that the steps below no longer work, stop: the work
@@ -320,8 +323,8 @@ the npm packages `@dabay6/yak-reader-csharp` and `@dabay6/yak-reader-sql`. Each 
 framework-dependent build, which runs on the .NET runtime of any platform, started as
 `dotnet <package>/reader/<assembly>.dll`. Each reader's folder, `readers/dotnet/CSharp` and
 `readers/dotnet/Sql`, is a release component of its own: release-please gives it its own version,
-written into its project file and its package under `npm/readers/`, its own notes, its own entry in
-the release pull request, and its own tag, `yak-reader-csharp-v0.1.0` for one. The analyzer's release leaves out
+written into its project file and its package under `npm/readers/`, its own notes, its own
+release pull request, and its own tag, `yak-reader-csharp-v0.1.0` for one. The analyzer's release leaves out
 `readers/` and `npm/readers/`, so a reader's release never moves the analyzer's version.
 
 The Python reader is released the same way, as `@dabay6/yak-reader-python`, from its folder
@@ -338,7 +341,7 @@ what a reader is built from, the protocol library in `readers/dotnet/Protocol`, 
 change brings. A pull request with a commit that does not is stopped by the job that packs the
 readers.
 
-A reader's release is made as the analyzer's is: the merge of the release pull request and the
+A reader's release is made as the analyzer's is: the merge of its release pull request and the
 approval of the publishing job, which publishes each release whose tag is on the merged commit,
 and nothing else. Five jobs then install each reader published, start it with the .NET runtime, or
 with Python for the Python reader, and read its `hello` back. A reader's first release is the first publish of a new package, so it is made
@@ -366,6 +369,23 @@ to refuse tokens.
   again at the next release.
 - **A published package cannot be installed.** One of the five check jobs fails. Mark that
   version deprecated on npmjs.com with a line saying why, and fix it in the next version.
+- **A merged release pull request is not tagged.** The job "No merged release pull request left
+  untagged" fails on every push to `main` while one is, naming it. When that run's release-please
+  job failed, run it again: it tags the pull request as usual. When it passed, release-please will
+  not tag it, and the owner does it by hand with `gh`, as an administrator, whom the rule on the
+  release tags lets through:
+  1. Make the tag and the GitHub release together on the pull request's merge commit, with that
+     version's section of the package's `CHANGELOG.md` in a file as the notes:
+     `gh release create <tag> --target <merge commit> --title <title> --notes-file <file>`. The
+     tag and title are release-please's: `v0.18.1` for both, for the analyzer; the tag
+     `yak-reader-csharp-v0.2.0` with the title `yak-reader-csharp: v0.2.0`, for a reader.
+  2. Relabel the pull request, so release-please stops aborting:
+     `gh pr edit <number> --remove-label "autorelease: pending" --add-label "autorelease: tagged"`.
+  3. Run every job of the merge commit's CI run again. It publishes the version after the usual
+     approval, and its release-please job opens the next release pull request.
+
+  Then find why release-please left it untagged before the next release, since the next release
+  pull request may meet the same cause.
 ## Commits and pull requests
 
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
