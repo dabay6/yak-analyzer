@@ -1,14 +1,80 @@
 //! Each place a script's code names an import's binding or one of its own exports, and the exports whose
 //! declaration holds it (yak-graph spec FACT-1).
 
-use super::{Member, Named, Refer, read};
+use super::{Depth, Member, Named, Refer, read};
+use crate::duplication::Lens;
 use crate::facts::{Argument, Target};
 use crate::hand_off::rules::Position;
 use crate::pages;
 
 /// The places a script names things, read as the graph reads it.
 fn refers(path: &str, text: &str) -> Vec<Refer> {
-    read(path, text, None, true).expect("the script parses").refers
+    read(path, text, None, Depth::Facts).expect("the script parses").refers
+}
+
+#[test]
+fn a_lists_only_parse_reads_the_same_lists_as_a_whole_one_and_nothing_else() {
+    let lens = Lens::default();
+    let script = "import { a } from './a';
+export function one(items: number[]) {
+  const total = items.length;
+  return { width: total, height: total * 2 };
+}
+";
+    let whole = read("src/one.ts", script, Some(&lens), Depth::Whole).expect("the script parses");
+    let lists = read("src/one.ts", script, Some(&lens), Depth::Lists).expect("the script parses");
+
+    // The statement lists are read the same way (duplicates at fallow's time spec ONLY-2, ONLY-4).
+    assert_ne!(whole.lists.len(), 0);
+    assert_eq!(lists.lists, whole.lists);
+    assert!(lists.imports.is_empty() && lists.exports.is_empty() && lists.units.is_empty());
+}
+
+#[test]
+fn a_lists_only_parse_retries_as_a_script_and_fails_as_a_whole_one_does() {
+    let lens = Lens::default();
+    // `with` is not allowed in a module, so this parses only as a script.
+    let script = "with (scope) { total = 1; }\n";
+
+    assert_eq!(
+        read("src/old.js", script, Some(&lens), Depth::Lists)
+            .expect("the script parses as a script")
+            .lists,
+        read("src/old.js", script, Some(&lens), Depth::Whole)
+            .expect("the script parses as a script")
+            .lists
+    );
+
+    let broken = |depth| {
+        read("src/broken.ts", "const = ;\n", Some(&lens), depth)
+            .map(|_| ())
+            .map_err(|broken| (broken.line, broken.message))
+    };
+
+    assert!(broken(Depth::Lists).is_err());
+    assert_eq!(broken(Depth::Lists), broken(Depth::Whole));
+}
+
+#[test]
+fn a_lists_only_parse_of_a_vue_component_reads_its_blocks_lists() {
+    let lens = Lens::default();
+    let component = "<template>\n  <div><p>one</p><p>two</p></div>\n</template>
+<script lang=\"ts\">
+export function one(items: number[]) {
+  return items.length;
+}
+</script>
+<script lang=\"coffee\">
+x = 1
+</script>
+";
+    let (whole, whole_skipped) = pages::vue(component, Some(&lens), Depth::Whole).expect("the component parses");
+    let (lists, lists_skipped) = pages::vue(component, Some(&lens), Depth::Lists).expect("the component parses");
+
+    assert_ne!(whole.lists.len(), 0);
+    assert_eq!(lists.lists, whole.lists);
+    assert_eq!(lists_skipped, whole_skipped);
+    assert!(lists.exports.is_empty() && lists.units.is_empty());
 }
 
 /// A place that names an export of an import's target, or every export of it.
@@ -151,7 +217,7 @@ import Card from './Card.vue';
 export const title = 'Items';
 </script>
 ";
-    let (read, _) = pages::vue(component, None, true).expect("the component parses");
+    let (read, _) = pages::vue(component, None, Depth::Facts).expect("the component parses");
 
     assert_eq!(
         read.refers,
@@ -191,7 +257,7 @@ export const Local = {
 export function one() { return post(Uri.billing.run, Local.a.b); }
 export function two() { const { billing } = Uri; return api.Uri.billing[key] + Uri!.other.x; }
 ";
-    let read = read("src/api.ts", script, None, true).expect("the script parses");
+    let read = read("src/api.ts", script, None, Depth::Facts).expect("the script parses");
 
     // A member whose key is computed, and a spread, are not split out (yak-graph spec FACT-9).
     assert_eq!(

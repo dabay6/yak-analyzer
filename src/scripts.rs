@@ -17,7 +17,7 @@ use std::thread;
 use crate::duplication::Lens;
 use crate::files::{File, Kind};
 use crate::forms::{self, DIGEST};
-use crate::imports::{self, Broken, Read};
+use crate::imports::{self, Broken, Depth, Read};
 use crate::notice::Notice;
 use crate::pages::{self, Skipped};
 use crate::stop::Stop;
@@ -320,12 +320,14 @@ fn one(
         })
     };
 
+    let depth = if facts { Depth::Facts } else { Depth::Whole };
+
     // An MDX document and an HTML page hold nothing that fails to parse (spec PARSE-2).
     match file.kind {
-        Kind::Vue => pages::vue(text, lens, facts).map_err(broken),
+        Kind::Vue => pages::vue(text, lens, depth).map_err(broken),
         Kind::Mdx => Ok(pages::mdx(text)),
         Kind::Page => Ok((pages::html(text), Vec::new())),
-        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)), facts)
+        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)), depth)
             .map(|read| (read, Vec::new()))
             .map_err(broken),
     }
