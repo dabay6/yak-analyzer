@@ -3,6 +3,11 @@
 ## [0.18.1](https://github.com/dabay6/yak-analyzer/compare/v0.18.0...v0.18.1) (2026-12-12)
 
 
+### Features
+
+* **impact:** list every direct use of a change with --direct ([64ff400](https://github.com/dabay6/yak-analyzer/commit/64ff400a60230665d26e949d010fe567cd28e43f))
+
+
 ### Bug Fixes
 
 * **impact:** count a place an uncertain chain reaches directly as cut ([b2638fd](https://github.com/dabay6/yak-analyzer/commit/b2638fd2718893ea5d47711568e1883d161ab223))
