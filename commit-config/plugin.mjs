@@ -32,14 +32,14 @@ const outOfRange = (text, [least, most]) => {
 /**
  * Every line after the header is empty, or from the least to the most characters long.
  *
- * @param {{ raw?: string }} parsed - The parsed message.
+ * @param {{ raw?: string }} parsed - The parsed message; its `raw` is the whole message.
  * @param {string} [when] - `always`, or `never` to turn the rule around.
  * @param {[number, number]} [value] - The least and the most characters.
  * @returns {[boolean, string?]} Whether the message passes, and why not.
  */
-const bodyLineLength = (parsed, when = 'always', value = [4, 80]) => {
+const bodyLineLength = ({ raw = '' }, when = 'always', value = [4, 80]) => {
   const [least, most] = value;
-  const wrong = writtenLines(parsed.raw ?? '').find(({ text }) => outOfRange(text, value));
+  const wrong = writtenLines(raw).find(({ text }) => outOfRange(text, value));
 
   if (when === 'never') {
     return wrong === undefined ? [false, `a body line must be under ${least} or over ${most} characters`] : [true];
