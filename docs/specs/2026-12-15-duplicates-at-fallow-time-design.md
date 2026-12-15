@@ -151,8 +151,9 @@ than Linux, so whatever gap Linux shows is wider there.
   call, from the zoom-out review: the stages it skips are most of `read_as`). It reads
   only: the hand-off file and the root; the file list; the marks (data, generated, unreported); the
   duplication settings (`Settings::of`); the scripts and Vue components that are neither data nor
-  generated, for their statement lists and, for a Vue component, the digest of its text and its
-  passed-over blocks (`Scripts::texts`, `Scripts::blocks`); and the stylesheets, as `styles::read`
+  generated, for their statement lists and, for a Vue component, its passed-over blocks
+  (`Scripts::blocks`), but not the digest of its text (`Scripts::texts`), which only `audit --base`
+  reads (`src/inherit.rs`); and the stylesheets, as `styles::read`
   reads them today. It does not read `package.json` or tsconfig files, type declaration files, MDX
   documents or HTML pages; it does not build the resolver, resolve any import, find the entry points
   or find any use. The parts of `Reading` it does not read hold empty values, as `Mode::Entries`
@@ -197,7 +198,8 @@ than Linux, so whatever gap Linux shows is wider there.
 - **ONLY-5** A unit test inside the crate (the crate is a binary, so the tests under `tests/` reach
   only the commands) reads each working-tree project of the duplication fixtures
   (`tests/duplication.test.rs`, `tests/pieces.rs`, `tests/templates.rs`, `tests/style-blocks.rs`,
-  `tests/stylesheets.rs`) through both the full reading (`reading::read`) and the lists-only one, and
+  `tests/stylesheets.rs`, and the working-tree projects with duplication in `tests/unreported.rs` and
+  `tests/audit.test.rs`, which cover the unreported files and `duplicationAccepted`) through both the full reading (`reading::read`) and the lists-only one, and
   checks that the grouping step gives the same groups, in the same order, with the same duplication
   notices (session's call). The base fixtures (`tests/markup-base.rs`, `tests/rules-base.rs`) run
   `audit --base`, which the lists-only reading never serves, and stay as they are. How the test
@@ -228,9 +230,14 @@ than Linux, so whatever gap Linux shows is wider there.
   one pool with one rule for refusal and panics (session's call, from the zoom-out review). The number
   of threads is PAR-4's: `available_parallelism()`, or 1 when it cannot be told,
   and never more than the files to parse. There is no setting for it. The calling thread is one of
-  them, a thread that cannot start leaves its files to the others, and a thread that panics passes its
-  panic on once every thread is joined (PAR-3, PAR-5), so a run that succeeds today never stops because
+  them, a thread that cannot start leaves its files to the others, and a panic while working on a file is
+  kept in that file's place, as its result, and passed on only when the loop reaches that file in list
+  order, so a stop on an earlier file still wins and a run's exit is the same as when the files were
+  parsed one after another (session's call, from the critic review; this narrows PAR-3's "passes its
+  panic on once every thread is joined"). So a run that succeeds today never stops because
   a thread could not start.
+  A stack overflow cannot be kept this way, since it ends the process; `STACK` is sized so that none
+  happens (dead-code spec LIFE-3).
 - **THR-3** Every thread THR-2's helper starts, for any pass, is started with `STACK` (session's call:
   one rule for the one helper; the stack is reserved, and given memory only as it is used) (`src/main.rs`, dead-code spec LIFE-3), as the thread a reading runs on is. This replaces PAR-5's "no thread but the reading's own parses, so they
   need no larger stack".
@@ -240,7 +247,7 @@ than Linux, so whatever gap Linux shows is wider there.
   "On the base the loop reads each file through `Tree::read` as today" (session's call: the base
   keeps its reads' order and gains the parse).
 - **THR-5** Stylesheets (`styles::read`, which reads them one after another today, outside the
-  scripts' loop) go on threads too, in the readings that read them (every reading but a store's, wherever a `duplicationMinimum` is
+  scripts' loop) go on threads too, in the readings that read them (every reading in `Mode::Checkout`, and the lists-only reading, wherever a `duplicationMinimum` is
   declared: `duplicates`, `graph`, `complexity`, the explain tools, and `audit`'s working tree and
   base; `src/reading.rs`, `lens`), through THR-2's helper and in two
   passes as the scripts do: on the working tree, their bytes are read on threads, then parsed on
@@ -374,8 +381,10 @@ than Linux, so whatever gap Linux shows is wider there.
   as it reaches it. Accepted: it costs at most one threaded parse, and the stop and its line are
   unchanged.
 - **An MCP call the server gives up on as over time keeps its threads busy** while the next call runs
-  (`src/serve/worker.rs`). Accepted: the abandoned call ends on its own, as today, and only the next
-  call's time is touched.
+  (`src/serve/worker.rs`). Since a second call that overruns while an abandoned one still runs ends
+  the server (MCP server spec SRV-6a), busy threads make that a little likelier. Accepted: parsing on
+  threads makes the abandoned call itself end sooner, the limit is far above every timed call, and
+  MEET-1's timings show how far.
 - **The bar is near run-to-run noise.** 10% of fallow's 0.12 s is 12 ms. Handled by PACE-2's medians
   and PACE-3's retime of a near pair (MEET-2), and by MEET-3: a miss opens a follow-up, it does not
   hold the item.
