@@ -40,7 +40,11 @@ stylesheet's lists come from `styles::read` (`src/styles.rs`). **The grouping st
 through: it exists only where the hand-off file declares a `duplicationMinimum` (`Settings::lens`), so
 "under a lens" means "where duplication is looked for". **A store's hand-off file** is the hand-off
 file, format 2, that yak writes for a store, naming each of its projects (yak-graph first slice spec,
-`docs/specs/2026-11-30-yak-graph-first-slice-design.md`). **The five list kinds** are `ListKind`'s statements, properties, children,
+`docs/specs/2026-11-30-yak-graph-first-slice-design.md`). **The pre-read** is the working tree's reading of the files' bytes on
+several threads before they are parsed (parallel reading spec PAR-1; `ahead` in `src/scripts.rs`).
+**Pieces** are the groups of the four list kinds other than statements (inside statements spec,
+`docs/specs/2026-11-29-duplication-inside-statements-design.md`). **Yakshaver's pack** is the set of
+tools and their pinned versions yakshaver installs for a project, fallow's among them. **The five list kinds** are `ListKind`'s statements, properties, children,
 rules and markup. **The MCP server item's report folder** is `<git common dir>/yak-reports/2026-12-12-mcp-server/`, where
 `<git common dir>` is what `git rev-parse --path-format=absolute --git-common-dir` prints; it lives on
 each of the owner's machines and is never committed. Its `pace/judged-pace.md` (Linux) and
@@ -177,9 +181,12 @@ than Linux, so whatever gap Linux shows is wider there.
   HTML page, and of a generated script or Vue component, in the loop (a tracked `.d.ts`, or a tracked
   generated script, that does not parse no longer stops `duplicates`, nor does any script with no
   `duplicationMinimum` declared; `mdx-line-not-read`, and the
-  `file-gone`, `untracked-file-skipped` and `vue-block-not-read` of those files, leave). `audit`
+  `file-gone`, `untracked-file-skipped` and `vue-block-not-read` of those files, leave; and with no
+  `duplicationMinimum` declared, every notice of the loop leaves, since nothing is parsed). `audit`
   and `graph` keep reporting all of them, as entry points at fallow's time spec CUT-3 did for
-  `entry_points` (owner).
+  `entry_points` (owner). The notices that stay keep their words, even where they say "so its imports
+  are not read" (`untracked-file-skipped`, a script block's `vue-block-not-read`): `audit` gives the
+  same notices from the same code, and a notice's wording is outside this work (session's call).
 - **ONLY-4** The full parse and the lists-only parse share one function for the parse: the source
   type, oxc's parse, its check and the retry as a script (ONLY-2). The statement lists, and in the full
   parse the semantic build, the finder and the complexity scoring, are separate steps after it, so
@@ -219,8 +226,8 @@ than Linux, so whatever gap Linux shows is wider there.
   them, a thread that cannot start leaves its files to the others, and a thread that panics passes its
   panic on once every thread is joined (PAR-3, PAR-5), so a run that succeeds today never stops because
   a thread could not start.
-- **THR-3** Each parsing thread is started with `STACK` (`src/main.rs`, dead-code spec LIFE-3), as the
-  thread a reading runs on is. This replaces PAR-5's "no thread but the reading's own parses, so they
+- **THR-3** Every thread THR-2's helper starts, for any pass, is started with `STACK` (session's call:
+  one rule for the one helper; the stack is reserved, and given memory only as it is used) (`src/main.rs`, dead-code spec LIFE-3), as the thread a reading runs on is. This replaces PAR-5's "no thread but the reading's own parses, so they
   need no larger stack".
 - **THR-4** On the base, the files are still read one at a time through its one git process, in list
   order, before they are parsed, so git's first failure is still found in list order (parallel reading
@@ -228,8 +235,9 @@ than Linux, so whatever gap Linux shows is wider there.
   "On the base the loop reads each file through `Tree::read` as today" (session's call: the base
   keeps its reads' order and gains the parse).
 - **THR-5** Stylesheets (`styles::read`, which reads them one after another today, outside the
-  scripts' loop) go on threads too, in the readings that read them (those with a lens: `duplicates`, and `audit`'s working tree and
-  base, `audit` grouping duplication on both), through THR-2's helper and in two
+  scripts' loop) go on threads too, in the readings that read them (every reading but a store's, wherever a `duplicationMinimum` is
+  declared: `duplicates`, `graph`, `complexity`, the explain tools, and `audit`'s working tree and
+  base; `src/reading.rs`, `lens`), through THR-2's helper and in two
   passes as the scripts do: on the working tree, their bytes are read on threads, then parsed on
   threads; on the base, their bytes are read one at a time through its one git process in list order
   (THR-4), then parsed on threads. Their results are taken in list order, so their notices keep their
@@ -287,7 +295,7 @@ than Linux, so whatever gap Linux shows is wider there.
 - **MEET-4** The times, fallow's beside them, the split of GRP-1 and each judgment go in the judged
   list in this item's report folder
   (`<git common dir>/yak-reports/2026-12-12-mcp-duplicates-resident-cache/`), never in the repository.
-- **MEET-5** The same sitting times the tools `audit` and `complexity`, as MEET-1 times `duplicates`,
+- **MEET-5** The same sitting times the tools `audit`, `complexity` and the explain tools, as MEET-1 times `duplicates`,
   once with this work's build and once with `f85e12b`'s; the commands `audit`, `complexity` and
   `graph` run the same reading, so the tools' times stand for them. The `audit` tool is timed with a
   base (MCP server spec PACE-2), so it covers two readings parsing on threads at once. A store's
