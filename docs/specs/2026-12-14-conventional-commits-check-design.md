@@ -17,9 +17,7 @@ guards the release notes and versions release-please makes, which the skeleton s
 How to read the marks: **owner** marks what the owner decided in this item's brainstorm, which is on
 the work item's record (`yak work brainstorm-show --item 2026-12-13-ci-conventional-commits-check`).
 Everything else is the **session's call**: the session that wrote this spec decided it, and the
-owner has not ruled on it. A session's call marked **escalated** is one put to the owner as a
-question before approval; the spec is edited with the owner's answer, and until then the call
-stands as written.
+owner has not ruled on it.
 
 **Order (owner):** the build starts only once the work item
 `2026-12-14-unblock-releases-untagged-0-18-1` has merged. Both may touch
@@ -49,8 +47,8 @@ So the rule becomes a check, in two places (owner):
   session lacked.
 - **On each pull request,** a CI job checks every commit from the pull request's base to its head,
   with the same rules, and `main` cannot take the pull request until it passes. It catches what the
-  hook cannot: a checkout where the hook is not set up, `git commit --no-verify`, and a commit made
-  on GitHub's website.
+  hook cannot: a checkout where the hook is not set up, `git commit --no-verify` (or husky's
+  `HUSKY=0`), and a commit made on GitHub's website.
 
 The rules are the owner's own, the ones the owner uses in other projects (owner), so the check is
 the real `commitlint`, with `cspell` for spelling, installed from npm (owner). The owner's
@@ -145,12 +143,11 @@ Terms:
   and `amend!` commits, meant to be folded into another before merge, and git's own `Revert "…"`
   messages (session's call: the owner's rules keep these ignores, and turning them off would refuse
   `git commit --fixup` locally). Nor is a commit Dependabot made, known by its `Signed-off-by:
-  dependabot[bot] <support@github.com>` line (session's call, escalated: it loosens the owner's
-  rules for those commits). Dependabot writes its own bodies, with lines over 80 characters,
-  three-character `---` and `...` lines and crate names no word list holds, and nobody can change
-  them from the pull request. Its headers follow the convention already (`chore(deps): bump regex
-  from 1.13.1 to 1.13.2`). release-please's commit, `chore: release main` with no body, passes every
-  rule and is checked like any other.
+  dependabot[bot] <support@github.com>` line (owner). Dependabot writes its own bodies, with lines
+  over 80 characters, three-character `---` and `...` lines and crate names no word list holds, and
+  nobody can change them from the pull request. Its headers follow the convention already
+  (`chore(deps): bump regex from 1.13.1 to 1.13.2`). release-please's commit, `chore: release main`
+  with no body, passes every rule and is checked like any other.
 - **RULE-9** A refused message prints, for each broken rule, what the rule asks and what was found:
   the rule's name as commitlint prints it (such as `type-enum` or `scope-case`), and for a length
   rule the limit. The rules of the plugin (CONF-1) also print the length found, and RULE-6's the
@@ -162,28 +159,28 @@ Terms:
 
 ### The hook
 
-- **HOOK-1** A `commit-msg` hook, committed to the repository, runs the commit config on the message
-  being written, and git makes no commit when it refuses (owner).
+- **HOOK-1** A `commit-msg` hook runs the commit config on the message being written, and git makes
+  no commit when it refuses (owner). It runs through husky, as in the owner's JavaScript
+  repositories (owner): the hook's script is the committed `.husky/commit-msg`, and husky's
+  generated folder, `.husky/_/`, which git ignores, is what git calls.
 - **HOOK-2** The hook fails closed (owner): where the tools it runs are not installed, in a fresh
   worktree or a checkout where `npm ci` has not run, it refuses the commit and prints one line
-  saying to run `npm ci` in that folder. The hook is a POSIX `sh` script, as git runs on every
-  target. It knows by finding `node` on the path and commitlint's own file in that worktree's
-  `node_modules/.bin/`, and runs that file, never `npx`, which could fetch a package from the
-  registry instead of failing. On a branch that holds the hook folder, it never lets a commit
-  through unchecked (see Risks for a branch that does not). One install per worktree is the accepted
-  cost (owner). An install that is there but broken makes commitlint itself fail, which refuses the
-  commit with commitlint's own error: closed still, if less plain.
-- **HOOK-3** The hook runs in every worktree of a clone once `npm ci` has run in any one of them:
-  the setting that turns the hook on lives in the repository's shared git config, and the hook's
-  file is committed, so a worktree made later has it (session's call). With husky, which the owner's
-  JavaScript repositories use, the hook runs from a generated folder that git ignores, so a fresh
-  worktree has none and git runs no hook there at all, which HOOK-2 forbids. So the hook is a
-  committed file in a committed folder, with its executable bit committed (git mode `100755`), and
-  `git config core.hooksPath` points at that folder by a path relative to the repository's root,
-  which git reads from each worktree's own root, so each worktree runs its own copy. The root
-  `package.json`'s `prepare` script sets it, which `npm ci` runs (CI's `--ignore-scripts` skips it);
-  husky is not used (session's call, an escalation: it departs from the owner's earlier "with
-  husky", for HOOK-2's sake).
+  saying to run `npm ci` in that folder. `.husky/commit-msg` is a POSIX `sh` script, as husky runs
+  it on every target. It knows by finding `node` on the path and commitlint's own file in that
+  worktree's `node_modules/.bin/`, and runs that file, never `npx`, which could fetch a package from
+  the registry instead of failing. On a branch that holds `.husky/commit-msg`, in a worktree with
+  `.husky/_/`, it never lets a commit through unchecked (see Risks for a worktree or branch without
+  them). One install per worktree is the accepted cost (owner). An install that is there but broken
+  makes commitlint itself fail, which refuses the commit with commitlint's own error: closed still,
+  if less plain.
+- **HOOK-3** The hook runs in every worktree yak makes once `npm ci` has run in any worktree of the
+  clone (owner). `npm ci` runs the root `package.json`'s `prepare` script, `husky`, which writes
+  `.husky/_/` and points the clone's shared git config at it (`core.hooksPath`, a path relative to
+  each worktree's root); CI's `--ignore-scripts` skips it. A new worktree has no `.husky/_/` of its
+  own, since git ignores it, so this repository's `yak.json` gains `/.husky/_/` in its `carry` list,
+  and yak copies the folder into each worktree it makes (owner). `yak.json` is committed, so the
+  setting holds on every machine. Whether yakshaver should carry husky's folder the same way, for
+  every project, is a decision for yakshaver, outside this item (owner).
 - **HOOK-4** The hook holds no rule. It only runs commitlint on the message file, so the rules live
   in the commit config alone (owner, for CONF-2).
 
@@ -232,9 +229,9 @@ Terms:
   (`colour->color`, `cancelled->canceled`, `labelled->labeled`, …), copied as it is, since the
   owner's projects, this one included, write American English (session's call; every message on
   `main` uses American spellings but one). They also skip what is not prose: text in backticks,
-  URLs, file paths and commit hashes, through cspell's ignore patterns (session's call, escalated:
-  it loosens the owner's spell check; yakshaver's settings have none, and without them the word list
-  would grow with nearly every commit, since messages here quote code and paths).
+  URLs, file paths and commit hashes, through cspell's ignore patterns (owner;
+  yakshaver's settings have none, and without them the word list would grow with nearly every
+  commit, since messages here quote code and paths).
 - **CONF-4** This project's own words live outside the folder of CONF-1, in a word list of this
   project's, joined to the shared settings by a cspell file at the repository's root. The list is
   seeded before the check is turned on (session's call): cspell, with the settings of CONF-3, runs
@@ -248,24 +245,26 @@ Terms:
 ### Packages and pins
 
 - **PIN-1** The repository gains a root `package.json` marked `"private": true`, holding only the
-  packages of CONF-2 as development dependencies, each pinned to one exact version, the versions
-  yakshaver's `package.json` pins today (owner): `@commitlint/cli` and
-  `@commitlint/config-conventional` 21.2.0, `commitlint-plugin-cspell` 0.9.3 and `cspell` 10.3.3;
-  and a committed `package-lock.json`. The rules of the JavaScript repositories that RULE-1 to
-  RULE-7 carry over are those of yakshaver's `commitlint.config.mjs`. The launcher, its tests and
-  the scripts in `scripts/` still need no package beyond Node itself; only the commit check does.
+  packages of CONF-2 and husky as development dependencies, each pinned to one exact version, the
+  versions yakshaver's `package.json` pins today (owner): `@commitlint/cli` and
+  `@commitlint/config-conventional` 21.2.0, `commitlint-plugin-cspell` 0.9.3 and `cspell` 10.3.3,
+  and `husky` 9.1.7 for the hook (HOOK-1), which the commit config itself never needs; and a
+  committed `package-lock.json`. The rules of the JavaScript repositories that RULE-1 to RULE-7
+  carry over are those of yakshaver's `commitlint.config.mjs`. The launcher, its tests and the
+  scripts in `scripts/` still need no package beyond Node itself; only the commit check does.
 - **PIN-2** Every package of PIN-1 runs on Node 22.18, the Node every CI job uses: `cspell` 10.3.3
   asks for 22.18.0 or later, both commitlint packages for 22.12.0 or later, and
-  `commitlint-plugin-cspell` 0.9.3 names none (read from each package's `engines` on 2026-12-14).
-  Should a later pin ask for a newer Node, the `Commit messages` job moves to that Node, and the pin
-  stays (session's call): Node 22.18 is a floor kept for the launcher (CI-1a), not for the commit
-  check, and the hook runs on whatever Node the machine has.
+  `commitlint-plugin-cspell` 0.9.3 names none, and `husky` 9.1.7 asks for 18 or later (read from
+  each package's `engines` on 2026-12-14). Should a later pin ask for a newer Node, the `Commit
+  messages` job moves to that Node, and the pin stays (session's call): Node 22.18 is a floor kept
+  for the launcher (CI-1a), not for the commit check, and the hook runs on whatever Node the machine
+  has.
 - **PIN-3** `.github/dependabot.yml` gains an `npm` entry for `/`, weekly, with the packages of
   PIN-1 in one group, since commitlint's packages are released together (session's call; amends
   PUB-7). Dependabot keeps writing its commits as it does today with no `commit-message` setting:
   `chore(deps): …` for the Cargo crates and actions, and, as it usually does for development
   dependencies, `chore(deps-dev): …` for these packages; both stay out of the release notes
-  (session's call, an escalation: see NOTE-1).
+  (owner).
 - **PIN-4** The root `package.json` and `package-lock.json` change nothing the gates, the packing
   or the packed install do: the five target jobs and `Rehearse the publishing` still pass, and no
   packed file holds anything from the root packages.
@@ -285,15 +284,17 @@ Terms:
   checks what that is on the release the work item named under **Order** has fixed. A `deps` commit
   is one a person or a session writes when moving a dependency by hand; Dependabot's own commits
   stay `chore(deps)` and `chore(deps-dev)` (PIN-3), which release-please hides, so the section fills
-  only from those hand-made commits (session's call, escalated: Dependabot could instead be set to
-  write `deps:`, putting every weekly pin bump in the notes).
+  only from those hand-made commits (owner, over having Dependabot write `deps:`, which would put
+  every weekly pin bump in the notes).
 
 ### Contributing
 
 - **DOC-1** `CONTRIBUTING.md`'s toolchain section says the repository's root npm packages serve the
   commit check only, and that `npm ci`, run once in each worktree, installs them and turns the hook
-  on, and that from then on git runs hooks only from the committed hook folder, not `.git/hooks`.
-  Its words "they need no package beyond Node itself" stay, for the launcher and the scripts.
+  on through husky; that from then on git runs hooks only from husky's folder, not `.git/hooks`; and
+  that yak carries husky's folder into each worktree it makes (HOOK-3), while a worktree made
+  another way needs `npm ci` before its hook runs at all. Its words "they need no package beyond
+  Node itself" stay, for the launcher and the scripts.
 - **DOC-2** `CONTRIBUTING.md`'s commits section spells out the rules of RULE-2 to RULE-8, and keeps
   "in the imperative" as a convention no check enforces; gives the command that checks a branch's
   commits before pushing (`npx commitlint --from origin/main`); and says how to fix each kind of
@@ -327,10 +328,12 @@ Terms:
   whole history, installs with `npm ci --ignore-scripts`, uploads nothing and asks for no permission
   beyond reading (CHECK-1 to CHECK-3, CHECK-6; the existing test that every action is pinned covers
   the rest of CHECK-6); and in `scripts/release-settings.test.mjs`, the test of Dependabot's
-  ecosystems (PUB-7) expects `npm` too (PIN-3), and a new test expects the sections of NOTE-1.
+  ecosystems (PUB-7) expects `npm` too (PIN-3), and a new test expects the sections of NOTE-1; and a
+  test reads `yak.json` and expects `/.husky/_/` in its `carry` list (HOOK-3).
   `scripts/contributing.test.mjs` gains a test that `CONTRIBUTING.md` names `npm ci` and the
   commands of DOC-2 (DOC-1, DOC-2).
-- **TEST-2** The plan proves HOOK-2 and HOOK-3 by hand, each read back: in a worktree made after
+- **TEST-2** The plan proves HOOK-2 and HOOK-3 by hand, each read back, in worktrees yak makes
+  (`worktree_create`) from a branch that holds this item's files: in a worktree made after
   `npm ci` ran elsewhere and before it runs there, a commit is refused with the `npm ci` line; after
   it runs, a bad message is refused and a good one is committed.
 - **TEST-3** The plan proves CHECK-5 on a pull request with a commit that breaks a rule: the
@@ -351,8 +354,10 @@ Terms:
 - **The JavaScript repositories' rules alone,** without Husky.Net's. Rejected (owner): the
   Husky.Net additions are rules the owner means to add to the other projects too.
 - **Husky.Net's 80-character subject.** Rejected (owner): commitlint's 72 wins.
-- **husky as the hook runner.** Rejected for HOOK-2 (session's call, escalated): its hook folder is
-  generated and ignored by git, so a fresh worktree runs no hook at all.
+- **A committed hook folder without husky,** `core.hooksPath` pointing at it, so every worktree of a
+  branch that holds it runs the hook however the worktree was made. Rejected (owner): husky with
+  yak's carry closes the same gap for every worktree yak makes, and matches the owner's JavaScript
+  repositories.
 - **A hook that warns and lets the commit through when the tools are missing,** leaving CI to catch
   it. Rejected (owner): worktrees are where the sessions that caused this commit.
 - **A package for the commit config now.** Rejected for this item (owner): it is built here shaped
@@ -364,21 +369,26 @@ Terms:
 
 ## Risks
 
-- **`core.hooksPath` turns off `.git/hooks`.** Once set, git runs hooks only from the committed
-  folder, in every worktree of the clone; a hook someone kept in `.git/hooks` stops running. None is
-  kept there for this repository; DOC-1 says so.
+- **`core.hooksPath` turns off `.git/hooks`.** Once husky sets it, git runs hooks only from
+  `.husky/_/`, in every worktree of the clone; a hook someone kept in `.git/hooks` stops running.
+  None is kept there for this repository; DOC-1 says so.
 - **`fixup!`, `squash!` and `Revert "…"` commits pass unchecked** (RULE-8) and could reach `main`
   without a type. Accepted: they are rare here, and the owner's other repositories accept the same.
 - **A fresh worktree refuses every commit until `npm ci` runs there.** Accepted (owner); HOOK-2's
   message names the command, and DOC-1 says it.
-- **A worktree whose branch was cut before this item merged has no hook folder.** `core.hooksPath`
-  is shared by every worktree of the clone, so on such a branch git finds no hook and runs none,
-  and HOOK-2's refusal cannot happen there. It lasts until the branch takes `main` in; CI catches
-  what it commits meanwhile. Accepted (session's call).
+- **A worktree whose branch was cut before this item merged has no `.husky/commit-msg`.** husky's
+  runner in `.husky/_/` exits without a word when the hook's script is missing, so on such a branch
+  nothing is checked, and HOOK-2's refusal cannot happen there. It lasts until the branch takes
+  `main` in; CI catches what it commits meanwhile. Accepted (session's call).
 - **Each of the owner's machines has no hook until `npm ci` runs there once.** The machine where
   the untyped commits began is one of them. The plan ends with the owner running `npm ci` in the
   main checkout of each machine's clone, read back by a refused bad message (TEST-2); until then CI
   is the only check there.
+- **A worktree yak did not make, or made before the carry entry is on its branch, has no
+  `.husky/_/`,** and git runs no hook there at all, without a word, until `npm ci` runs in it. The
+  work-items rule makes worktrees only through yak; DOC-1 says it; CI catches what such a worktree
+  commits. Accepted (owner).
+- **`HUSKY=0` in the environment skips the hook,** as `--no-verify` does. CI catches it.
 - **A clone where `npm ci` never ran has no hook.** The setting lives in the clone's git config,
   which only `npm ci` writes. CI catches what such a clone commits (CHECK-1, CHECK-5).
 - **The word list misses a word, and an ordinary commit is refused.** CONF-4 seeds it from every
