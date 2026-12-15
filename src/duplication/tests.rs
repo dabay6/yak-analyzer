@@ -1,7 +1,10 @@
 //! The grouping step finds what it found before, faster: its suffix array is the one a comparison sort
 //! made (duplicates at fallow's time spec GRP-2, GRP-3).
 
-use super::suffixes;
+use std::hash::{Hash, Hasher};
+
+use super::{Digested, Text, suffixes};
+use crate::forms::{DIGEST, Held, Item, List, ListKind};
 
 /// The suffix array as it was made before this change: prefix doubling, each round put in order by a
 /// comparison sort (duplicates at fallow's time spec GRP-3).
@@ -45,6 +48,41 @@ fn doubled(symbols: &[u64]) -> Vec<usize> {
     }
 
     order
+}
+
+/// A digest whose first eight bytes are the byte given and whose last is the other.
+fn digest(first: u8, last: u8) -> [u8; DIGEST] {
+    let mut digest = [first; DIGEST];
+
+    digest[DIGEST - 1] = last;
+    digest
+}
+
+/// An item of a list whose form has the digest given, which holds ten tokens on the line given.
+fn item(digest: [u8; DIGEST], joins: bool, line: usize) -> Item {
+    let start = u32::try_from(line).unwrap() * 10;
+
+    Item {
+        digest,
+        exact: digest,
+        joins,
+        tokens: 10,
+        lines: Some(Held {
+            first: line,
+            last: line,
+            count: 1,
+        }),
+        start,
+        end: start + 9,
+        line,
+        end_line: line,
+        body: None,
+    }
+}
+
+/// A list of the kind given, holding the items given.
+fn list(kind: ListKind, items: Vec<Item>) -> List {
+    List { kind, items }
 }
 
 /// A sequence of the length given, of symbols below the alphabet's size, drawn from the seed given.
@@ -96,4 +134,52 @@ fn makes_the_suffix_array_a_comparison_sort_made() {
     for symbols in &sequences {
         assert_eq!(suffixes(symbols), doubled(symbols), "{} symbols", symbols.len());
     }
+}
+
+#[test]
+fn hashes_a_digest_by_its_first_eight_bytes() {
+    let digest: [u8; DIGEST] = std::array::from_fn(|at| u8::try_from(at).unwrap() + 1);
+    let mut hasher = Digested::default();
+
+    digest.hash(&mut hasher);
+
+    assert_eq!(hasher.finish(), u64::from_le_bytes([1, 2, 3, 4, 5, 6, 7, 8]));
+}
+
+#[test]
+fn numbers_each_form_where_it_is_first_seen_and_tells_apart_forms_whose_first_bytes_match() {
+    let a = [
+        list(
+            ListKind::Statements,
+            vec![
+                item(digest(1, 1), true, 1),
+                item(digest(2, 2), true, 2),
+                item(digest(1, 1), true, 3),
+                item(digest(3, 3), false, 4),
+            ],
+        ),
+        list(ListKind::Properties, vec![item(digest(2, 2), true, 5)]),
+    ];
+    let b = [list(
+        ListKind::Statements,
+        vec![item(digest(2, 2), true, 1), item(digest(1, 4), true, 2)],
+    )];
+    let files = [("a.ts", a.as_slice()), ("b.ts", b.as_slice())];
+    let text = Text::of(&files, ListKind::Statements);
+    let alone = u64::from(u32::MAX);
+
+    assert_eq!(text.symbols, [0, 1, 0, alone + 1, alone + 2, 1, 2, alone + 3]);
+    assert_eq!(
+        text.places,
+        [
+            Some((0, 0, 0)),
+            Some((0, 0, 1)),
+            Some((0, 0, 2)),
+            Some((0, 0, 3)),
+            None,
+            Some((1, 0, 0)),
+            Some((1, 0, 1)),
+            None,
+        ]
+    );
 }

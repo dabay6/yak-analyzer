@@ -17,6 +17,7 @@
 mod tests;
 
 use std::collections::{BTreeSet, HashMap};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -515,7 +516,7 @@ struct Text<'f, 'r> {
 impl<'f, 'r> Text<'f, 'r> {
     /// The sequence of the files' lists of the kind given.
     fn of(files: &'f [(&'r str, &'r [List])], kind: ListKind) -> Self {
-        let mut forms: HashMap<[u8; DIGEST], u64> = HashMap::new();
+        let mut forms: HashMap<[u8; DIGEST], u64, BuildHasherDefault<Digested>> = HashMap::default();
         // The numbers of what joins no run start above any form's.
         let mut alone = u64::from(u32::MAX);
         let mut symbols = Vec::new();
@@ -619,6 +620,31 @@ impl<'f, 'r> Text<'f, 'r> {
             accepted: false,
         })
     }
+}
+
+/// Hashes a form's digest by its first eight bytes: they are a SHA-256 digest's, so already spread
+/// evenly, and hashing all sixteen again is most of the time it takes to number the forms (duplicates at
+/// fallow's time spec GRP-2).
+#[derive(Default)]
+struct Digested(u64);
+
+impl Hasher for Digested {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut first = [0; 8];
+
+        for (to, from) in first.iter_mut().zip(bytes) {
+            *to = *from;
+        }
+
+        self.0 = u64::from_le_bytes(first);
+    }
+
+    /// The length a digest's bytes are written after, always the same, so it changes nothing.
+    fn write_usize(&mut self, _: usize) {}
 }
 
 /// The suffix array of a sequence: its places, sorted by what follows each, by prefix doubling, each
