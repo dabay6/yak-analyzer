@@ -134,8 +134,12 @@ than Linux, so whatever gap Linux shows is wider there.
 
 ### The lists-only reading
 
-- **ONLY-1** `duplicates` reads through a fourth mode of the reading beside `Checkout`, `Store` and
-  `Entries`, named for what it reads (lists only), not for the command (session's call). It reads
+- **ONLY-1** `duplicates` reads through a reading of its own, named for what it reads (lists only),
+  not for the command: an entry point of its own in `src/reading.rs`, beside `reading::read`,
+  `reading::store` and `reading::entries`, that runs only the stages below and fills every other part
+  of `Reading` with its empty default, leaving `read_as` as it is; `scripts::read` gains a fourth
+  mode beside `Checkout`, `Store` and `Entries`, which chooses the files and the parse (session's
+  call, from the zoom-out review: the stages it skips are most of `read_as`). It reads
   only: the hand-off file and the root; the file list; the marks (data, generated, unreported); the
   duplication settings (`Settings::of`); the scripts and Vue components that are neither data nor
   generated, for their statement lists and, for a Vue component, the digest of its text and its
@@ -144,12 +148,17 @@ than Linux, so whatever gap Linux shows is wider there.
   documents or HTML pages; it does not build the resolver, resolve any import, find the entry points
   or find any use. The parts of `Reading` it does not read are empty, as `Mode::Entries` leaves its
   own (the playback, owner; session's call to drop packages, tsconfig and entries, which the grouping
-  step never reads).
-- **ONLY-2** A script or Vue component is parsed for its statement lists alone: oxc's parse with its
-  tokens (`RuntimeParserConfig::new(true)`), the same check of its diagnostics and fatal error that
-  `imports::parse` makes, and `forms::lists`; no semantic build, no import, export or use finder,
-  and no complexity scoring. A Vue component's blocks are read as `pages::vue` reads them under a
-  lens. Since the parse and its check are the same, a script or Vue component that stops today's
+  step never reads). A generated script or Vue component is not parsed at all: today it is parsed
+  only for its imports and gives no copy (`looking` in `scripts::read`), so it is nothing the grouping
+  step reads.
+- **ONLY-2** A script or Vue component is parsed for its statement lists alone, exactly as today up
+  to the lists: the source type chosen from its path, or from a Vue script block's `lang`
+  (`imports::source_type`, `imports::read_block`); oxc's parse keeping its tokens; the same check of
+  its diagnostics and fatal error; and the same retry, as a module first and then as a script, with
+  the module's error given when both fail (`imports::read_as`); then the statement lists
+  (`forms::lists`). No semantic build, no import, export or use finder, and no complexity scoring. A
+  Vue component's blocks are read as `pages::vue` reads them under a lens. Since the parse, its check
+  and its retry are the same, a script or Vue component that is not generated and stops today's
   `duplicates` stops it still, with the same line.
 - **ONLY-3** `duplicates` reports only about duplication (owner). Its groups, its `settings`, and the
   notices of the stages it still runs stay byte for byte as today: the hand-off file's, the listing's,
@@ -157,14 +166,17 @@ than Linux, so whatever gap Linux shows is wider there.
   `vue-block-not-read`), the stylesheets' (`duplication-block-not-read`), and duplication's own (`accepted-group-not-found`, the settings notice, the counts of the unreported globs). These
   leave its output: every notice and stop of the `package.json` and tsconfig stages, of the resolver
   and of the entry points stage; and every notice and stop of a type declaration file, MDX document or
-  HTML page in the loop (a tracked `.d.ts` that does not parse no longer stops `duplicates`;
-  `mdx-line-not-read` and the `file-gone` and `untracked-file-skipped` of those kinds leave). `audit`
+  HTML page, and of a generated script or Vue component, in the loop (a tracked `.d.ts`, or a tracked
+  generated script, that does not parse no longer stops `duplicates`; `mdx-line-not-read`, and the
+  `file-gone`, `untracked-file-skipped` and `vue-block-not-read` of those files, leave). `audit`
   and `graph` keep reporting all of them, as entry points at fallow's time spec CUT-3 did for
   `entry_points` (owner).
-- **ONLY-4** The full parse and the lists-only parse share one function for the statement lists:
-  `imports::parse` calls the lists-only parse's own code for the parse, its check and the lists, and
-  adds the rest after (session's call, from the design-critic's review of the idea), so a later
-  change to how lists are read lands on both.
+- **ONLY-4** The full parse and the lists-only parse share one function for the parse: the source
+  type, oxc's parse, its check and the retry as a script (ONLY-2). The statement lists, and in the full
+  parse the semantic build, the finder and the complexity scoring, are separate steps after it, so
+  each parse runs the steps it needs on the same parse, and a later change to the parse or to how
+  lists are read lands on both (session's call, from the design-critic's review of the idea and the
+  zoom-out review; a later cut for `complexity` could take the scoring alone the same way).
 - **ONLY-5** A test runs every duplication fixture (`tests/duplication.test.rs`, `tests/pieces.rs`,
   `tests/templates.rs`, `tests/style-blocks.rs`, `tests/stylesheets.rs`, `tests/markup-base.rs`,
   `tests/rules-base.rs`) through both the full reading and the lists-only one, and checks that the
@@ -173,7 +185,8 @@ than Linux, so whatever gap Linux shows is wider there.
   included, except where a fixture holds a notice ONLY-3 removes.
 - **ONLY-6** New fixtures show ONLY-3 where it matters: a tracked `.d.ts` that does not parse, beside
   two copies of a script, makes `duplication` print its groups, where `audit` and `graph` still stop
-  on it; and a `package.json` that does not parse does the same. Each existing fixture of the
+  on it; a `package.json` that does not parse does the same; and so does a tracked script declared
+  generated that does not parse. Each existing fixture of the
   duplication tests whose output changes under ONLY-3 is named in the plan with the notice it loses.
 
 ### Parsing on several threads
@@ -184,9 +197,15 @@ than Linux, so whatever gap Linux shows is wider there.
   takes the results in list order and does with each what it does today: the same notices in the same
   order, the same `gone` set, the same `unparsed` in a store's reading, and the first tracked broken
   file in list order stopping the run (owner: every reading, unless it would break something; nothing
-  found breaks). This replaces the parallel reading spec's non-goal "Parsing on several threads" and
-  its alternative "Parse on the threads too".
-- **THR-2** The number of threads is PAR-4's: `available_parallelism()`, or 1 when it cannot be told,
+  found breaks). On the working tree the parse is a pass of its own after the pre-read, not folded
+  into it, so the pre-read and THR-6's keys keep their meaning (session's call, from the zoom-out
+  review: in the spike the reading took 0.02 s of 0.16 s, so folding saves little; if Windows' timing
+  shows otherwise, that is MEET-3's follow-up). This replaces the parallel reading spec's non-goal
+  "Parsing on several threads" and its alternative "Parse on the threads too".
+- **THR-2** One helper runs every such pass on threads, the pre-read, the parse and the stylesheets
+  alike: the pre-read's `ahead` (`src/scripts.rs`), made to take the work done on each file, so there is
+  one pool with one rule for refusal and panics (session's call, from the zoom-out review). The number
+  of threads is PAR-4's: `available_parallelism()`, or 1 when it cannot be told,
   and never more than the files to parse. There is no setting for it. The calling thread is one of
   them, a thread that cannot start leaves its files to the others, and a thread that panics passes its
   panic on once every thread is joined (PAR-3, PAR-5), so a run that succeeds today never stops because
@@ -206,7 +225,8 @@ than Linux, so whatever gap Linux shows is wider there.
   summed on the base; `scriptsParse` becomes the wall-clock time of the parse on threads, so the keys
   still add up to nearly all of `scripts::read`'s time (session's call). This replaces CLOCK-1's
   "summed over the files" for `scriptsParse`.
-- **THR-7** A unit test of the parse on threads runs it with 1, 2, 3 and 8 threads over a made-up list
+- **THR-7** The pre-read's existing unit tests (`src/scripts/tests.rs`, parallel reading spec
+  PTEST-1) are extended to the parse: a test runs it with 1, 2, 3 and 8 threads over a made-up list
   of more files than threads, with a script that does not parse, a Vue component, a file that cannot be
   read and a missing file among them, and checks that every run gives the same results at the same
   positions as parsing one after another (as parallel reading spec PTEST-1 does for the reading). The
@@ -216,10 +236,9 @@ than Linux, so whatever gap Linux shows is wider there.
 ### A faster grouping step
 
 - **GRP-1** Before it is changed, the grouping step's parts are timed by a probe build on yakshaver on
-  Linux: finding the repeats of each of the five list kinds (`Text::of`, `Text::repeats`,
-  `Text::group`), keeping the widest groups (`widest`, `outermost`, which compares every pair), the
-  removal of copies in unreported files, the hiding of pieces behind statements (`inside`, `bodied`),
-  and the sorting. The split goes in the judged list (MEET-4) (session's call: fix what the timing
+  Linux: finding the repeats of each of the five list kinds, keeping only the widest groups (which
+  compares every pair of groups), removing copies in unreported files, hiding pieces behind the groups
+  of statements, and sorting. The split goes in the judged list (MEET-4) (session's call: fix what the timing
   shows, not what reading the code suggests).
 - **GRP-2** The parts the split shows to be most of the step are made faster, without changing what
   the step gives. The plan names each change with the part it speeds up and its timing before and
@@ -254,7 +273,10 @@ than Linux, so whatever gap Linux shows is wider there.
   (`<git common dir>/yak-reports/2026-12-12-mcp-duplicates-resident-cache/`), never in the repository.
 - **MEET-5** The same sitting times the tools `audit` and `complexity`, as MEET-1 times `duplicates`,
   once with this work's build and once with `f85e12b`'s; the commands `audit`, `complexity` and
-  `graph` run the same reading, so the tools' times stand for them. A tool whose first-call or warm median is slower with this work by more than a tenth is
+  `graph` run the same reading, so the tools' times stand for them. The `audit` tool is timed with a
+  base (MCP server spec PACE-2), so it covers two readings parsing on threads at once. A store's
+  reading, which no tool runs, is timed the same way through the command `links` on yakshaver's store
+  hand-off file, timed from outside, five runs, median (session's call, from the zoom-out review). A tool whose first-call or warm median is slower with this work by more than a tenth is
   timed once more, and if still slower is a fault fixed before the pull request leaves draft
   (session's call; it holds the anti-goal).
 - **MEET-6** The Windows timing runs from a package sent to the Windows machine by Taildrop: the
@@ -292,9 +314,9 @@ than Linux, so whatever gap Linux shows is wider there.
   parallel reading spec's reason against threads ("parsing is not where the cold time goes") no longer
   holds.
 - **Each thread reading and parsing its own files in one pass**, as the spike did, rather than
-  parsing after the pre-read. Not ruled out: THR-1 asks for parsing on threads with results in list
-  order, and how the reading and the parse share threads is left to the builder, within THR-4 and
-  THR-6.
+  parsing after the pre-read. Rejected (session's call, from the zoom-out review): the timing switch's
+  keys would lose their meaning, and the reading was 0.02 s of the spike's 0.16 s on Linux. Taken up
+  again only if Windows' timing shows the reading matters (MEET-3).
 - **Stopping at the cut and threads, about 30% over fallow on Linux.** Rejected by the owner: Windows
   widens any gap Linux shows.
 
@@ -330,6 +352,6 @@ than Linux, so whatever gap Linux shows is wider there.
   reads".
 - How the lists-only parse and the full parse are split (ONLY-4), and how a Vue component's blocks are
   read under the lists-only parse (ONLY-2).
-- How the reading and the parse share threads on the working tree (THR-1), within THR-4 and THR-6.
+- How `ahead` is made to take the work done on each file (THR-2).
 - Which parts of the grouping step change, from GRP-1's split (GRP-2).
 - The Windows package's layout and instructions (MEET-6).
