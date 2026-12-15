@@ -444,9 +444,13 @@ backstop wherever the setting is missing. The Risks entry on "a worktree yak did
 before the carry entry is on its branch" now reads: a worktree yak did not make, or made on a
 machine whose main checkout's `yak.json` lacks `/.husky/_/`, or made before `npm ci` ran in that
 machine's main checkout, even when it ran in another worktree, has no `.husky/_/` and runs no hook,
-without a word, until `npm ci` runs in it; CI catches what it commits. And a carried `.husky/_/` is
-copied only into a worktree that lacks it, so after a husky upgrade an older worktree keeps its old
-copy until `npm ci` runs in it.
+without a word, until `npm ci` runs in it or yak carries the folder into it when the worktree is
+next resumed; CI catches what it commits. Where the entry is missing, yak offers `.husky/_/` and
+`node_modules/` when it makes or resumes a worktree; declining `.husky/_/` records `!/.husky/_/`,
+which turns the hook off on that machine for good, so it is always accepted, and TEST-4's read-back
+of `yak.json` catches a decline. And yak copies a carried folder file by file, writing only the
+files a worktree lacks, so after a husky upgrade an older worktree keeps its old files until `npm
+ci` runs in it.
 
 Here the **main checkout** is a clone's first working folder: the one that holds the `.git` folder,
 and the one `git worktree list` names first; every other worktree of the clone is made from it.
@@ -458,13 +462,14 @@ main checkout.
   owner's machines, the carry entry `/.husky/_/` is added to the main checkout's `yak.json` with
   yak's own command: the session's tool `project_carry-add`, or `yak project carry-add /.husky/_/`
   at a terminal. So is `!/node_modules/`, which declines `node_modules/`: once `npm ci` has run in
-  the main checkout, yak would otherwise offer to copy it into each new worktree, and a copied
-  `node_modules/` would make a fresh worktree's hook run where HOOK-2 expects it to refuse
-  (session's call). yak copies each carried path from the main checkout into each worktree it makes
-  (yakshaver's `packages/core/src/work/worktrees.ts`, `ensureWorktree`'s call to `carryIntoWorktree`
-  with the main checkout's path), so `.husky/_/` reaches a new worktree only once `npm ci` has run
-  in the main checkout. This replaces HOOK-3's "once `npm ci` has run in any worktree of the clone":
-  the main checkout is the one that must have run it.
+  the main checkout, yak would otherwise offer to copy it into each new worktree, and declining it
+  stops that offer, saves copying a large folder that goes stale when the lockfile moves, and leaves
+  a fresh worktree without the tools, so TEST-4's refusal shows the carry worked (session's call).
+  yak copies each carried path from the main checkout into each worktree it makes (yakshaver's
+  `packages/core/src/work/worktrees.ts`, `ensureWorktree`'s call to `carryIntoWorktree` with the
+  main checkout's path), so `.husky/_/` reaches a new worktree only once `npm ci` has run in the
+  main checkout. This replaces HOOK-3's "once `npm ci` has run in any worktree of the clone": the
+  main checkout is the one that must have run it.
 - **TEST-4** Replaces TEST-1b's test that reads `yak.json`; the rest of TEST-1b stands. On each of
   the owner's machines, the main checkout's `yak.json` is read back and its `carry` list holds
   `/.husky/_/` and `!/node_modules/`; then, once `npm ci` has run in the main checkout, TEST-2's
@@ -475,10 +480,12 @@ main checkout.
   made by yak after `npm ci` ran in the main checkout. TEST-4 and TEST-5 run after this item's pull
   request has merged, in this order on each machine: the main checkout takes `main` in (`git pull`),
   so it holds this item's `package.json`; `npm ci` runs there; then yak makes the worktree. Until
-  the merge, the hook is tried only in this item's own worktree (session's call).
+  the merge, the hook is tried only in this item's own worktree. Both are live checks of the owner's
+  validation of this item: where one fails on a machine, the entries are added there and it is run
+  again, and the item is not validated until both pass on each machine (session's call).
 - **DOC-3** Adds to DOC-1: `CONTRIBUTING.md` says the carry entries are a setting of yak's, in the
   main checkout's `yak.json`, not a file of the repository; that yak copies `.husky/_/` from the
   main checkout, so `npm ci` runs there first; that each machine adds the entries once, with `yak
   project carry-add /.husky/_/` and `yak project carry-add '!/node_modules/'`, and checks them in
-  the main checkout's `yak.json`; and that after a husky upgrade, `npm ci` runs again in each older
-  worktree (session's call).
+  the main checkout's `yak.json`; that `.husky/_/` is never declined when yak offers it; and that
+  after a husky upgrade, `npm ci` runs again in each older worktree (session's call).
