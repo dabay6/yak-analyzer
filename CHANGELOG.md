@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.19.0](https://github.com/dabay6/yak-analyzer/compare/v0.18.1...v0.19.0) (2026-12-15)
+
+
+### Features
+
+* explain an export, a file and an import path from one reading ([1a73bb1](https://github.com/dabay6/yak-analyzer/commit/1a73bb15554ecd9b507b0b0f055305ebe7b3a30a))
+* **impact:** stop saying direct uses leave out re-exports ([96049fd](https://github.com/dabay6/yak-analyzer/commit/96049fd51280d8819fb9eb6a15d169c55941ca90))
+* narrow audit, complexity and duplication, and add entry-points ([c89c9c1](https://github.com/dabay6/yak-analyzer/commit/c89c9c1452c6e2426223617aa3f9762e94644a7a))
+* serve the audit, complexity, duplicates and entry_points tools over MCP ([1c1b29e](https://github.com/dabay6/yak-analyzer/commit/1c1b29efb27e3b9b23f9368a8fa5f191ccf8821f))
+* **serve:** serve the explain_export, explain_file and import_path tools ([5b10246](https://github.com/dabay6/yak-analyzer/commit/5b10246d71da2c2cae5cda52a907eeb49c424d43))
+* **yak-graph:** record a re-export statement as a use ([a12d3a1](https://github.com/dabay6/yak-analyzer/commit/a12d3a19fa6fcbff9e842f7122d63b64c1ba3c4f))
+
+
+### Bug Fixes
+
+* **entries:** map no build output back through a config that emits nothing ([ba4d732](https://github.com/dabay6/yak-analyzer/commit/ba4d73287c2d759eb2777b964a8b875b81041419))
+* **explain:** name the export a renamed re-export comes from ([2f5f60b](https://github.com/dabay6/yak-analyzer/commit/2f5f60b52fd39608a8cde4e039403ec8ba4cfe75))
+* **explain:** say where a name a file only re-exports comes from ([5d2592f](https://github.com/dabay6/yak-analyzer/commit/5d2592fb06221b1da9ecaeab3406d9ec9162be73))
+* **explain:** show a file's unused-file finding on its exports ([ecfaaef](https://github.com/dabay6/yak-analyzer/commit/ecfaaef2a475923afdcd91502ab106eb068a01f1))
+* **narrow:** read a path of the root, or one starting ./, from the root ([dca3e7e](https://github.com/dabay6/yak-analyzer/commit/dca3e7e03604bcaa6c3617b14551ce607958ad16))
+* **narrow:** refuse a path that leaves the root once read from it ([822c898](https://github.com/dabay6/yak-analyzer/commit/822c8987b10d2e84b2da8127bff75a1500999378))
+* **release:** leave out release pull requests merged after checkout ([c03a6d9](https://github.com/dabay6/yak-analyzer/commit/c03a6d9773272b9696e5ebba95cef32466216702))
+* **release:** stop the untagged check when git cannot look up a commit ([31fca2b](https://github.com/dabay6/yak-analyzer/commit/31fca2bda7614b25f80a033d1bb1d3a77d05ff82))
+* **release:** unblock releases stuck on untagged release pull request [#97](https://github.com/dabay6/yak-analyzer/issues/97) ([6ea833b](https://github.com/dabay6/yak-analyzer/commit/6ea833b7eb532e6bdea0a215b98f773a387eb126))
+
 ## [0.18.1](https://github.com/dabay6/yak-analyzer/compare/v0.18.0...v0.18.1) (2026-12-12)
 
 
