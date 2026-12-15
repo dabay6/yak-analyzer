@@ -22,3 +22,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # The root package holds the commit check alone, and commitlint's packages are released together
+    # (commits spec PIN-3), so they move in one pull request.
+    groups:
+      commit-check:
+        patterns:
+          - "*"
