@@ -52,9 +52,10 @@ with no scripts and checks the pull request's commits; Dependabot, release-pleas
 - **Which rules are commitlint's own (Left to the builder).** RULE-4's lengths are commitlint's
   `subject-min-length` and `subject-max-length`: commitlint's `subject` is already the text after
   `type(scope)!: `, checked on yakshaver's install. RULE-5's case and period are `subject-case` and
-  `subject-full-stop`. The plugin adds two: `subject-trailing-whitespace`, since the parser keeps a
-  subject's trailing spaces (checked: `fix: ok  ` parses to the subject `ok  `), and
-  `body-line-length`, which reads the raw message so it can skip `#` lines and the scissors.
+  `subject-full-stop`. RULE-5's trailing white space is config-conventional's own `header-trim`, which
+  refuses a header ending in white space (checked: `fix: add the missing check  ` fails
+  `header-trim` on yakshaver's install). The plugin adds one: `body-line-length`, which reads the
+  raw message so it can skip `#` lines and the scissors.
 - **One local plugin.** commitlint keeps a single plugin object, so `index.mjs` merges
   `commitlint-plugin-cspell`'s rules and its own into one, imported by the config file, so the
   plugins resolve from the config's own folder whatever folder commitlint is started in.
@@ -120,8 +121,7 @@ with no scripts and checks the pull request's commits; Dependabot, release-pleas
 - Consumes: commitlint 21.2.0's command line (`cli.js --config <file> --edit <file>`), its rule
   shape `(parsed, when, value) => [valid, message]`, and `commitlint-plugin-cspell`'s default
   export `{ rules }`.
-- Produces: `commit-config/index.mjs`, whose default export is the commitlint config and which
-  exports `TYPES`; `commit-config/cspell-settings.json`, which a cspell file imports; the root
+- Produces: `commit-config/index.mjs`, whose default export is the commitlint config; `commit-config/cspell-settings.json`, which a cspell file imports; the root
   `package.json`'s script `test:commits` and its `prepare` script, `husky`.
 
 - [ ] **Step 1: Write the failing test**
@@ -231,7 +231,7 @@ test('the subject may be in sentence case, but not PascalCase or upper case, and
   refused('fix: ADD THE MISSING CHECK\n', 'subject-case');
   refused('fix: AddTheMissingCheck\n', 'subject-case');
   refused('fix: add the missing check.\n', 'subject-full-stop');
-  refused('fix: add the missing check \n', 'subject-trailing-whitespace');
+  refused('fix: add the missing check \n', 'header-trim');
 });
 
 test("every body line is empty or from 4 to 80 characters, git's comment lines and the scissors left out (RULE-6)", () => {
@@ -374,25 +374,10 @@ const bodyLineLength = (parsed, when = 'always', value = [4, 80]) => {
   ];
 };
 
-/**
- * The subject ends, or with `never` does not end, in white space.
- *
- * @param {{ subject?: string | null }} parsed - The parsed message.
- * @param {string} [when] - `always`, or `never`.
- * @returns {[boolean, string?]} Whether the message passes, and why not.
- */
-const subjectTrailingWhitespace = (parsed, when = 'always') => {
-  const ends = /\s$/u.test(parsed.subject ?? '');
-  const valid = when === 'never' ? !ends : ends;
-
-  return valid ? [true] : [false, `subject must ${when === 'never' ? 'not ' : ''}end in white space`];
-};
-
 /** The commit config's own rules, as a commitlint plugin. */
 const plugin = {
   rules: {
     'body-line-length': bodyLineLength,
-    'subject-trailing-whitespace': subjectTrailingWhitespace,
   },
 };
 
@@ -405,7 +390,7 @@ import cspell from 'commitlint-plugin-cspell';
 import local from './plugin.mjs';
 
 /** The commit types: Conventional Commits' own, and `wip` and `deps`. */
-export const TYPES = [
+const TYPES = [
   'feat',
   'fix',
   'docs',
@@ -447,7 +432,6 @@ const config = {
     'subject-full-stop': [2, 'never', '.'],
     'subject-max-length': [2, 'always', 72],
     'subject-min-length': [2, 'always', 4],
-    'subject-trailing-whitespace': [2, 'never'],
     'type-enum': [2, 'always', TYPES],
   },
 };
