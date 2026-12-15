@@ -26,6 +26,7 @@ use crate::timings::Stages;
 use crate::tree::Tree;
 use crate::tsconfig;
 use crate::uses::{self, Uses};
+use crate::work_tree::WorkTree;
 
 /// What reading a project found.
 pub struct Reading {
@@ -37,7 +38,7 @@ pub struct Reading {
     pub marks: Marks,
     /// The packages, and which package each file belongs to.
     pub packages: Packages,
-    /// What each file that was read holds.
+    /// What each file that was read holds; in the entry points' reading, only the HTML pages.
     pub scripts: Scripts,
     /// The rule lists of each stylesheet, where duplication is looked for (duplication in Vue templates
     /// and CSS spec READ-1, READ-5).
@@ -46,7 +47,8 @@ pub struct Reading {
     pub resolved: BTreeMap<String, Vec<Resolution>>,
     /// The entry points, each with every source that made it one.
     pub entries: Entries,
-    /// Every use of an export, and the files the entry points reach.
+    /// Every use of an export, and the files the entry points reach; nothing in the entry points'
+    /// reading.
     pub uses: Uses,
     /// What a person should know about the run, in the order it was found.
     pub notices: Vec<Notice>,
@@ -125,9 +127,14 @@ pub fn working(hand_off_path: Option<&Path>, stages: &mut Stages) -> Result<Read
         root,
         mut notices,
     } = stages.time("handOff", || start(hand_off_path))?;
-    let listing = stages.time("files", || files::list(&root, &mut notices))?;
+    let (work, listing) = stages.time("files", || {
+        let work = WorkTree::open(root, &mut notices);
+        let listing = files::list(&work, &mut notices)?;
 
-    read(handed.as_ref(), &Tree::working(root), listing, notices, stages)
+        Ok::<_, Stop>((work, listing))
+    })?;
+
+    read(handed.as_ref(), &Tree::working(work), listing, notices, stages)
 }
 
 /// Reads a project from a tree and its file list, with the hand-off file's declarations where there is
@@ -146,15 +153,23 @@ pub fn read(
 /// a file that cannot be read or does not parse is kept apart, the places each script's code names
 /// things and the strings it uses are read, and no statement list is (yak-graph spec FACT-1, FACT-5).
 /// The faults that stop an audit's reading stop this one too, and a store's reading skips with them.
-pub fn store(handed: &HandOff, listing: Listing) -> Result<Reading, Stop> {
+pub fn store(handed: &HandOff, work: WorkTree, listing: Listing) -> Result<Reading, Stop> {
     read_as(
         Some(handed),
-        &Tree::working(handed.root.clone()),
+        &Tree::working(work),
         listing,
         Vec::new(),
         &mut Stages::new(false),
         Mode::Store,
     )
+}
+
+/// Reads the working tree for its entry points alone: the files, the marks, the packages, the tsconfig
+/// files, the HTML pages and where their scripts lead, and the entries stage, with no script, Vue
+/// component or MDX document read and no use found. A tracked script that does not parse does not stop
+/// it (entry points at fallow's time spec CUT-1, CUT-3, CUT-4).
+pub fn entries(handed: Option<&HandOff>, tree: &Tree, listing: Listing, notices: Vec<Notice>) -> Result<Reading, Stop> {
+    read_as(handed, tree, listing, notices, &mut Stages::new(false), Mode::Entries)
 }
 
 /// Reads a project for what the mode given says.
@@ -203,7 +218,7 @@ fn read_as(
     )?;
     let sheets = styles::read(tree, files, &marks.data, &marks.generated, lens);
     let resolver = stages.time("resolve", || Resolver::new(&listing, &packages, &configs));
-    let resolutions = stages.time("resolve", || resolver.resolve(tree.root(), &scripts))?;
+    let resolutions = stages.time("resolve", || resolver.resolve(tree, &scripts))?;
     let mut entries = stages.time("entries", || {
         entries::find(
             &entries::Project {
@@ -222,7 +237,12 @@ fn read_as(
     // An unreported file is an entry point, made one once the faults are found (ignoring spec READ-2).
     entries.unreported(&marks);
 
-    let uses = stages.time("uses", || uses::find(&scripts, &resolutions, &entries));
+    // The entry points' reading finds no use (entry points at fallow's time spec CUT-1).
+    let uses = if mode == Mode::Entries {
+        Uses::default()
+    } else {
+        stages.time("uses", || uses::find(&scripts, &resolutions, &entries))
+    };
 
     // git failing while the base was read stops the run (dead-code spec COMMIT-4).
     tree.failure()?;

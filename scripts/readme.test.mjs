@@ -31,6 +31,12 @@ test('it names the oldest git the analyzer reads a project with, and a base in a
   assert.ok(readme.includes('a partial clone needs git 2.44 or later'));
 });
 
+test('it says a run that reads only the working tree starts no git, when it reads through git, and the system file it does not read (entry points at fallow\'s time spec WT-4, WT-8, WT-11)', () => {
+  assert.ok(readme.includes('MCP tools that answer them) starts no git and needs none.'));
+  assert.ok(readme.includes('`YAK_ANALYZER_READ_THROUGH_GIT=1`\nmakes every run read through git.'));
+  assert.ok(readme.includes('One known limit: the system settings file is read only where'));
+});
+
 test('it says what to remove on a machine that maps the scope to another registry (spec NAME-2a)', () => {
   assert.ok(readme.includes('npm config delete @dabay6:registry --location=user\n'));
 });

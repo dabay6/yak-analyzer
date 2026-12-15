@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use project::{Project, notices, paths, printed, stopped};
+use project::{Project, READ_THROUGH_GIT, notices, paths, printed, stopped};
 
 /// Records a path in git's index with the mode and content given, commits it and checks it out, as a
 /// checkout of a repository that already held it would.
@@ -488,6 +488,8 @@ fn stops_when_the_root_is_not_a_folder_or_is_not_inside_a_git_work_tree() {
     );
 }
 
+/// The working tree is read through git, as a reason to fall back reads it: a run that reads it in-process
+/// starts no git (entry points at fallow's time spec WT-11).
 #[test]
 fn stops_when_git_cannot_be_started() {
     let project = Project::new("list-no-git");
@@ -499,7 +501,7 @@ fn stops_when_git_cannot_be_started() {
     fs::create_dir_all(&empty).expect("a folder can be made");
 
     let line = stopped(&project.run(|binary| {
-        binary.env("PATH", &empty);
+        binary.env("PATH", &empty).env(READ_THROUGH_GIT, "1");
     }));
 
     assert!(line.starts_with("yak-analyzer: git cannot be started ("), "{line}");
@@ -509,7 +511,8 @@ fn stops_when_git_cannot_be_started() {
     );
 }
 
-/// A stand-in for an old git can be put on the `PATH` by a test only where a script is a program.
+/// A stand-in for an old git can be put on the `PATH` by a test only where a script is a program. The
+/// working tree is read through git, as in the test above.
 #[cfg(unix)]
 #[test]
 fn stops_on_a_git_older_than_the_oldest_it_works_with() {
@@ -533,7 +536,7 @@ fn stops_on_a_git_older_than_the_oldest_it_works_with() {
 
     assert_eq!(
         stopped(&project.run(|binary| {
-            binary.env("PATH", &bin);
+            binary.env("PATH", &bin).env(READ_THROUGH_GIT, "1");
         })),
         "yak-analyzer: git 2.14.6 is older than 2.15, the oldest the analyzer works with; update git"
     );

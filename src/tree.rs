@@ -14,6 +14,7 @@ use crate::files::{self, Listing};
 use crate::git::{self, Above, Batch};
 use crate::notice::Notice;
 use crate::stop::Stop;
+use crate::work_tree::WorkTree;
 
 /// A commit's stored files, and the git that reads them.
 struct Stored {
@@ -34,18 +35,26 @@ struct Stored {
 pub struct Tree {
     /// The root.
     root: PathBuf,
+    /// The working tree, whose ignore rules both trees ask (dead-code spec COMMIT-3).
+    work: WorkTree,
     /// The commit's files, for the base; none for the working tree.
     stored: Option<Stored>,
 }
 
 impl Tree {
     /// The working tree under the root, as it is on disk.
-    pub const fn working(root: PathBuf) -> Self {
-        Self { root, stored: None }
+    pub fn working(work: WorkTree) -> Self {
+        Self {
+            root: work.root().to_path_buf(),
+            work,
+            stored: None,
+        }
     }
 
-    /// The files git stores at a commit under the root, with their list (dead-code spec COMMIT-2).
-    pub fn base(root: PathBuf, commit: &str, notices: &mut Vec<Notice>) -> Result<(Self, Listing), Stop> {
+    /// The files git stores at a commit under the working tree's root, with their list (dead-code spec
+    /// COMMIT-2).
+    pub fn base(work: WorkTree, commit: &str, notices: &mut Vec<Notice>) -> Result<(Self, Listing), Stop> {
+        let root = work.root().to_path_buf();
         let (listing, objects) = files::stored(&root, commit, notices)?;
         let stored = Stored {
             commit: commit.to_owned(),
@@ -58,6 +67,7 @@ impl Tree {
         Ok((
             Self {
                 root,
+                work,
                 stored: Some(stored),
             },
             listing,
@@ -108,7 +118,7 @@ impl Tree {
     /// COMMIT-3).
     pub fn above(&self, path: &str) -> Result<Above, Stop> {
         let Some(stored) = &self.stored else {
-            return git::above(&self.root, path);
+            return self.work.above(path);
         };
 
         if git::leaves_work_tree(&stored.prefix, path) {
@@ -124,11 +134,17 @@ impl Tree {
 
         Ok(if found.is_some() {
             Above::File
-        } else if git::ignored(&self.root, &[path])?.is_empty() {
+        } else if self.work.ignored(&[path])?.is_empty() {
             Above::Missing
         } else {
             Above::Ignored
         })
+    }
+
+    /// Which of the paths given, relative to the root, git ignores, by the working tree's rules (spec LIST-5;
+    /// entry points at fallow's time spec WT-5).
+    pub fn ignored(&self, paths: &[&str]) -> Result<Vec<String>, Stop> {
+        self.work.ignored(paths)
     }
 
     /// The stop of the first time git failed while the base was read, where it failed.

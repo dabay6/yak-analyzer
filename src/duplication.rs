@@ -31,6 +31,7 @@ use crate::reading::{self, Reading, Start};
 use crate::stop::Stop;
 use crate::timings::Stages;
 use crate::tree::Tree;
+use crate::work_tree::WorkTree;
 
 /// The kind of the notice for a run with no `duplicationMinimum` (spec TUNE-1).
 const NOT_CHECKED: &str = "duplication-not-checked";
@@ -865,10 +866,11 @@ pub fn document(start: Start, all: bool, narrow: &Narrow) -> Result<Value, Stop>
         root,
         mut notices,
     } = start;
-    let listing = files::list(&root, &mut notices)?;
+    let work = WorkTree::open(root, &mut notices);
+    let listing = files::list(&work, &mut notices)?;
     let mut reading = reading::read(
         handed.as_ref(),
-        &Tree::working(root),
+        &Tree::working(work),
         listing,
         notices,
         &mut Stages::new(false),

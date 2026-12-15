@@ -55,6 +55,7 @@ mod tools;
 mod tree;
 mod tsconfig;
 mod uses;
+mod work_tree;
 mod yaml;
 
 use std::env;
