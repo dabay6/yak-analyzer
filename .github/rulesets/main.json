@@ -23,7 +23,8 @@
           { "context": "darwin-x64", "integration_id": 15368 },
           { "context": "linux-x64", "integration_id": 15368 },
           { "context": "linux-arm64", "integration_id": 15368 },
-          { "context": "Rehearse the publishing", "integration_id": 15368 }
+          { "context": "Rehearse the publishing", "integration_id": 15368 },
+          { "context": "Commit messages", "integration_id": 15368 }
         ]
       }
     }

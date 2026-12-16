@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.20.0](https://github.com/dabay6/yak-analyzer/compare/v0.19.0...v0.20.0) (2026-12-15)
+
+
+### Features
+
+* **files:** read the working tree without git ([76f46e0](https://github.com/dabay6/yak-analyzer/commit/76f46e0756a35e14030d992577ce6936d05af1ba))
+
+
+### Performance Improvements
+
+* **entry-points:** read only what the entry points need ([94fb580](https://github.com/dabay6/yak-analyzer/commit/94fb580a0a0eaf18de2f30843a0c723254aa9d24))
+* **files:** take tracked files' presence from the walk ([f85e12b](https://github.com/dabay6/yak-analyzer/commit/f85e12b7b88cc236f45806858f2c2f2e70dddb8a))
+
 ## [0.19.0](https://github.com/dabay6/yak-analyzer/compare/v0.18.1...v0.19.0) (2026-12-15)
 
 

@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 
-# A pull request's newer run replaces its older one. Runs on main are never cancelled or queued behind each
+# A pull request's newer run replaces its older one. Runs on main are never canceled or queued behind each
 # other: one of them may be a release waiting for the owner's approval.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
@@ -179,6 +179,31 @@ jobs:
           path: dist
           merge-multiple: true
       - run: node scripts/dry-run-publish.mjs --all
+
+  # Checks each commit a pull request brings, from the base branch as it stands to the pull request's head, with
+  # the rules the commit-msg hook runs (commits spec CHECK-1 to CHECK-6). It runs on pull requests only, uploads
+  # nothing, and installs with no package's scripts.
+  commits:
+    name: Commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.18.0
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: The commit config's tests
+        run: npm run test:commits
+      - name: Each commit from the base branch to the head
+        run: npx --no-install commitlint --from "origin/$BASE_REF" --to "$HEAD_SHA" --verbose
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
   # From here on the jobs run only on a push to main (spec CI-1).
 

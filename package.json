@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "description": "The commit check's packages only: the analyzer, its launcher and its scripts need none.",
+  "scripts": {
+    "prepare": "husky",
+    "test:commits": "node --test commit-config/index.test.mjs commitlint.config.test.mjs"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.2.0",
+    "@commitlint/config-conventional": "21.2.0",
+    "commitlint-plugin-cspell": "0.9.3",
+    "cspell": "10.3.3",
+    "husky": "9.1.7"
+  }
+}

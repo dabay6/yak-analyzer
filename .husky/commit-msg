@@ -1,0 +1,9 @@
+# The commit-msg hook (commits spec HOOK-1 to HOOK-4): commitlint checks the message being written,
+# with the rules commitlint.config.mjs gives it. Where the tools are not installed, the hook refuses
+# the commit rather than let it through unchecked (HOOK-2); never npx, which could fetch a package.
+if ! command -v node >/dev/null 2>&1 || [ ! -f node_modules/.bin/commitlint ]; then
+  echo "commitlint is not installed in this worktree: run \`npm ci\` here, then commit again." >&2
+  exit 1
+fi
+
+node_modules/.bin/commitlint --edit "$1"
