@@ -6,10 +6,10 @@
     "test:commits": "node --test commit-config/index.test.mjs commitlint.config.test.mjs"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.0",
-    "@commitlint/config-conventional": "21.2.0",
-    "commitlint-plugin-cspell": "0.9.3",
-    "cspell": "10.3.3",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "commitlint-plugin-cspell": "0.9.5",
+    "cspell": "10.7.0",
     "husky": "9.1.7"
   }
 }
