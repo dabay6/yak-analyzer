@@ -29,7 +29,6 @@ use crate::narrow::Narrow;
 use crate::notice::{self, Notice};
 use crate::reading::{self, Reading, Start};
 use crate::stop::Stop;
-use crate::timings::Stages;
 use crate::tree::Tree;
 use crate::work_tree::WorkTree;
 
@@ -858,8 +857,9 @@ pub fn run(hand_off: Option<&Path>, all: bool, narrow: Narrow) -> Result<String,
     document(start, all, &narrow).map(|document| format!("{document:#}"))
 }
 
-/// Reads the working tree from the start given and returns `duplication`'s document, with the groups
-/// that have a copy the narrowing keeps (MCP server spec TOOL-3).
+/// Reads the working tree from the start given, for its statement lists alone, and returns
+/// `duplication`'s document, with the groups that have a copy the narrowing keeps (MCP server spec
+/// TOOL-3; duplicates at fallow's time spec ONLY-1, ONLY-3).
 pub fn document(start: Start, all: bool, narrow: &Narrow) -> Result<Value, Stop> {
     let Start {
         handed,
@@ -868,13 +868,7 @@ pub fn document(start: Start, all: bool, narrow: &Narrow) -> Result<Value, Stop>
     } = start;
     let work = WorkTree::open(root, &mut notices);
     let listing = files::list(&work, &mut notices)?;
-    let mut reading = reading::read(
-        handed.as_ref(),
-        &Tree::working(work),
-        listing,
-        notices,
-        &mut Stages::new(false),
-    )?;
+    let mut reading = reading::lists(handed.as_ref(), &Tree::working(work), listing, notices)?;
     let grouped = groups(&reading);
     let listed: Vec<Value> = grouped
         .groups

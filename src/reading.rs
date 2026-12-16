@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 use std::env;
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+mod tests;
+
 use crate::complexity::Limits;
 use crate::declarations;
 use crate::duplication::Settings;
@@ -170,6 +173,54 @@ pub fn store(handed: &HandOff, work: WorkTree, listing: Listing) -> Result<Readi
 /// it (entry points at fallow's time spec CUT-1, CUT-3, CUT-4).
 pub fn entries(handed: Option<&HandOff>, tree: &Tree, listing: Listing, notices: Vec<Notice>) -> Result<Reading, Stop> {
     read_as(handed, tree, listing, notices, &mut Stages::new(false), Mode::Entries)
+}
+
+/// Reads the working tree for its statement lists alone, where duplication is looked for: the files,
+/// the marks, the duplication settings, the scripts and Vue components that are neither data nor
+/// generated, and the stylesheets. No `package.json`, tsconfig file, type declaration file, MDX document
+/// or HTML page is read, no import is resolved and no entry point or use is found, so the notices and
+/// stops of those stages are not given; the rest of the reading holds empty values (duplicates at
+/// fallow's time spec ONLY-1, ONLY-3).
+pub fn lists(
+    handed: Option<&HandOff>,
+    tree: &Tree,
+    listing: Listing,
+    mut notices: Vec<Notice>,
+) -> Result<Reading, Stop> {
+    let files = listing.files.as_slice();
+    let marks = marks::apply(files, handed, &mut notices)?;
+    let duplication = Settings::of(handed);
+    let lens = duplication.lens();
+    let scripts = scripts::read(
+        tree,
+        files,
+        &marks.data,
+        &marks.generated,
+        lens,
+        Mode::Lists,
+        &mut notices,
+        &mut Stages::new(false),
+    )?;
+    let sheets = styles::read(tree, files, &marks.data, &marks.generated, lens);
+
+    Ok(Reading {
+        handed: handed.is_some(),
+        files: listing.files,
+        marks,
+        packages: Packages {
+            list: Vec::new(),
+            of_file: BTreeMap::new(),
+        },
+        scripts,
+        sheets,
+        resolved: BTreeMap::new(),
+        entries: Entries::default(),
+        uses: Uses::default(),
+        notices,
+        limits: Limits::of(handed),
+        duplication,
+        served: BTreeMap::new(),
+    })
 }
 
 /// Reads a project for what the mode given says.

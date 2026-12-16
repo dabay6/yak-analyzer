@@ -12,7 +12,7 @@ mod project;
 
 use serde_json::{Value, json};
 
-use project::{Project, notices, printed};
+use project::{Project, notices, printed, stopped};
 
 /// The sentence of the first notice of the kind given that a document holds.
 fn sentence<'d>(document: &'d Value, kind: &str) -> &'d str {
@@ -1131,4 +1131,59 @@ fn the_path_and_lines_narrow_the_groups_to_those_with_a_copy_there() {
         assert_eq!(output.status.code(), Some(1), "{error}");
         assert!(error.contains(said), "{error}");
     }
+}
+
+#[test]
+fn reports_only_about_duplication_so_a_broken_file_it_does_not_read_does_not_stop_it() {
+    let project = Project::new("duplication-lists-only");
+
+    project
+        .write("src/a.ts", BODIES)
+        .write("src/types.d.ts", "export interface = ;\n")
+        .commit();
+
+    let pack = json!({ "duplicationMinimum": 5, "generated": ["src/gen.ts"] });
+    let hand_off = declaring(&project, &pack, &json!({}));
+    let ran = |command: &str| {
+        project.start(command, |binary| {
+            binary.args(["--hand-off", &hand_off]);
+        })
+    };
+    let found = || printed(&ran("duplication"));
+    let both = [vec![("src/a.ts", 2, 6), ("src/a.ts", 9, 15)]];
+
+    // A type declaration file that does not parse stops `graph` and `audit`, and not `duplication`
+    // (duplicates at fallow's time spec ONLY-3, ONLY-6).
+    assert_eq!(groups(&found()), both);
+    for command in ["graph", "audit"] {
+        assert!(stopped(&ran(command)).contains("src/types.d.ts"), "{command}");
+    }
+
+    // So does a `package.json` that does not parse.
+    project
+        .write("src/types.d.ts", "export interface Shape { width: number }\n")
+        .write("package.json", "{\n")
+        .commit();
+
+    assert_eq!(groups(&found()), both);
+    for command in ["graph", "audit"] {
+        assert!(stopped(&ran(command)).contains("package.json"), "{command}");
+    }
+
+    // And a generated script that does not parse.
+    project
+        .write("package.json", "{ \"name\": \"app\" }\n")
+        .write("src/gen.ts", "const = ;\n")
+        .commit();
+
+    assert_eq!(groups(&found()), both);
+    for command in ["graph", "audit"] {
+        assert!(stopped(&ran(command)).contains("src/gen.ts"), "{command}");
+    }
+
+    // With no `duplicationMinimum` declared, nothing is parsed, so no script stops it.
+    let document = duplication(&project, &[]);
+
+    assert_eq!(document["groups"], json!([]));
+    assert_eq!(notices(&document), ["duplication-not-checked", "no-hand-off-file"]);
 }

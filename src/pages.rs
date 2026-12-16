@@ -12,7 +12,7 @@ use std::ops::Range;
 use crate::duplication::Lens;
 use crate::forms::{self, List};
 use crate::functions;
-use crate::imports::{self, Broken, DEFAULT, EVERY, Form, Import, Name, Named, Read, Refer, Used};
+use crate::imports::{self, Broken, DEFAULT, Depth, EVERY, Form, Import, Name, Named, Read, Refer, Used};
 use crate::markup;
 use crate::strings::Text;
 use crate::styles::{self, Unreadable};
@@ -60,13 +60,15 @@ pub enum Skipped {
 /// exports. A name its template holds uses the export of that name, and the binding of that name that
 /// an import of a `<script setup>` block makes (spec USE-4).
 ///
-/// With `facts`, the places its blocks name things and the strings they use are read too, each counted in
-/// the file, and its template and each `src` are places outside every export (yak-graph spec FACT-1).
+/// Its script blocks are read as deep as the depth given says: at `Depth::Lists`, their statement lists
+/// alone (duplicates at fallow's time spec ONLY-2). At `Depth::Facts`, the places its blocks name things
+/// and the strings they use are read too, each counted in the file, and its template and each `src` are
+/// places outside every export (yak-graph spec FACT-1).
 #[expect(
     clippy::too_many_lines,
     reason = "one pass over a component's blocks reads both its duplication and its facts; splitting it would pass the same state between halves"
 )]
-pub fn vue(text: &str, lens: Option<&Lens>, facts: bool) -> Result<(Read, Vec<Skipped>), Broken> {
+pub fn vue(text: &str, lens: Option<&Lens>, depth: Depth) -> Result<(Read, Vec<Skipped>), Broken> {
     let mut read = Read::default();
     let mut skipped = Vec::new();
     let blocks = blocks(text);
@@ -109,7 +111,7 @@ pub fn vue(text: &str, lens: Option<&Lens>, facts: bool) -> Result<(Read, Vec<Sk
             .count();
         let lang = block.tag.attribute("lang");
 
-        match imports::read_block(&text[block.content.clone()], lang, lens, facts) {
+        match imports::read_block(&text[block.content.clone()], lang, lens, depth) {
             None => skipped.push(Skipped::Language {
                 line,
                 language: lang.unwrap_or_default().to_owned(),

@@ -87,11 +87,14 @@ pub const STACK: usize = 256 * 1024 * 1024;
 
 fn main() -> ExitCode {
     // A fault in the analyzer itself gets one line and its own exit code, never a stack trace (spec RUN-3).
+    // A fault while a pass on threads works on an item is told when the reading reaches that item
+    // (duplicates at fallow's time spec THR-2).
     panic::set_hook(Box::new(|fault| {
-        eprintln!(
-            "{}",
-            stop::line(&format!("a fault in the analyzer itself, not in the project: {fault}"))
-        );
+        let line = stop::line(&format!("a fault in the analyzer itself, not in the project: {fault}"));
+
+        if !scripts::kept(&line) {
+            eprintln!("{line}");
+        }
     }));
 
     // Started by the npm launcher, the binary ends soon after the launcher does (dead-code spec LIFE-1).
