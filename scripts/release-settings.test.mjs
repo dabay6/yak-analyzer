@@ -91,10 +91,32 @@ test("each reader is a release component of its own folder: its tag is its compo
   }
 });
 
-test('pull requests move the Cargo pins, the actions and the Rust version (spec PUB-7)', () => {
+test('pull requests move the Cargo pins, the actions, the Rust version and the commit check (spec PUB-7; commits spec PIN-3)', () => {
   const dependabot = read('.github/dependabot.yml');
 
-  for (const ecosystem of ['cargo', 'github-actions', 'rust-toolchain']) {
+  for (const ecosystem of ['cargo', 'github-actions', 'rust-toolchain', 'npm']) {
     assert.ok(dependabot.includes(`package-ecosystem: ${ecosystem}`), ecosystem);
   }
+
+  assert.match(
+    dependabot.replaceAll('\r\n', '\n'),
+    /- package-ecosystem: npm\n {4}directory: \/\n {4}schedule:\n {6}interval: weekly\n(?: {4}#.*\n)* {4}groups:\n {6}commit-check:\n {8}patterns:\n {10}- "\*"\n/u,
+  );
+});
+
+test("the notes keep release-please's own sections, and list deps under Dependencies (commits spec NOTE-1)", () => {
+  assert.deepEqual(JSON.parse(read('release-please-config.json'))['changelog-sections'], [
+    { type: 'feat', section: 'Features' },
+    { type: 'fix', section: 'Bug Fixes' },
+    { type: 'perf', section: 'Performance Improvements' },
+    { type: 'revert', section: 'Reverts' },
+    { type: 'chore', section: 'Miscellaneous Chores', hidden: true },
+    { type: 'docs', section: 'Documentation', hidden: true },
+    { type: 'style', section: 'Styles', hidden: true },
+    { type: 'refactor', section: 'Code Refactoring', hidden: true },
+    { type: 'test', section: 'Tests', hidden: true },
+    { type: 'build', section: 'Build System', hidden: true },
+    { type: 'ci', section: 'Continuous Integration', hidden: true },
+    { type: 'deps', section: 'Dependencies' },
+  ]);
 });
