@@ -7,7 +7,7 @@
 **Work item:** `2026-12-06-check-published-new-package-404`. It answers no issue.
 
 **Amends:** `docs/specs/2026-12-04-published-check-waits-for-npm-design.md`, its sections "What is
-retried" (WAIT-3: E404 is now retried as ETARGET is; WAIT-5, if LAG-3 stays: the provenance reads no longer run only
+retried" (WAIT-3: E404 is now retried as ETARGET is; WAIT-5: the provenance reads no longer run only
 once), "How long" (WAIT-7: the job's time limit is raised), "What the log shows" (WAIT-9 and WAIT-10
 name E404 too) and its non-goal "Retrying the provenance read", which this spec drops. Everything else
 in that spec stays.
@@ -128,10 +128,9 @@ for that, this work makes the fault quicker to put right before the re-run, and 
   install failed first. But the read is an `npm view`, which a new package's lag answers with E404 as
   the install does, and once the install waits, the read is the one place left where the lag could
   still cost the owner a re-run. Its own clock, rather than the install's, keeps the two waits apart
-  (session's call, after the first stage of this spec's review). Whether LAG-3 stays at all is put to
-  the owner. If it goes, LAG-3a, LAG-4's second fixture and the Amends line on WAIT-5 go with it,
-  and the Dec 4 non-goal stays. This open point, and LAG-6's label, are settled with the owner and
-  written in before approval.
+  (session's call, after the first stage of this spec's review). The owner chose to keep it, taking
+  the session's suggestion: the read runs through the pinned publishing npm with its own cache, so an
+  install that passed does not prove the read will.
   The line before each retry names the package, the minutes since the read's first try, and that npm
   answered E404; when the 15 minutes are up the check fails saying npmjs.com still did not serve the
   package at that version after that time, not, as today's message does, that it carries no
@@ -177,9 +176,10 @@ for that, this work makes the fault quicker to put right before the re-run, and 
 
 - **LAG-6** Both places in `CONTRIBUTING.md` that say how to make the token (a reader's first release,
   in the releasing section, and "Trusted publishing fails" under "When a release fails") say the
-  token must be allowed to publish to `@dabay6`, not only to stage, naming the setting by the label
-  npmjs.com's page for making a token gives it (the owner gives that label before approving this
-  spec), and keep what they say today
+  token must be allowed to publish to `@dabay6`, not only to stage, naming the setting by its label on
+  npmjs.com's page for making a token: under "Packages and scopes", Permissions "Read and write
+  (publish and stage)", not "Read and write (stage only)", whose own notice on that page says a
+  stage-only token cannot publish new package versions directly (owner, from the page), and keep what they say today
   ("Bypass 2FA" chosen, a life of days, stored as the secret `NPM_TOKEN` of the environment `npm`,
   deleted afterwards). Today they say "can write to `@dabay6`", which a token with read and write
   rights for staging only also fits; that is the token the Dec 11 run had (owner, the session
