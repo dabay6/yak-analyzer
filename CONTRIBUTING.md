@@ -35,8 +35,8 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
-- npm packages for the commit check only: commitlint, cspell and husky, pinned in the root
-  `package.json`, with `package-lock.json` committed. Run `npm ci` once in each checkout or
+- npm packages for the commit check only: `@dabay6/commit-config`, commitlint, cspell and husky,
+  pinned in the root `package.json`, with `package-lock.json` committed. Run `npm ci` once in each checkout or
   worktree: it installs them and, through husky, turns on the `commit-msg` hook. From then on git
   runs this clone's hooks from husky's folder, `.husky/_/`, not from `.git/hooks`. yak carries that
   folder from the main checkout into each worktree it makes, so run `npm ci` in the main checkout
@@ -432,9 +432,10 @@ to refuse tokens.
   `git commit --amend`; reword commits already pushed, or made on GitHub's website, from a checkout
   with `git rebase -i`, then `git push --force-with-lease`. A word of this project's that cspell
   does not know goes in `.cspell/project-words.txt`, in the same pull request.
-- After changing the commit config, run its tests with `npm run test:commits`. They are not among
-  the gates, since only a change to the config can break them, and CI runs them on every pull
-  request.
+- The rules and the British spellings come from
+  [`@dabay6/commit-config`](https://github.com/dabay6/commit-config), and change there. After moving
+  its version or changing `commitlint.config.mjs`, run `npm run test:commits`. These tests are not
+  among the gates, since only such a change can break them, and CI runs them on every pull request.
 - Work reaches `main` through a pull request, from a topic branch.
 - Pull requests are merged with a merge commit or a rebase, never a squash, so each commit's type
   stays visible to the release tooling.

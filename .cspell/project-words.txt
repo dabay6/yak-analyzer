@@ -1,4 +1,5 @@
 autorelease
+callees
 clippy
 dabay
 EDITMSG
@@ -8,10 +9,12 @@ gitdir
 lockfiles
 manylinux
 npmjs
+pypa
 pyproject
 rmcp
 rustup
 sarif
+slnx
 stylesheet
 tlsv
 unguessed
