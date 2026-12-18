@@ -1,11 +1,23 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
 import { READERS } from './lib/readers.mjs';
-import { MAIN_DIR, manifest, npm, PACKAGE_DIRS, PUBLISHER, REGISTRY, releaseLines, RELEASES, ROOT, TARGETS } from './lib/run.mjs';
+import {
+  MAIN_DIR,
+  manifest,
+  npm,
+  PACKAGE_DIRS,
+  PUBLISHER,
+  publishFailed,
+  REGISTRY,
+  releaseLines,
+  RELEASES,
+  ROOT,
+  TARGETS,
+} from './lib/run.mjs';
 
 /** The script that publishes, and tries the publishing. */
 const SCRIPT = join(ROOT, 'scripts', 'dry-run-publish.mjs');
@@ -22,6 +34,25 @@ const script = (args, env = {}) => {
 
   return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { ...rest, ...env } });
 };
+
+test('a failed publish points at npm\'s reason, the token a new package needs, and a refusal as already published (spec LAG-5)', () => {
+  const message = publishFailed('@dabay6/yak-reader-python@0.1.0');
+
+  for (const said of [
+    'npm could not publish @dabay6/yak-reader-python@0.1.0;',
+    'npm\'s reason is in the lines above',
+    'the usual cause is a token not allowed to publish it',
+    'under "The readers\' releases" in CONTRIBUTING.md',
+    'already published',
+    'run the job again some minutes later',
+    'fix the release in the next version',
+    'put it right and run the job again',
+  ]) {
+    assert.ok(message.includes(said), said);
+  }
+
+  assert.ok(readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf8').includes('\n### The readers\' releases'));
+});
 
 test('the publishing way is refused outside the publishing job, before anything is read or sent (spec CI-5)', () => {
   const refused = script(['--all', '--publish']);

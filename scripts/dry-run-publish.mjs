@@ -19,6 +19,7 @@ import {
   npm,
   output,
   packedFile,
+  publishFailed,
   PUBLISHER,
   REGISTRY,
   releaseLines,
@@ -167,7 +168,7 @@ for (const { file, isMain, name, release, version } of packed) {
   });
 
   if (sent.status !== 0) {
-    fail(`npm could not publish ${name}@${version}; put it right and run the job again`);
+    fail(publishFailed(`${name}@${version}`));
   }
 
   published.set(release.tag, [...(published.get(release.tag) ?? []), name]);

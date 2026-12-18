@@ -159,6 +159,26 @@ export function fail(message) {
 }
 
 /**
+ * The publishing job's message when npm fails to publish a package (spec LAG-5). It reads nothing from npm's output,
+ * so it says where npm's reason is and names the usual causes, for any package, without claiming one.
+ *
+ * @param {string} wanted - The package and version, as `<name>@<version>`.
+ * @returns {string} The message.
+ */
+export function publishFailed(wanted) {
+  return [
+    `npm could not publish ${wanted}; npm's reason is in the lines above.`,
+    'When the package is new (a reader\'s first release), the usual cause is a token not allowed to publish it:',
+    'the paragraph on a reader\'s first release under "The readers\' releases" in CONTRIBUTING.md says how to make',
+    'the token.',
+    'When npm answers that the version is already published, an earlier run most likely published it and npmjs.com',
+    'has not caught up yet: run the job again some minutes later. If it is still refused once the Published jobs\'',
+    '15-minute wait would be over, the version number was used before, so fix the release in the next version.',
+    'Otherwise, put it right and run the job again.',
+  ].join(' ');
+}
+
+/**
  * Asks npmjs.com whether a package's version is there for anyone to install. npm answers a version that is not
  * there, and a package that is not there, with the code E404; anything else is a failure of the question itself.
  *

@@ -1,0 +1,18 @@
+{
+  "about": "What the pinned publishing npm answered the read of the provenance of a package of @dabay6 that has never been published, through the arguments of provenanceArgs in scripts/lib/published.mjs and the npm() helper of scripts/lib/run.mjs (spec LAG-4). The path of npm's debug log under the recording machine's home folder is written as <home>. Record it again when provenanceArgs or PUBLISHER changes.",
+  "npm": "11.21.2",
+  "node": "v22.19.0",
+  "platform": "linux",
+  "args": [
+    "--yes",
+    "npm@11.21.2",
+    "view",
+    "@dabay6/yak-analyzer-never-published@0.0.0-missing",
+    "dist.attestations",
+    "--json",
+    "--@dabay6:registry=https://registry.npmjs.org/"
+  ],
+  "status": 1,
+  "stdout": "{\n  \"error\": {\n    \"code\": \"E404\",\n    \"summary\": \"Not Found - GET https://registry.npmjs.org/@dabay6%2fyak-analyzer-never-published - Not found\",\n    \"detail\": \"The requested resource '@dabay6/yak-analyzer-never-published@0.0.0-missing' could not be found or you do not have permission to access it.\\n\\nNote that you can also install from a\\ntarball, folder, http url, or git url.\"\n  }\n}\n",
+  "stderr": "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@dabay6%2fyak-analyzer-never-published - Not found\nnpm error 404\nnpm error 404  The requested resource '@dabay6/yak-analyzer-never-published@0.0.0-missing' could not be found or you do not have permission to access it.\nnpm error 404\nnpm error 404 Note that you can also install from a\nnpm error 404 tarball, folder, http url, or git url.\nnpm error A complete log of this run can be found in: <home>/.npm/_logs/2026-12-18T01_30_45_197Z-debug-0.log\n"
+}
