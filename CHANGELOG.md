@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.20.1](https://github.com/dabay6/yak-analyzer/compare/v0.20.0...v0.20.1) (2026-12-16)
+
+
+### Performance Improvements
+
+* **duplication:** build the suffix array with counting sorts ([70194c4](https://github.com/dabay6/yak-analyzer/commit/70194c4e45940d166215f3c50121cec889ee59a6))
+* **duplication:** faster grouping, and the bar met on both machines ([f2538d0](https://github.com/dabay6/yak-analyzer/commit/f2538d09f9bd569430ff67e40f2240a18029431f))
+* **duplication:** find each list kind's groups on threads ([c0439f5](https://github.com/dabay6/yak-analyzer/commit/c0439f5c14f9d0cbc3a406467a118b91d52ed035))
+* **duplication:** number the forms with a cheaper hash ([2d1d6f6](https://github.com/dabay6/yak-analyzer/commit/2d1d6f6a11bf95361cc862ae0630470a2e09a94e))
+* **duplication:** read only the statement lists it groups ([54ddd64](https://github.com/dabay6/yak-analyzer/commit/54ddd64e70ebc778c35055bf46995d6dbe6ddaee))
+* **duplication:** read only the statement lists it groups, and parse on threads ([df1e0b6](https://github.com/dabay6/yak-analyzer/commit/df1e0b65093f3b7b982793a93df20dbfe0c1a9ca))
+* **reading:** parse scripts and stylesheets on several threads ([4266ee1](https://github.com/dabay6/yak-analyzer/commit/4266ee1810061d21f39797a45ec128a82ee61802))
+
 ## [0.20.0](https://github.com/dabay6/yak-analyzer/compare/v0.19.0...v0.20.0) (2026-12-15)
 
 

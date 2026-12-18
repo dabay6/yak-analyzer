@@ -13,8 +13,13 @@
 //! runs of statements only (inside statements spec EXACT-1; duplication in Vue templates and CSS spec
 //! BIG-4, TELL-6).
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{BTreeSet, HashMap};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::path::Path;
+use std::thread;
 
 use serde_json::{Map, Value, json};
 
@@ -28,8 +33,8 @@ use crate::hand_off::{HandOff, Stack};
 use crate::narrow::Narrow;
 use crate::notice::{self, Notice};
 use crate::reading::{self, Reading, Start};
+use crate::scripts;
 use crate::stop::Stop;
-use crate::timings::Stages;
 use crate::tree::Tree;
 use crate::work_tree::WorkTree;
 
@@ -41,6 +46,16 @@ const NOT_FOUND: &str = "accepted-group-not-found";
 
 /// The fewest copies a group needs where no declaration says (spec TUNE-3).
 const COPIES: u64 = 2;
+
+/// The list kinds, in the order their groups are chosen: statements, then the four kinds of pieces
+/// (inside statements spec NEST-1).
+const KINDS: [ListKind; 5] = [
+    ListKind::Statements,
+    ListKind::Properties,
+    ListKind::Children,
+    ListKind::Rules,
+    ListKind::Markup,
+];
 
 /// What the parse needs of the declarations to read a script's statements (spec SAME-2, COPY-3).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -285,14 +300,9 @@ pub fn groups(reading: &Reading) -> Grouped {
             lists.map(|lists| (file.path.as_str(), lists.as_slice()))
         })
         .collect();
-    let found = |kind: ListKind| -> Vec<Group> {
-        let text = Text::of(&files, kind);
-
-        text.repeats()
-            .into_iter()
-            .filter_map(|(length, at)| text.group(length, at, settings, minimum))
-            .collect()
-    };
+    let count = scripts::threads(thread::available_parallelism(), KINDS.len());
+    // Statements first, as `KINDS` orders them, then the pieces.
+    let mut kinds = each_kind(count, |kind| found(&files, kind, settings, minimum)).into_iter();
     let accepted: BTreeSet<&str> = settings
         .accepted
         .iter()
@@ -308,20 +318,12 @@ pub fn groups(reading: &Reading) -> Grouped {
     // A group kept only by its copy in an unreported file can now lie inside a wider one, so the rule
     // runs again (spec SAME-4). Acceptance comes after, so an accepted group still hides the groups
     // inside it (spec QUIET-1).
-    let statements: Vec<(Group, String)> = kept(unreported.removed(widest(found(ListKind::Statements))));
+    let statements: Vec<(Group, String)> = kept(unreported.removed(widest(kinds.next().unwrap_or_default())));
     // The groups of pieces, made as large as they go and hidden behind one another (inside statements
     // spec NEST-1, step 1), lose their copies in unreported files (step 2), are hidden behind the chosen
     // groups of statements (step 3), and behind one another again (step 4).
     let pieces: Vec<(Group, String)> = unreported
-        .removed(widest(
-            [
-                found(ListKind::Properties),
-                found(ListKind::Children),
-                found(ListKind::Rules),
-                found(ListKind::Markup),
-            ]
-            .concat(),
-        ))
+        .removed(widest(kinds.flatten().collect()))
         .into_iter()
         .filter(|(group, _)| {
             !statements
@@ -374,6 +376,29 @@ pub fn groups(reading: &Reading) -> Grouped {
     groups.sort_by(|a, b| order(a).cmp(&order(b)));
 
     Grouped { groups, notices, left }
+}
+
+/// The groups each list kind's runs make, as large as they go, in `KINDS`' order, the kinds found on the
+/// number of threads given through the helper every pass on threads runs through, each taken in its
+/// turn, so a panic finding one is passed on when its turn comes (duplicates at fallow's time spec
+/// GRP-2, THR-2).
+fn each_kind(threads: usize, found: impl Fn(ListKind) -> Vec<Group> + Sync) -> Vec<Vec<Group>> {
+    scripts::ahead(&KINDS, threads, |_| true, |kind| found(*kind))
+        .into_iter()
+        .zip(KINDS)
+        .map(|(slot, kind)| scripts::taken(slot).unwrap_or_else(|| found(kind)))
+        .collect()
+}
+
+/// The groups the runs of one list kind of the files make, each as large as it goes, with enough copies
+/// and large enough (spec SAME-3, SAME-4, SIZE-2).
+fn found(files: &[(&str, &[List])], kind: ListKind, settings: &Settings, minimum: u64) -> Vec<Group> {
+    let text = Text::of(files, kind);
+
+    text.repeats()
+        .into_iter()
+        .filter_map(|(length, at)| text.group(length, at, settings, minimum))
+        .collect()
 }
 
 /// The message of a group's finding: how many copies it has, of a run of what kind and how many pieces
@@ -513,7 +538,7 @@ struct Text<'f, 'r> {
 impl<'f, 'r> Text<'f, 'r> {
     /// The sequence of the files' lists of the kind given.
     fn of(files: &'f [(&'r str, &'r [List])], kind: ListKind) -> Self {
-        let mut forms: HashMap<[u8; DIGEST], u64> = HashMap::new();
+        let mut forms: HashMap<[u8; DIGEST], u64, BuildHasherDefault<Digested>> = HashMap::default();
         // The numbers of what joins no run start above any form's.
         let mut alone = u64::from(u32::MAX);
         let mut symbols = Vec::new();
@@ -619,7 +644,34 @@ impl<'f, 'r> Text<'f, 'r> {
     }
 }
 
-/// The suffix array of a sequence: its places, sorted by what follows each, by prefix doubling.
+/// Hashes a form's digest by its first eight bytes: they are a SHA-256 digest's, so already spread
+/// evenly, and hashing all sixteen again is most of the time it takes to number the forms (duplicates at
+/// fallow's time spec GRP-2).
+#[derive(Default)]
+struct Digested(u64);
+
+impl Hasher for Digested {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut first = [0; 8];
+
+        for (to, from) in first.iter_mut().zip(bytes) {
+            *to = *from;
+        }
+
+        self.0 = u64::from_le_bytes(first);
+    }
+
+    /// The length a digest's bytes are written after, always the same, so it changes nothing.
+    fn write_usize(&mut self, _: usize) {}
+}
+
+/// The suffix array of a sequence: its places, sorted by what follows each, by prefix doubling, each
+/// round put in order by two counting sorts, by the rank of what follows a place and then by its own
+/// (duplicates at fallow's time spec GRP-2).
 fn suffixes(symbols: &[u64]) -> Vec<usize> {
     let count = symbols.len();
     let mut order: Vec<usize> = (0..count).collect();
@@ -637,13 +689,16 @@ fn suffixes(symbols: &[u64]) -> Vec<usize> {
         .iter()
         .map(|symbol| sorted.partition_point(|other| other < symbol))
         .collect();
+    let places: Vec<usize> = (0..count).collect();
     let mut next = vec![0; count];
     let mut step = 1;
 
     loop {
-        let key = |place: usize| (rank[place], rank.get(place + step).map_or(0, |after| after + 1));
+        // What follows a place: one more than its rank, and 0 where nothing does, so below `count + 1`.
+        let after = |place: usize| rank.get(place + step).map_or(0, |after| after + 1);
+        let key = |place: usize| (rank[place], after(place));
 
-        order.sort_unstable_by_key(|place| key(*place));
+        order = counted(&counted(&places, count + 1, after), count, |place| rank[place]);
         next[order[0]] = 0;
 
         for pair in order.windows(2) {
@@ -660,6 +715,36 @@ fn suffixes(symbols: &[u64]) -> Vec<usize> {
     }
 
     order
+}
+
+/// The places given, ordered by their keys, each below `keys`, places with the same key keeping their
+/// order: a counting sort.
+fn counted(places: &[usize], keys: usize, key: impl Fn(usize) -> usize) -> Vec<usize> {
+    let mut starts = vec![0; keys];
+
+    for &place in places {
+        starts[key(place)] += 1;
+    }
+
+    let mut before = 0;
+
+    for start in &mut starts {
+        let here = *start;
+
+        *start = before;
+        before += here;
+    }
+
+    let mut sorted = vec![0; places.len()];
+
+    for &place in places {
+        let start = &mut starts[key(place)];
+
+        sorted[*start] = place;
+        *start += 1;
+    }
+
+    sorted
 }
 
 /// For each place of the suffix array, the length of the prefix it shares with the place before it; 0
@@ -858,8 +943,9 @@ pub fn run(hand_off: Option<&Path>, all: bool, narrow: Narrow) -> Result<String,
     document(start, all, &narrow).map(|document| format!("{document:#}"))
 }
 
-/// Reads the working tree from the start given and returns `duplication`'s document, with the groups
-/// that have a copy the narrowing keeps (MCP server spec TOOL-3).
+/// Reads the working tree from the start given, for its statement lists alone, and returns
+/// `duplication`'s document, with the groups that have a copy the narrowing keeps (MCP server spec
+/// TOOL-3; duplicates at fallow's time spec ONLY-1, ONLY-3).
 pub fn document(start: Start, all: bool, narrow: &Narrow) -> Result<Value, Stop> {
     let Start {
         handed,
@@ -868,13 +954,7 @@ pub fn document(start: Start, all: bool, narrow: &Narrow) -> Result<Value, Stop>
     } = start;
     let work = WorkTree::open(root, &mut notices);
     let listing = files::list(&work, &mut notices)?;
-    let mut reading = reading::read(
-        handed.as_ref(),
-        &Tree::working(work),
-        listing,
-        notices,
-        &mut Stages::new(false),
-    )?;
+    let mut reading = reading::lists(handed.as_ref(), &Tree::working(work), listing, notices)?;
     let grouped = groups(&reading);
     let listed: Vec<Value> = grouped
         .groups

@@ -9,7 +9,7 @@ use crate::imports;
 
 /// The strings of a script, read as the graph reads it.
 fn strings(path: &str, text: &str) -> Vec<Text> {
-    imports::read(path, text, None, true)
+    imports::read(path, text, None, imports::Depth::Facts)
         .expect("the script parses")
         .strings
 }
