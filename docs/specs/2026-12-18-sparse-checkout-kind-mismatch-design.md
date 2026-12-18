@@ -27,7 +27,10 @@ builder** is whoever plans and carries out this spec.
   files from git's index and a walk of the disk, both through the `gix` library, without starting git.
 - **Falling back** is what a run does when the reader cannot be sure it reads a repository as git
   would (WT-8): the run reads the whole working tree through git instead, and gives one notice of the
-  kind `read-through-git` that says why.
+  kind `read-through-git` that says why. The yak-graph store's reading falls back too, but prints no
+  notices, as WT-8 says; nothing here changes that.
+- **Both ways** means once in-process and once with `YAK_ANALYZER_READ_THROUGH_GIT=1`, which makes a
+  run fall back whatever it finds (SAME-1).
 - **A sparse checkout** is a checkout that leaves some tracked files off the disk on purpose. Git
   marks each such file's entry in the index **skip-worktree**. A person can also set the mark by hand,
   with `git update-index --skip-worktree`. Git treats a marked file as missing, whatever the disk
@@ -102,10 +105,12 @@ these cases is on the disk, read that checkout through git (owner).
   the root (WT-6) comes from the same index and walk, so it would be wrong in the same way (session's
   call).
 - **SWT-4** A look that fails because nothing is there means neither (A) nor (B). A look that fails
-  for any other reason, such as a folder the user may not open, falls back, with a reason that names
-  the path and the error (session's call: the reader cannot be sure, which is WT-8's own test). Such a
-  sparse checkout then gets git's `git-warning` notice in place of WT-3b's `paths-not-read`, as any
-  fallback does (WT-9).
+  for any other reason falls back, with a reason that names the path and the error (session's call:
+  the reader cannot be sure, which is WT-8's own test). The usual one is a folder above the entry that
+  the user may not enter (no search permission, on Linux and macOS), so that nothing in it can be
+  looked at. Such a sparse checkout then gets git's `git-warning` notice in place of WT-3b's
+  `paths-not-read`, as any fallback does (WT-9). A folder that can be entered but not listed does not
+  make a look fail, and stays WT-3b's, read in-process as today.
 - **SWT-5** The check looks at no more of the disk than it needs:
   - with no skip-worktree entry in the index, it looks at nothing;
   - the folders above an entry are looked at from the top down, and each folder once in a run's check,
@@ -123,10 +128,13 @@ these cases is on the disk, read that checkout through git (owner).
 
 - **SWT-6** The notice is WT-8's, `The working tree is read through git, since <reason>.`, and the
   reason names the first path that set it off, from the top of the work tree, what the disk holds
-  there, and that the index marks it, or a file under it, skip-worktree. The exact words are the
-  builder's, in the sense of these:
+  there or why that cannot be seen, and that the index marks it, or a file under it, skip-worktree.
+  The exact words are the builder's, in the sense of these:
   - (A): `` `dir/a.md` is a folder on disk, where the index holds a file marked skip-worktree ``;
-  - (B): `` `dir` is not a folder on disk, where the index holds files marked skip-worktree under it ``.
+  - (B): `` `dir` is a file on disk, where the index holds files marked skip-worktree under it ``, or
+    "a symbolic link", or "not a folder" for anything else;
+  - a failed look (SWT-4): `` `dir/a.md`, which the index marks skip-worktree, cannot be looked at
+    (Permission denied (os error 13)) ``.
 
   The README's sentence that lists what is read through git (the paragraph that begins "A repository
   it cannot be sure it reads as git would") gains this reason. As with every fallback, the run then
@@ -143,17 +151,18 @@ Each fixture is a made-up project in `tests/working-tree.rs`, in the style of th
   its files with a `links-left-out` notice, and run on Linux and macOS, where a test can make a link.
   One fixture more has case A beside the root, with the root a sub-folder (SWT-3).
 - **SWT-7a** A fixture on Linux and macOS shows SWT-4's fallback: a skip-worktree file in a folder that
-  cannot be opened gives the `read-through-git` notice naming the file and the error. Like the existing
-  fixture for a folder the walk cannot open, it checks nothing where the test's user can open the
-  folder anyway.
+  cannot be entered (mode `000`) gives the `read-through-git` notice naming the file and the error.
+  Like the existing fixture for a folder the walk cannot open, it checks nothing where the test's user
+  can open the folder anyway.
 - **SWT-8** Fixtures show that the check does not fire where it should not: no `read-through-git`
   notice, and the same list both ways. The existing fixtures for a sparse checkout without a sparse
   index, for a skip-worktree file still on disk, and for PRES-8's folders whose files are all
   skip-worktree already show it, and pass unchanged. A new one holds a skip-worktree submodule whose
   folder is on disk.
 - **SWT-9** A unit test expects the number of looks, as PRES-4's does, on an index with several
-  skip-worktree files in nested folders under one folder that is not on disk, and one in a folder
-  that is; and expects none on an index with no skip-worktree entry. The output is the same however
+  skip-worktree files in nested folders under one folder that is not on disk, and one file, left off
+  the disk, in a folder that is: three looks, one for each of the two folders and one for that file. It
+  also expects none on an index with no skip-worktree entry. The output is the same however
   many looks are made, so only a count catches SWT-5 breaking.
 
 ## Alternatives considered
@@ -180,8 +189,9 @@ Each fixture is a made-up project in `tests/working-tree.rs`, in the style of th
 - **The disk changes between the check and the walk.** Then the list can be wrong in the old way for
   that run. Accepted: the reader reads a disk that can change under it everywhere, and the next run
   checks again.
-- **Git is missing or too old.** A checkout in one of these cases now stops with today's line, where
-  before it gave a wrong list. Accepted, as for every fallback (WT-11).
+- **Git is missing or too old.** A checkout in one of these cases now stops with
+  the line any run that needs git gives, where before it gave a wrong list. Accepted, as for every
+  fallback (WT-11).
 - **Data and security.** The check only looks at paths under the work tree, writes nothing, and starts
   nothing but the fallback's git. It removes one way the reader followed a link, possibly out of the
   checkout.
