@@ -8,13 +8,13 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::env;
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, FileType};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use gix::bstr::{BString, ByteSlice as _};
+use gix::bstr::{BStr, BString, ByteSlice as _};
 use gix::dir::walk::{Action, Delegate, ForDeletionMode};
 use gix::dir::{EntryRef, entry};
 use gix::index::entry::{Flags, Mode};
@@ -563,7 +563,7 @@ fn opened(options: gix::open::Options) -> gix::open::Options {
     };
 
     // The variables that point git at another work tree, index or history (`GIT_WORK_TREE`, `GIT_INDEX_FILE`
-    // and the like) are not honoured: git is started without them, so the root decides the repository.
+    // and the like) are not honored: git is started without them, so the root decides the repository.
     options.clone_without_trust()
 }
 
@@ -643,6 +643,12 @@ fn index(repo: &gix::Repository) -> Result<gix::index::State, String> {
         return Err("the index is a sparse index".to_owned());
     }
 
+    if let Some(top) = repo.workdir() {
+        let sparse = repo.config_snapshot().boolean("core.sparseCheckout") == Some(true);
+
+        LeftOut::new(top, sparse).check(&state)?;
+    }
+
     // gix's walk takes the kind of an entry marked up to date or assume-unchanged from the index, where git takes
     // it from the disk, so a file the disk holds as a folder would not be walked into: only a skip-worktree entry,
     // missing whatever the disk holds, is marked up to date, which keeps gix from taking a folder whose tracked
@@ -656,6 +662,121 @@ fn index(repo: &gix::Repository) -> Result<gix::index::State, String> {
     }
 
     Ok(state)
+}
+
+/// The looks on disk for the paths the index marks skip-worktree, which git and gix's walk take differently where
+/// the disk holds something else there than a checkout that left them out (sparse checkout spec SWT-1, SWT-5).
+struct LeftOut<'a> {
+    /// The top of the work tree.
+    top: &'a Path,
+    /// Whether `core.sparseCheckout` is on, with which git takes a marked file it finds on disk as any tracked one.
+    sparse: bool,
+    /// Whether each folder looked at so far, from the top, is there.
+    folders: HashMap<&'a BStr, bool>,
+    /// How many paths were looked at.
+    looks: usize,
+}
+
+impl<'a> LeftOut<'a> {
+    /// No look made yet, for the work tree with the top given.
+    fn new(top: &'a Path, sparse: bool) -> Self {
+        Self {
+            top,
+            sparse,
+            folders: HashMap::new(),
+            looks: 0,
+        }
+    }
+
+    /// Looks for every skip-worktree entry of the index, or says why the reader cannot be sure it lists the first
+    /// one it would list otherwise than git (sparse checkout spec SWT-1 to SWT-6).
+    fn check(&mut self, index: &'a gix::index::State) -> Result<(), String> {
+        for entry in index.entries() {
+            if entry.flags.contains(Flags::SKIP_WORKTREE) {
+                self.entry(entry.path(index), entry.mode == Mode::COMMIT)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Looks for one skip-worktree entry: at each folder above it from the top down, up to one that is not there,
+    /// and then at its own path, unless it is a submodule, which git and the walk take alike whatever is there.
+    fn entry(&mut self, path: &'a BStr, submodule: bool) -> Result<(), String> {
+        for end in path.find_iter("/") {
+            if !self.folder(path[..end].as_bstr())? {
+                return Ok(());
+            }
+        }
+
+        if submodule {
+            return Ok(());
+        }
+
+        match self.look(path)? {
+            Some(kind) if kind.is_dir() => Err(format!(
+                "`{path}` is a folder on disk, where the index holds a file marked skip-worktree"
+            )),
+            Some(_) if self.sparse => Err(format!(
+                "`{path}` is on disk, where the index marks it left out of the sparse checkout"
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether a folder above a skip-worktree entry is there, from one look however often it is asked, or that the
+    /// disk holds something else at its path.
+    fn folder(&mut self, folder: &'a BStr) -> Result<bool, String> {
+        if let Some(there) = self.folders.get(folder) {
+            return Ok(*there);
+        }
+
+        let found = self.look(folder)?;
+
+        if let Some(kind) = found.filter(|kind| !kind.is_dir()) {
+            let held = if kind.is_file() {
+                "a file"
+            } else if kind.is_symlink() {
+                "a symbolic link"
+            } else {
+                "not a folder"
+            };
+
+            return Err(format!(
+                "`{folder}` is {held} on disk, where the index holds files marked skip-worktree under it"
+            ));
+        }
+
+        self.folders.insert(folder, found.is_some());
+
+        Ok(found.is_some())
+    }
+
+    /// What the disk holds at a path, a link not followed, or none where nothing is there or the system allows no
+    /// such name; or why it cannot be looked at (sparse checkout spec SWT-4).
+    fn look(&mut self, path: &BStr) -> Result<Option<FileType>, String> {
+        let unseen = |error: &dyn std::fmt::Display| {
+            format!(
+                "`{path}` cannot be looked at ({error}), where the index marks it, or a file under it, skip-worktree"
+            )
+        };
+        let on_disk = gix::path::from_bstr(path).map_err(|error| unseen(&error))?;
+
+        self.looks += 1;
+
+        match fs::symlink_metadata(self.top.join(on_disk)) {
+            Ok(found) => Ok(Some(found.file_type())),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(unseen(&error)),
+        }
+    }
 }
 
 /// The root's folder from the top of its work tree, ending in `/`, or empty at the top, as `git rev-parse
