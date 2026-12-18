@@ -110,6 +110,14 @@ expectation that stops firing is a warning of its own, so none is left behind. A
 only some targets, in code every target builds, is silenced with
 `#[cfg_attr(<those targets>, expect(...))]`.
 
+Three lints are set on their own: the compiler's `unsafe_code`, at `deny`, which fails every build and
+not only the lint gate, and clippy's `unwrap_used` and
+`undocumented_unsafe_blocks`, at `warn`. `clippy.toml` lets test code call `unwrap()`. Other code
+returns an error where input, the file system or a caller can cause the missing value, and otherwise
+calls `expect()` with a message that says why the value is always there. Code that truly needs
+`unsafe` silences `unsafe_code` there, as above, and says in a `// SAFETY:` comment on each block why
+it is sound.
+
 A Rust update that brings new pedantic lints, such as Dependabot's `rust-toolchain` pull request,
 fails the lint gate until it fixes them in that same pull request.
 

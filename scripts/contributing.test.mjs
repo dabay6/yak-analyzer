@@ -178,6 +178,17 @@ test('the guide says how lints, formatting and blame work (lints spec DOC-1, DOC
   }
 });
 
+test('the guide names the lints set on their own, and what to write instead of unwrap (lint settings spec DOC-1)', () => {
+  for (const said of [
+    "the compiler's `unsafe_code`, at `deny`",
+    "clippy's `unwrap_used` and\n`undocumented_unsafe_blocks`, at `warn`",
+    '`clippy.toml` lets test code call `unwrap()`',
+    '`expect()` with a message that says why the value is always there',
+  ]) {
+    assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
+  }
+});
+
 test('the guide says how commits are checked, and how a refused one is fixed (commits spec DOC-1, DOC-2)', () => {
   for (const said of [
     'They need no\n  package beyond Node itself.',
