@@ -9,6 +9,9 @@ import { ROOT } from './lib/run.mjs';
 /** What npm 10.9.3 answered an install of a version that does not exist, through the check's own arguments. */
 const recorded = JSON.parse(readFileSync(join(ROOT, 'scripts', 'fixtures', 'npm-etarget.json'), 'utf8'));
 
+/** What npm 10.9.3 answered an install of a package that does not exist, through the check's own arguments. */
+const gone = JSON.parse(readFileSync(join(ROOT, 'scripts', 'fixtures', 'npm-e404.json'), 'utf8'));
+
 /** A platform package's name. */
 const PLATFORM = '@dabay6/yak-analyzer-linux-x64';
 
@@ -20,6 +23,9 @@ const notListed = { hasPlatform: false, status: recorded.status, stderr: recorde
 
 /** The same try, its line ends written as Windows writes them. */
 const notListedCrlf = { ...notListed, stderr: recorded.stderr.replaceAll('\n', '\r\n') };
+
+/** A try npm answered with E404, as it was recorded. */
+const notThere = { hasPlatform: false, status: gone.status, stderr: gone.stderr };
 
 /** A try whose install brought the platform package. */
 const installed = { hasPlatform: true, status: 0, stderr: '' };
@@ -71,19 +77,49 @@ test('the recording was made with the arguments the check passes, but for the ve
   assert.ok(INSTALL_ARGS.includes('--prefer-online'));
 });
 
+test('the E404 recording was made with the arguments the check passes, for a package never published (spec LAG-4)', () => {
+  assert.deepEqual(gone.args.slice(0, -1), INSTALL_ARGS);
+  assert.equal(gone.args.at(-1), '@dabay6/yak-analyzer-never-published@0.0.0-missing');
+  assert.equal(errorCode(gone.stderr), 'E404');
+  assert.equal(errorCode(gone.stderr.replaceAll('\n', '\r\n')), 'E404');
+});
+
 test('npm\'s code is read from its error line, whichever line end it has (spec WAIT-13)', () => {
   assert.equal(errorCode(notListed.stderr), 'ETARGET');
   assert.equal(errorCode(notListedCrlf.stderr), 'ETARGET');
   assert.equal(errorCode(''), undefined);
 });
 
-test('a try is installed only with the platform package; ETARGET and a left-out platform package are retried', () => {
+test('a try is installed only with the platform package; ETARGET, E404 and a left-out platform package are retried (spec LAG-1)', () => {
   assert.deepEqual(judge(installed, PLATFORM), { kind: 'installed' });
   assert.deepEqual(judge(notListed, PLATFORM), { kind: 'retry', why: 'npm answered ETARGET' });
+  assert.deepEqual(judge(notThere, PLATFORM), { kind: 'retry', why: 'npm answered E404' });
   assert.deepEqual(judge(leftOut, PLATFORM), { kind: 'retry', why: `the install left out ${PLATFORM}` });
-  assert.deepEqual(judge({ hasPlatform: false, status: 1, stderr: 'npm error code E404\n' }, PLATFORM), {
-    code: 'E404',
+  assert.deepEqual(judge({ hasPlatform: false, status: 1, stderr: 'npm error code E403\n' }, PLATFORM), {
+    code: 'E403',
     kind: 'fail',
+  });
+});
+
+test('E404 is tried again, naming the code, until the install works (spec LAG-1, LAG-2)', () => {
+  const { result, said, slept, tries } = run([notThere, notListed, installed]);
+
+  assert.deepEqual(result, { installed: true });
+  assert.equal(tries, 3);
+  assert.deepEqual(slept, [GAP, GAP]);
+  assert.deepEqual(said, [
+    'try 1 failed after 0.0 minutes: npm answered E404; trying again in 30 seconds',
+    'try 2 failed after 0.5 minutes: npm answered ETARGET; trying again in 30 seconds',
+  ]);
+});
+
+test('when the 15 minutes are up on E404, the message names it (spec LAG-2, WAIT-10)', () => {
+  const { result, tries } = run([notThere]);
+
+  assert.equal(tries, LIMIT / GAP);
+  assert.deepEqual(result, {
+    installed: false,
+    message: `npmjs.com still did not serve ${WANTED} after 14.5 minutes of trying; on the last try npm answered E404. Re-run the failed Published jobs later to check again`,
   });
 });
 

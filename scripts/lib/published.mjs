@@ -1,8 +1,10 @@
 /**
  * How the check of a published release, `scripts/check-published.mjs`, waits for npmjs.com to serve a new version
- * (spec WAIT-2 to WAIT-11). Right after a publish, npmjs.com can go on serving a package's listing without the new
- * version for some minutes, and npm answers an install of it with ETARGET. Nothing here starts a process or waits by
- * itself: the check hands it the try, the clock and the sleep, so the tests can hand it others.
+ * (spec WAIT-2 to WAIT-11) or a new package (spec LAG-1, LAG-2). Right after a publish, npmjs.com can go on serving a
+ * package's listing without the new version for some minutes, and npm answers an install of it with ETARGET; a
+ * package published for the first time is not listed at all for those minutes, and npm answers E404. Nothing here
+ * starts a process or waits by itself: the check hands it the try, the clock and the sleep, so the tests can hand it
+ * others.
  */
 import { REGISTRY } from './run.mjs';
 
@@ -27,8 +29,11 @@ export const INSTALL_ARGS = [
   REGISTRY,
 ];
 
-/** The code npm gives when a package is there but the version asked for is not listed yet (spec WAIT-3). */
-const NOT_LISTED = 'ETARGET';
+/**
+ * The codes npm gives while npmjs.com has not caught up with a publish: a version not listed yet, and a package not
+ * listed yet (spec WAIT-3, LAG-1).
+ */
+const LAGGING = ['ETARGET', 'E404'];
 
 /**
  * Reads npm's error code from what it wrote to standard error: its line `npm error code <code>`, whichever line end it
@@ -42,7 +47,7 @@ export function errorCode(stderr) {
 }
 
 /**
- * Says what one try's install means (spec WAIT-3 to WAIT-5).
+ * Says what one try's install means (spec WAIT-3 to WAIT-5, LAG-1).
  *
  * @param {{ hasPlatform: boolean, status: number | null, stderr: string }} tried - How npm ended, what it wrote to
  *   standard error, and whether the platform package is in the try's folder.
@@ -57,7 +62,7 @@ export function judge({ hasPlatform, status, stderr }, platform) {
 
   const code = errorCode(stderr);
 
-  return code === NOT_LISTED ? { kind: 'retry', why: `npm answered ${NOT_LISTED}` } : { code, kind: 'fail' };
+  return LAGGING.includes(code) ? { kind: 'retry', why: `npm answered ${code}` } : { code, kind: 'fail' };
 }
 
 /**

@@ -4,7 +4,8 @@
  * reader, started with `dotnet` or Python as the hand-off file starts it, its `hello` (yak-graph spec VERS-2;
  * yak-graph Python spec REL-2). While
  * npmjs.com has not caught up with the publish, each install is tried again for up to 15 minutes, as
- * `lib/published.mjs` decides (spec WAIT-1 to WAIT-12). It then reads from npmjs.com that each package it installed
+ * `lib/published.mjs` decides (spec WAIT-1 to WAIT-12): while npm answers ETARGET for a new version, or E404 for a
+ * new package (spec LAG-1). It then reads from npmjs.com that each package it installed
  * carries provenance at that version (spec PUB-15). It needs no secret, the .NET runtime for a .NET reader, and
  * Python 3.11 or later, as `python`, for the Python reader.
  */
