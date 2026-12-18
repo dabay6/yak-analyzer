@@ -4,8 +4,10 @@
  * reader, started with `dotnet` or Python as the hand-off file starts it, its `hello` (yak-graph spec VERS-2;
  * yak-graph Python spec REL-2). While
  * npmjs.com has not caught up with the publish, each install is tried again for up to 15 minutes, as
- * `lib/published.mjs` decides (spec WAIT-1 to WAIT-12). It then reads from npmjs.com that each package it installed
- * carries provenance at that version (spec PUB-15). It needs no secret, the .NET runtime for a .NET reader, and
+ * `lib/published.mjs` decides (spec WAIT-1 to WAIT-12): while npm answers ETARGET for a new version, or E404 for a
+ * new package (spec LAG-1). It then reads from npmjs.com that each package it installed
+ * carries provenance at that version (spec PUB-15), reading again for up to 15 minutes of its own while npm answers
+ * E404 (spec LAG-3). It needs no secret, the .NET runtime for a .NET reader, and
  * Python 3.11 or later, as `python`, for the Python reader.
  */
 import { spawnSync } from 'node:child_process';
@@ -13,7 +15,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { INSTALL_ARGS, waitForInstall } from './lib/published.mjs';
+import { INSTALL_ARGS, provenanceArgs, waitForInstall, waitForProvenance } from './lib/published.mjs';
 import { BUILD, READERS } from './lib/readers.mjs';
 import {
   fail,
@@ -21,8 +23,6 @@ import {
   manifest,
   npm,
   PLATFORM_DIR,
-  PUBLISHER,
-  REGISTRY,
   RELEASES,
   sleep,
   taggedCommit,
@@ -108,27 +108,33 @@ const installed = (name, version, needed, check) => {
 };
 
 /**
- * Stops unless a package carries provenance on npmjs.com at the version.
+ * Stops unless a package carries provenance on npmjs.com at the version, reading again while npmjs.com has not caught
+ * up with a new package, as `lib/published.mjs` decides (spec PUB-15, LAG-3).
  *
  * @param {string} name - The package.
  * @param {string} version - Its version.
  */
 const carriesProvenance = (name, version) => {
-  const asked = npm('npx', ['--yes', PUBLISHER, 'view', `${name}@${version}`, 'dist.attestations', '--json', REGISTRY]);
-  let kind;
+  const wanted = `${name}@${version}`;
+  const read = waitForProvenance({
+    ask: () => {
+      return npm('npx', provenanceArgs(wanted));
+    },
+    now: () => {
+      return Date.now() / 1000;
+    },
+    say: (line) => {
+      console.log(line);
+    },
+    sleep,
+    wanted,
+  });
 
-  try {
-    kind = JSON.parse(asked.stdout).provenance?.predicateType;
-  } catch {
-    kind = undefined;
+  if (!read.carries) {
+    fail(read.message);
   }
 
-  // npm prints nothing for a version that carries no provenance.
-  if (asked.status !== 0 || typeof kind !== 'string' || !kind.startsWith('https://slsa.dev/provenance/')) {
-    fail(`${name}@${version} carries no provenance on npmjs.com: ${`${asked.stdout}${asked.stderr}`.trim()}`);
-  }
-
-  console.log(`${name}@${version} carries provenance`);
+  console.log(`${wanted} carries provenance`);
 };
 
 /** The commit this run built. */

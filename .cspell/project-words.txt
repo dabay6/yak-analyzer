@@ -2,6 +2,7 @@ autorelease
 clippy
 dabay
 EDITMSG
+ETARGET
 fastapi
 gitdir
 lockfiles
