@@ -944,3 +944,232 @@ fn a_file_marked_assume_unchanged_the_disk_holds_as_a_folder_is_walked_as_git_wa
 
     assert_eq!(paths(&document), ["kept.md", "kept.md/inner.ts", "src/main.ts"]);
 }
+
+/// The document `graph` prints for the checkout, the same both ways, after checking that the run read the working
+/// tree through git for the reason given, with no notice of paths the reader could not open.
+fn through_git(project: &Project, reason: &str) -> Value {
+    let document = printed(&project.run(|_| {}));
+
+    assert_eq!(
+        sentence(&document, "read-through-git"),
+        format!("The working tree is read through git, since {reason}.")
+    );
+    assert!(!notices(&document).contains(&"paths-not-read"), "{document}");
+
+    document
+}
+
+#[test]
+fn a_left_out_file_the_disk_holds_as_a_folder_is_read_through_git() {
+    // With `core.sparseCheckout` on, git takes a left-out file it finds on disk for an ordinary tracked one.
+    for (name, sparse, listed) in [
+        (
+            "tree-left-out-folder",
+            "false",
+            ["docs/left.md/inner.ts", "src/main.ts"].as_slice(),
+        ),
+        (
+            "tree-left-out-folder-sparse",
+            "true",
+            ["docs/left.md", "docs/left.md/inner.ts", "src/main.ts"].as_slice(),
+        ),
+    ] {
+        let project = Project::new(name);
+
+        project.write("src/main.ts", "").write("docs/left.md", "").commit();
+        project.git(&["config", "core.sparseCheckout", sparse]);
+        project.git(&["update-index", "--skip-worktree", "docs/left.md"]);
+        fs::remove_file(project.root.join("docs/left.md")).expect("the file can be removed");
+        project.write("docs/left.md/inner.ts", "");
+
+        let document = through_git(
+            &project,
+            "`docs/left.md` is a folder on disk, where the index holds a file marked skip-worktree",
+        );
+
+        assert_eq!(paths(&document), listed);
+    }
+}
+
+#[test]
+fn a_left_out_file_the_disk_holds_as_a_folder_beside_the_root_is_read_through_git() {
+    let project = Project::new("tree-left-out-beside");
+
+    project.write("app/main.ts", "").write("docs/left.md", "").commit();
+    project.git(&["update-index", "--skip-worktree", "docs/left.md"]);
+    fs::remove_file(project.root.join("docs/left.md")).expect("the file can be removed");
+    project.write("docs/left.md/inner.ts", "");
+
+    let app = project.root.join("app");
+    let document = printed(&project.run(|binary| {
+        binary.current_dir(&app);
+    }));
+
+    assert_eq!(paths(&document), ["main.ts"]);
+    assert!(
+        sentence(&document, "read-through-git").contains("`docs/left.md` is a folder on disk"),
+        "{document}"
+    );
+}
+
+#[test]
+fn a_folder_of_left_out_files_the_disk_holds_as_a_file_is_read_through_git() {
+    let project = Project::new("tree-left-out-under-file");
+
+    project.write("src/main.ts", "").write("docs/left.md", "").commit();
+    project.git(&["update-index", "--skip-worktree", "docs/left.md"]);
+    fs::remove_dir_all(project.root.join("docs")).expect("the folder can be removed");
+    project.write("docs", "");
+
+    let document = through_git(
+        &project,
+        "`docs` is a file on disk, where the index holds files marked skip-worktree under it",
+    );
+
+    assert_eq!(paths(&document), ["docs", "src/main.ts"]);
+}
+
+#[test]
+fn a_folder_of_a_left_out_submodule_the_disk_holds_as_a_file_is_read_through_git() {
+    let project = Project::new("tree-left-out-submodule-under-file");
+
+    project.write("src/main.ts", "").commit();
+    record(&project, "160000", "vendor/library", "");
+    project.git(&["update-index", "--skip-worktree", "vendor/library"]);
+    project.write("vendor", "");
+
+    let document = through_git(
+        &project,
+        "`vendor` is a file on disk, where the index holds files marked skip-worktree under it",
+    );
+
+    assert_eq!(paths(&document), ["src/main.ts", "vendor"]);
+}
+
+/// A link can be made by a test only where the system lets any user make one.
+#[cfg(unix)]
+#[test]
+fn a_folder_of_left_out_files_the_disk_holds_as_a_link_is_read_through_git_and_not_followed() {
+    for (name, target) in [
+        ("tree-left-out-under-link", "src"),
+        ("tree-left-out-under-loose-link", "nowhere"),
+    ] {
+        let project = Project::new(name);
+
+        project.write("src/main.ts", "").write("docs/left.md", "").commit();
+        project.git(&["update-index", "--skip-worktree", "docs/left.md"]);
+        fs::remove_dir_all(project.root.join("docs")).expect("the folder can be removed");
+        std::os::unix::fs::symlink(target, project.root.join("docs")).expect("a link can be made");
+
+        let document = through_git(
+            &project,
+            "`docs` is a symbolic link on disk, where the index holds files marked skip-worktree under it",
+        );
+
+        assert_eq!(paths(&document), ["src/main.ts"]);
+        assert!(notices(&document).contains(&"links-left-out"), "{document}");
+    }
+}
+
+#[test]
+fn a_file_left_out_of_a_sparse_checkout_that_is_back_on_disk_is_read_through_git() {
+    let project = Project::new("tree-left-out-back");
+
+    project
+        .write("src/main.ts", "")
+        .write("docs/guide.ts", "")
+        .write("docs/other.ts", "")
+        .commit();
+    project.git(&["sparse-checkout", "set", "--no-cone", "/src/"]);
+    project.write("docs/guide.ts", "");
+
+    let document = through_git(
+        &project,
+        "`docs/guide.ts` is on disk, where the index marks it left out of the sparse checkout",
+    );
+
+    assert_eq!(paths(&document), ["docs/guide.ts", "src/main.ts"]);
+}
+
+/// A folder is held back from a test only where its permissions say who may go into it.
+#[cfg(unix)]
+#[test]
+fn a_left_out_file_that_cannot_be_looked_at_is_read_through_git() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // A run that stopped half-way leaves the folder held back, which no new project could then remove.
+    let _ = fs::set_permissions(
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("tree-left-out-locked/checkout/locked"),
+        fs::Permissions::from_mode(0o755),
+    );
+
+    let project = Project::new("tree-left-out-locked");
+
+    project.write("src/main.ts", "").write("locked/left.ts", "").commit();
+    project.git(&["update-index", "--skip-worktree", "locked/left.ts"]);
+    fs::set_permissions(project.root.join("locked"), fs::Permissions::from_mode(0o000))
+        .expect("the folder's permissions can be set");
+
+    let held_back = fs::read_dir(project.root.join("locked")).is_err();
+    let ran = project.run(|_| {});
+
+    fs::set_permissions(project.root.join("locked"), fs::Permissions::from_mode(0o755))
+        .expect("the folder's permissions can be set back");
+
+    if held_back {
+        let document = printed(&ran);
+        let said = sentence(&document, "read-through-git");
+
+        assert!(
+            said.contains("`locked/left.ts` cannot be looked at (Permission denied"),
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn a_left_out_file_whose_name_windows_does_not_allow_is_not_there_and_is_read_in_process() {
+    let project = Project::new("tree-left-out-name");
+
+    project.write("src/main.ts", "").commit();
+    // git for Windows records such a name only where it is told not to guard against it.
+    project.git(&["config", "core.protectNTFS", "false"]);
+    record(&project, "100644", "src/what?.ts", "");
+    project.git(&["update-index", "--skip-worktree", "src/what?.ts"]);
+
+    assert_eq!(paths(&in_process(&project, |_| {})), ["src/main.ts"]);
+}
+
+#[test]
+fn a_left_out_submodule_is_read_in_process_whatever_the_disk_holds_at_its_path() {
+    for state in ["nothing", "checkout", "folder", "empty", "file", "link"] {
+        let project = Project::new(&format!("tree-left-out-submodule-{state}"));
+
+        project.write("src/main.ts", "").commit();
+        record(&project, "160000", "library", "");
+        project.git(&["config", "core.sparseCheckout", "true"]);
+        project.git(&["update-index", "--skip-worktree", "library"]);
+
+        let library = project.root.join("library");
+
+        match state {
+            "checkout" => {
+                project.git(&["init", "--quiet", "library"]);
+                project.write("library/inner.ts", "");
+            }
+            "folder" => {
+                project.write("library/inner.ts", "");
+            }
+            "empty" => fs::create_dir(&library).expect("the folder can be made"),
+            "file" => {
+                project.write("library", "");
+            }
+            // A link can be made by a test only where the system lets any user make one.
+            #[cfg(unix)]
+            "link" => std::os::unix::fs::symlink("src", &library).expect("a link can be made"),
+            _ => {}
+        }
+
+        assert_eq!(paths(&in_process(&project, |_| {})), ["src/main.ts"], "{state}");
+    }
+}

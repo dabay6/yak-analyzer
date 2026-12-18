@@ -55,8 +55,9 @@ in a partial clone needs git 2.44 or later, the first that reads a commit's file
 fetching what the clone left out.
 
 A repository it cannot be sure it reads as git would (a split or sparse index, an index that
-fails its checksum, a format it does not know) is read through git as before, with a
-`read-through-git` notice saying why, and with git's needs above. `YAK_ANALYZER_READ_THROUGH_GIT=1`
+fails its checksum, a format it does not know, a sparse checkout where something is on disk at a
+path it left out) is read through git as before, with a `read-through-git` notice saying why, and
+with git's needs above. `YAK_ANALYZER_READ_THROUGH_GIT=1`
 makes every run read through git. One known limit: the system settings file is read only where
 `GIT_CONFIG_SYSTEM` names it, or at `/etc/gitconfig` on Linux and macOS, so a `core.excludesFile`
 set only in git for Windows' or Homebrew's own system file is not seen. Name that file in

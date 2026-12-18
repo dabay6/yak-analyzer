@@ -1,11 +1,14 @@
 //! The options the in-process reader opens a repository with, the settings it pins, and the repositories it
 //! leaves to git (entry points at fallow's time spec WT-4, WT-8, DEP-1, SAME-6).
 
+// The escapes below run into the words after them, as in `\trepositoryformatversion`, and one setting is made up.
+// cspell:ignore trepositoryformatversion tignorecase tfsmonitor newthing
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{Reader, THROUGH_GIT, as_git, opened, place, repository, through_git};
+use super::{LeftOut, Reader, THROUGH_GIT, as_git, opened, place, repository, through_git};
 use crate::files::Record;
 
 /// A folder of the test's own under the system's temporary folder, removed when the test ends.
@@ -55,7 +58,7 @@ fn the_options_turn_off_every_way_gix_has_of_starting_git() {
 }
 
 #[test]
-fn the_pinned_settings_win_over_the_repositorys_own() {
+fn the_pinned_settings_win_over_those_of_the_repository() {
     let folder = Folder::repository(
         "pinned",
         "[core]\n\trepositoryformatversion = 0\n\tignorecase = true\n\tfsmonitor = true\n\tuntrackedCache = true\n",
@@ -205,4 +208,52 @@ fn a_tracked_file_the_walk_reports_is_present_after_one_look_per_folder() {
     assert_eq!(looks, 5);
     assert_eq!(missing, ["gone.ts", "src/d.ts"]);
     assert_eq!(notices, [] as [crate::notice::Notice; 0]);
+}
+
+#[test]
+fn the_look_for_left_out_paths_on_disk_takes_each_folder_once_and_none_under_one_that_is_not_there() {
+    let path = std::env::temp_dir().join(format!("yak-analyzer-left-out-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&path);
+    let folder = Folder(path);
+    let left = [
+        "docs/deep/deeper/one.md",
+        "docs/deep/two.md",
+        "docs/three.md",
+        "src/four.ts",
+        "src/five.ts",
+    ];
+
+    for file in left.iter().chain(&["src/kept.ts"]) {
+        let file = folder.0.join(file);
+
+        fs::create_dir_all(file.parent().expect("a file has a folder")).expect("the folder can be made");
+        fs::write(file, "").expect("the file can be written");
+    }
+
+    git(&folder.0, &["init", "--quiet", "--initial-branch", "main"]);
+    git(&folder.0, &["add", "."]);
+    git(&folder.0, &["commit", "--quiet", "--message", "the files"]);
+
+    let looks = || {
+        let reader = Reader::open(&folder.0).expect("the reader opens the repository");
+        let mut left_out = LeftOut::new(&folder.0, true);
+
+        assert_eq!(left_out.check(&reader.index), Ok(()));
+
+        left_out.looks
+    };
+
+    assert_eq!(looks(), 0);
+
+    fs::remove_dir_all(folder.0.join("docs")).expect("the folder can be removed");
+    fs::remove_file(folder.0.join("src/four.ts")).expect("the file can be removed");
+    fs::remove_file(folder.0.join("src/five.ts")).expect("the file can be removed");
+    git(
+        &folder.0,
+        &[&["update-index", "--skip-worktree"], left.as_slice()].concat(),
+    );
+
+    // One look for `docs`, which is not there and settles the three files under it, one for `src`, and one for
+    // each of the two files left out of it.
+    assert_eq!(looks(), 4);
 }
