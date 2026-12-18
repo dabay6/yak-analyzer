@@ -1,11 +1,15 @@
 autorelease
+autotests
 callees
 clippy
 dabay
+dirwalk
 EDITMSG
 ETARGET
 fastapi
+filetime
 gitdir
+jsonschema
 lockfiles
 manylinux
 npmjs
@@ -14,6 +18,7 @@ pyproject
 rmcp
 rustup
 sarif
+serde
 slnx
 stylesheet
 tlsv

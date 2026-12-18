@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -19,12 +19,29 @@ test('blame skips the commit that only reformatted the crate (spec FMT-3)', () =
   assert.deepEqual(listed, ['10c0ec2f3fa3abc71f9d4f9650a49015540e1942']);
 });
 
-test("Cargo.toml turns on clippy's pedantic group and the compiler's missing_docs (spec LINT-1)", () => {
+test('Cargo.toml turns on the lints the Rust rules ask for (lint settings spec LINT-1)', () => {
   const manifest = readFileSync(join(ROOT, 'Cargo.toml'), 'utf8').replaceAll('\r\n', '\n');
 
   assert.ok(
     manifest.includes(
-      '\n[lints.rust]\nmissing_docs = "warn"\n\n[lints.clippy]\npedantic = { level = "warn", priority = -1 }\n'
+      '\n[lints.rust]\nmissing_docs = "warn"\nunsafe_code = "deny"\n\n' +
+        '[lints.clippy]\npedantic = { level = "warn", priority = -1 }\n' +
+        'undocumented_unsafe_blocks = "warn"\nunwrap_used = "warn"\n'
     )
   );
+});
+
+test('Cargo finds every Rust test file by itself: no name has a second dot, and no list is kept (lint settings spec NAME-1, NAME-2)', () => {
+  const manifest = readFileSync(join(ROOT, 'Cargo.toml'), 'utf8');
+  const dotted = readdirSync(join(ROOT, 'tests')).filter((name) => /\..*\.rs$/u.test(name));
+
+  assert.deepEqual(dotted, []);
+  assert.doesNotMatch(manifest, /^autotests\b/mu);
+  assert.doesNotMatch(manifest, /^\[\[test\]\]/mu);
+});
+
+test('clippy.toml lets test code unwrap, and sets nothing else (lint settings spec LINT-2)', () => {
+  const settings = readFileSync(join(ROOT, 'clippy.toml'), 'utf8').replaceAll('\r\n', '\n');
+
+  assert.equal(settings, 'allow-unwrap-in-tests = true\n');
 });
