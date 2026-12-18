@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.2](https://github.com/dabay6/yak-analyzer/compare/v0.20.1...v0.20.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **work-tree:** read through git where a left-out path is on disk ([682f7b7](https://github.com/dabay6/yak-analyzer/commit/682f7b74e9f7e03c1445cbd9c6d18b793a801197))
+* **work-tree:** read through git where a left-out path is on disk ([e94c35f](https://github.com/dabay6/yak-analyzer/commit/e94c35fdc8bd935d0dfff997cd0357571f1b0f56))
+
 ## [0.20.1](https://github.com/dabay6/yak-analyzer/compare/v0.20.0...v0.20.1) (2026-12-16)
 
 
