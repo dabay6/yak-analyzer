@@ -2,11 +2,11 @@
  * How the check of a published release, `scripts/check-published.mjs`, waits for npmjs.com to serve a new version
  * (spec WAIT-2 to WAIT-11) or a new package (spec LAG-1, LAG-2). Right after a publish, npmjs.com can go on serving a
  * package's listing without the new version for some minutes, and npm answers an install of it with ETARGET; a
- * package published for the first time is not listed at all for those minutes, and npm answers E404. Nothing here
- * starts a process or waits by itself: the check hands it the try, the clock and the sleep, so the tests can hand it
- * others.
+ * package published for the first time is not listed at all for those minutes, and npm answers E404, to an install
+ * and to the read of its provenance alike (spec LAG-3). Nothing here starts a process or waits by itself: the check
+ * hands it the try, the clock and the sleep, so the tests can hand it others.
  */
-import { REGISTRY } from './run.mjs';
+import { PUBLISHER, REGISTRY } from './run.mjs';
 
 /** How long the check keeps trying, in seconds, from the start of its first try (spec WAIT-6). */
 export const LIMIT = 15 * 60;
@@ -34,6 +34,12 @@ export const INSTALL_ARGS = [
  * listed yet (spec WAIT-3, LAG-1).
  */
 const LAGGING = ['ETARGET', 'E404'];
+
+/** The code npm's `view` gives for a package or version npmjs.com does not serve (spec LAG-3). */
+const NOT_THERE = 'E404';
+
+/** How the kind of a provenance statement begins: SLSA's (spec PUB-15). */
+const PROVENANCE = 'https://slsa.dev/provenance/';
 
 /**
  * Reads npm's error code from what it wrote to standard error: its line `npm error code <code>`, whichever line end it
@@ -66,6 +72,42 @@ export function judge({ hasPlatform, status, stderr }, platform) {
 }
 
 /**
+ * Makes one try after another, `GAP` seconds apart, until a try's verdict is not to try again, or until the next try
+ * would start after the limit, counted from this call's first try (spec WAIT-6, WAIT-9, LAG-3). It prints a line
+ * before each wait.
+ *
+ * @template {{ kind: string }} T
+ * @param {object} how - What it is handed.
+ * @param {() => T | { kind: 'retry', why: string }} how.attempt - Makes one try, and says what it means.
+ * @param {() => number} how.now - The time, in seconds.
+ * @param {(line: string) => void} how.say - Prints a line to the log.
+ * @param {(seconds: number) => void} how.sleep - Waits.
+ * @returns {T | { kind: 'timeout', minutes: string, why: string }} The first verdict that is not to try again, or how
+ *   long it tried and why its last try failed.
+ */
+function keepTrying({ attempt, now, say, sleep }) {
+  const start = now();
+
+  for (let tries = 1; ; tries += 1) {
+    const verdict = attempt();
+
+    if (verdict.kind !== 'retry') {
+      return verdict;
+    }
+
+    const elapsed = now() - start;
+    const minutes = (elapsed / 60).toFixed(1);
+
+    if (elapsed + GAP >= LIMIT) {
+      return { kind: 'timeout', minutes, why: verdict.why };
+    }
+
+    say(`try ${tries} failed after ${minutes} minutes: ${verdict.why}; trying again in ${GAP} seconds`);
+    sleep(GAP);
+  }
+}
+
+/**
  * Tries the install until it brings the platform package, until npm answers with a failure that is not the lag, or
  * until the next try would start after the limit (spec WAIT-6, WAIT-9 to WAIT-11). It prints a line before each wait.
  *
@@ -79,36 +121,116 @@ export function judge({ hasPlatform, status, stderr }, platform) {
  * @returns {{ installed: true } | { installed: false, message: string }} Whether a try installed it, and why not.
  */
 export function waitForInstall({ attempt, now, platform, say, sleep, wanted }) {
-  const start = now();
+  const ended = keepTrying({
+    attempt: () => {
+      return judge(attempt(), platform);
+    },
+    now,
+    say,
+    sleep,
+  });
 
-  for (let tries = 1; ; tries += 1) {
-    const verdict = judge(attempt(), platform);
-
-    if (verdict.kind === 'installed') {
-      return { installed: true };
-    }
-
-    if (verdict.kind === 'fail') {
-      return {
-        installed: false,
-        message:
-          verdict.code === undefined
-            ? `npm could not install ${wanted} from npmjs.com and gave no error code, so it is not tried again`
-            : `npm could not install ${wanted} from npmjs.com: it answered ${verdict.code}, which is not the wait for a new version, so it is not tried again`,
-      };
-    }
-
-    const elapsed = now() - start;
-    const minutes = (elapsed / 60).toFixed(1);
-
-    if (elapsed + GAP >= LIMIT) {
-      return {
-        installed: false,
-        message: `npmjs.com still did not serve ${wanted} after ${minutes} minutes of trying; on the last try ${verdict.why}. Re-run the failed Published jobs later to check again`,
-      };
-    }
-
-    say(`try ${tries} failed after ${minutes} minutes: ${verdict.why}; trying again in ${GAP} seconds`);
-    sleep(GAP);
+  if (ended.kind === 'installed') {
+    return { installed: true };
   }
+
+  if (ended.kind === 'fail') {
+    return {
+      installed: false,
+      message:
+        ended.code === undefined
+          ? `npm could not install ${wanted} from npmjs.com and gave no error code, so it is not tried again`
+          : `npm could not install ${wanted} from npmjs.com: it answered ${ended.code}, which is not the wait for a new version, so it is not tried again`,
+    };
+  }
+
+  return {
+    installed: false,
+    message: `npmjs.com still did not serve ${wanted} after ${ended.minutes} minutes of trying; on the last try ${ended.why}. Re-run the failed Published jobs later to check again`,
+  };
+}
+
+/**
+ * The read of a package's provenance at a version, as `npx` arguments: the pinned publishing npm's `view` of the
+ * version's attestations, as JSON (spec PUB-15). `scripts/fixtures/npm-view-e404.json` was recorded with them, and is
+ * recorded again when they change (spec LAG-4).
+ *
+ * @param {string} wanted - The package and version, as `<name>@<version>`.
+ * @returns {string[]} The arguments.
+ */
+export function provenanceArgs(wanted) {
+  return ['--yes', PUBLISHER, 'view', wanted, 'dist.attestations', '--json', REGISTRY];
+}
+
+/**
+ * Says what one read of a package's provenance means (spec PUB-15, LAG-3): the version carries provenance; npm
+ * answered E404, which npmjs.com gives while it has not caught up with a new package; or anything else, which fails
+ * at once with npm's output, a version published without provenance included.
+ *
+ * @param {{ status: number | null, stderr: string | null, stdout: string | null }} asked - How npm ended, and what it
+ *   wrote.
+ * @param {string} wanted - The package and version, as `<name>@<version>`.
+ * @returns {{ kind: 'carries' } | { kind: 'retry', why: string } | { kind: 'fail', message: string }} What the check
+ *   does next.
+ */
+export function judgeProvenance({ status, stderr, stdout }, wanted) {
+  let answer;
+
+  try {
+    answer = JSON.parse(stdout ?? '');
+  } catch {
+    answer = undefined;
+  }
+
+  // npm prints nothing for a version that carries no provenance.
+  const kind = status === 0 ? answer?.provenance?.predicateType : undefined;
+
+  if (typeof kind === 'string' && kind.startsWith(PROVENANCE)) {
+    return { kind: 'carries' };
+  }
+
+  if (status !== 0 && answer?.error?.code === NOT_THERE) {
+    return { kind: 'retry', why: `npm answered ${NOT_THERE} to the read of ${wanted}'s provenance` };
+  }
+
+  return {
+    kind: 'fail',
+    message: `${wanted} carries no provenance on npmjs.com: ${`${stdout ?? ''}${stderr ?? ''}`.trim()}`,
+  };
+}
+
+/**
+ * Reads a package's provenance until the version carries it, until npm answers with a failure that is not the lag, or
+ * until the next read would start 15 minutes after this call's first (spec LAG-3). It prints a line before each wait.
+ *
+ * @param {object} how - What it is handed.
+ * @param {() => { status: number | null, stderr: string | null, stdout: string | null }} how.ask - Makes one read.
+ * @param {() => number} how.now - The time, in seconds.
+ * @param {(line: string) => void} how.say - Prints a line to the log.
+ * @param {(seconds: number) => void} how.sleep - Waits.
+ * @param {string} how.wanted - The package and version, as `<name>@<version>`.
+ * @returns {{ carries: true } | { carries: false, message: string }} Whether a read found provenance, and why not.
+ */
+export function waitForProvenance({ ask, now, say, sleep, wanted }) {
+  const ended = keepTrying({
+    attempt: () => {
+      return judgeProvenance(ask(), wanted);
+    },
+    now,
+    say,
+    sleep,
+  });
+
+  if (ended.kind === 'carries') {
+    return { carries: true };
+  }
+
+  if (ended.kind === 'fail') {
+    return { carries: false, message: ended.message };
+  }
+
+  return {
+    carries: false,
+    message: `npmjs.com still did not serve ${wanted} after ${ended.minutes} minutes of asking for its provenance; on the last try ${ended.why}. Re-run the failed Published jobs later to check again`,
+  };
 }

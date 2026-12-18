@@ -98,8 +98,8 @@ test('the published packages are checked only after this run published them, or 
   );
 });
 
-test('the check of the published packages stops after 25 minutes (spec WAIT-7)', () => {
-  assert.match(workflow, /\n {4}name: Published \$\{\{ matrix\.target \}\}\r?\n(?: {4}\S.*\r?\n)*? {4}timeout-minutes: 25\r?\n/u);
+test('the check of the published packages stops after 40 minutes (spec WAIT-7, LAG-3a)', () => {
+  assert.match(workflow, /\n {4}name: Published \$\{\{ matrix\.target \}\}\r?\n(?: {4}\S.*\r?\n)*? {4}timeout-minutes: 40\r?\n/u);
 });
 
 test('every action is pinned to a full commit hash, with its version beside it (spec CI-4)', () => {
