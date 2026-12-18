@@ -15,13 +15,15 @@
 //! and its exact form holds them as they are (spec TELL-2, TELL-3).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
+use std::thread;
 
 use crate::duplication::Lens;
 use crate::files::{File, Kind};
 use crate::forms::{self, DIGEST, Form, Held, Item, List, ListKind};
 use crate::imports::Lines;
 use crate::notice::Notice;
+use crate::scripts;
 use crate::tree::Tree;
 
 /// The kind of the notice for a template, style block or stylesheet that can't be read (spec READ-4).
@@ -77,7 +79,9 @@ pub struct Unreadable {
 
 /// Reads every stylesheet of the list that is not data or generated, where duplication is looked for,
 /// and none otherwise. A stylesheet that can't be read gets a notice and holds no copy; it never stops
-/// the run, and stays in the file list (spec READ-1, READ-2, READ-4, READ-5).
+/// the run, and stays in the file list (spec READ-1, READ-2, READ-4, READ-5). Their bytes are read as the
+/// scripts' are, then they are read for their rule lists on several threads, and the results are taken
+/// in the list's order (duplicates at fallow's time spec THR-5).
 pub fn read(
     tree: &Tree,
     files: &[File],
@@ -91,54 +95,61 @@ pub fn read(
         return sheets;
     }
 
-    for file in files.iter().filter(|file| {
-        matches!(file.kind, Kind::Style) && !data.contains(&file.path) && !generated.contains(&file.path)
-    }) {
-        let path = &file.path;
-        let unread = |why: &str| {
-            Notice::new(
-                UNREADABLE,
-                Some(path.clone()),
-                format!("The stylesheet {why}, so it is not looked at for duplication."),
-            )
-        };
-        let owned = match tree.read(path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                sheets.unread.push(unread("was gone by the time it was read"));
+    let wanted: Vec<&File> = files
+        .iter()
+        .filter(|file| {
+            matches!(file.kind, Kind::Style) && !data.contains(&file.path) && !generated.contains(&file.path)
+        })
+        .collect();
+    let count = scripts::threads(thread::available_parallelism(), wanted.len());
+    let read = scripts::bytes(tree, &wanted, count);
+    let done = scripts::ahead(&read, count, |_| true, sheet);
 
-                continue;
-            }
-            Err(error) => {
-                sheets.unread.push(unread(&format!("can't be read ({error})")));
+    for ((file, bytes), slot) in wanted.iter().zip(&read).zip(done) {
+        // A stylesheet no thread read is read here (parallel reading spec PAR-3).
+        let (digest, lists) = scripts::taken(slot).unwrap_or_else(|| sheet(bytes));
 
-                continue;
-            }
-        };
-        // A byte-order mark at the start of a file is passed over, as a script's is.
-        let bytes = owned.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&owned);
+        if let Some(digest) = digest {
+            sheets.texts.insert(file.path.clone(), digest);
+        }
 
-        sheets.texts.insert(path.clone(), forms::text_digest(bytes));
-
-        let Ok(text) = std::str::from_utf8(bytes) else {
-            sheets.unread.push(unread("is not valid UTF-8"));
-
-            continue;
-        };
-
-        match lists(text) {
+        match lists {
             Ok(lists) => {
-                sheets.lists.insert(path.clone(), lists);
+                sheets.lists.insert(file.path.clone(), lists);
             }
-            Err(Unreadable { line, why }) => {
-                sheets.unread.push(unread(&format!(
-                    "can't be read as plain CSS from line {line}, where {why}"
-                )));
-            }
+            Err(why) => sheets.unread.push(Notice::new(
+                UNREADABLE,
+                Some(file.path.clone()),
+                format!("The stylesheet {why}, so it is not looked at for duplication."),
+            )),
         }
     }
 
     sheets
+}
+
+/// What reading one stylesheet's bytes gives: the digest of its text, where its bytes were read, and its
+/// rule lists, or why it can't be read, as words that follow "The stylesheet" (spec READ-4, TELL-4).
+fn sheet(bytes: &io::Result<Vec<u8>>) -> (Option<[u8; DIGEST]>, Result<Vec<List>, String>) {
+    let owned = match bytes {
+        Ok(owned) => owned,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return (None, Err("was gone by the time it was read".to_owned()));
+        }
+        Err(error) => return (None, Err(format!("can't be read ({error})"))),
+    };
+    // A byte-order mark at the start of a file is passed over, as a script's is.
+    let bytes = owned.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(owned);
+    let digest = forms::text_digest(bytes);
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return (Some(digest), Err("is not valid UTF-8".to_owned()));
+    };
+
+    (
+        Some(digest),
+        lists(text)
+            .map_err(|Unreadable { line, why }| format!("can't be read as plain CSS from line {line}, where {why}")),
+    )
 }
 
 /// The rule lists of a text of plain CSS, the lists inside a rule before the list that holds it and the

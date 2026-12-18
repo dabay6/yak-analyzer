@@ -34,6 +34,18 @@ pub const EVERY: &str = "*";
 /// The name of a file's default export.
 pub const DEFAULT: &str = "default";
 
+/// How much a parse reads beyond its check (duplicates at fallow's time spec ONLY-2, ONLY-4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Depth {
+    /// The statement lists through the lens alone, for duplication's own reading.
+    Lists,
+    /// The imports, the exports, the uses, the functions, and the statement lists where a lens is given.
+    Whole,
+    /// All `Whole` reads, and where its code names things and the strings it uses, for the graph
+    /// (yak-graph spec FACT-1).
+    Facts,
+}
+
 /// How an import is written (spec IMP-1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
@@ -251,16 +263,17 @@ pub struct Broken {
     pub message: String,
 }
 
-/// Parses a script, as a module first and then as a script, and finds its imports and its names (spec
-/// PARSE-1), its statement lists through the lens where one is given (duplication spec COPY-5), and, when
-/// `facts` says so, where its code names things and the strings it uses (yak-graph spec FACT-1).
-pub fn read(path: &str, text: &str, lens: Option<&Lens>, facts: bool) -> Result<Read, Broken> {
-    read_as(text, source_type(path), false, lens, facts)
+/// Parses a script, as a module first and then as a script, and finds, as deep as the depth given says,
+/// its imports and its names (spec PARSE-1), its statement lists through the lens where one is given
+/// (duplication spec COPY-5), and where its code names things and the strings it uses (yak-graph spec
+/// FACT-1).
+pub fn read(path: &str, text: &str, lens: Option<&Lens>, depth: Depth) -> Result<Read, Broken> {
+    read_as(text, source_type(path), false, lens, depth)
 }
 
 /// Parses a Vue component's script block in the language its `lang` names: `ts`, `tsx`, `js` or
 /// `jsx`, and JavaScript when it names none; nothing for a block in any other language (spec PARSE-3).
-pub fn read_block(text: &str, lang: Option<&str>, lens: Option<&Lens>, facts: bool) -> Option<Result<Read, Broken>> {
+pub fn read_block(text: &str, lang: Option<&str>, lens: Option<&Lens>, depth: Depth) -> Option<Result<Read, Broken>> {
     let source_type = match lang {
         None | Some("js" | "jsx") => SourceType::jsx(),
         Some("ts") => SourceType::ts(),
@@ -268,7 +281,7 @@ pub fn read_block(text: &str, lang: Option<&str>, lens: Option<&Lens>, facts: bo
         Some(_) => return None,
     };
 
-    Some(read_as(text, source_type, true, lens, facts))
+    Some(read_as(text, source_type, true, lens, depth))
 }
 
 /// The places each import given is used, as its uses say, each outside every export, with an import that
@@ -302,7 +315,7 @@ pub fn outside(imports: &[Import]) -> Vec<Refer> {
 /// Parses statements of an MDX document as a JavaScript module and keeps the `import` and `export …
 /// from` statements among them, and nothing else (spec PARSE-4).
 pub fn read_statements(text: &str) -> Result<Vec<Import>, Broken> {
-    parse(text, SourceType::jsx().with_module(true), false, None, false).map(|read| {
+    parse(text, SourceType::jsx().with_module(true), false, None, Depth::Whole).map(|read| {
         read.imports
             .into_iter()
             .filter(|import| matches!(import.form, Form::Import | Form::Export | Form::ExportAll))
@@ -316,13 +329,13 @@ fn read_as(
     source_type: SourceType,
     component: bool,
     lens: Option<&Lens>,
-    facts: bool,
+    depth: Depth,
 ) -> Result<Read, Broken> {
     let module = source_type.with_module(true);
 
-    match parse(text, module, component, lens, facts) {
+    match parse(text, module, component, lens, depth) {
         Ok(read) => Ok(read),
-        Err(broken) => parse(text, module.with_script(true), component, lens, facts).map_err(|_| broken),
+        Err(broken) => parse(text, module.with_script(true), component, lens, depth).map_err(|_| broken),
     }
 }
 
@@ -349,16 +362,17 @@ fn source_type(path: &str) -> SourceType {
     }
 }
 
-/// Parses once with the source type given. In a Vue component's block, the default export is the
-/// component itself, so what it names is used and not passed on (spec USE-4). With a lens, the parser
-/// keeps its tokens, and the statement lists are read too (duplication spec COPY-5). With `facts`, the
-/// places its code names things and the strings it uses are read too (yak-graph spec FACT-1).
+/// Parses once with the source type given. With a lens, the parser keeps its tokens, and the statement
+/// lists are read first (duplication spec COPY-5); at `Depth::Lists` nothing else is (duplicates at
+/// fallow's time spec ONLY-2, ONLY-4). In a Vue component's block, the default export is the component
+/// itself, so what it names is used and not passed on (spec USE-4). At `Depth::Facts`, the places its
+/// code names things and the strings it uses are read too (yak-graph spec FACT-1).
 fn parse(
     text: &str,
     source_type: SourceType,
     component: bool,
     lens: Option<&Lens>,
-    facts: bool,
+    depth: Depth,
 ) -> Result<Read, Broken> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, text, source_type)
@@ -379,6 +393,15 @@ fn parse(
         return Err(Broken {
             line: None,
             message: "the parser stopped".to_owned(),
+        });
+    }
+
+    let lists = lens.map_or_default(|lens| forms::lists(&parsed.program, &parsed.tokens, text, &lines, lens));
+
+    if depth == Depth::Lists {
+        return Ok(Read {
+            lists,
+            ..Read::default()
         });
     }
 
@@ -408,7 +431,7 @@ fn parse(
     finder.used();
 
     let holders = Holders(std::mem::take(&mut finder.holders));
-    let (refers, strings, members) = if facts {
+    let (refers, strings, members) = if depth == Depth::Facts {
         let refers = std::mem::take(&mut finder.named)
             .into_iter()
             .map(|(to, offset, call, members)| Refer {
@@ -434,10 +457,8 @@ fn parse(
         (Vec::new(), Vec::new(), Vec::new())
     };
 
-    // The functions are found and scored in the same parse (complexity spec FN-3), and the statements
-    // read (duplication spec COPY-5).
+    // The functions are found and scored in the same parse (complexity spec FN-3).
     let units = functions::units(&parsed.program, &semantic, &lines);
-    let lists = lens.map_or_default(|lens| forms::lists(&parsed.program, &parsed.tokens, text, &lines, lens));
 
     Ok(Read {
         imports: finder.imports,

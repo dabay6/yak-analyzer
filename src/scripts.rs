@@ -2,22 +2,27 @@
 //! imports found. Scripts and type declaration files are parsed whole; Vue components, MDX documents
 //! and HTML pages by their own readers (spec PARSE-1 to PARSE-6, LIST-3).
 //!
-//! The working copy's files are read ahead on several threads before they are parsed one after
-//! another, so the first opening of each, which Windows Defender scans, overlaps with the others
-//! (parallel reading spec PAR-1 to PAR-7).
+//! The working copy's files are read ahead on several threads, so the first opening of each, which
+//! Windows Defender scans, overlaps with the others; then every file is parsed on several threads, and
+//! the results are taken in the list's order (parallel reading spec PAR-1 to PAR-7; duplicates at
+//! fallow's time spec THR-1 to THR-6).
 
+use std::any::Any;
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind};
 use std::num::NonZeroUsize;
-use std::panic;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
+use crate::STACK;
+
 use crate::duplication::Lens;
 use crate::files::{File, Kind};
 use crate::forms::{self, DIGEST};
-use crate::imports::{self, Broken, Read};
+use crate::imports::{self, Broken, Depth, Read};
 use crate::notice::Notice;
 use crate::pages::{self, Skipped};
 use crate::stop::Stop;
@@ -57,9 +62,35 @@ pub enum Mode {
     /// are read, for where their scripts lead, and no script, Vue component or MDX document is, so
     /// none stops the run (entry points at fallow's time spec CUT-1, CUT-3).
     Entries,
+    /// The lists-only reading, for `duplication` and the `duplicates` tool: only the scripts and Vue
+    /// components that are not generated are read, for their statement lists alone, and none where no
+    /// lens is given; no Vue component's text is kept (duplicates at fallow's time spec ONLY-1, ONLY-2).
+    Lists,
 }
 
+thread_local! {
+    /// Whether this thread is working on an item of a pass on threads, so that a panic's line is kept with
+    /// the item rather than written at once (duplicates at fallow's time spec THR-2).
+    static KEEPING: Cell<bool> = const { Cell::new(false) };
+    /// The line of the panic this thread kept, until the pass takes it.
+    static KEPT: Cell<Option<String>> = const { Cell::new(None) };
+}
+
+/// A panic while working on an item of a pass on threads, kept in the item's place: the line the panic
+/// hook would have written, and the panic itself (duplicates at fallow's time spec THR-2).
+pub struct Kept {
+    /// The line the panic hook kept, where one was set.
+    line: Option<String>,
+    /// The panic.
+    payload: Box<dyn Any + Send>,
+}
+
+/// What working on one item of a pass on threads gave: its result, or the panic it raised; none where
+/// no thread worked on it.
+pub type Slot<T> = Option<Result<T, Kept>>;
+
 /// Why a file was not read.
+#[derive(Debug)]
 enum Unread {
     /// It is gone from disk since git listed it.
     Gone,
@@ -72,11 +103,12 @@ enum Unread {
 /// untracked one is skipped with a notice (spec PARSE-2), and so is any at the base, where it has no
 /// imports and no exports (dead-code spec COMMIT-4).
 ///
-/// On the working copy, every file is read ahead on several threads before the loop; the base's files
-/// are read one at a time in the loop, through its one git (parallel reading spec PAR-1, PAR-2). The
-/// time spent reading goes into `scriptsRead`: on the working copy the wall-clock time of the pre-read,
-/// on the base each file's read, summed. The time spent parsing goes into `scriptsParse`, summed over
-/// the files (spec TIME-2, TIME-2b; parallel reading spec CLOCK-1).
+/// On the working copy, every file is read ahead on several threads; the base's files are read one at a
+/// time, through its one git, in the list's order. Then every file is parsed on several threads, and the
+/// loop takes each result in the list's order (parallel reading spec PAR-1, PAR-2; duplicates at
+/// fallow's time spec THR-1, THR-4). The time spent reading goes into `scriptsRead`, and the time spent
+/// parsing into `scriptsParse`, each the wall-clock time of its pass (spec TIME-2, TIME-2b; parallel
+/// reading spec CLOCK-1; duplicates at fallow's time spec THR-6).
 ///
 /// With a lens, each script's and Vue block's statement lists are read through it (duplication spec
 /// COPY-4, COPY-5), and each Vue component's style blocks are read, its text's digest kept, and what
@@ -99,42 +131,50 @@ pub fn read(
     stages: &mut Stages,
 ) -> Result<Scripts, Stop> {
     let mut scripts = Scripts::default();
-    // The entry points' reading reads the HTML pages alone (entry points at fallow's time spec CUT-1).
+    // The entry points' reading reads the HTML pages alone (entry points at fallow's time spec CUT-1),
+    // and the lists-only reading the scripts and Vue components it looks for copies in (duplicates at
+    // fallow's time spec ONLY-1).
     let wanted: Vec<&File> = wanted(files, data)
         .into_iter()
-        .filter(|file| mode != Mode::Entries || matches!(file.kind, Kind::Page))
-        .collect();
-    let read_ahead = if tree.is_base() {
-        Vec::new()
-    } else {
-        stages.time("scriptsRead", || {
-            let count = threads(thread::available_parallelism(), wanted.len());
-
-            ahead(tree, &wanted, count, |_| true)
+        .filter(|file| match mode {
+            Mode::Entries => matches!(file.kind, Kind::Page),
+            Mode::Lists => {
+                lens.is_some() && matches!(file.kind, Kind::Script | Kind::Vue) && !generated.contains(&file.path)
+            }
+            Mode::Checkout | Mode::Store => true,
         })
-    };
-    let mut read_ahead = read_ahead.into_iter();
+        .collect();
+    let count = threads(thread::available_parallelism(), wanted.len());
+    let read = stages.time("scriptsRead", || bytes(tree, &wanted, count));
 
-    for file in wanted {
-        // A file the pre-read holds no result for, every file at the base, is read here (parallel
-        // reading spec PAR-3).
-        let bytes = match read_ahead.next().flatten() {
-            Some(bytes) => bytes,
-            None => stages.time("scriptsRead", || tree.read(&file.path)),
-        };
-
-        let looking = lens.is_some() && !generated.contains(&file.path);
-
-        if looking
+    for (file, bytes) in wanted.iter().zip(&read) {
+        if mode != Mode::Lists
+            && lens.is_some()
+            && !generated.contains(&file.path)
             && matches!(file.kind, Kind::Vue)
-            && let Ok(bytes) = &bytes
+            && let Ok(bytes) = bytes
         {
             let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
 
             scripts.texts.insert(file.path.clone(), forms::text_digest(text));
         }
+    }
 
-        match stages.time("scriptsParse", || one(file, bytes, lens, mode == Mode::Store)) {
+    let read: Vec<(&File, io::Result<Vec<u8>>)> = wanted.into_iter().zip(read).collect();
+    let depth = match mode {
+        Mode::Store => Depth::Facts,
+        Mode::Lists => Depth::Lists,
+        Mode::Checkout | Mode::Entries => Depth::Whole,
+    };
+    let parse = |(file, bytes): &(&File, io::Result<Vec<u8>>)| one(file, bytes, lens, depth);
+    let parsed = stages.time("scriptsParse", || ahead(&read, count, |_| true, parse));
+
+    for (pair, slot) in read.iter().zip(parsed) {
+        let file = pair.0;
+        let looking = lens.is_some() && !generated.contains(&file.path);
+
+        // A file no thread parsed is parsed here (parallel reading spec PAR-3).
+        match taken(slot).unwrap_or_else(|| parse(pair)) {
             Ok((read, skipped)) => {
                 for each in skipped {
                     let looked = matches!(each, Skipped::Block { .. } | Skipped::Unreadable { .. });
@@ -203,34 +243,57 @@ fn wanted<'a>(files: &'a [File], data: &BTreeSet<String>) -> Vec<&'a File> {
         .collect()
 }
 
-/// How many threads read ahead, the reading's own included: the machine's parallelism, or 1 when it
-/// cannot be told, and never more than the files to read, so 0 when there are none (parallel reading
-/// spec PAR-4).
-fn threads(parallelism: io::Result<NonZeroUsize>, files: usize) -> usize {
+/// How many threads a pass runs on, the reading's own included: the machine's parallelism, or 1 when it
+/// cannot be told, and never more than the items, so 0 when there are none (parallel reading spec
+/// PAR-4; duplicates at fallow's time spec THR-2).
+pub fn threads(parallelism: io::Result<NonZeroUsize>, files: usize) -> usize {
     parallelism.map_or(1, NonZeroUsize::get).min(files)
 }
 
-/// Reads every file given from the tree, on the number of threads given, the calling thread included,
-/// and returns each file's result in its place. Each thread takes the next file nobody has taken until
-/// none is left, so the files of a thread that could not start, or that `may_start` refuses, are read
-/// by the others. A thread that panics passes its panic on, once every thread is joined (parallel
-/// reading spec PAR-1, PAR-3, PAR-5).
-fn ahead(
-    tree: &Tree,
-    files: &[&File],
+/// The bytes of each file given, in its place: on the working copy read ahead on the number of threads
+/// given, a file the pre-read holds no result for read again; at the base one after another, through its
+/// one git, in the list's order (parallel reading spec PAR-1 to PAR-3; duplicates at fallow's time spec
+/// THR-4, THR-5).
+pub fn bytes(tree: &Tree, files: &[&File], count: usize) -> Vec<io::Result<Vec<u8>>> {
+    if tree.is_base() {
+        return files.iter().map(|file| tree.read(&file.path)).collect();
+    }
+
+    ahead(files, count, |_| true, |file| tree.read(&file.path))
+        .into_iter()
+        .zip(files)
+        .map(|(slot, file)| taken(slot).unwrap_or_else(|| tree.read(&file.path)))
+        .collect()
+}
+
+/// Works on every item given, on the number of threads given, the calling thread included, each started
+/// with `STACK`, and returns each item's result in its place. Each thread takes the next item nobody has
+/// taken until none is left, so the items of a thread that could not start, or that `may_start` refuses,
+/// are worked on by the others. A panic while working on an item is kept in its place, with the line the
+/// panic hook kept for it, for `taken` to pass on (parallel reading spec PAR-1, PAR-3, PAR-5; duplicates
+/// at fallow's time spec THR-1 to THR-3).
+pub fn ahead<I: Sync, T: Send>(
+    items: &[I],
     threads: usize,
     may_start: impl Fn(usize) -> bool,
-) -> Vec<Option<io::Result<Vec<u8>>>> {
+    each: impl Fn(&I) -> T + Sync,
+) -> Vec<Slot<T>> {
     let next = AtomicUsize::new(0);
-    let slots: Vec<Mutex<Option<io::Result<Vec<u8>>>>> = files.iter().map(|_| Mutex::new(None)).collect();
+    let slots: Vec<Mutex<Slot<T>>> = items.iter().map(|_| Mutex::new(None)).collect();
     let work = || {
         let mut index = next.fetch_add(1, Ordering::Relaxed);
 
-        while let Some(file) = files.get(index) {
-            let bytes = tree.read(&file.path);
+        while let Some(item) = items.get(index) {
+            let keeping = KEEPING.replace(true);
+            let done = panic::catch_unwind(AssertUnwindSafe(|| each(item))).map_err(|payload| Kept {
+                line: KEPT.take(),
+                payload,
+            });
+
+            KEEPING.set(keeping);
 
             if let Ok(mut slot) = slots[index].lock() {
-                *slot = Some(bytes);
+                *slot = Some(done);
             }
 
             index = next.fetch_add(1, Ordering::Relaxed);
@@ -240,7 +303,7 @@ fn ahead(
     thread::scope(|scope| {
         let started: Vec<_> = (1..threads)
             .filter(|&number| may_start(number))
-            .filter_map(|_| thread::Builder::new().spawn_scoped(scope, work).ok())
+            .filter_map(|_| thread::Builder::new().stack_size(STACK).spawn_scoped(scope, work).ok())
             .collect();
 
         work();
@@ -253,6 +316,34 @@ fn ahead(
     });
 
     slots.into_iter().map(|slot| slot.into_inner().ok().flatten()).collect()
+}
+
+/// What working on an item gave, from its slot. A panic kept there is told and passed on now, as the
+/// panic hook would have told it at the time, so a run stops as it did when its items were worked on one
+/// after another (duplicates at fallow's time spec THR-2).
+pub fn taken<T>(slot: Slot<T>) -> Option<T> {
+    slot.map(|done| {
+        done.unwrap_or_else(|Kept { line, payload }| {
+            if let Some(line) = line {
+                eprintln!("{line}");
+            }
+
+            panic::resume_unwind(payload)
+        })
+    })
+}
+
+/// Keeps the line given for the item this thread is working on, when it is working on an item of a pass
+/// on threads, and says whether it kept it; the panic hook writes the line only when it was not kept
+/// (duplicates at fallow's time spec THR-2).
+pub fn kept(line: &str) -> bool {
+    let keeping = KEEPING.get();
+
+    if keeping {
+        KEPT.set(Some(line.to_owned()));
+    }
+
+    keeping
 }
 
 /// The notice for what a reader passed over (spec PARSE-3, PARSE-4; duplication in Vue templates and
@@ -295,22 +386,23 @@ fn passed_over(path: &str, skipped: Skipped) -> Notice {
 }
 
 /// Finds the imports of one file from what reading it from its tree gave, with what its reader passed
-/// over. A script's and a Vue component's statement lists are read through the lens, and no other
-/// file's (duplication spec COPY-4); with `facts`, the places its code names things and the strings it
-/// uses (yak-graph spec FACT-1).
+/// over, as deep as the depth given says. A script's and a Vue component's statement lists are read
+/// through the lens, and no other file's (duplication spec COPY-4); at `Depth::Facts`, the places its
+/// code names things and the strings it uses (yak-graph spec FACT-1).
 fn one(
     file: &File,
-    bytes: io::Result<Vec<u8>>,
+    bytes: &io::Result<Vec<u8>>,
     lens: Option<&Lens>,
-    facts: bool,
+    depth: Depth,
 ) -> Result<(Read, Vec<Skipped>), Unread> {
     let path = file.path.as_str();
-    let bytes = bytes.map_err(|error| match error.kind() {
-        ErrorKind::NotFound => Unread::Gone,
-        _ => Unread::Broken(format!("cannot be read ({error})")),
-    })?;
+    let bytes = match bytes {
+        Ok(bytes) => bytes.as_slice(),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Err(Unread::Gone),
+        Err(error) => return Err(Unread::Broken(format!("cannot be read ({error})"))),
+    };
     // A byte-order mark at the start of a file is passed over (spec PARSE-1).
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let text = std::str::from_utf8(bytes).map_err(|_| Unread::Broken("is not valid UTF-8".to_owned()))?;
 
     let broken = |Broken { line, message }| {
@@ -322,10 +414,10 @@ fn one(
 
     // An MDX document and an HTML page hold nothing that fails to parse (spec PARSE-2).
     match file.kind {
-        Kind::Vue => pages::vue(text, lens, facts).map_err(broken),
+        Kind::Vue => pages::vue(text, lens, depth).map_err(broken),
         Kind::Mdx => Ok(pages::mdx(text)),
         Kind::Page => Ok((pages::html(text), Vec::new())),
-        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)), facts)
+        _ => imports::read(path, text, lens.filter(|_| matches!(file.kind, Kind::Script)), depth)
             .map(|read| (read, Vec::new()))
             .map_err(broken),
     }

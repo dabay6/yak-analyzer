@@ -35,8 +35,8 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
-- npm packages for the commit check only: commitlint, cspell and husky, pinned in the root
-  `package.json`, with `package-lock.json` committed. Run `npm ci` once in each checkout or
+- npm packages for the commit check only: `@dabay6/commit-config`, commitlint, cspell and husky,
+  pinned in the root `package.json`, with `package-lock.json` committed. Run `npm ci` once in each checkout or
   worktree: it installs them and, through husky, turns on the `commit-msg` hook. From then on git
   runs this clone's hooks from husky's folder, `.husky/_/`, not from `.git/hooks`. yak carries that
   folder from the main checkout into each worktree it makes, so run `npm ci` in the main checkout
@@ -359,7 +359,9 @@ approval of the publishing job, which publishes each release whose tag is on the
 and nothing else. Five jobs then install each reader published, start it with the .NET runtime, or
 with Python for the Python reader, and read its `hello` back. A reader's first release is the first publish of a new package, so it is made
 with a token, before npm stops publishing with tokens in January 2027: make an access token that can
-write to `@dabay6`, with "Bypass 2FA" chosen and a life of days, and store it as the secret
+publish to `@dabay6`, with "Read and write (publish and stage)" chosen under "Packages and scopes",
+not "Read and write (stage only)", which cannot publish a new package, with "Bypass 2FA" chosen
+and a life of days, and store it as the secret
 `NPM_TOKEN` of the environment `npm` before approving the job. Afterwards delete the token, on
 GitHub and on npmjs.com, set up trusted publishing for the new package as step 3 says, and set it
 to refuse tokens.
@@ -371,15 +373,21 @@ to refuse tokens.
   GitHub release to say the version was not published to npm, and fix it in the next version.
 - **The publishing job fails part of the way.** Run it again: it skips what is on npmjs.com and
   publishes the rest. It never publishes the main package before all five platform packages are
-  there.
+  there. Run again soon after, it may be refused by npm as already published for a package the
+  failed run published, while npmjs.com catches up: run it again some minutes later.
 - **Trusted publishing fails.** A wrong setting on npmjs.com is put right and the job run again.
   When that does not cure it: let the packages still unpublished accept tokens again, make an
-  access token that can write to `@dabay6`, with "Bypass 2FA" chosen and a life of days, store it
-  as the secret `NPM_TOKEN` of the environment `npm`, and run the job again. If npm still does
+  access token that can publish to `@dabay6`, with "Read and write (publish and stage)" chosen
+  under "Packages and scopes", "Bypass 2FA" chosen and a life of days, store it as the secret
+  `NPM_TOKEN` of the environment `npm`, and run the job again. If npm still does
   not fall back to the token, delete the setup of those packages and run the job once more.
   Afterwards delete the token, on GitHub and on npmjs.com, and set the packages to refuse tokens
   again. Those packages were not published by trusted publishing, so step 3 is done for them
   again at the next release.
+- **A `Published` job runs long.** The check waits up to 15 minutes for npmjs.com to serve a new
+  version or a new package, to its install and again to the read of its provenance, so a job that
+  runs long after a release is waiting, not stuck. When it still fails after the wait, or GitHub
+  stops it at its time limit of 40 minutes, run the failed `Published` jobs again later.
 - **A published package cannot be installed.** One of the five check jobs fails. Mark that
   version deprecated on npmjs.com with a line saying why, and fix it in the next version.
 - **A merged release pull request is not tagged.** The job "No merged release pull request left
@@ -424,9 +432,10 @@ to refuse tokens.
   `git commit --amend`; reword commits already pushed, or made on GitHub's website, from a checkout
   with `git rebase -i`, then `git push --force-with-lease`. A word of this project's that cspell
   does not know goes in `.cspell/project-words.txt`, in the same pull request.
-- After changing the commit config, run its tests with `npm run test:commits`. They are not among
-  the gates, since only a change to the config can break them, and CI runs them on every pull
-  request.
+- The rules and the British spellings come from
+  [`@dabay6/commit-config`](https://github.com/dabay6/commit-config), and change there. After moving
+  its version or changing `commitlint.config.mjs`, run `npm run test:commits`. These tests are not
+  among the gates, since only such a change can break them, and CI runs them on every pull request.
 - Work reaches `main` through a pull request, from a topic branch.
 - Pull requests are merged with a merge commit or a rebase, never a squash, so each commit's type
   stays visible to the release tooling.

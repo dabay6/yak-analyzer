@@ -24,6 +24,23 @@ test('the guide says how a release is made, and what to do when one fails (spec 
   }
 });
 
+test('the guide names the token setting a first release needs, and says the check waits for npmjs.com (spec LAG-6, LAG-7)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  assert.equal(text.split('"Read and write (publish and stage)"').length - 1, 2);
+  assert.ok(!text.includes('write to `@dabay6`'));
+
+  for (const said of [
+    'not "Read and write (stage only)"',
+    'refused by npm as already published',
+    '- **A `Published` job runs long.**',
+    'The check waits up to 15 minutes for npmjs.com',
+    'its time limit of 40 minutes',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
 test('the guide names the commands, and says how a fixture is written and run (spec DOC-1, OUT-2)', () => {
   for (const said of [
     '## The commands',

@@ -67,9 +67,7 @@ test("the commit messages job checks a pull request's commits from the base bran
     '\n          package-manager-cache: false\n',
     'npm ci --ignore-scripts',
     'npm run test:commits',
-    'commitlint --from "origin/$BASE_REF" --to "$HEAD_SHA"',
-    'BASE_REF: ${{ github.base_ref }}',
-    'HEAD_SHA: ${{ github.event.pull_request.head.sha }}',
+    'npx --no-install dabay6-commit-check',
   ]) {
     assert.ok(commits.includes(said), said);
   }
@@ -98,8 +96,8 @@ test('the published packages are checked only after this run published them, or 
   );
 });
 
-test('the check of the published packages stops after 25 minutes (spec WAIT-7)', () => {
-  assert.match(workflow, /\n {4}name: Published \$\{\{ matrix\.target \}\}\r?\n(?: {4}\S.*\r?\n)*? {4}timeout-minutes: 25\r?\n/u);
+test('the check of the published packages stops after 40 minutes (spec WAIT-7, LAG-3a)', () => {
+  assert.match(workflow, /\n {4}name: Published \$\{\{ matrix\.target \}\}\r?\n(?: {4}\S.*\r?\n)*? {4}timeout-minutes: 40\r?\n/u);
 });
 
 test('every action is pinned to a full commit hash, with its version beside it (spec CI-4)', () => {
