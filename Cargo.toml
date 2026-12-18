@@ -1,6 +1,6 @@
 [package]
 name = "yak-analyzer"
-version = "0.20.1"
+version = "0.20.2"
 edition = "2024"
 description = "A static analyzer for TypeScript and JavaScript, built for yakshaver"
 license = "MIT"
