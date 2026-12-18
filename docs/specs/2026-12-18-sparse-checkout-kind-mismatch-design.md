@@ -73,14 +73,15 @@ does not read `core.sparseCheckout`.
 
 Nobody is known to have met this: the owner has never used a sparse checkout, and nothing yakshaver
 runs the analyzer on is known to be one. So the fix is the smallest that keeps the rule: when one of
-these cases is on the disk, read that checkout through git (owner).
+these cases is on the disk, read that checkout through git (owner, for A and B; the session proposes the
+same for C, which SWT-1 marks as waiting for the owner).
 
 ## Goals, non-goals and anti-goals
 
 **Goals:**
 
 - In each case above, the run lists what git lists, and one notice says it read through git and why
-  (owner).
+  (owner, for A and B; proposed for C).
 - Every other sparse checkout, and every other checkout with files marked by hand, is still read
   in-process (owner), apart from the few SWT-1a, SWT-2, SWT-3 and SWT-4 name.
 
@@ -114,7 +115,9 @@ these cases is on the disk, read that checkout through git (owner).
   `config.worktree` file among it, where `git sparse-checkout` may write it.
   `sparse.expectFilesOutsideOfPatterns` is not read: a checkout that sets it falls back on (C) though
   the reader and git agree there (session's call: the setting is rare, and falling back is never
-  wrong).
+  wrong). A `core.sparseCheckout` set only in a system file the reader does not see (WT-4's exception) is
+  missed, and C with it; accepted, since `git sparse-checkout` writes it in the repository (session's
+  call).
 - **SWT-2** (A) does not look inside the folder: an empty one, or one that is a repository of its own,
   falls back too, though with `core.sparseCheckout` off the reader and git list those alike (session's
   call: telling them apart means reading the folder, to save a rare checkout a start of git). Submodule
@@ -176,7 +179,9 @@ Each fixture is a made-up project in `tests/working-tree.rs`, in the style of th
   reason and path, from a run without `YAK_ANALYZER_READ_THROUGH_GIT=1`, and no `paths-not-read`
   notice. The two link rows expect the link as `graph` reports any link, left out of its files with a
   `links-left-out` notice, and run on Linux and macOS, where a test can make a link. One fixture more
-  has case A beside the root, with the root a sub-folder (SWT-3).
+  has case A beside the root, with the root a sub-folder (SWT-3); another has case A with
+  `core.sparseCheckout` on, where the entry is listed too; and another has case B for a skip-worktree
+  submodule, in a folder the disk holds as a file.
 - **SWT-7a** A fixture on Linux and macOS shows SWT-4's fallback: a skip-worktree file in a folder that
   cannot be entered (mode `000`) gives the `read-through-git` notice naming the file and the error.
   Like the existing fixture for a folder the walk cannot open, it checks nothing where the test's user
@@ -191,8 +196,9 @@ Each fixture is a made-up project in `tests/working-tree.rs`, in the style of th
   submodule in each state on disk that SWT-2 names, with `core.sparseCheckout` on, the link on Linux
   and macOS.
 - **SWT-9** A unit test expects the number of looks, as PRES-4's does, on an index with several
-  skip-worktree files in nested folders under one folder that is not on disk, and one file, left off
-  the disk, in a folder that is: three looks, one for each of the two folders and one for that file. It
+  skip-worktree files in nested folders under one folder that is not on disk, and two files, left
+  off the disk, in one folder that is: four looks, one for each of the two folders and one for each of
+  those two files. It
   also expects none on an index with no skip-worktree entry. The output is the same however
   many looks are made, so only a count catches SWT-5 breaking.
 
@@ -230,6 +236,13 @@ Each fixture is a made-up project in `tests/working-tree.rs`, in the style of th
   checks again.
 - **Git is missing or too old.** A checkout in one of these cases now stops with the line any run that
   needs git gives, where before it gave a wrong list. Accepted, as for every fallback (WT-11).
+- **A run that succeeded now stops.** With `core.sparseCheckout` on, case A on a script makes git list
+  the script as present, and `graph` stops on it, as it cannot read a folder as a file (PRES-7).
+  Accepted: that is what reading as git does means, and the line names the file.
+- **Windows' reserved names.** A left-out file named `nul`, `aux.c` or `notes.` may resolve on Windows
+  to a device or another file, so the checkout may fall back for a file that is not there. Accepted:
+  the list is still git's, at the cost of the notice and a start of git (session's call; not tried, as
+  no Windows machine was at hand).
 - **Data and security.** The check only looks at paths under the work tree, writes nothing, and starts
   nothing but the fallback's git. It removes one way the reader followed a link, possibly out of the
   checkout.
