@@ -67,9 +67,7 @@ test("the commit messages job checks a pull request's commits from the base bran
     '\n          package-manager-cache: false\n',
     'npm ci --ignore-scripts',
     'npm run test:commits',
-    'commitlint --from "origin/$BASE_REF" --to "$HEAD_SHA"',
-    'BASE_REF: ${{ github.base_ref }}',
-    'HEAD_SHA: ${{ github.event.pull_request.head.sha }}',
+    'npx --no-install dabay6-commit-check',
   ]) {
     assert.ok(commits.includes(said), said);
   }

@@ -65,8 +65,7 @@ test('the root package is private, pins each package exactly, and turns the hook
   assert.equal(root.scripts.prepare, 'husky');
   assert.deepEqual(root.devDependencies, {
     '@commitlint/cli': '21.2.0',
-    '@commitlint/config-conventional': '21.2.0',
-    'commitlint-plugin-cspell': '0.9.3',
+    '@dabay6/commit-config': '1.0.0',
     cspell: '10.3.3',
     husky: '9.1.7',
   });
