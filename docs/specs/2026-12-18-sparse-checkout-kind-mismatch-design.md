@@ -142,6 +142,10 @@ Each fixture is a made-up project in `tests/working-tree.rs`, in the style of th
   `paths-not-read` notice. The two link rows expect the link as `graph` reports any link, left out of
   its files with a `links-left-out` notice, and run on Linux and macOS, where a test can make a link.
   One fixture more has case A beside the root, with the root a sub-folder (SWT-3).
+- **SWT-7a** A fixture on Linux and macOS shows SWT-4's fallback: a skip-worktree file in a folder that
+  cannot be opened gives the `read-through-git` notice naming the file and the error. Like the existing
+  fixture for a folder the walk cannot open, it checks nothing where the test's user can open the
+  folder anyway.
 - **SWT-8** Fixtures show that the check does not fire where it should not: no `read-through-git`
   notice, and the same list both ways. The existing fixtures for a sparse checkout without a sparse
   index, for a skip-worktree file still on disk, and for PRES-8's folders whose files are all
