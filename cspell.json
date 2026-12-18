@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/cspell.schema.json",
   "version": "0.2",
-  "import": ["./commit-config/cspell-settings.json"],
+  "import": ["@dabay6/commit-config/cspell-base.json"],
   "dictionaries": ["yak-analyzer"],
   "dictionaryDefinitions": [
     {
@@ -17,8 +17,7 @@
     "package-lock.json",
     "Cargo.lock",
     ".cspell/**",
-    "cspell.json",
-    "commit-config/cspell-settings.json"
+    "cspell.json"
   ],
   "ignoreRegExpList": ["/\\bcancelled\\(\\)/g"]
 }

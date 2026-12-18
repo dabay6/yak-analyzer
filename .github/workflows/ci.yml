@@ -200,10 +200,7 @@ jobs:
       - name: The commit config's tests
         run: npm run test:commits
       - name: Each commit from the base branch to the head
-        run: npx --no-install commitlint --from "origin/$BASE_REF" --to "$HEAD_SHA" --verbose
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npx --no-install dabay6-commit-check
 
   # From here on the jobs run only on a push to main (spec CI-1).
 
