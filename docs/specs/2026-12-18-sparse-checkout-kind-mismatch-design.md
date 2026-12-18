@@ -73,15 +73,14 @@ does not read `core.sparseCheckout`.
 
 Nobody is known to have met this: the owner has never used a sparse checkout, and nothing yakshaver
 runs the analyzer on is known to be one. So the fix is the smallest that keeps the rule: when one of
-these cases is on the disk, read that checkout through git (owner, for A and B; the session proposes the
-same for C, which SWT-1 marks as waiting for the owner).
+these cases is on the disk, read that checkout through git (owner).
 
 ## Goals, non-goals and anti-goals
 
 **Goals:**
 
 - In each case above, the run lists what git lists, and one notice says it read through git and why
-  (owner, for A and B; proposed for C).
+  (owner).
 - Every other sparse checkout, and every other checkout with files marked by hand, is still read
   in-process (owner), apart from the few SWT-1a, SWT-2, SWT-3 and SWT-4 name.
 
@@ -109,8 +108,8 @@ same for C, which SWT-1 marks as waiting for the owner).
     not a submodule entry.
 
   A and B, the cases of the entry-points spec, are the owner's decision; taking links into (B) is the
-  session's call, from the idea review. (C) is the session's proposal, from the spec review, and waits
-  for the owner's answer: the decision named A and B alone.
+  session's call, from the idea review. (C) was found by the spec review, and the owner
+  decided it the same way on 2026-12-18.
 - **SWT-1a** `core.sparseCheckout` is read from the configuration as WT-4 reads it, the
   `config.worktree` file among it, where `git sparse-checkout` may write it.
   `sparse.expectFilesOutsideOfPatterns` is not read: a checkout that sets it falls back on (C) though
@@ -204,8 +203,7 @@ Each fixture is a made-up project in `tests/working-tree.rs`, in the style of th
 
 ## Alternatives considered
 
-- **Make the reader list these cases as git does.** Keeps such a checkout in-process. Rejected (owner,
-  for A and B; session's proposal for C): leaving the up-to-date mark off a mismatched entry looks to be
+- **Make the reader list these cases as git does.** Keeps such a checkout in-process. Rejected (owner): leaving the up-to-date mark off a mismatched entry looks to be
   enough for A, and dropping the skip-worktree mark as git does for C, but B needs the walk's results
   corrected by hand, since gix leaves out a folder whose entries are all skip-worktree and none up to
   date. That is three ways of handling entries, each to be kept equal to git's, for a checkout nobody
@@ -213,8 +211,8 @@ Each fixture is a made-up project in `tests/working-tree.rs`, in the style of th
 - **Fall back for any index with a skip-worktree entry.** One line, and no look at the disk. Rejected
   (owner): every sparse checkout would lose the in-process reading, and the skip-worktree handling
   that exists and is tested would never run.
-- **Read A and B through git, and leave C a known gap.** Follows the owner's first decision to the
-  letter. Not proposed: C is likelier than A or B, gives no notice, and costs no look the check does
+- **Read A and B through git, and leave C a known gap.** The owner's first decision named A and B
+  alone. Rejected (owner): C is likelier than A or B, gives no notice, and costs no look the check does
   not already make.
 - **Leave all the gaps.** Rejected (owner): the rule is that the list never differs from git's.
 - **Compare what the walk reports with the index afterwards,** and fall back then. Rejected (session's
