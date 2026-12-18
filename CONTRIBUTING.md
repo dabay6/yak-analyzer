@@ -110,6 +110,14 @@ expectation that stops firing is a warning of its own, so none is left behind. A
 only some targets, in code every target builds, is silenced with
 `#[cfg_attr(<those targets>, expect(...))]`.
 
+Three lints are set on their own: the compiler's `unsafe_code`, at `deny`, which fails every build and
+not only the lint gate, and clippy's `unwrap_used` and
+`undocumented_unsafe_blocks`, at `warn`. `clippy.toml` lets test code call `unwrap()`. Other code
+returns an error where input, the file system or a caller can cause the missing value, and otherwise
+calls `expect()` with a message that says why the value is always there. Code that truly needs
+`unsafe` silences `unsafe_code` there, as above, and says in a `// SAFETY:` comment on each block why
+it is sound.
+
 A Rust update that brings new pedantic lints, such as Dependabot's `rust-toolchain` pull request,
 fails the lint gate until it fixes them in that same pull request.
 
@@ -290,8 +298,9 @@ test. `tests/support/project.rs` holds the helpers: `Project::new`, `write`, `co
 `hand_off`, `graph` and `run`. Git and the binary run with the machine's and the user's own git
 settings shut out, so a result does not depend on the machine.
 
-Each test file is named in `Cargo.toml` with a `[[test]]` entry; a new file gets one. One file's
-tests run with its name:
+Cargo finds each `tests/<name>.rs` by itself, so a new file needs no entry in `Cargo.toml`. Its name
+has no second dot, since Cargo cannot build `tests/<name>.test.rs` without one. One file's tests run
+with its name:
 
 ```bash
 cargo test --release --locked --test resolve

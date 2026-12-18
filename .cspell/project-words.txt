@@ -1,4 +1,5 @@
 autorelease
+autotests
 bstr
 cacheinfo
 callees
@@ -12,6 +13,7 @@ filetime
 fsmonitor
 gitdir
 ignorecase
+jsonschema
 lockfiles
 manylinux
 NOSYSTEM
@@ -33,6 +35,7 @@ rmcp
 rsplit
 rustup
 sarif
+serde
 slnx
 stylesheet
 tlsv
