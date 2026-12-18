@@ -22,8 +22,8 @@ the test files' names, and `scripts/contributing.test.mjs` pins what the guide s
 
 ## The decisions this plan makes
 
-1. **`main` is already in the branch.** It was merged in on 2026-12-18 (`061a636`), before this plan was
-   written, so the plan's edits match `main`'s files (NAME-4). Task 2 looks again before it renames.
+1. **`main` is already in the branch.** It was last merged in on 2026-12-18 (`8f81763`), before this plan was
+   approved, so the plan's edits match `main`'s files (NAME-4). Task 2 looks again before it renames.
 2. **The renames and the list's removal are commands, not blocks.** A plan's blocks write files and cannot
    rename one, and the scratch copy that lints the blocks cannot build `tests/cli.test.rs` once the list is
    gone. So Task 2, Step 4 gives both as commands with their exact result. If yak's record shows those files
