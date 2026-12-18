@@ -298,8 +298,9 @@ test. `tests/support/project.rs` holds the helpers: `Project::new`, `write`, `co
 `hand_off`, `graph` and `run`. Git and the binary run with the machine's and the user's own git
 settings shut out, so a result does not depend on the machine.
 
-Each test file is named in `Cargo.toml` with a `[[test]]` entry; a new file gets one. One file's
-tests run with its name:
+Cargo finds each `tests/<name>.rs` by itself, so a new file needs no entry in `Cargo.toml`. Its name
+has no second dot, since Cargo cannot build `tests/<name>.test.rs` without one. One file's tests run
+with its name:
 
 ```bash
 cargo test --release --locked --test resolve

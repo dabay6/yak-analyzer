@@ -189,6 +189,14 @@ test('the guide names the lints set on their own, and what to write instead of u
   }
 });
 
+test('the guide says a new Rust test file needs no entry in Cargo.toml (lint settings spec DOC-2)', () => {
+  const text = guide.replaceAll('\r\n', '\n');
+
+  assert.ok(text.includes('Cargo finds each `tests/<name>.rs` by itself'));
+  assert.ok(text.includes('has no second dot'));
+  assert.ok(!text.includes('`[[test]]`'));
+});
+
 test('the guide says how commits are checked, and how a refused one is fixed (commits spec DOC-1, DOC-2)', () => {
   for (const said of [
     'They need no\n  package beyond Node itself.',

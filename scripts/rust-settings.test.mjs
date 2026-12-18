@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -29,6 +29,15 @@ test('Cargo.toml turns on the lints the Rust rules ask for (lint settings spec L
         'undocumented_unsafe_blocks = "warn"\nunwrap_used = "warn"\n'
     )
   );
+});
+
+test('Cargo finds every Rust test file by itself: no name has a second dot, and no list is kept (lint settings spec NAME-1, NAME-2)', () => {
+  const manifest = readFileSync(join(ROOT, 'Cargo.toml'), 'utf8');
+  const dotted = readdirSync(join(ROOT, 'tests')).filter((name) => /\..*\.rs$/u.test(name));
+
+  assert.deepEqual(dotted, []);
+  assert.doesNotMatch(manifest, /^autotests\b/mu);
+  assert.doesNotMatch(manifest, /^\[\[test\]\]/mu);
 });
 
 test('clippy.toml lets test code unwrap, and sets nothing else (lint settings spec LINT-2)', () => {
