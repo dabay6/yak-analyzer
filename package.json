@@ -6,9 +6,9 @@
     "test:commits": "node --test commitlint.config.test.mjs"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.0",
-    "@dabay6/commit-config": "1.0.0",
-    "cspell": "10.3.3",
+    "@commitlint/cli": "21.3.0",
+    "@dabay6/commit-config": "1.2.0",
+    "cspell": "10.7.0",
     "husky": "9.1.7"
   }
 }
