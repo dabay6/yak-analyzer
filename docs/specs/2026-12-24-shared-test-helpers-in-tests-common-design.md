@@ -6,8 +6,10 @@
 
 **Builds from:** `rust-integration-tests`, a rule of yakshaver's generic rule pack, which this repository
 follows (`yak rules list` names it). It says that code the integration tests share sits in
-`tests/common/mod.rs`, which Cargo does not run as a test of its own. This spec covers no requirement of
-the analyzer's design spec: it moves test code, and what the analyzer does stays the same.
+`tests/common/mod.rs`, which Cargo does not run as a test of its own. This spec reads the rule as naming
+the folder: files beside `mod.rs` that a test file takes in with `#[path]` satisfy it too, since Cargo runs
+none of them as a test either. This spec covers no requirement of the analyzer's design spec: it moves test
+code, and what the analyzer does stays the same.
 
 **Owner** marks what the owner, who maintains this repository and approves its specs, decided in this
 item's brainstorm. Everything else is the **session's call**: the session that wrote this spec decided it.
@@ -45,7 +47,8 @@ The folder holds four files, which the test files take in by two routes:
 **Anti-goals,** failures even if it technically works:
 
 - A test that ran before the change and does not run after it.
-- A new lint exception, or a changed one.
+- A new lint exception, or a changed one. The exceptions here are the `#[expect(dead_code, ...)]`
+  attributes above some of the `mod` lines, for helpers that a test file takes in and does not use.
 
 ## Requirements
 
@@ -58,11 +61,14 @@ The folder holds four files, which the test files take in by two routes:
   `python` and `stores` stay, and nothing else in the test files changes.
 - **MOVE-3** MOVE-1 and MOVE-2 are one commit, so that every commit builds and runs all the tests.
 - **MOVE-4** `cargo test --release --locked` runs the same tests with the same results as before the
-  change, and the other gates `CONTRIBUTING.md` lists pass.
+  change: the names and results it prints for each test file, saved before the move, are compared with
+  those after it. The other gates `CONTRIBUTING.md` lists pass.
 - **DOC-1** The "Fixtures" section of `CONTRIBUTING.md` names `tests/common/project.rs`, and
-  `scripts/contributing.test.mjs`, which checks the guide's phrases, looks for that path.
+  `scripts/contributing.test.mjs`, which checks the guide's phrases, looks for that path. Both change in
+  one commit, since the check fails with only one of them changed.
 - **SHIP-1** The work is one pull request, whose commits have types that release nothing, since the
-  analyzer itself does not change.
+  analyzer itself does not change: those `release-please-config.json` marks `hidden`, such as `refactor`,
+  `test` and `docs`.
 
 ## Alternatives considered
 
@@ -83,7 +89,10 @@ The folder holds four files, which the test files take in by two routes:
 - **Another branch adds a test file with the old path.** It merges without a conflict and then does not
   compile. The branch that merges second takes in `main` and corrects the path. On 2026-12-24 the only
   unmerged branches on the remote were dependency updates.
+- **A review still reports the three files beside `mod.rs`.** The rule names `tests/common/mod.rs`, and a
+  reader could take it to mean that one file. Accepted: such a finding is answered with the reading under
+  "Builds from", and if it keeps coming back, the rule's wording is changed in yakshaver's rule pack.
 
 ## Left to the builder
 
-- How the work is divided into commits, beyond MOVE-3.
+- How the work is divided into commits, beyond MOVE-3 and DOC-1.
