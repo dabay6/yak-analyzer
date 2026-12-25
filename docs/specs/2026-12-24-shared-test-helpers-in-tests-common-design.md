@@ -100,25 +100,29 @@ The folder holds four files, which the test files take in by two routes:
 ## Amendments
 
 <!-- The entry below quotes words the spelling check refuses. cspell:ignore Texter elsewise fooo nosuch feff spelt jsons repositorys copys pnpms aspnets -->
-<!-- cspell:ignore labelled CPLX FIXT PTEST NVARCHAR esbuild hexdigit modelcontextprotocol reindented setuptools subpaths vitest -->
+<!-- cspell:ignore labelled honour normalised CPLX FIXT PTEST NVARCHAR esbuild hexdigit modelcontextprotocol reindented setuptools subpaths vitest -->
 
 ### 2026-12-24: The spelling in the test files the move touches is settled first
 
 The plan for this spec was refused on 2026-12-24. yak checks a plan before the owner approves it, and that
 check runs cspell, the spell checker, over the whole of each file the plan changes, not only over its changed
 lines. The move changes a few lines in each of 27 test files, and 15 of those files hold 60 older spelling
-errors, of 25 different words. MOVE-2 lets nothing else in the test files change, so no plan for the move could
+errors, of 25 different words. That is cspell's count, which names one word at most five times in a file, so a
+few words stand in more places. The other files the pull request changes, the four helpers, `CONTRIBUTING.md`
+and `scripts/contributing.test.mjs`, have none. MOVE-2 lets nothing else in the test files change, so no plan for the move could
 pass. The owner decided that this pull request settles those errors first, in a commit of its own.
 
 The work item `2026-12-18-spelling-in-rust-test-files` is queued to settle the spelling in all the Rust code.
-What is left to it is `src/` and `tests/life.rs`, which this pull request does not touch. A trial of SPELL-1 to
+What is left to it is `src/` and `tests/life.rs`, which this pull request does not touch, and "spelt" in a
+message of `src/files.rs` with its copy in `tests/file-list.rs` (SPELL-4). A trial of SPELL-1 to
 SPELL-4 on 2026-12-24, in a copy outside the repository, left no cspell error in the test files the move touches.
 
-- **SPELL-1** A commit before the move settles the 60 errors, as SPELL-2 to SPELL-4 say, so that cspell
-  reports nothing in the 27 test files. The tests still prove the same things. MOVE-1 to MOVE-3 still describe the
+- **SPELL-1** A commit before the move settles every place those 25 words stand, as SPELL-2 to SPELL-4 say, so that cspell
+  reports nothing in the 27 test files: `node_modules/.bin/cspell lint --no-progress <files>`, run after
+  `npm ci`, with the repository's own `cspell.json`. The tests still prove the same things. MOVE-1 to MOVE-3 still describe the
   move's own commit: MOVE-2's "nothing else in the test files changes" is about that commit alone.
 - **SPELL-2** Misspellings and British spellings are corrected where nothing outside the test reads them:
-  - in comments, one each in `audit.rs`, `python-proof.rs` and `serve.rs`;
+  - in comments: `honour` in `audit.rs`, `normalised` in `python-proof.rs` and `spelt` in `serve.rs`;
   - `labelled` becomes `labeled`, as a helper function in `audit.rs` and as a function of a made-up project,
     with its expected name, in `complexity.rs`;
   - eight tests whose names hold a possessive written without its apostrophe, such as `repositorys`, get a
@@ -128,11 +132,11 @@ SPELL-4 on 2026-12-24, in a copy outside the repository, left no cspell error in
   things in them (`esbuild`, `hexdigit`, `modelcontextprotocol`, `NVARCHAR`, `setuptools`, `vitest`), the
   prefixes of requirement IDs (`CPLX`, `FIXT`, `PTEST`), and the terms `reindented` and `subpaths`. The commit
   message check reads the same list, so it accepts them too.
-- **SPELL-4** A word that only one file needs is named in a `// cspell:ignore` comment in that file, below its
-  opening comment: made-up names (`nosuch` in `audit.rs`, `elsewise` in `complexity.rs`, `fooo` in
+- **SPELL-4** A word that means something only inside a test is named in a `// cspell:ignore` comment in each
+  file that holds it, below its opening comment: made-up names (`nosuch` in `audit.rs`, `elsewise` in `complexity.rs`, `fooo` in
   `resolve.rs`, `Texter` in `python-proof.rs`), the escape `feff` in `imports.rs` and `packages.rs`, and
   `spelt` in `file-list.rs`. That last one is in a message the analyzer prints, which the test compares, and
-  the analyzer does not change here.
+  the analyzer does not change here. Whoever corrects the message corrects the test and removes the comment.
 - **SPELL-5** MOVE-4's "before" is the commit of SPELL-1. That commit is compared with the one before it in the
   same way: the same tests give the same results, and the names differ only in SPELL-2's eight.
 
@@ -142,6 +146,9 @@ SPELL-4 on 2026-12-24, in a copy outside the repository, left no cspell error in
   would wait on a larger job that covers `src/` too (owner).
 - **Turn the spelling check off for the test files, or put every word in the list.** Rejected because both hide
   later mistakes, and the list is also what commit messages are checked against.
+- **Have yak's plan check report only the changed lines.** It would end the problem at its source. Rejected here
+  because the check is in the yakshaver repository, and this pull request would wait on a change and a release
+  there. These errors would still be left to correct.
 
 **Risk:** a corrected word turns out to be part of what a test checks. The test then fails in SPELL-5's
 comparison. The two such words known are in `complexity.rs`, where the made-up function and its expected name
