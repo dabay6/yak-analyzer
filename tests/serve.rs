@@ -831,7 +831,7 @@ fn the_checkout_check_answers_in_process_as_git_answers_wherever_the_server_star
         starts.push(through_link.join("app"));
     }
 
-    // Where the file system ignores letter case, the same folder spelt otherwise.
+    // Where the file system ignores letter case, the same folder spelled otherwise.
     if cfg!(any(windows, target_os = "macos")) {
         starts.push(project.root.join("APP"));
     }

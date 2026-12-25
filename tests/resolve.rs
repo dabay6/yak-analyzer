@@ -2,6 +2,8 @@
 //! the project by name, `#` names, and every kind of outside (spec RES-1 to RES-6, RES-8, RES-10, MAP-1
 //! to MAP-4, LIST-5, LIST-8, PACK-3, PACK-5, PACK-6, FIX-2, FIX-3, FIX-4).
 
+// cspell:ignore fooo
+
 #[path = "support/project.rs"]
 mod project;
 

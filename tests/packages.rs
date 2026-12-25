@@ -2,6 +2,8 @@
 //! packages it prints, and how it stops on a standard file it cannot read (spec KEY-3, KEY-4, KEY-5,
 //! PACK-1 to PACK-6, RUN-4).
 
+// cspell:ignore feff
+
 #[path = "support/project.rs"]
 mod project;
 
@@ -132,7 +134,7 @@ fn makes_a_package_of_every_package_json_and_names_the_workspace_ones() {
 }
 
 #[test]
-fn reads_the_workspace_from_an_object_and_from_pnpms_list() {
+fn reads_the_workspace_from_an_object_and_from_the_list_of_pnpm() {
     let object = Project::new("packages-object");
 
     object
@@ -285,7 +287,7 @@ fn stops_on_a_package_json_or_a_workspace_list_it_cannot_read() {
 }
 
 #[test]
-fn reads_pnpms_list_within_its_bounds_and_its_values_as_typed() {
+fn reads_the_list_of_pnpm_within_its_bounds_and_its_values_as_typed() {
     let deep = Project::new("packages-pnpm-deep");
 
     deep.write("package.json", "{}")

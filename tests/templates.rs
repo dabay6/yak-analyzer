@@ -533,7 +533,7 @@ fn lists_groups_of_markup_with_groups_of_every_other_kind() {
 }
 
 #[test]
-fn keeps_a_group_of_markup_accepted_when_a_copys_classes_change() {
+fn keeps_a_group_of_markup_accepted_when_the_classes_of_a_copy_change() {
     let project = Project::new("templates-accepted");
     let edited = Project::new("templates-accepted-edited");
 

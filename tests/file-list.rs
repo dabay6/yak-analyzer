@@ -2,6 +2,8 @@
 //! what it leaves untouched (spec LIST-1 to LIST-4, LIST-6 to LIST-8, LIST-10, RUN-4, RUN-6, RUN-6a,
 //! FIX-1, FIX-6, FIX-7).
 
+// cspell:ignore spelt
+
 #[path = "support/project.rs"]
 mod project;
 
@@ -602,7 +604,7 @@ fn does_not_obey_a_callers_variables_that_point_git_at_another_repository() {
 }
 
 #[test]
-fn does_not_start_a_program_the_repositorys_own_settings_name() {
+fn does_not_start_a_program_the_settings_of_the_repository_name() {
     let project = Project::new("git-program");
 
     project.write("src/main.ts", "").commit();

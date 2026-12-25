@@ -62,7 +62,7 @@ fn faults(document: &Value) -> Vec<(&str, &str)> {
 }
 
 #[test]
-fn a_package_jsons_main_module_types_and_bin_name_entry_points_mapped_back_to_their_source() {
+fn the_main_module_types_and_bin_of_a_package_json_name_entry_points_mapped_back_to_their_source() {
     let project = Project::new("entries-package-fields");
 
     project
