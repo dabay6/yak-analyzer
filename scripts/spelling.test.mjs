@@ -45,9 +45,13 @@ test('the files left out of the check are the ones the spec names, and the docum
     ],
   );
 
-  for (const path of documents) {
-    assert.match(path, /^\/docs\/(?:\{plans,specs\}|plans|specs)\/2026-1[12]-/u);
-  }
+  assert.deepEqual(documents, [
+    '/docs/{plans,specs}/2026-11-*.md',
+    '/docs/{plans,specs}/2026-12-0*.md',
+    '/docs/{plans,specs}/2026-12-1*.md',
+    '/docs/plans/2026-12-24-shared-test-helpers-in-tests-common.md',
+    '/docs/specs/2026-12-24-shared-test-helpers-in-tests-common-design.md',
+  ]);
 });
 
 test("only the specs and plans use the documents' own word list, which commit messages are not checked against (spelling spec FILE-5)", () => {
