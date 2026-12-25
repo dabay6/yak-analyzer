@@ -1,5 +1,7 @@
 """Made-up projects for the tests: each written to a new temporary folder, read, and checked unchanged."""
 
+# cspell:ignore dedented
+
 import json
 import os
 import subprocess

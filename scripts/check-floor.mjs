@@ -3,6 +3,7 @@
  * Linux, macOS 11.0, and no C runtime library on Windows. A build takes the libraries of the machine it is made
  * on as its floor unless told otherwise, and that machine's own tests cannot notice.
  */
+// cspell:ignore dumpbin Hostx msvcp NOLOGO objdump otool ucrtbase vcruntime vswhere
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

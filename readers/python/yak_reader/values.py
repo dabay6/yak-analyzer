@@ -8,6 +8,8 @@ template, and `None` for a value known only at run time. `NOT_STRING` marks an e
 at all, as a number or a function.
 """
 
+# cspell:ignore dioux Gcrsa
+
 import ast
 import re
 
