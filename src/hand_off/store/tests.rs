@@ -321,12 +321,12 @@ fn stops_on_a_field_of_the_store_or_its_projects_that_is_missing_or_misshapen_an
         (|handed| handed["projects"] = json!({}), "`projects` must be a list"),
         (
             |handed| handed["projects"][0]["id"] = json!("acme"),
-            "in `projects[0]`, `id` must be `<owner>/<repository>`, with `#<label>` after it for a labelled \
+            "in `projects[0]`, `id` must be `<owner>/<repository>`, with `#<label>` after it for a labeled \
              checkout, and `acme` is not",
         ),
         (
             |handed| handed["projects"][0]["id"] = json!("acme/api#"),
-            "in `projects[0]`, `id` must be `<owner>/<repository>`, with `#<label>` after it for a labelled \
+            "in `projects[0]`, `id` must be `<owner>/<repository>`, with `#<label>` after it for a labeled \
              checkout, and `acme/api#` is not",
         ),
         (

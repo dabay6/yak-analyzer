@@ -1,10 +1,12 @@
 """A project's packages: what its root's `pyproject.toml` publishes and what it and its requirements files
 depend on (yak-graph Python spec PKG-1, PKG-2, PKG-2a, PKG-2b, PKG-3)."""
 
+# cspell:ignore acmeshared
+
 import unittest
 
 from tests.projects import facts
-from yak_reader.packages import normalised
+from yak_reader.packages import normalized
 
 
 def dependency(name: str, version_range: str | None, file: str, line: int) -> dict:
@@ -191,10 +193,10 @@ class RequirementsTests(unittest.TestCase):
         )
 
 
-class NormalisingTests(unittest.TestCase):
-    def test_normalises_a_name_as_pep_503_does(self):
-        self.assertEqual(normalised("Acme_Shared..Models"), "acme-shared-models")
-        self.assertNotEqual(normalised("acme-shared"), normalised("acmeshared"))
+class NormalizingTests(unittest.TestCase):
+    def test_normalizes_a_name_as_pep_503_does(self):
+        self.assertEqual(normalized("Acme_Shared..Models"), "acme-shared-models")
+        self.assertNotEqual(normalized("acme-shared"), normalized("acmeshared"))
 
 
 if __name__ == "__main__":

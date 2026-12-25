@@ -35,10 +35,11 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
-- npm packages for the commit check only: `@dabay6/commit-config`, commitlint, cspell and husky,
-  pinned in the root `package.json`, with `package-lock.json` committed. Run `npm ci` once in each checkout or
-  worktree: it installs them and, through husky, turns on the `commit-msg` hook. From then on git
-  runs this clone's hooks from husky's folder, `.husky/_/`, not from `.git/hooks`. yak carries that
+- npm packages for the commit check and the spelling check only: `@dabay6/commit-config`, commitlint,
+  cspell and husky, pinned in the root `package.json`, with `package-lock.json` committed. Run
+  `npm ci` once in each checkout or worktree: it installs them and, through husky, turns on the
+  `commit-msg` hook. From then on git runs this clone's hooks from husky's folder,
+  `.husky/_/`, not from `.git/hooks`. yak carries that
   folder from the main checkout into each worktree it makes, so run `npm ci` in the main checkout
   first. The carry is a setting of yak's in the main checkout's `yak.json`, not a file of the
   repository: on each machine, add it once with `yak project carry-add /.husky/_/` and
@@ -67,7 +68,8 @@ Every dependency in `Cargo.toml` is pinned to one exact version, written with `=
 
 ## The gates
 
-Six commands. All six pass before a change is reviewable.
+Seven commands. All seven pass before a change is reviewable. The last needs the npm packages, so run
+`npm ci` first; the others need none.
 
 ```bash
 cargo fmt --check
@@ -76,6 +78,7 @@ dotnet test --solution readers/dotnet/Readers.slnx
 python -m unittest discover -s readers/python/tests -t readers/python
 cargo test --release --locked
 node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"
+npm run spell
 ```
 
 `dotnet test` builds the readers and leaves them under `target/readers/`, where the Rust tests
@@ -85,9 +88,10 @@ no build: its tests run from its folder, which `-t readers/python` puts on their
 the Rust tests start it from there. A Rust test that finds no Python 3.11 or later fails with one
 line naming it and `YAK_TEST_PYTHON`.
 
-CI runs them on all five targets, each on a runner of its own operating system and processor. It
-then packs the npm packages, installs the packed files into a new folder with no registry to
-reach, and runs the launcher there. The same steps run locally:
+CI runs the first six on all five targets, each on a runner of its own operating system and
+processor, and `npm run spell` once, on Linux, in the `Commit messages` job. On each target it then
+packs the npm packages, installs the packed files into a new folder with no registry to reach, and
+runs the launcher there. The same steps run locally:
 
 ```bash
 cargo build --release
@@ -143,6 +147,38 @@ formatting commit's hash, as `.git-blame-ignore-revs` lists it:
 Step 2 stops, to be settled by hand, on a conflict `-X theirs` cannot settle (a file deleted or
 renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it, run `cargo fmt`,
 `git add` and `git rebase --continue`.
+
+### Spelling
+
+`npm run spell` checks every file git tracks, in American English, with cspell. Its rules come from
+[`@dabay6/commit-config`](https://github.com/dabay6/commit-config), the package the commit messages are
+checked with, which lists British spellings and the American one to use for each. `cspell.json` adds
+what belongs to this repository, and names the few files left out. A new file is checked only once
+`git add` has added it.
+
+A refused word is read, then settled:
+
+- A misspelling or a British spelling is corrected. No word list can allow a word on the British list.
+  One stays only where it is a name someone else controls, where the text is about the word itself, or
+  where it quotes someone else. It is then allowed for that file alone, by a `cspell:ignore` comment in
+  it, or by `ignoreWords` in an entry for the file under `overrides` in `cspell.json` where the file
+  cannot hold a comment or is an approved spec or plan.
+- A correct word that more than one file uses, or that a commit message is likely to use, goes in
+  `.cspell/project-words.txt`, on a line of its own, in alphabetical order.
+- A correct word that only one file uses, such as a made-up name in a test, goes in a `cspell:ignore`
+  comment near the top of that file, or, where the file cannot hold a comment, in `words` in an entry
+  for it under `overrides`.
+- A correct word in a spec or a plan goes in `.cspell/document-words.txt`, unless the project's list
+  holds it. Commit messages are not checked against that list.
+
+Check a new spec or plan before asking for its approval. When the check comes to refuse a misspelling or
+a British spelling in an approved one whose work has merged, correct the spelling alone, in an ordinary
+commit, and change nothing else in it. One whose work is still open needs the owner's correction
+instead, which `yak work correct` asks for.
+
+An update of the package can refuse text that passed before. The update's own pull request settles it.
+Where that text is an approved document whose work is still open, the update waits until the owner's
+correction has merged.
 
 ## The commands
 
@@ -439,8 +475,8 @@ to refuse tokens.
 - To check a branch's commits before pushing, run `npx commitlint --from origin/main`. When a
   message is refused, write it again before committing; reword the last commit with
   `git commit --amend`; reword commits already pushed, or made on GitHub's website, from a checkout
-  with `git rebase -i`, then `git push --force-with-lease`. A word of this project's that cspell
-  does not know goes in `.cspell/project-words.txt`, in the same pull request.
+  with `git rebase -i`, then `git push --force-with-lease`. What to do with a word
+  cspell refuses is under [Spelling](#spelling); a word added to a list goes in the same pull request.
 - The rules and the British spellings come from
   [`@dabay6/commit-config`](https://github.com/dabay6/commit-config), and change there. After moving
   its version or changing `commitlint.config.mjs`, run `npm run test:commits`. These tests are not

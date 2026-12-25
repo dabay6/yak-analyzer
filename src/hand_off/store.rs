@@ -53,7 +53,7 @@ pub struct Store {
 /// One project of the store.
 #[derive(Debug, PartialEq)]
 pub struct Project {
-    /// `<owner>/<repository>`, with `#<label>` after it for a labelled checkout.
+    /// `<owner>/<repository>`, with `#<label>` after it for a labeled checkout.
     pub id: String,
     /// The folder to read.
     pub root: PathBuf,
@@ -208,7 +208,7 @@ fn projects(fields: &Map<String, Value>) -> Result<Vec<Listed<'_>>, String> {
 
         if !is_id(&id) {
             return Err(within(format!(
-                "`id` must be `<owner>/<repository>`, with `#<label>` after it for a labelled checkout, and \
+                "`id` must be `<owner>/<repository>`, with `#<label>` after it for a labeled checkout, and \
                  `{id}` is not"
             )));
         }
@@ -555,7 +555,7 @@ fn text(fields: &Map<String, Value>, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("`{name}` must be text that is not empty"))
 }
 
-/// Whether text is a project's id: `<owner>/<repository>`, with `#<label>` after it for a labelled
+/// Whether text is a project's id: `<owner>/<repository>`, with `#<label>` after it for a labeled
 /// checkout, no part empty or holding `/`, `#` or white space (yak-graph spec HO-2).
 fn is_id(id: &str) -> bool {
     let plain = |part: &str| !part.is_empty() && !part.contains(['/', '#']) && !part.chars().any(char::is_whitespace);

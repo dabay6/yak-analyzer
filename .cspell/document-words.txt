@@ -1,0 +1,3 @@
+# Correct words only the specs and plans use, one on a line (spelling spec FILE-5).
+notarget
+Remel

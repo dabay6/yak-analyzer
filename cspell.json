@@ -2,22 +2,60 @@
   "$schema": "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/cspell.schema.json",
   "version": "0.2",
   "import": ["@dabay6/commit-config/cspell-base.json"],
+  // Every place is named, not cspell's first five of a word and first hundred of a file (spelling spec FILE-1).
+  "maxDuplicateProblems": 100000,
+  "maxNumberOfProblems": 100000,
   "dictionaries": ["yak-analyzer"],
   "dictionaryDefinitions": [
     {
       "name": "yak-analyzer",
       "path": "./.cspell/project-words.txt",
       "addWords": true
+    },
+    {
+      "name": "yak-analyzer-documents",
+      "path": "./.cspell/document-words.txt"
     }
   ],
   "ignorePaths": [
+    // Folders git does not track.
     "**/node_modules/**",
     "/target/**",
     "/dist/**",
+    // Written by tools.
     "package-lock.json",
     "Cargo.lock",
+    "**/CHANGELOG.md",
+    // Copied from elsewhere, and corrected only there.
+    "/docs/brand/**",
+    "/tests/hand-off/hand-off-1.schema.json",
+    "/tests/sarif/sarif-schema-2.1.0.json",
+    // The allowed words themselves.
     ".cspell/**",
-    "cspell.json"
+    "cspell.json",
+    // The specs and plans written before the check. The pull request that corrects them removes these entries
+    // (spelling spec FILE-4, DOCS-5).
+    "/docs/{plans,specs}/2026-11-*.md",
+    "/docs/{plans,specs}/2026-12-0*.md",
+    "/docs/{plans,specs}/2026-12-1*.md",
+    "/docs/plans/2026-12-24-shared-test-helpers-in-tests-common.md",
+    "/docs/specs/2026-12-24-shared-test-helpers-in-tests-common-design.md"
   ],
-  "ignoreRegExpList": ["/\\bcancelled\\(\\)/g"]
+  // Names that rmcp and GitHub control.
+  "ignoreRegExpList": ["/\\b(is_)?cancelled\\(\\)/g"],
+  "overrides": [
+    {
+      // The documents quote code of every language here, and name crates no other file does.
+      "filename": "/docs/{plans,specs}/**",
+      "dictionaries": ["bash", "csharp", "css", "html", "node", "npm", "python", "rust", "sql", "typescript", "yak-analyzer-documents"]
+    },
+    {
+      "filename": "/LICENSE",
+      "words": ["Remel"]
+    },
+    {
+      "filename": "/scripts/fixtures/npm-etarget.json",
+      "words": ["notarget"]
+    }
+  ]
 }

@@ -77,6 +77,21 @@ test("the commit messages job checks a pull request's commits from the base bran
   }
 });
 
+test('the commit messages job checks the spelling too, and each of its checks runs once the packages are installed, whatever another found (spelling spec CI-1, CI-2)', () => {
+  const commits = job('commits').replaceAll('\r\n', '\n');
+  const installed = commits.indexOf('\n      - id: packages\n        run: npm ci --ignore-scripts\n');
+
+  assert.ok(installed >= 0, 'the step that installs the packages has an id');
+
+  for (const command of ['npm run spell', 'npm run test:commits', 'npx --no-install dabay6-commit-check']) {
+    const step = commits.indexOf(
+      `\n        if: \${{ !cancelled() && steps.packages.outcome == 'success' }}\n        run: ${command}\n`
+    );
+
+    assert.ok(step > installed, command);
+  }
+});
+
 test('a pull request merges only once it is up to date with main (spec GUARD-1)', () => {
   assert.equal(ruleset('main.json').rules[0].parameters.strict_required_status_checks_policy, true);
 });

@@ -15,7 +15,7 @@ import posixpath
 import sys
 from dataclasses import dataclass
 
-from .packages import normalised
+from .packages import normalized
 from .scopes import Scope
 from .symbols import Index, Module, Symbol
 
@@ -265,7 +265,7 @@ class Resolver:
         context = self.defining(symbol)
 
         if symbol.owner.kind == "type":
-            found = self.initialised(symbol)
+            found = self.initialized(symbol)
 
             if found is not None:
                 return found
@@ -357,7 +357,7 @@ class Resolver:
 
         return UNKNOWN
 
-    def initialised(self, symbol: Symbol) -> Value | None:
+    def initialized(self, symbol: Symbol) -> Value | None:
         """What an instance attribute holds when its class's `__init__` binds it once: what its hint names, or
         what its value is."""
         module = self.index.modules[symbol.path]
@@ -612,7 +612,7 @@ class Resolver:
         """An import outside the project, named with the standard library, a package depended on, or none."""
         first = dotted.split(".")[0]
 
-        package = "stdlib" if first in STDLIB else self.depended.get(normalised(first))
+        package = "stdlib" if first in STDLIB else self.depended.get(normalized(first))
 
         return Ext(dotted, dotted, package)
 

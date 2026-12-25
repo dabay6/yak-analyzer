@@ -1,14 +1,15 @@
 {
   "private": true,
-  "description": "The commit check's packages only: the analyzer, its launcher and its scripts need none.",
+  "description": "The packages of the commit check and the spelling check: the analyzer, its launcher and its scripts need none.",
   "scripts": {
     "prepare": "husky",
+    "spell": "git -c core.quotePath=false ls-files | cspell lint --no-progress --file-list stdin",
     "test:commits": "node --test commitlint.config.test.mjs"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.0",
-    "@dabay6/commit-config": "1.0.0",
-    "cspell": "10.3.3",
+    "@commitlint/cli": "21.3.0",
+    "@dabay6/commit-config": "1.2.2",
+    "cspell": "10.7.0",
     "husky": "9.1.7"
   }
 }

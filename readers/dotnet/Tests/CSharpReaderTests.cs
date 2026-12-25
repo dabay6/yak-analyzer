@@ -1,5 +1,7 @@
 // The C# reader on made-up projects (yak-graph spec CS-1 to CS-4, FACT-1 to FACT-7, TEST-6).
 
+// cspell:ignore Mediat
+
 namespace Yak.Readers.Tests;
 
 #region USINGS

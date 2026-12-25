@@ -1,5 +1,7 @@
 // The SQL reader on made-up database projects (yak-graph spec SQL-1 to SQL-3, FACT-5, TEST-6).
 
+// cspell:ignore SELEC SYSNAME
+
 namespace Yak.Readers.Tests;
 
 #region USINGS

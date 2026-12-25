@@ -6,6 +6,8 @@
 //! Each reader is the analyzer's own and small. It finds only what the analyzer needs from its format,
 //! and the scripts it finds are parsed as any script is.
 
+// cspell:ignore noembed noframes noscript
+
 use std::collections::BTreeMap;
 use std::ops::Range;
 

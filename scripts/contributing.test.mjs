@@ -200,8 +200,8 @@ test('the guide says a new Rust test file needs no entry in Cargo.toml (lint set
 test('the guide says how commits are checked, and how a refused one is fixed (commits spec DOC-1, DOC-2)', () => {
   for (const said of [
     'They need no\n  package beyond Node itself.',
-    'for the commit check only',
-    'Run `npm ci` once in each checkout or',
+    'for the commit check and the spelling check only',
+    '`npm ci` once in each checkout or',
     'not from `.git/hooks`',
     '`.husky/_/`',
     '`yak project carry-add /.husky/_/`',
@@ -219,10 +219,33 @@ test('the guide says how commits are checked, and how a refused one is fixed (co
     '`npx commitlint --from origin/main`',
     '`git commit --amend`',
     '`git push --force-with-lease`',
-    '`.cspell/project-words.txt`',
+    'is under [Spelling](#spelling)',
     '`npm run test:commits`',
   ]) {
     assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
+  }
+});
+
+test('the guide names the spelling gate, the last and the only one that needs npm ci, and says how a refused word is settled (spelling spec GATE-1, GUIDE-1, GUIDE-2)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+
+  for (const said of [
+    '"scripts/**/*.test.mjs" npm run spell ```',
+    'The last needs the npm packages, so run `npm ci` first; the others need none.',
+    'CI runs the first six on all five targets',
+    '`npm run spell` once, on Linux, in the `Commit messages` job',
+    '`npm run spell` checks every file git tracks',
+    'A new file is checked only once `git add` has added it.',
+    'No word list can allow a word on the British list.',
+    '`.cspell/project-words.txt`',
+    '`.cspell/document-words.txt`',
+    'a `cspell:ignore` comment near the top of that file',
+    'Check a new spec or plan before asking for its approval.',
+    'correct the spelling alone, in an ordinary commit',
+    "needs the owner's correction instead, which `yak work correct` asks for",
+    "The update's own pull request settles it.",
+  ]) {
+    assert.ok(text.includes(said), said);
   }
 });
 
@@ -245,7 +268,7 @@ test('the gates and the toolchain name the Python reader and its tests, which ru
 
   assert.ok(text.includes('- Python 3.11 or later, for the Python reader in `readers/python/`'));
   assert.ok(text.includes('`readers/python/` holds the Python reader'));
-  assert.ok(text.includes('Six commands. All six pass'));
+  assert.ok(text.includes('Seven commands. All seven pass'));
   assert.ok(python > 0);
   assert.ok(python < text.indexOf('cargo test --release --locked\n'));
   assert.ok(text.includes('fails with one\nline naming it and `YAK_TEST_PYTHON`.'));
