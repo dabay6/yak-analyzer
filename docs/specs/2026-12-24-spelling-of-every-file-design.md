@@ -197,8 +197,8 @@ documents, and one pull request would hold the small useful part behind a very l
   - that `npm run spell` checks every tracked file, that a new file is checked only once added to git, and that
     `npm ci` comes first;
   - what to do with a refused word, as WORD-1 and WORD-2 say;
-  - that a new spec or plan is checked before its approval is asked for, since an approved one is not edited
-    (DOCS-4);
+  - that a new spec or plan is checked before its approval is asked for, and how a word refused in an approved one
+    is settled later, as DOCS-4 says;
   - that when an update of the package refuses text that passed before, the update's own pull request settles it.
 - **GUIDE-2** What the first pull request makes untrue is corrected with it, and with the tests that look for it:
   "Six commands", that CI runs all the gates on all five targets, that the npm packages are for the commit check
@@ -207,22 +207,29 @@ documents, and one pull request would hold the small useful part behind a very l
 
 ### The specs and plans, in the second pull request
 
-- **DOCS-1** The approved specs and plans are corrected, for spelling only (owner). This is a one-time exception to
-  yakshaver's rule that a document is never rewritten once the owner has approved it. No meaning, requirement ID,
-  decision or number changes. Code quoted in a plan is corrected like the rest, so it can differ in spelling from
+- **DOCS-1** The approved specs and plans whose work has merged are corrected, for spelling only (owner). Spelling is
+  the one exception to yakshaver's rule that a document is never rewritten once the owner has approved it. No
+  meaning, requirement ID, decision or number changes. A plan's work has merged when its pull request has; a spec's
+  has when its whole work item has, which `yak work show --item <id>` says, and the document's own "Status" line
+  does not. Code quoted in a plan is corrected like the rest, so it can differ in spelling from
   the code as it was merged.
 - **DOCS-2** A British word that WORD-2 lets stay, such as the commits spec's `colour->color`, is allowed by
   `ignoreWords` in an `overrides` entry for that document.
-- **DOCS-3** A document that belongs to a work item still in progress when the second pull request is built is not
-  edited. `yak work list` says which items are in progress; a document's own "Status" line does not. Its British
-  words are allowed as DOCS-2 says, and its other correct words go in the documents' list. A misspelling in it is
-  allowed by its own `overrides` entry too, never by a list, where it would hide the same mistake elsewhere. On
-  2026-12-24 those are the MCP server item's spec, `docs/specs/2026-12-12-mcp-server-design.md`, and its two plans,
-  `docs/plans/2026-12-12-mcp-server-1-server-and-four-tools.md` and
-  `docs/plans/2026-12-13-mcp-server-2-explain-tools.md`, and this item's own.
-- **DOCS-4** The exception ends with the second pull request. A document approved after it is not edited for
-  spelling. A word refused in it later, as after an update of the package, is allowed as DOCS-3 says, in the pull
-  request that brings the update.
+- **DOCS-3** An approved document whose work is still open when the second pull request is built is not edited. Its
+  British words are allowed as DOCS-2 says, and its other correct words go in the documents' list. A misspelling in
+  it is allowed by its own `overrides` entry too, never by a list, where it would hide the same mistake elsewhere.
+  The entry's comment says that it goes, and the spelling is corrected as DOCS-4 says, once the work has merged. On
+  2026-12-25 the only such document on `main` is the MCP server item's spec,
+  `docs/specs/2026-12-12-mcp-server-design.md`. Its two plans have merged, so DOCS-1 covers them.
+- **DOCS-4** After the second pull request, a misspelling or a British spelling that the check comes to refuse in an
+  approved document, as after an update of the package, is settled by whether the document's work has merged
+  (owner):
+  - once it has, the spelling alone is corrected, in an ordinary commit, and nothing else in the document changes;
+  - while it is still open, the document needs the owner's correction, which `yak work correct` asks for. An update
+    of the package that refuses such a document waits until the correction has merged.
+
+  A correct word the check does not know is allowed as WORD-1 and DOCS-2 say, with no edit to the document. A draft
+  is edited like any other file.
 - **DOCS-5** The entries of FILE-4 are gone from `cspell.json`, and `npm run spell` passes.
 
 ### Done
@@ -251,9 +258,9 @@ documents, and one pull request would hold the small useful part behind a very l
 - **Let cspell find the files itself, by `--gitignore` and `--dot`,** as another of the owner's projects does. It
   would check a new file before `git add`. Rejected because stray untracked files would then fail the check on one
   machine and not in CI, which sees only what git tracks.
-- **Go on correcting the spelling of specs and plans after they are approved,** once their work has merged, as one of
-  the owner's projects does. `cspell.json` would need fewer exceptions. Rejected to keep the rule that an approved
-  document is not rewritten, with one exception that ends (DOCS-4).
+- **Leave approved documents alone after the second pull request,** and allow each word refused later in that one
+  document, as one of the owner's projects does. The documents would stay as they were approved. Rejected by the
+  owner, who chose the rule another of their projects has (DOCS-4). `cspell.json` also needs fewer exceptions.
 - **Skip the code quoted in specs and plans.** Far fewer words would need allowing. Rejected because a plan's code is
   what gets written into the source files, so a British spelling there would only be refused later.
 - **A pre-commit hook as well.** It would refuse a word sooner. Rejected: every commit would wait for it, and CI
@@ -276,9 +283,10 @@ documents, and one pull request would hold the small useful part behind a very l
 - **A correction changes the meaning of an approved document.** DOCS-1 limits it to spelling, and the second pull
   request's diff shows each one. yakshaver keeps the text of a spec as it was approved, and refuses to add
   an amendment to a spec whose text has changed since. That does not matter for a finished item, whose later work is
-  a new item with its own spec, and DOCS-3 keeps the corrections away from items in progress.
+  a new item with its own spec. DOCS-3 and DOCS-4 keep ordinary corrections away from work still open.
 - **An update of the package refuses text that passed before,** in approved documents too. This is expected: its
-  own pull request shows it, and GUIDE-1 and DOCS-4 say how it is settled. Dependabot's own commits are not
+  own pull request shows it, and GUIDE-1 and DOCS-4 say how it is settled. An approved document whose work is open
+  can hold the update up until the owner corrects it, which DOCS-4 accepts. Dependabot's own commits are not
   checked, so a commit message meets the new words only on the next commit.
 - **The longer British list refuses the messages of commits already written.** The British list grew from 55 words
   to more than 4,000 between 1.0.0 and 1.2.2. The branches open on 2026-12-24 are all Dependabot's, whose commits
