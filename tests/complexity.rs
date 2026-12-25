@@ -8,7 +8,7 @@
     dead_code,
     reason = "the shared project helpers include running `graph` and reading a document's paths, which these tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use std::collections::BTreeMap;

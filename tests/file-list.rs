@@ -4,7 +4,7 @@
 
 // cspell:ignore spelt
 
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use std::collections::BTreeMap;

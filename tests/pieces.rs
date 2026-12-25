@@ -8,7 +8,7 @@
     dead_code,
     reason = "the shared project helpers include running `graph` and reading a document's paths and notice kinds, which these tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use serde_json::{Value, json};

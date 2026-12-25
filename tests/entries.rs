@@ -3,7 +3,7 @@
 //! exports, and the files the entry points reach (spec ENTRY-1 to ENTRY-8, USE-3, USE-6, CMD-4, FIX-1,
 //! FIX-2; comparison spec CONF-1 to CONF-3, CI-1 to CI-4).
 
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use std::fmt::Write as _;

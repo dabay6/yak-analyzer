@@ -6,9 +6,9 @@
     dead_code,
     reason = "the shared project helpers include `graph`'s own runs and a checkout's hand-off file, which a store's tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
-#[path = "support/store.rs"]
+#[path = "common/store.rs"]
 mod stores;
 
 use serde_json::{Value, json};

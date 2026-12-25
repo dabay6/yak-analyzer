@@ -8,15 +8,15 @@
     dead_code,
     reason = "the shared project helpers include `graph`'s own runs and a checkout's hand-off file, which a store's tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
-#[path = "support/python.rs"]
+#[path = "common/python.rs"]
 mod python;
 #[expect(
     dead_code,
     reason = "the store helpers include the .NET readers' entries, which the Python reader's proof does not start"
 )]
-#[path = "support/store.rs"]
+#[path = "common/store.rs"]
 mod stores;
 
 use serde_json::{Value, json};

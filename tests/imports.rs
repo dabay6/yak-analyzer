@@ -5,7 +5,7 @@
 
 // cspell:ignore feff
 
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use serde_json::{Value, json};
