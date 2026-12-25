@@ -12,7 +12,8 @@ code alone; the owner widened it in the brainstorm.
 - `docs/specs/2026-11-11-skeleton-and-release-pipeline-design.md`: GATE-2, whose gates gain one (GATE-1 here).
 - `docs/specs/2026-12-14-conventional-commits-check-design.md` (**the commits spec** below): CHECK-1, whose job
   gains a step (CI-1 here), PIN-1, whose packages now also check files and whose test stops naming versions (PKG-2
-  here), and DOC-1, whose guide says the packages are for the commit check only (GUIDE-2 here).
+  here), PIN-3, whose updates leave out two packages' major versions (PKG-3 here), and DOC-1, whose guide says the
+  packages are for the commit check only (GUIDE-2 here).
 
 A **gate** is one of the commands `CONTRIBUTING.md` lists that must pass before a change is reviewable.
 **Dependabot** is GitHub's service that opens pull requests to update pinned packages.
@@ -42,7 +43,8 @@ that an error cannot be merged.
 ### What the check finds today
 
 Measured on 2026-12-24 at commit `22722b9`, with commit-config 1.2.2 and cspell 10.7.0, over the files git tracks
-less those FILE-3 leaves out. cspell reports a word at most five times in one file; that cap was lifted here.
+less those FILE-3 leaves out. cspell reports a word at most five times in one file, and at most 100 problems in one
+file; both caps were lifted here.
 
 | Files | Places | British spellings among them |
 |---|---|---|
@@ -99,13 +101,17 @@ documents, and one pull request would hold the small useful part behind a very l
 - **PKG-2** The test in `scripts/commit-hook.test.mjs` on the root package checks that every development
   dependency is pinned to an exact version, and that the four packages are the ones expected, but no longer which
   version each is at. Today it names the versions, so it fails every update Dependabot proposes, 124 among them.
+- **PKG-3** Dependabot no longer proposes a new major version of `cspell` or `@commitlint/cli`. The package names
+  the major versions it works with, and a file could pass and a message fail if cspell's differed from the package's
+  own. A person moves them with the package release that asks for it.
+
 
 ### The files checked
 
 - **FILE-1** `npm run spell`, a script of the root `package.json`, checks the repository's files with cspell and
   `cspell.json`. It exits with a failure when any word is refused, and names every place with its file, line and
-  word, without cspell's usual cap of five reports of one word in a file. The same command runs on Linux, macOS and
-  Windows.
+  word, with cspell's two caps lifted: five reports of one word in a file, and 100 problems in a file. It uses
+  nothing that ties it to one system. It is tried on Linux, where CI runs it, and not on macOS or Windows.
 - **FILE-2** cspell is given git's own list of tracked files (`git ls-files`). So files and folders whose names
   start with a dot, such as `.github/`, are read; an untracked file never changes the result; and a new file is
   checked once `git add` has added it.
@@ -208,13 +214,14 @@ documents, and one pull request would hold the small useful part behind a very l
   `ignoreWords` in an `overrides` entry for that document.
 - **DOCS-3** A document that belongs to a work item still in progress when the second pull request is built is not
   edited. `yak work list` says which items are in progress; a document's own "Status" line does not. Its British
-  words are allowed as DOCS-2 says, and its other words go in the documents' list. On 2026-12-24 those are the MCP
-  server item's spec, `docs/specs/2026-12-12-mcp-server-design.md`, and its two plans,
+  words are allowed as DOCS-2 says, and its other correct words go in the documents' list. A misspelling in it is
+  allowed by its own `overrides` entry too, never by a list, where it would hide the same mistake elsewhere. On
+  2026-12-24 those are the MCP server item's spec, `docs/specs/2026-12-12-mcp-server-design.md`, and its two plans,
   `docs/plans/2026-12-12-mcp-server-1-server-and-four-tools.md` and
   `docs/plans/2026-12-13-mcp-server-2-explain-tools.md`, and this item's own.
 - **DOCS-4** The exception ends with the second pull request. A document approved after it is not edited for
-  spelling. A word refused in it later, as after an update of the package, is allowed as DOCS-2 and FILE-5 say, in
-  the pull request that brings the update.
+  spelling. A word refused in it later, as after an update of the package, is allowed as DOCS-3 says, in the pull
+  request that brings the update.
 - **DOCS-5** The entries of FILE-4 are gone from `cspell.json`, and `npm run spell` passes.
 
 ### Done
