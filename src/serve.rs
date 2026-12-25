@@ -163,7 +163,7 @@ impl ServerHandler for Server {
         // A call skipped as cancelled, or dropped as the server ends, has no answer to send.
         Ok(answer
             .await
-            .unwrap_or_else(|_| refusal("the call was cancelled, or the server is ending"))
+            .unwrap_or_else(|_| refusal("the call was canceled, or the server is ending"))
             .into())
     }
 }

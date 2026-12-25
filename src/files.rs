@@ -255,10 +255,10 @@ pub fn list(work: &WorkTree, notices: &mut Vec<Notice>) -> Result<Listing, Stop>
     Ok(folded(work.root(), records, notices))
 }
 
-/// The stop for a root spelt on disk otherwise than git holds the files under it (spec LIST-11).
+/// The stop for a root spelled on disk otherwise than git holds the files under it (spec LIST-11).
 fn misspelt(root: &Path, prefix: &str, spelling: &str) -> Stop {
     Stop::new(format!(
-        "the root {} is spelt `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
+        "the root {} is spelled `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
          folder on disk to git's spelling, or record the disk's with `git mv`, and run again",
         root.display(),
         prefix.trim_end_matches('/')
