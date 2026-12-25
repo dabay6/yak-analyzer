@@ -43,7 +43,7 @@ less those FILE-3 leaves out. cspell reports a word at most five times in one fi
 | Files | Places | British spellings among them |
 |---|---|---|
 | `src/` and `tests/` | 113 | 34 |
-| Everything else outside `docs/specs/` and `docs/plans/` | 115 | 16 |
+| Everything else outside `docs/specs/` and `docs/plans/` | 114 | 16 |
 | `docs/specs/` | 140 | 41 |
 | `docs/plans/` | 2,000 | 108 |
 
@@ -109,8 +109,10 @@ documents, and one pull request would hold the small useful part behind a very l
   - the four `CHANGELOG.md` files, which release-please writes from commit messages and writes again over any
     correction. The commit message check skips text in backticks and this one does not, so a changelog could
     otherwise fail a release pull request nobody can fix by hand;
-  - `tests/sarif/sarif-schema-2.1.0.json`, a copy of a published schema, which holds a misspelling of its
-    publisher's;
+  - files copied here from elsewhere, which are corrected only where they are made:
+    - `docs/brand/`, which yak-brand's sync puts back over any edit;
+    - `tests/sarif/sarif-schema-2.1.0.json` and `tests/hand-off/hand-off-1.schema.json`, whose tests compare each
+      with the digest of its original. The first holds a misspelling of its publisher's;
   - `cspell.json` and `.cspell/`, which hold the allowed words themselves.
 
   `cspell.json` may keep the entries it has today for folders git does not track. Files that are not text, such as
@@ -127,12 +129,14 @@ documents, and one pull request would hold the small useful part behind a very l
     own in `.cspell/project-words.txt`, which commit messages are checked against too;
   - a correct word that only one file uses, or that means something only there, such as a made-up name in a test,
     goes in a `cspell:ignore` comment near the top of that file, as the test files already do;
-  - where the file cannot hold a comment, as with JSON or `LICENSE`, or is an approved document, the word goes in
-    an entry for that file under `overrides` in `cspell.json`.
-- **WORD-2** A British spelling stays only in a name someone else controls. The word list cannot allow one: cspell
-  refuses a word on the package's British list even when the list holds it. It is allowed by `ignoreWords` in the
-  file's `overrides` entry, by a `cspell:ignore` comment in the file, or, for the two functions of WORD-4, by a
-  pattern.
+  - where the file cannot hold a comment, as with JSON or `LICENSE`, the word goes in an entry for that file under
+    `overrides` in `cspell.json`;
+  - a correct word that only specs and plans use goes in the documents' own list (DOCS-5).
+- **WORD-2** In every file, a British spelling stays only where it is a name someone else controls, where the text is
+  about the word itself, as this spec's is, or where it quotes someone else. A word list cannot allow one: cspell
+  refuses a word on the package's British list even when a list holds it. It is allowed for that file alone, by a
+  `cspell:ignore` comment in it or, where the file cannot hold one or is an approved document, by `ignoreWords` in
+  its `overrides` entry. The two functions of WORD-4 are allowed everywhere, by a pattern.
 - **WORD-3** Three messages the analyzer prints or sends are corrected, each with the tests that compare it:
   - "the root … is spelt" in `src/files.rs` becomes "is spelled". `tests/file-list.rs` holds a copy, and its
     `cspell:ignore spelt` comment goes;
@@ -175,26 +179,28 @@ documents, and one pull request would hold the small useful part behind a very l
   - that when an update of the package refuses text that passed before, the update's own pull request settles it.
 - **GUIDE-2** What the first pull request makes untrue is corrected with it, and with the tests that look for it:
   "Six commands", that CI runs all the gates on all five targets, that the npm packages are for the commit check
-  only, and the description in the root `package.json`.
+  only, the description in the root `package.json`, and the comments that call the packages the commit check's
+  alone in `.github/dependabot.yml` and above the `Commit messages` job in `.github/workflows/ci.yml`.
 
 ### The specs and plans, in the second pull request
 
 - **DOCS-1** The approved specs and plans are corrected, for spelling only (owner). This is a one-time exception to
   the rule that an approved document is never rewritten. No meaning, requirement ID, decision or number changes.
   Code quoted in a plan is corrected like the rest, so it can differ in spelling from the code as it was merged.
-- **DOCS-2** A British word stays, by an `overrides` entry for that document, where the sentence is about the word
-  itself, as in the commits spec's `colour->color`, where it quotes someone else, or where it is a name someone else
-  controls.
+- **DOCS-2** A British word that WORD-2 lets stay, such as the commits spec's `colour->color`, is allowed by
+  `ignoreWords` in an `overrides` entry for that document.
 - **DOCS-3** A document that belongs to a work item still in progress when the second pull request is built is not
-  edited. Its words are allowed by an `overrides` entry for it alone. On 2026-12-24 those are the MCP server item's
+  edited. Its British words are allowed as DOCS-2 says, and its other words go in the documents' list. On 2026-12-24 those are the MCP server item's
   spec, `docs/specs/2026-12-12-mcp-server-design.md`, and its two plans,
   `docs/plans/2026-12-12-mcp-server-1-server-and-four-tools.md` and
   `docs/plans/2026-12-13-mcp-server-2-explain-tools.md`, and this item's own.
 - **DOCS-4** The exception ends with the second pull request. A document approved after it is not edited for
-  spelling. A word refused in it later, as after an update of the package, is allowed for that document alone, by
-  an `overrides` entry, in the pull request that brings the update.
-- **DOCS-5** cspell's own dictionaries for the programming languages the documents quote are turned on for
-  `docs/specs/` and `docs/plans/`, and for no other file. What they do not cover is settled as WORD-1 says.
+  spelling. A word refused in it later, as after an update of the package, is allowed as DOCS-2 and DOCS-5 say, in
+  the pull request that brings the update.
+- **DOCS-5** For `docs/specs/` and `docs/plans/`, and for no other file, `cspell.json` turns on:
+  - cspell's own dictionaries for the programming languages the documents quote;
+  - a second word list in `.cspell/`, for correct words only the documents use, most of them names of crates.
+    Commit messages are not checked against it.
 - **DOCS-6** The entries of FILE-4 are gone from `cspell.json`, and `npm run spell` passes.
 
 ### Done
@@ -205,9 +211,8 @@ documents, and one pull request would hold the small useful part behind a very l
   word in a file under `.github/`, and on one in a new document in `docs/specs/`. Each is tried on a scratch copy,
   never committed.
 - **DONE-3** The first pull request's `Commit messages` job is seen to run the spelling step and pass.
-- **DONE-4** The first update of the package that Dependabot proposes after the first pull request is seen to pass
-  PKG-2's test. It needs a newer release, so it may come after this work item is finished, and does not hold it
-  open.
+- **DONE-4** In a scratch copy, PKG-2's test is seen to pass with one package at another exact version, and to fail
+  with one at a range such as `^1.2.2`.
 
 ## Alternatives considered
 
@@ -216,6 +221,14 @@ documents, and one pull request would hold the small useful part behind a very l
 - **Leave the approved specs and plans out for good.** They hold about nine in ten of the places, and editing them
   bends a rule. Rejected by the owner, whose other project corrected its own.
 - **One pull request for everything.** Rejected by the owner, for the reason given under The pull requests.
+- **Have yakshaver's plan check report only the changed lines.** It would end the blocked plans at their source.
+  Rejected here because it is a change to another repository, and errors would still build up in these files.
+- **Let cspell find the files itself, by `--gitignore` and `--dot`,** as another of the owner's projects does. It
+  would check a new file before `git add`. Rejected because stray untracked files would then fail the check on one
+  machine and not in CI, which sees only what git tracks.
+- **Go on correcting the spelling of specs and plans after they are approved,** once their work has merged, as one of
+  the owner's projects does. `cspell.json` would need fewer exceptions. Rejected to keep the rule that an approved
+  document is not rewritten, with one exception that ends (DOCS-4).
 - **A pre-commit hook as well.** It would refuse a word sooner. Rejected: every commit would wait for it, and CI
   stops the merge anyway.
 - **A CI job of its own for the spelling.** Its name would say what it does. Rejected because it stops nothing until
@@ -232,7 +245,7 @@ documents, and one pull request would hold the small useful part behind a very l
 - **Something outside this repository compares one of the three messages.** yakshaver's code was searched and does
   not. Any other reader of them would see the new wording, which the release notes tell.
 - **A real mistake is allowed in a hurry.** The second pull request leaves some 160 different words to read in the
-  plans. WORD-1 asks for each to be read, and the allowed words are in the diff the owner reviews.
+  plans. WORD-1 asks for each to be read, and the lists' new words are in the diff the owner reviews.
 - **A correction changes the meaning of an approved document.** DOCS-1 limits it to spelling, and the second pull
   request's diff shows each one. yakshaver compares an approved spec with the text that was approved, so a
   corrected one can show as changed; DOCS-3 keeps this away from items in progress.
