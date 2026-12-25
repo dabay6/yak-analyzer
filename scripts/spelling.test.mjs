@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -25,33 +25,36 @@ test("the spelling check reads git's own list of tracked files, and names every 
   assert.ok(settings.maxNumberOfProblems >= 100_000);
 });
 
-test('the files left out of the check are the ones the spec names, and the documents older than the check (spelling spec FILE-3, FILE-4)', () => {
-  const documents = settings.ignorePaths.filter((path) => path.startsWith('/docs/') && !path.startsWith('/docs/brand/'));
-
-  assert.deepEqual(
-    settings.ignorePaths.filter((path) => !documents.includes(path)),
-    [
-      '**/node_modules/**',
-      '/target/**',
-      '/dist/**',
-      'package-lock.json',
-      'Cargo.lock',
-      '**/CHANGELOG.md',
-      '/docs/brand/**',
-      '/tests/hand-off/hand-off-1.schema.json',
-      '/tests/sarif/sarif-schema-2.1.0.json',
-      '.cspell/**',
-      'cspell.json',
-    ],
-  );
-
-  assert.deepEqual(documents, [
-    '/docs/{plans,specs}/2026-11-*.md',
-    '/docs/{plans,specs}/2026-12-0*.md',
-    '/docs/{plans,specs}/2026-12-1*.md',
-    '/docs/plans/2026-12-24-shared-test-helpers-in-tests-common.md',
-    '/docs/specs/2026-12-24-shared-test-helpers-in-tests-common-design.md',
+test('the files left out of the check are the ones the spec names, and no spec or plan (spelling spec FILE-3, DOCS-5)', () => {
+  assert.deepEqual(settings.ignorePaths, [
+    '**/node_modules/**',
+    '/target/**',
+    '/dist/**',
+    'package-lock.json',
+    'Cargo.lock',
+    '**/CHANGELOG.md',
+    '/docs/brand/**',
+    '/tests/hand-off/hand-off-1.schema.json',
+    '/tests/sarif/sarif-schema-2.1.0.json',
+    '.cspell/**',
+    'cspell.json',
   ]);
+});
+
+test('a British spelling is allowed in one named file at a time, and every file an entry names exists (spelling spec DOCS-2, DOCS-3)', () => {
+  assert.equal(settings.ignoreWords, undefined);
+
+  for (const { filename, ignoreWords } of settings.overrides) {
+    const named = [filename].flat().filter((file) => !file.includes('*'));
+
+    if (ignoreWords !== undefined) {
+      assert.deepEqual(named, [filename]);
+    }
+
+    for (const file of named) {
+      assert.ok(existsSync(join(ROOT, file)), file);
+    }
+  }
 });
 
 test("only the specs and plans use the documents' own word list, which commit messages are not checked against (spelling spec FILE-5)", () => {
