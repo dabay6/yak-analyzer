@@ -11,8 +11,11 @@ code alone; the owner widened it in the brainstorm.
 
 - `docs/specs/2026-11-11-skeleton-and-release-pipeline-design.md`: GATE-2, whose gates gain one (GATE-1 here).
 - `docs/specs/2026-12-14-conventional-commits-check-design.md` (**the commits spec** below): CHECK-1, whose job
-  gains a step (CI-1 here), and PIN-1, whose packages now also check files and whose test stops naming versions
-  (PKG-2 here).
+  gains a step (CI-1 here), PIN-1, whose packages now also check files and whose test stops naming versions (PKG-2
+  here), and DOC-1, whose guide says the packages are for the commit check only (GUIDE-2 here).
+
+A **gate** is one of the commands `CONTRIBUTING.md` lists that must pass before a change is reviewable.
+**Dependabot** is GitHub's service that opens pull requests to update pinned packages.
 
 **Builds from:** no requirement of the analyzer's design spec,
 `docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the yakshaver repository.
@@ -120,8 +123,9 @@ documents, and one pull request would hold the small useful part behind a very l
   `cspell.json` may keep the entries it has today for folders git does not track. Files that are not text, such as
   images, are skipped by cspell itself.
 - **FILE-4** In the first pull request, `cspell.json` also leaves out the specs and plans that are on `main` when
-  that pull request is built, and no later ones, in entries whose comment says the second pull request removes
-  them. So this spec, its plans and every later document are checked from the start.
+  that pull request is built, and no later ones, in entries whose comment says the second pull request removes them
+  (cspell reads comments in `cspell.json`). So this spec, its plans and every later document are checked from the
+  start.
 - **FILE-5** From the first pull request on, for `docs/specs/` and `docs/plans/` and for no other file, `cspell.json`
   turns on:
   - cspell's own dictionaries for the programming languages the documents quote;
@@ -138,9 +142,10 @@ documents, and one pull request would hold the small useful part behind a very l
     own in `.cspell/project-words.txt`, which commit messages are checked against too;
   - a correct word that only one file uses, or that means something only there, such as a made-up name in a test,
     goes in a `cspell:ignore` comment near the top of that file, as the test files already do;
-  - where the file cannot hold a comment, as with JSON or `LICENSE`, the word goes in an entry for that file under
-    `overrides` in `cspell.json`;
-  - a correct word that only specs and plans use goes in the documents' own list (FILE-5).
+  - where the file cannot hold a comment, as with most JSON files or `LICENSE`, the word goes in an entry for that
+    file under `overrides` in `cspell.json`;
+  - in the specs and plans, a correct word goes in the documents' own list (FILE-5) even when one document uses it,
+    unless the project's list holds it already.
 - **WORD-2** In every file, a British spelling stays only where it is a name someone else controls, where the text is
   about the word itself, as this spec's is, or where it quotes someone else. A word list cannot allow one: cspell
   refuses a word on the package's British list even when a list holds it. It is allowed for that file alone, by a
@@ -202,8 +207,9 @@ documents, and one pull request would hold the small useful part behind a very l
 - **DOCS-2** A British word that WORD-2 lets stay, such as the commits spec's `colour->color`, is allowed by
   `ignoreWords` in an `overrides` entry for that document.
 - **DOCS-3** A document that belongs to a work item still in progress when the second pull request is built is not
-  edited. Its British words are allowed as DOCS-2 says, and its other words go in the documents' list. On 2026-12-24
-  those are the MCP server item's spec, `docs/specs/2026-12-12-mcp-server-design.md`, and its two plans,
+  edited. `yak work list` says which items are in progress; a document's own "Status" line does not. Its British
+  words are allowed as DOCS-2 says, and its other words go in the documents' list. On 2026-12-24 those are the MCP
+  server item's spec, `docs/specs/2026-12-12-mcp-server-design.md`, and its two plans,
   `docs/plans/2026-12-12-mcp-server-1-server-and-four-tools.md` and
   `docs/plans/2026-12-13-mcp-server-2-explain-tools.md`, and this item's own.
 - **DOCS-4** The exception ends with the second pull request. A document approved after it is not edited for
@@ -272,6 +278,7 @@ documents, and one pull request would hold the small useful part behind a very l
 - The exact text of the `spell` script, the layout of `cspell.json`, and how FILE-4 names today's documents.
 - Which of WORD-1's places each word goes in, where two would do.
 - Which of cspell's language dictionaries FILE-5 turns on, chosen by what the documents quote.
-- How the corrections are split into commits. `fix` is only for WORD-3; the other commits take types that release
-  nothing, such as `refactor`, `test`, `docs`, `build` and `ci`.
+- How the corrections are split into commits. A commit that changes what a reader is built from must touch that
+  reader's own folder, or the `Pack the readers` job fails (`scripts/check-reader-commits.mjs`). `fix` is only for
+  WORD-3; the other commits take types that release nothing, such as `refactor`, `test`, `docs`, `build` and `ci`.
 - Whether the second pull request's branch is stacked on the first or starts from `main` after it merges.
