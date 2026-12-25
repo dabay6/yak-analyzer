@@ -93,10 +93,10 @@ documents, and one pull request would hold the small useful part behind a very l
 
 ### The package
 
-- **PKG-1** `@dabay6/commit-config` moves from 1.0.0 to 1.2.2, or to the newest release when the first pull request
-  is built. `cspell` moves from 10.3.3 to 10.7.0 and `@commitlint/cli` from 21.2.0 to 21.3.0, or to the newest
-  releases on the major versions the package asks for (10 and 21). Each stays pinned to one exact version, with
-  `package-lock.json` committed. This does what Dependabot's open pull request 124 proposes, which Dependabot
+- **PKG-1** `@dabay6/commit-config` moves from 1.0.0 to 1.2.2, or to the newest 1.x release when the first pull
+  request is built. `cspell` moves from 10.3.3 to 10.7.0 and `@commitlint/cli` from 21.2.0 to 21.3.0, or to the
+  newest releases on the major versions the package asks for (10 and 21). Each stays pinned to one exact version,
+  with `package-lock.json` committed. This does what Dependabot's open pull request 124 proposes, which Dependabot
   closes by itself once `main` has the newer versions.
 - **PKG-2** The test in `scripts/commit-hook.test.mjs` on the root package checks that every development
   dependency is pinned to an exact version, and that the four packages are the ones expected, but no longer which
@@ -188,7 +188,8 @@ documents, and one pull request would hold the small useful part behind a very l
   commit messages) each run and report even when another fails, so one push shows every problem. Any of them failing
   fails the job.
 - **CI-3** The tests in `scripts/workflow.test.mjs` and `scripts/contributing.test.mjs` check the new step and the
-  new gate as they check the present ones, without needing the npm packages.
+  new gate as they check the present ones, and `scripts/dependabot.test.mjs` checks PKG-3's entry, without needing
+  the npm packages.
 
 ### The guide
 
@@ -231,9 +232,12 @@ documents, and one pull request would hold the small useful part behind a very l
 - **DONE-2** `npm run spell` is seen to fail, naming the place, on a British spelling in a Rust file, on an unknown
   word in a file under `.github/`, and on one in a new document in `docs/specs/`. Each is tried on a scratch copy,
   never committed.
-- **DONE-3** The first pull request's `Commit messages` job is seen to run the spelling step and pass.
+- **DONE-3** The first pull request's `Commit messages` job is seen to run the spelling step and pass, and to fail on
+  a refused word. The failure is shown on a throwaway pull request, closed without merging.
 - **DONE-4** In a scratch copy, PKG-2's test is seen to pass with one package at another exact version, and to fail
   with one at a range such as `^1.2.2`.
+- **DONE-5** For the second pull request, every pair of old and new words in the specs and plans is listed from the
+  diff, each different pair once. Each is one word and its corrected spelling, and nothing else in them changed.
 
 ## Alternatives considered
 
@@ -250,6 +254,8 @@ documents, and one pull request would hold the small useful part behind a very l
 - **Go on correcting the spelling of specs and plans after they are approved,** once their work has merged, as one of
   the owner's projects does. `cspell.json` would need fewer exceptions. Rejected to keep the rule that an approved
   document is not rewritten, with one exception that ends (DOCS-4).
+- **Skip the code quoted in specs and plans.** Far fewer words would need allowing. Rejected because a plan's code is
+  what gets written into the source files, so a British spelling there would only be refused later.
 - **A pre-commit hook as well.** It would refuse a word sooner. Rejected: every commit would wait for it, and CI
   stops the merge anyway.
 - **A CI job of its own for the spelling.** Its name would say what it does. Rejected because it stops nothing until
@@ -277,8 +283,6 @@ documents, and one pull request would hold the small useful part behind a very l
 - **The longer British list refuses the messages of commits already written.** The British list grew from 55 words
   to more than 4,000 between 1.0.0 and 1.2.2. The branches open on 2026-12-24 are all Dependabot's, whose commits
   are not checked. A branch opened before the first pull request merges may need a message reworded.
-- **A misspelling merges from a branch CI checked before the check existed.** The next pull request's check finds
-  it, since every file is read each time.
 
 ## Left to the builder
 
