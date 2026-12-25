@@ -20,7 +20,7 @@ and the rule's fields. This is plan 12, its own pull request stacked on plan 11'
 ## Global constraints
 
 - A rule's data names every framework and convention; the analyzer names none (RULE-1). The ASP.NET
-  behaviours are rule fields; a rule that sets none reads its attribute routes as before, but for RULE-16,
+  behaviors are rule fields; a rule that sets none reads its attribute routes as before, but for RULE-16,
   which holds for every rule.
 - The analyzer's interface version stays 1 (VERS-1): the hand-off schema and the reader protocol only add.
 - A reader never runs the project's code, never writes inside a checkout, never uses the network and starts

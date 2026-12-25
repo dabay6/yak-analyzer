@@ -1042,7 +1042,7 @@ fn root_spelling(root: &Path) -> Result<(), Stop> {
     for spelling in spellings {
         if one_folder(root, &Path::new(top).join(&spelling)) {
             return Err(Stop::new(format!(
-                "the root {} is spelt `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
+                "the root {} is spelled `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
                  folder on disk to git's spelling, or record the disk's with `git mv`, and run again",
                 root.display(),
                 prefix.trim_end_matches('/')
@@ -1062,7 +1062,7 @@ fn one_folder(first: &Path, second: &Path) -> bool {
 }
 
 /// A path with each character put in lower case by itself, so that no letter's mapping depends on its
-/// neighbours (spec LIST-10).
+/// neighbors (spec LIST-10).
 fn lowered(path: &str) -> String {
     path.chars().flat_map(char::to_lowercase).collect()
 }

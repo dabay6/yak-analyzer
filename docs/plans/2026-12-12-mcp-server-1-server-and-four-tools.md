@@ -68,7 +68,7 @@ one at a time within 120 seconds each.
 11. **The queue is a `std::sync::mpsc` channel to one worker thread,** held in a
     `Mutex<Option<Sender>>` that the server takes when standard input closes, so the worker's loop ends
     even if `rmcp` still holds the handler. Each call's answer comes back on a `tokio::sync::oneshot`. A
-    cancelled call is seen through its `RequestContext`'s cancellation token, checked when its turn comes.
+    canceled call is seen through its `RequestContext`'s cancellation token, checked when its turn comes.
 12. **The worker is tested apart from the protocol.** `worker::work` takes the limit and the function
     called after a second call over its time; the server passes 120 seconds and a function that writes
     the line and exits 1, and the unit tests pass 100 milliseconds and a counter.
@@ -88,7 +88,7 @@ one at a time within 120 seconds each.
 
 - **A cancel of the call running** (SRV-6): `rmcp` drops its answer and the worker runs on. No test sends
   `notifications/cancelled` to the binary; the worker's test pins the cancel of a waiting call
-  (`runs_the_calls_one_at_a_time_in_their_order_and_drops_a_cancelled_one` in `src/serve/worker/tests.rs`).
+  (`runs_the_calls_one_at_a_time_in_their_order_and_drops_a_canceled_one` in `src/serve/worker/tests.rs`).
 - **`ping` while a call runs** (SRV-6): `rmcp` runs each request in a task of its own, so `ping` is
   answered at once; no test holds a call open while it pings.
 - **Standard input closing while a call runs** (SRV-10): the worker finishes it and the server exits 0;
@@ -1470,7 +1470,7 @@ fn an_answer_over_its_limit_with_no_entry_left_is_sent_as_it_is() {
 ```
 
 ```rust path=src/serve/worker/tests.rs
-//! How the worker takes calls: one at a time in their order, a cancelled one dropped, a fault answered,
+//! How the worker takes calls: one at a time in their order, a canceled one dropped, a fault answered,
 //! a call over its time answered and left, and a second over its time ending the server (MCP server spec
 //! SRV-6, SRV-6a, SRV-8, SRV-10).
 
@@ -1501,17 +1501,17 @@ fn text(answer: &CallToolResult) -> &str {
     }
 }
 
-/// A job that runs the call given, cancelled when `cancelled` is, and the answer's receiver.
+/// A job that runs the call given, canceled when `canceled` is, and the answer's receiver.
 fn job(
     call: impl FnOnce() -> CallToolResult + Send + 'static,
-    cancelled: bool,
+    canceled: bool,
 ) -> (Job, oneshot::Receiver<CallToolResult>) {
     let (reply, answer) = oneshot::channel();
 
     (
         Job {
             call: Box::new(call),
-            cancelled: Box::new(move || cancelled),
+            canceled: Box::new(move || canceled),
             over_time: "over its time; narrow it".to_owned(),
             reply,
         },
@@ -1528,12 +1528,12 @@ fn worker(limit: Duration) -> (Sender<Job>, thread::JoinHandle<()>) {
 }
 
 #[test]
-fn runs_the_calls_one_at_a_time_in_their_order_and_drops_a_cancelled_one() {
+fn runs_the_calls_one_at_a_time_in_their_order_and_drops_a_canceled_one() {
     let (sender, started) = worker(Duration::from_secs(30));
     let order = Arc::new(Mutex::new(Vec::new()));
     let mut answers = Vec::new();
 
-    for (index, cancelled) in [(0, false), (1, true), (2, false)] {
+    for (index, canceled) in [(0, false), (1, true), (2, false)] {
         let order = Arc::clone(&order);
         let (queued, answer) = job(
             move || {
@@ -1541,7 +1541,7 @@ fn runs_the_calls_one_at_a_time_in_their_order_and_drops_a_cancelled_one() {
                 thread::sleep(Duration::from_millis(50));
                 CallToolResult::success(vec![ContentBlock::text(format!("call {index}"))])
             },
-            cancelled,
+            canceled,
         );
 
         sender.send(queued).expect("the worker takes calls");
@@ -3582,11 +3582,11 @@ impl ServerHandler for Server {
         };
         let hand_off = self.hand_off.clone();
         let arguments = request.arguments.unwrap_or_default();
-        let cancelled = context.ct.clone();
+        let canceled = context.ct.clone();
         let (reply, answer) = oneshot::channel();
         let job = Job {
             call: Box::new(move || tools::answer(tool, hand_off.as_deref(), &arguments)),
-            cancelled: Box::new(move || cancelled.is_cancelled()),
+            canceled: Box::new(move || canceled.is_cancelled()),
             over_time: tools::over_time(tool),
             reply,
         };
@@ -3601,10 +3601,10 @@ impl ServerHandler for Server {
             return Ok(refusal("the server is ending; start it again").into());
         }
 
-        // A call skipped as cancelled, or dropped as the server ends, has no answer to send.
+        // A call skipped as canceled, or dropped as the server ends, has no answer to send.
         Ok(answer
             .await
-            .unwrap_or_else(|_| refusal("the call was cancelled, or the server is ending"))
+            .unwrap_or_else(|_| refusal("the call was canceled, or the server is ending"))
             .into())
     }
 }
@@ -4273,8 +4273,8 @@ use crate::stop;
 pub struct Job {
     /// The call itself: reads and answers.
     pub call: Box<dyn FnOnce() -> CallToolResult + Send>,
-    /// Whether the host has cancelled the call (spec SRV-6).
-    pub cancelled: Box<dyn Fn() -> bool + Send>,
+    /// Whether the host has canceled the call (spec SRV-6).
+    pub canceled: Box<dyn Fn() -> bool + Send>,
     /// The line of the answer when the call runs over its time, saying which arguments narrow it (spec
     /// SRV-6a).
     pub over_time: String,
@@ -4283,7 +4283,7 @@ pub struct Job {
 }
 
 /// Takes the calls from the queue until it closes, or until the server is ending, when a call still
-/// waiting is dropped. A call the host cancelled before its turn is dropped too. A call that runs over
+/// waiting is dropped. A call the host canceled before its turn is dropped too. A call that runs over
 /// the limit is answered as over its time and its thread is left to end by itself; when a second call
 /// runs over its time while that thread still runs, `overran` is called, which ends the process (spec
 /// SRV-6, SRV-6a, SRV-10).
@@ -4291,7 +4291,7 @@ pub fn work(jobs: &Receiver<Job>, limit: Duration, closing: &AtomicBool, overran
     let mut abandoned: Option<JoinHandle<()>> = None;
 
     while let Ok(job) = jobs.recv() {
-        if closing.load(Ordering::SeqCst) || (job.cancelled)() {
+        if closing.load(Ordering::SeqCst) || (job.canceled)() {
             continue;
         }
 
@@ -4323,7 +4323,7 @@ pub fn work(jobs: &Receiver<Job>, limit: Duration, closing: &AtomicBool, overran
             Err(RecvTimeoutError::Disconnected) => fault(&running.join().err().map_or_else(String::new, text)),
         };
 
-        // A cancelled call's answer is dropped by the protocol's side; the next call starts either way.
+        // A canceled call's answer is dropped by the protocol's side; the next call starts either way.
         let _ = job.reply.send(answer);
     }
 }

@@ -85,7 +85,7 @@ from `main` once the plan before it has merged, as stage 1's plans were.
   likeliest. The DYN-2 fixture holds the wrapper; plan 3's comparison counts how many misses it leaves.
 - **`.then(handle)` with a named callback** uses every export. The DYN-2 fixture holds it.
 - **`export import x = require('./x')`** passes `x` on (decision 8). No fixture holds it, and it is
-  not new behaviour: it goes through the same code `import * as x` with `export { x }` does.
+  not new behavior: it goes through the same code `import * as x` with `export { x }` does.
 - **A template word that matches a binding's name inside a comment or an attribute's text** uses every
   export, which is the safe direction (stage-1 USE-4's scan).
 - **Optional chaining.** `require('./x')?.a` reads `a`: the member's object is still the call. No

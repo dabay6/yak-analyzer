@@ -80,7 +80,7 @@ own pull request stacked on plan 8's.
 
 ## Review focus
 
-- **release-please's behaviour is checked only by its settings here.** `initial-version` for a component
+- **release-please's behavior is checked only by its settings here.** `initial-version` for a component
   missing from the manifest, `exclude-paths` on the root, the `xml` updater on a project file and the
   `json` updater on a package outside the component are read from its documentation and source, not run:
   the first release pull request after the merge shows them. A release pull request that proposes 1.0.0, or

@@ -52,7 +52,7 @@ command here, and by `audit` from plan 2.
 ## The decisions this plan makes
 
 1. **The counting rules, read from fallow 3.39.0** (SCORE-2, SCORE-3). The plan's first step was done
-   while this plan was written: fallow's licence is MIT, and its source at `v3.39.0` (commit
+   while this plan was written: fallow's license is MIT, and its source at `v3.39.0` (commit
    `a6956af`) was read, not copied. Every count is in one visitor, `crates/extract/src/complexity.rs`,
    `ComplexityVisitor`. The rules the analyzer counts, each with its source there:
    - **Both measures.** A function with a body is scored on its own, from nesting 0, and adds
@@ -66,14 +66,14 @@ command here, and by `audit` from plan 2.
      (`visit_conditional_expression`), each `&&`, `||` and `??` (`visit_logical_expression`), each
      `&&=`, `||=` and `??=` (`visit_assignment_expression`), and each optional chain whose outermost
      link is optional (`visit_chain_expression`: `a?.b` and `a?.b?.c` add 1, `a?.b.c` and `a?.b()`
-     add nothing, `a?.()` adds 1). `default`, `else`, `try`, `finally`, labelled jumps, default
+     add nothing, `a?.()` adds 1). `default`, `else`, `try`, `finally`, labeled jumps, default
      parameters and recursion add nothing. This replaces SCORE-1's "optional chaining adds
      nothing".
    - **Cognitive.** An `if`, a `?:`, a `switch` (once), a loop and a `catch` add 1 and the nesting,
      and each opens a level for its body; a test, a loop's head and a `switch`'s discriminant stay
      at the outer level (`visit_if_chain`, `visit_conditional_expression`, `visit_switch_statement`,
      `visit_catch_clause`). An `else if` and an `else` add 1 with no nesting, and their bodies are
-     one level below the first `if`. `try` and `finally` add nothing and open no level. A labelled
+     one level below the first `if`. `try` and `finally` add nothing and open no level. A labeled
      `break` or `continue` adds 1 (`visit_break_statement`, `visit_continue_statement`). Recursion
      adds nothing: fallow never detects it, which replaces SCORE-1's "1 for a direct recursive call".
    - **Runs of boolean operators** (`visit_logical_expression`, `handle_logical_operator`). Each
@@ -134,7 +134,7 @@ command here, and by `audit` from plan 2.
   in `scores_each_function_as_fallow_counts_it`, Task 2.
 - **Nesting restored after a nested function or a thrown-away walk.** `nested` raises and lowers the
   innermost frame's level around the walk, and a function inside the walk pushes and pops its own
-  frame. Pinned by `outer`, `builds` and `labelled` in Task 2's test.
+  frame. Pinned by `outer`, `builds` and `labeled` in Task 2's test.
 - **A Vue block whose parse fails after an earlier block was appended.** The component returns its
   error, so the appended units are thrown away with the rest; no test needed beyond the existing
   `pages` tests, which still pass.
@@ -1796,7 +1796,7 @@ export function grouped(a, b, c, d) { return (a || b) && c || d; }
 export function passed(a, b, c) { return a && f(b && c); }
 export function optional(a) { return [a?.b, a?.b?.c, a?.b.c, a?.b(), a?.()]; }
 export function assigned(v) { v ||= 1; v &&= 2; v ??= 3; return v; }
-export function labelled(list) { outer: for (const x of list) { for (const y of x) { if (y) continue outer; break outer; } } }
+export function labeled(list) { outer: for (const x of list) { for (const y of x) { if (y) continue outer; break outer; } } }
 export function outer(a) { if (a) { const inner = (b) => { if (b) {} }; return inner; } }
 export function builds(a) { return class { static { if (a) {} } }; }
 export function defaults(a = b ?? 1) {}
@@ -1827,7 +1827,7 @@ class Top { static { if (x) {} } }
             ("passed", 3, 1),
             ("optional", 4, 0),
             ("assigned", 4, 0),
-            ("labelled", 4, 8),
+            ("labeled", 4, 8),
             ("outer", 2, 1),
             ("outer > inner", 2, 1),
             ("builds", 2, 1),

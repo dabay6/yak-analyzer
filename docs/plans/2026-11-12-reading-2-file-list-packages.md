@@ -27,7 +27,7 @@ made from the first plan's branch, and its pull request is a draft stacked on th
 - Whether a path exists is asked of the file list; the file system is asked only for the content of
   a listed file and, by LIST-10 and LIST-11, for the identity of paths git listed (LIST-4).
 - The stops this plan adds keep RUN-4's order: git cannot be started or is too old (6), git fails
-  (7), the root is spelt otherwise than git spells it (7a), a `package.json` cannot be read (8), the
+  (7), the root is spelled otherwise than git spells it (7a), a `package.json` cannot be read (8), the
   workspace's list cannot be read (9), a field of a form it does not have (11).
 - The output is the same bytes on every platform, except where RUN-8a says (RUN-8, RUN-8a).
 - Every crate is pinned with `=` and listed here with its reason (DEP-1).
@@ -576,7 +576,7 @@ fn stops_on_a_root_whose_folder_git_spells_otherwise_where_case_is_ignored() {
         assert_eq!(
             stopped(&output),
             format!(
-                "yak-analyzer: the root {} is spelt `apps/web` on disk, and git holds the files under it as \
+                "yak-analyzer: the root {} is spelled `apps/web` on disk, and git holds the files under it as \
                  `Apps/web`; rename the folder on disk to git's spelling, or record the disk's with `git mv`, \
                  and run again",
                 root.display()
@@ -2295,7 +2295,7 @@ fn root_spelling(root: &Path) -> Result<(), Stop> {
     for spelling in spellings {
         if one_folder(root, &Path::new(top).join(&spelling)) {
             return Err(Stop::new(format!(
-                "the root {} is spelt `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
+                "the root {} is spelled `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
                  folder on disk to git's spelling, or record the disk's with `git mv`, and run again",
                 root.display(),
                 prefix.trim_end_matches('/')
@@ -2315,7 +2315,7 @@ fn one_folder(first: &Path, second: &Path) -> bool {
 }
 
 /// A path with each character put in lower case by itself, so that no letter's mapping depends on its
-/// neighbours (spec LIST-10).
+/// neighbors (spec LIST-10).
 fn lowered(path: &str) -> String {
     path.chars().flat_map(char::to_lowercase).collect()
 }
@@ -3950,7 +3950,7 @@ fn stops_on_a_root_whose_folder_git_spells_otherwise_where_case_is_ignored() {
         assert_eq!(
             stopped(&output),
             format!(
-                "yak-analyzer: the root {} is spelt `apps/web` on disk, and git holds the files under it as \
+                "yak-analyzer: the root {} is spelled `apps/web` on disk, and git holds the files under it as \
                  `Apps/web`; rename the folder on disk to git's spelling, or record the disk's with `git mv`, \
                  and run again",
                 root.display()

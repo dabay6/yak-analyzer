@@ -51,7 +51,7 @@ approved by the owner.
 4. **The new fixtures go in one test,** `a_function_takes_the_react_name_fallow_s_walk_holds_for_it`
    in `tests/complexity.test.rs`, beside the React test plan 1 wrote. It holds SCORE-12's seven cases,
    which fail first, and the cases SCORE-12 adds to CASE-1 that plan 1's code already counts as
-   SCORE-6 and SCORE-10 say: a class field's value, `React.useState`, a capitalised name from a
+   SCORE-6 and SCORE-10 say: a class field's value, `React.useState`, a capitalized name from a
    string argument, a destructuring declarator, defaulted, nested and rest properties, and JSX only in
    a nested function. Those pass before the fix and pin it after.
 5. **The comparison reuses stage 2's.** Task 2 copies the scripts of the dead-code comparison's
