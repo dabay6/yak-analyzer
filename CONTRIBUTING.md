@@ -294,7 +294,7 @@ The tests in `tests/` run the built binary on made-up projects, one small projec
 pattern a real repository wires imports with. A test writes its project into a temporary folder,
 makes it a git repository of its own there, with the tracked, untracked and ignored files it
 needs, runs `graph` on it, and compares what is printed with what it expects, written in the
-test. `tests/support/project.rs` holds the helpers: `Project::new`, `write`, `commit`, `git`,
+test. `tests/common/project.rs` holds the helpers: `Project::new`, `write`, `commit`, `git`,
 `hand_off`, `graph` and `run`. Git and the binary run with the machine's and the user's own git
 settings shut out, so a result does not depend on the machine.
 

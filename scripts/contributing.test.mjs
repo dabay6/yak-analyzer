@@ -61,7 +61,7 @@ test('the guide names the commands, and says how a fixture is written and run (s
     '`--rule <rule>` the findings of that rule',
     'not part of the interface\nversion',
     '## Fixtures',
-    '`tests/support/project.rs`',
+    '`tests/common/project.rs`',
     'cargo test --release --locked --test resolve',
   ]) {
     assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
