@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.3](https://github.com/dabay6/yak-analyzer/compare/v0.20.2...v0.20.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* write three messages in American spelling ([fb6c161](https://github.com/dabay6/yak-analyzer/commit/fb6c161a60dc0fa8feb34a1617c29b23dcc9b2ad))
+
 ## [0.20.2](https://github.com/dabay6/yak-analyzer/compare/v0.20.1...v0.20.2) (2026-12-18)
 
 
