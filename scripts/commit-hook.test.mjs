@@ -58,15 +58,19 @@ test("the hook runs the worktree's own commitlint on the message file, and nothi
   }
 });
 
-test('the root package is private, pins each package exactly, and turns the hook on when installed (PIN-1, HOOK-3)', () => {
+test('the root package is private, pins each package exactly, and turns the hook on when installed (PIN-1, HOOK-3; spelling spec PKG-2)', () => {
   const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 
   assert.equal(root.private, true);
   assert.equal(root.scripts.prepare, 'husky');
-  assert.deepEqual(root.devDependencies, {
-    '@commitlint/cli': '21.2.0',
-    '@dabay6/commit-config': '1.0.0',
-    cspell: '10.3.3',
-    husky: '9.1.7',
-  });
+  assert.deepEqual(Object.keys(root.devDependencies).sort(), [
+    '@commitlint/cli',
+    '@dabay6/commit-config',
+    'cspell',
+    'husky',
+  ]);
+
+  for (const [name, version] of Object.entries(root.devDependencies)) {
+    assert.match(version, /^\d+\.\d+\.\d+$/u, name);
+  }
 });

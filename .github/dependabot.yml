@@ -26,9 +26,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # The root package holds the commit check alone, and commitlint's packages are released together
-    # (commits spec PIN-3), so they move in one pull request.
+    # The root package holds the commit check and the spelling check, and commitlint's packages are released
+    # together (commits spec PIN-3), so they move in one pull request.
     groups:
       commit-check:
         patterns:
           - "*"
+    # `@dabay6/commit-config` names the major versions it works with, so a person moves these two to a new one
+    # with the release of it that asks for them (spelling spec PKG-3).
+    ignore:
+      - dependency-name: "cspell"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@commitlint/cli"
+        update-types: ["version-update:semver-major"]
