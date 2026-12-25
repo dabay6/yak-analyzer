@@ -1238,7 +1238,7 @@ test('the commit messages job checks the spelling too, and each of its checks ru
 
   for (const command of ['npm run spell', 'npm run test:commits', 'npx --no-install dabay6-commit-check']) {
     const step = commits.indexOf(
-      `\n        if: \${{ !cancelled() && steps.packages.outcome == 'success' }}\n        run: ${command}\n`,
+      `\n        if: \${{ !cancelled() && steps.packages.outcome == 'success' }}\n        run: ${command}\n`
     );
 
     assert.ok(step > installed, command);
