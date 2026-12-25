@@ -181,8 +181,10 @@ jobs:
       - run: node scripts/dry-run-publish.mjs --all
 
   # Checks each commit a pull request brings, from the base branch as it stands to the pull request's head, with
-  # the rules the commit-msg hook runs (commits spec CHECK-1 to CHECK-6). It runs on pull requests only, uploads
-  # nothing, and installs with no package's scripts.
+  # the rules the commit-msg hook runs (commits spec CHECK-1 to CHECK-6), and the spelling of every file, here since
+  # the packages are installed here and main already requires this job (spelling spec CI-1). It runs on pull
+  # requests only, uploads nothing, and installs with no package's scripts. Once they are installed, each check
+  # runs even when another failed, so one push shows every problem (spelling spec CI-2).
   commits:
     name: Commit messages
     if: github.event_name == 'pull_request'
@@ -196,10 +198,16 @@ jobs:
         with:
           node-version: 22.18.0
           package-manager-cache: false
-      - run: npm ci --ignore-scripts
+      - id: packages
+        run: npm ci --ignore-scripts
+      - name: The spelling of every file
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: npm run spell
       - name: The commit config's tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         run: npm run test:commits
       - name: Each commit from the base branch to the head
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         run: npx --no-install dabay6-commit-check
 
   # From here on the jobs run only on a push to main (spec CI-1).
