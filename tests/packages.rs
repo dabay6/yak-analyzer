@@ -2,8 +2,6 @@
 //! packages it prints, and how it stops on a standard file it cannot read (spec KEY-3, KEY-4, KEY-5,
 //! PACK-1 to PACK-6, RUN-4).
 
-// cspell:ignore feff
-
 #[path = "common/project.rs"]
 mod project;
 

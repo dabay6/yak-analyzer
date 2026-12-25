@@ -5,6 +5,8 @@
 //! every start gets the settings below and loses the variables by which a caller's environment could
 //! point git at another repository.
 
+// cspell:ignore rsplitn
+
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};

@@ -11,6 +11,8 @@
 //! not started again, and each project still to read is skipped in part with the same line; a `failed`
 //! answer skips only the project it was reading.
 
+// cspell:ignore Condvar
+
 #[cfg(test)]
 mod tests;
 

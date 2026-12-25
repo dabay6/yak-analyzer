@@ -141,11 +141,11 @@ impl ServerHandler for Server {
         };
         let hand_off = self.hand_off.clone();
         let arguments = request.arguments.unwrap_or_default();
-        let cancelled = context.ct.clone();
+        let canceled = context.ct.clone();
         let (reply, answer) = oneshot::channel();
         let job = Job {
             call: Box::new(move || tools::answer(tool, hand_off.as_deref(), &arguments)),
-            cancelled: Box::new(move || cancelled.is_cancelled()),
+            canceled: Box::new(move || canceled.is_cancelled()),
             over_time: tools::over_time(tool),
             reply,
         };
@@ -160,7 +160,7 @@ impl ServerHandler for Server {
             return Ok(refusal("the server is ending; start it again").into());
         }
 
-        // A call skipped as cancelled, or dropped as the server ends, has no answer to send.
+        // A call skipped as canceled, or dropped as the server ends, has no answer to send.
         Ok(answer
             .await
             .unwrap_or_else(|_| refusal("the call was canceled, or the server is ending"))

@@ -1,6 +1,8 @@
 //! The file list: every file under the root that git tracks, and every file there that is untracked and
 //! that git does not ignore (spec LIST-1 to LIST-4, LIST-6, LIST-7, LIST-10, LIST-11).
 
+// cspell:ignore icase
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -180,7 +182,7 @@ pub fn one_folder(first: &Path, second: &Path) -> bool {
 }
 
 /// A path with each character put in lower case by itself, so that no letter's mapping depends on its
-/// neighbours (spec LIST-10).
+/// neighbors (spec LIST-10).
 pub fn lowered(path: &str) -> String {
     path.chars().flat_map(char::to_lowercase).collect()
 }

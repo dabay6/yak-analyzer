@@ -3,6 +3,8 @@
 //! COMMIT-4, REPORT-4); a complexity finding by its function's scores there (complexity spec NEW-1 to
 //! NEW-5); a duplication finding by its group's copies there (duplication spec FRESH-1 to FRESH-4).
 
+// cspell:ignore uncompared
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 
