@@ -24,7 +24,7 @@ proof and the release) stack on it.
 - The analyzer's interface version stays 1 (VERS-1): the hand-off schema and the reader protocol only
   add. An analyzer from before refuses a rule field it does not have (RULE-15).
 - A rule's data names every call, helper and client; the analyzer names none (RULE-1, RT-5).
-- Package names are compared as PEP 503 normalises them: lower case, each run of `-`, `_` and `.` as
+- Package names are compared as PEP 503 normalizes them: lower case, each run of `-`, `_` and `.` as
   one `-` (PKG-3).
 - Every test uses made-up names and projects; no private name goes into a committed file.
 - Gates run on the pinned toolchain, 1.100.0: `cargo fmt`, `cargo clippy --release --all-targets
@@ -1028,7 +1028,7 @@ The facts and the protocol gain what a Python reader reports. Every literal of a
 
 - [ ] **Step 1: Write the failing tests**
 
-The protocol's tests read a Python file's and a package's new fields and refuse a decorator that is not true or false; the store reading's test counts no external module use or candidate use; the packages test links by the normalised name; the other test files gain the new fields in their literals.
+The protocol's tests read a Python file's and a package's new fields and refuse a decorator that is not true or false; the store reading's test counts no external module use or candidate use; the packages test links by the normalized name; the other test files gain the new fields in their literals.
 
 ```rust edit path=src/impact/possible/tests.rs
 <<<<<<< find
@@ -1213,7 +1213,7 @@ fn marks_a_dependency_ambiguous_when_two_projects_publish_its_name() {
 }
 
 #[test]
-fn links_a_python_dependency_to_its_publisher_by_the_name_pep_503_normalises() {
+fn links_a_python_dependency_to_its_publisher_by_the_name_pep_503_normalizes() {
     let app = Facts {
         dependencies: vec![
             dependency(Ecosystem::Python, "Acme_Shared.Models", ">=1.0", "requirements.txt", 3),
@@ -2114,7 +2114,7 @@ Expected: the build fails: `SymbolKind` has no variant `Module`, and `Target` ha
 
 - [ ] **Step 3: Write the code**
 
-The facts gain the fields, the protocol reads them, the JSON names the ecosystem, `same_name` normalises Python's names, and `unresolved` skips the new uses.
+The facts gain the fields, the protocol reads them, the JSON names the ecosystem, `same_name` normalizes Python's names, and `unresolved` skips the new uses.
 
 ```rust edit path=src/facts.rs
 <<<<<<< find
@@ -2294,19 +2294,19 @@ fn same_name(ecosystem: Ecosystem, one: &str, other: &str) -> bool {
     published.ecosystem == dependency.ecosystem && same_name(dependency.ecosystem, &published.name, &dependency.name)
 }
 
-/// Whether two package names are one, as the ecosystem compares them: Python's as PEP 503 normalises them
+/// Whether two package names are one, as the ecosystem compares them: Python's as PEP 503 normalizes them
 /// (yak-graph Python spec PKG-3).
 fn same_name(ecosystem: Ecosystem, one: &str, other: &str) -> bool {
     match ecosystem {
         Ecosystem::Npm => one == other,
         Ecosystem::NuGet => one.eq_ignore_ascii_case(other),
-        Ecosystem::Python => normalised(one) == normalised(other),
+        Ecosystem::Python => normalized(one) == normalized(other),
     }
 }
 
-/// A Python package's name as PEP 503 normalises it: in lower case, with each run of `-`, `_` and `.` as one
+/// A Python package's name as PEP 503 normalizes it: in lower case, with each run of `-`, `_` and `.` as one
 /// `-`.
-fn normalised(name: &str) -> String {
+fn normalized(name: &str) -> String {
     let mut normal = String::with_capacity(name.len());
 
     for character in name.chars() {

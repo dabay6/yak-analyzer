@@ -232,7 +232,7 @@ Terms:
     nothing and is not a level of nesting.
 - **SCORE-2** Where fallow's counting departs from SCORE-1, fallow's counting wins, rule by rule, so
   the gate's findings stay the same across the swap. Optional chaining, `??`, default parameters,
-  `case` fall-through, labelled jumps, nested functions and JSX are the likely places. The plan's
+  `case` fall-through, labeled jumps, nested functions and JSX are the likely places. The plan's
   first step reads fallow's counting from its documentation and source, at the version VS-1 uses,
   and how it compares a score with its limit.
   It writes each rule the analyzer will count, with where it comes from: SonarSource's
@@ -492,7 +492,7 @@ Terms:
   an agent.
 - **Unnamed functions are misread when a sibling is added before them.** FN-4 names callbacks from
   their call, which leaves the shift only among calls of the same callee with no string argument. A
-  removed sibling shifts places too. A wrongly inherited finding passes in silence. FN-6 writes the case down, CASE-1 fixes its behaviour, and VS-5 looks for it on
+  removed sibling shifts places too. A wrongly inherited finding passes in silence. FN-6 writes the case down, CASE-1 fixes its behavior, and VS-5 looks for it on
   real branches. If it shows up there, the judged list says so, and changing design IF-4 is the
   owner's call.
 - **fallow's counting can't be read, or changes between versions.** SCORE-2 falls back to its
@@ -536,7 +536,7 @@ adds the `complexity` command; **plan 2** (`2026-11-22-complexity-2-audit.md`) r
 `audit`, new against inherited; **plan 3** (`2026-11-22-complexity-3-comparison.md`, not yet
 written) runs the comparison with fallow, VS-1 to VS-7. "The plan's
 first step" in SCORE-2 was plan 1's: it read fallow's source at the tag `v3.39.0` (commit `a6956af`,
-MIT licence), read and not copied. Every count fallow makes is in one visitor, `ComplexityVisitor`
+MIT license), read and not copied. Every count fallow makes is in one visitor, `ComplexityVisitor`
 in `crates/extract/src/complexity.rs`, and its limits are compared in `complexity_exceeded` in
 `crates/engine/src/health/findings.rs`. Each rule below names the function it comes from, and says
 where fallow departs from SonarSource 1.7, the text SCORE-1 started from. Plan 1 built these rules,
@@ -594,7 +594,7 @@ SCORE-1 was: the owner handed the counting over.
     (fallow builds on oxc 0.155), not pinned by fallow's tests, which assert only that a chain adds
     something; plan 3's first step checks them against fallow's output.
 
-  `switch`, `default`, `else`, `try`, `finally`, labelled jumps, default parameters, recursion and
+  `switch`, `default`, `else`, `try`, `finally`, labeled jumps, default parameters, recursion and
   JSX add nothing.
 - **SCORE-8** Cognitive complexity starts at 0, at nesting 0 (`push_function`). Each of these adds
   1 and the nesting, the number of them already around it in the function:
@@ -608,8 +608,8 @@ SCORE-1 was: the owner handed the counting over.
   - a `catch`; the whole clause is one level deeper (`visit_catch_clause`).
 
   An `else if` and an `else` add 1 with no nesting, and their bodies are one level deeper than the
-  first `if` of the chain, so a chain does not deepen. A labelled `break` or `continue` adds 1
-  (`visit_break_statement`, `visit_continue_statement`). `try`, `finally`, an unlabelled jump,
+  first `if` of the chain, so a chain does not deepen. A labeled `break` or `continue` adds 1
+  (`visit_break_statement`, `visit_continue_statement`). `try`, `finally`, an unlabeled jump,
   `return`, `throw`, `?.`, `!`, `&&=`, `||=`, `??=` and JSX add nothing and open no level. A
   recursive call adds nothing, which departs from SonarSource: fallow never detects recursion.
 - **SCORE-9** A run of boolean operators (`visit_logical_expression`, `handle_logical_operator`).
@@ -679,7 +679,7 @@ SCORE-1 was: the owner handed the counting over.
   `||` or the array in the others, and it reads an accessor's name as `get Panel`. Plan 3 fixes it
   before the comparison is judged, with these fixtures failing first (design PROOF-5). Plan 3 also
   adds a fixture for each rule of SCORE-6 to SCORE-10 that plan 1's tests leave out, as CASE-1
-  asks: among them a class field's value, `React.useState(…)`, a capitalised name taken from a
+  asks: among them a class field's value, `React.useState(…)`, a capitalized name taken from a
   call's string argument, a destructuring declaration, a defaulted, a nested and a rest property of
   a wide pattern, and JSX only in a nested function. Each that fails is a fix, as the cases above
   are.

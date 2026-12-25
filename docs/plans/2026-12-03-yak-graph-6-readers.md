@@ -130,7 +130,7 @@ reads it into `Facts::notes`. This is plan 6 of 7, its own pull request stacked 
 - **A SQL script with several batches and `GO`:** ScriptDom parses them as one script; the reader reads
   every batch's statements. No test has two procedures with the same name in one file.
 - **Text that is not UTF-8:** both readers read files as .NET reads them by default, UTF-8 with a byte-order
-  mark honoured; a file in another code page is read as UTF-8. No test writes one.
+  mark honored; a file in another code page is read as UTF-8. No test writes one.
 
 ### Task 1: The reader protocol's note
 

@@ -25,7 +25,7 @@ pull request (#55) merged with a merge commit, so the formatting commit keeps it
   `#[expect(lint, reason = "...")]` where the fix would read worse; never a crate-wide allow or a
   module-wide attribute; a fix that would change what the analyzer reads, parses or reports is never
   made (LINT-2).
-- The seven case-sensitive extension comparisons keep today's behaviour, each silenced at its site; the
+- The seven case-sensitive extension comparisons keep today's behavior, each silenced at its site; the
   five inside an `if` condition are bound to a named `let` that carries the `#[expect]` (LINT-3).
 - A warning in code built on only some targets is settled like any other; a lint firing on only some
   targets in code built on all five is fixed, or silenced with `#[cfg_attr(<targets>, expect(...))]`
@@ -64,7 +64,7 @@ pull request (#55) merged with a merge commit, so the formatting commit keeps it
    - `needless_pass_by_value` on `git::not_started`, so each call reads `map_err(not_started)`, and on
      the tests' `stack` helpers and `Project::hand_off`, so each test passes its `json!` values as they
      are.
-5. **No fix changes behaviour.** Every edit keeps what the analyzer reads and reports; the release test
+5. **No fix changes behavior.** Every edit keeps what the analyzer reads and reports; the release test
    suite gives the same results before and after.
 
 ## Review focus
@@ -74,7 +74,7 @@ pull request (#55) merged with a merge commit, so the formatting commit keeps it
   `#[cfg(target_os = "linux")]` test, have not been through the pedantic lints. CI's run on all five
   targets is the check (LINT-4); a warning there is settled on the branch by the same rules, an
   amendment with its reason.
-- **A fix that changes behaviour.** `map_or_default`, the `if let` rewrites and the renamed bindings
+- **A fix that changes behavior.** `map_or_default`, the `if let` rewrites and the renamed bindings
   must do exactly what the code did. Pinned by Task 3's and Task 4's test lines, which run the whole
   release suite, and by comparing its results with main's.
 - **An `#[expect]` that a toolchain update leaves unfulfilled.** It fails the lint gate; LINT-5 says the

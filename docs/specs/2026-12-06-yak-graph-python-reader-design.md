@@ -55,7 +55,7 @@ name, scoring candidates by how a variable's name resembles a class name, and ke
 with a confidence number; graphify makes no link unless the receiver is `self`, `cls` or `super`.
 codegraph matches `self.m()` by the bare name `m`, which can land on another class's method; graphify
 resolves it only inside one file. Only codegraph reads type hints and `x = Foo()`, by a text pattern.
-codegraph recognises Flask and FastAPI route decorators; neither tool has anything for `requests` or
+codegraph recognizes Flask and FastAPI route decorators; neither tool has anything for `requests` or
 `httpx` calls, so neither can find the cross-repository link above. Neither ever says it was unsure
 between several candidates.
 
@@ -162,7 +162,7 @@ Terms, beyond the first slice's:
   outside any file's reading ends a `read` with `failed` (PROTO-4). Session's call: one file must never
   skip every Python project after it (SKIP-3).
 - **PYR-5** It decodes a source file as Python does: the encoding its first two lines declare, else
-  UTF-8, with a byte-order mark honoured.
+  UTF-8, with a byte-order mark honored.
 - **PYR-6** Its reader entry (HO-2) names the extension `.py` and the file names of HOX-1, the runtime
   "Python 3.11 or later", and the kinds of declaration its files supply: `route`, `call` and `package`
   (LINK-6). Session's call.
@@ -255,7 +255,7 @@ Terms, beyond the first slice's:
   leads to no file of the project is unresolved (FACT-3). An absolute import found in none of the
   folders is external (FACT-3), never counted as unresolved: named with the standard library when its
   first name is in the running Python's `sys.stdlib_module_names`; else with the package the project
-  lists as a dependency (PKG-2) of that name, compared after PKG-3's normalising; else with no package
+  lists as a dependency (PKG-2) of that name, compared after PKG-3's normalizing; else with no package
   (`yaml`, whose package is `PyYAML`). PKG-4 can still land it in a project of the store. A name the
   running Python's `builtins` module holds (`print`, `len`, `dict`), used where no binding or import
   gives it, is external, named with the standard library, and not counted.
@@ -358,9 +358,9 @@ Terms, beyond the first slice's:
   project shows the note (IMP-5). Session's call: the code this is for uses `[project]` or none.
 - **PKG-2b** The reader never opens a file whose real path, through any link, is outside the project's
   root; such a file, or a `-r` include that leads to one, is noted and skipped (READ-5).
-- **PKG-3** Package names are compared as PEP 503 normalises them: lower case, with each run of `-`,
+- **PKG-3** Package names are compared as PEP 503 normalizes them: lower case, with each run of `-`,
   `_` and `.` as one `-`. LINK-4 links a Python dependency to the project that publishes that
-  normalised name, in the ecosystem `python`.
+  normalized name, in the ecosystem `python`.
 - **PKG-4** A depending project's import that PYF-3 finds in none of its folders, and whose first name is a top-level
   module of a package it depends on lands on that module, and the symbol it names in it, in the
   publishing project (LINK-4's landing). A member reached through such an import (`Foo().m()` or
@@ -468,7 +468,7 @@ Terms, beyond the first slice's:
   helper no rule names, its callers listed as ends that matched nothing (IMP-4); a route's `methods`
   list; `<int:id>` and `<path:p>`; a file that does not parse and one that raises `RecursionError`, each
   named, with the rest read; a requirements file with an include, an editable requirement and a
-  normalised name; a method call on a literal, a built-in's result and an external import's attribute,
+  normalized name; a method call on a literal, a built-in's result and an external import's attribute,
   each external and not a candidate (PYF-7); a module found under two of PYF-3's folders, ambiguous; and
   the Python reader not installed, its projects skipped in part (SKIP-1). LNK-2 also has a test of its
   own with facts written in the test (as the first slice's TEST-3): a TypeScript front end and a C# API

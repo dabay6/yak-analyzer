@@ -64,7 +64,7 @@ These are the plan's calls, on what the spec leaves to the builder.
   `needs.release-facts.outputs.publish`. Task 2's test pins the text; the cases are a release run (publish
   `success`), a re-run with all six packages there (publish `skipped`, `publish` output `false`), and a failed
   packing step on a tagged commit (publish `skipped`, `publish` output `true`), where the job must not run.
-- **The real lag on a release.** Nothing but a release shows npmjs.com's behaviour. The first release after this
+- **The real lag on a release.** Nothing but a release shows npmjs.com's behavior. The first release after this
   merges, the owner reads one `Published` job's log: a retry line per failed try, then the launcher's answer.
 
 ### Task 1: The check retries only npm's lag, for up to 15 minutes

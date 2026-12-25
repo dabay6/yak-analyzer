@@ -217,14 +217,14 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 - **WT-4** The in-process reader keeps RUN-6a's pinned settings: letter case counts in every ignore
   pattern (`core.ignorecase` false), no file-system monitor and no untracked cache are used, and the
   variables of the `REPOSITORY_VARIABLES` list in `src/git.rs` (`GIT_DIR`, `GIT_INDEX_FILE`,
-  `GIT_WORK_TREE` and the rest) are not honoured, so the root decides the repository. The
+  `GIT_WORK_TREE` and the rest) are not honored, so the root decides the repository. The
   configuration it reads to find `core.excludesFile` is the one git would read with the same
   environment, in git's order, with their includes: the system file; the global files
   (`$XDG_CONFIG_HOME/git/config`, or `~/.config/git/config`, then `~/.gitconfig`); the
   repository's `config`; and its `config.worktree` where `extensions.worktreeConfig` is on; with
-  `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` honoured as git honours them.
-  Finding the repository from the root honours `GIT_CEILING_DIRECTORIES` and
-  `GIT_DISCOVERY_ACROSS_FILESYSTEM` as git does, since today's git, started in the root, honours
+  `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` honored as git honors them.
+  Finding the repository from the root honors `GIT_CEILING_DIRECTORIES` and
+  `GIT_DISCOVERY_ACROSS_FILESYSTEM` as git does, since today's git, started in the root, honors
   them.
   One exception: the system file is looked for only where `GIT_CONFIG_SYSTEM` names it, or, on Linux
   and macOS, at `/etc/gitconfig`; on Windows, with no `GIT_CONFIG_SYSTEM`, no system file is read.
@@ -355,7 +355,7 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
   the targets where a test can make one).
 - **SAME-5** A fixture with two worktrees, one of them removed from disk without `git worktree
   remove`, compares WHERE-1's three answers with git's own, at the main checkout and in a worktree;
-  with the root also reached through a symbolic link to it (Linux and macOS), and spelt in other
+  with the root also reached through a symbolic link to it (Linux and macOS), and spelled in other
   letter case (Windows and macOS). In each, the answer is whatever git prints there, which is what
   "the same form" in WHERE-1 means.
 - **SAME-6** A fixture runs `graph`, `entry-points` and the MCP `entry_points` tool with a `PATH` that
@@ -471,7 +471,7 @@ MCP tool call's checkout check. Every command gets the faster reading, since the
 - **The cut drops a stage the entries need.** Handled by CUT-2 (same entries) and by keeping the marks
   (CUT-1); every fixture with entries checks that `entry_points` lists the entries `graph` lists.
 - **The checkout check's form differs from git's** (slashes, a removed worktree, a root reached
-  through a link or spelt in other letter case). Handled by SAME-5, which compares with git's own
+  through a link or spelled in other letter case). Handled by SAME-5, which compares with git's own
   output in each case, and by the fallback.
 - **A git that warned** gave a `git-warning` notice; the in-process reader gives none (WT-9). No
   command treats that notice as a finding, and a notice's kind is outside the interface version
@@ -652,7 +652,7 @@ decision of 2026-12-14, the third pull request carries the fix: PR-3 holds PRES-
   holds as a file, which git lists and the reader leaves out, with a `paths-not-read` notice git does
   not give. No fixture pins either.
 
-### 2026-12-14: A tracked name spelt differently on disk is listed once
+### 2026-12-14: A tracked name spelled differently on disk is listed once
 
 The letter-case fixture of PRES-2 is new in the third pull request and runs only where the file system
 ignores letter case, so CI's macOS and Windows runs were the first to run it, and it failed there, both

@@ -24,7 +24,7 @@ beside it for the MCP server's checkout check.
   in-process, where git would have warned), every command's output on a repository the reader reads is
   the same as today's (WT-9; SAME-1).
 - The reader keeps RUN-6a's pinned settings: `core.ignorecase=false`, `core.fsmonitor=false`,
-  `core.untrackedCache=false`; the `REPOSITORY_VARIABLES` of `src/git.rs` are not honoured; the system
+  `core.untrackedCache=false`; the `REPOSITORY_VARIABLES` of `src/git.rs` are not honored; the system
   file is read only where `GIT_CONFIG_SYSTEM` names it, or at `/etc/gitconfig` on Linux and macOS (WT-4).
 - The reader writes nothing, anywhere, and starts no program: gix is opened with every way it has of
   starting git turned off (WT-4, DEP-1; reading spec RUN-6).
@@ -3183,7 +3183,7 @@ fn opened(options: gix::open::Options) -> gix::open::Options {
     };
 
     // The variables that point git at another work tree, index or history (`GIT_WORK_TREE`, `GIT_INDEX_FILE`
-    // and the like) are not honoured: git is started without them, so the root decides the repository.
+    // and the like) are not honored: git is started without them, so the root decides the repository.
     options.clone_without_trust()
 }
 
@@ -3344,7 +3344,7 @@ use crate::work_tree::WorkTree;
 <<<<<<< find
         if one_folder(root, &Path::new(top).join(&spelling)) {
             return Err(Stop::new(format!(
-                "the root {} is spelt `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
+                "the root {} is spelled `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
                  folder on disk to git's spelling, or record the disk's with `git mv`, and run again",
                 root.display(),
                 prefix.trim_end_matches('/')
@@ -3365,11 +3365,11 @@ pub fn one_folder(first: &Path, second: &Path) -> bool {
     let folder = |path: &Path| fs::symlink_metadata(path).is_ok_and(|facts| facts.file_type().is_dir());
 >>>>>>> replace
 <<<<<<< find
-/// neighbours (spec LIST-10).
+/// neighbors (spec LIST-10).
 fn lowered(path: &str) -> String {
     path.chars().flat_map(char::to_lowercase).collect()
 =======
-/// neighbours (spec LIST-10).
+/// neighbors (spec LIST-10).
 pub fn lowered(path: &str) -> String {
     path.chars().flat_map(char::to_lowercase).collect()
 >>>>>>> replace
@@ -3433,10 +3433,10 @@ pub fn list(work: &WorkTree, notices: &mut Vec<Notice>) -> Result<Listing, Stop>
     Ok(folded(work.root(), records, notices))
 }
 
-/// The stop for a root spelt on disk otherwise than git holds the files under it (spec LIST-11).
+/// The stop for a root spelled on disk otherwise than git holds the files under it (spec LIST-11).
 fn misspelt(root: &Path, prefix: &str, spelling: &str) -> Stop {
     Stop::new(format!(
-        "the root {} is spelt `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
+        "the root {} is spelled `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
          folder on disk to git's spelling, or record the disk's with `git mv`, and run again",
         root.display(),
         prefix.trim_end_matches('/')
@@ -4218,7 +4218,7 @@ fn the_checkout_check_answers_in_process_as_git_answers_wherever_the_server_star
         starts.push(through_link.join("app"));
     }
 
-    // Where the file system ignores letter case, the same folder spelt otherwise.
+    // Where the file system ignores letter case, the same folder spelled otherwise.
     if cfg!(any(windows, target_os = "macos")) {
         starts.push(project.root.join("APP"));
     }

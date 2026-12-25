@@ -1055,7 +1055,7 @@ fn a_blueprint_registered_twice_a_methods_list_and_flasks_converters_make_their_
             ),
         ]
     );
-    // `Acme_Catalog>=1` is `acme-catalog` once normalised, and `-r more/base.txt` is followed.
+    // `Acme_Catalog>=1` is `acme-catalog` once normalized, and `-r more/base.txt` is followed.
     assert_eq!(
         answer["links"][0]["kind"],
         json!({ "kind": "package", "range": ">=1", "version": "1.2.0" })
@@ -1710,7 +1710,7 @@ reader sets up no Python.
 
 - [ ] **Step 3: Write the code**
 
-Generalise the readers' list, pack and check the Python reader, and add its package, its README, its release
+Generalize the readers' list, pack and check the Python reader, and add its package, its README, its release
 component and its version's marker.
 
 ```yaml edit path=.github/workflows/ci.yml

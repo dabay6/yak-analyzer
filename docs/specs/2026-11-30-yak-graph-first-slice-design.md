@@ -1003,7 +1003,7 @@ each is a prefix of its own (RULE-16); and a base controller's prefix does not r
 that extend it (RULE-16).
 
 A route made wrong is a missing link that looks like none, or a false one (Risks). The analyzer names
-no framework (RULE-1), so each behaviour below that is ASP.NET's, not every framework's, is a field of
+no framework (RULE-1), so each behavior below that is ASP.NET's, not every framework's, is a field of
 an HTTP route rule a pack sets: a rule that sets none reads its attribute routes as RULE-2, RULE-8 and
 RULE-9 say, as before. ASP.NET's own account of these routes, which the fields follow, is "Routing to
 controller actions in ASP.NET Core" (https://learn.microsoft.com/aspnet/core/mvc/controllers/routing):

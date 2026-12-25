@@ -79,7 +79,7 @@ the file itself. `--direct`'s note goes from the text and the JSON, and `Report:
   rule itself, whatever the reader.
 - **A Vue component's `export default` of an imported binding** stays the component's own export, since
   `offered()` does not pass it on; no new test writes it, and
-  `lands_a_use_of_a_vue_components_default_export_on_the_components_star` keeps the existing behaviour.
+  `lands_a_use_of_a_vue_components_default_export_on_the_components_star` keeps the existing behavior.
 - **A specifier split across lines** (`export {\n  A,\n} from './a'`): the line is the name's, which
   `src/again.ts` in the first reader test shows for an imported binding exported again.
 - **The order of references in a file** with both refers and re-exports: refers first, then re-exports,

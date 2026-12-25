@@ -32,14 +32,7 @@
     "/tests/sarif/sarif-schema-2.1.0.json",
     // The allowed words themselves.
     ".cspell/**",
-    "cspell.json",
-    // The specs and plans written before the check. The pull request that corrects them removes these entries
-    // (spelling spec FILE-4, DOCS-5).
-    "/docs/{plans,specs}/2026-11-*.md",
-    "/docs/{plans,specs}/2026-12-0*.md",
-    "/docs/{plans,specs}/2026-12-1*.md",
-    "/docs/plans/2026-12-24-shared-test-helpers-in-tests-common.md",
-    "/docs/specs/2026-12-24-shared-test-helpers-in-tests-common-design.md"
+    "cspell.json"
   ],
   // Names that rmcp and GitHub control.
   "ignoreRegExpList": ["/\\b(is_)?cancelled\\(\\)/g"],
@@ -48,6 +41,65 @@
       // The documents quote code of every language here, and name crates no other file does.
       "filename": "/docs/{plans,specs}/**",
       "dictionaries": ["bash", "csharp", "css", "html", "node", "npm", "python", "rust", "sql", "typescript", "yak-analyzer-documents"]
+    },
+    // The approved documents that keep a British spelling, each allowed its own words alone (spelling spec DOCS-2).
+    {
+      // It names the spellings the shared list refuses.
+      "filename": "/docs/specs/2026-12-14-conventional-commits-check-design.md",
+      "ignoreWords": ["cancelled", "colour", "labelled"]
+    },
+    {
+      // It names two spellings found in old commit messages.
+      "filename": "/docs/plans/2026-12-15-conventional-commits-check.md",
+      "ignoreWords": ["behaviours", "spelt"]
+    },
+    {
+      // `notifications/cancelled` is MCP's own name.
+      "filename": "/docs/plans/2026-12-12-mcp-server-1-server-and-four-tools.md",
+      "ignoreWords": ["cancelled"]
+    },
+    {
+      // Its work is still open. Once it has merged, the spelling is corrected and this entry goes, but for MCP's own
+      // `notifications/cancelled` (spelling spec DOCS-3, DOCS-4).
+      "filename": "/docs/specs/2026-12-12-mcp-server-design.md",
+      "ignoreWords": ["behaviour", "cancelled", "cancelling"]
+    },
+    // Words that would hide a real mistake in another document, so they stay off the documents' list.
+    {
+      // Misspelled on purpose, as a test's input, or by the publisher of the SARIF schema.
+      "filename": [
+        "/docs/plans/2026-11-12-reading-4-resolve.md",
+        "/docs/plans/2026-11-14-dead-code-4-audit.md",
+        "/docs/plans/2026-12-01-yak-graph-3-impact.md",
+        "/docs/plans/2026-12-03-yak-graph-6-readers.md",
+        "/docs/plans/2026-12-04-yak-graph-11-dotnet-readers.md",
+        "/docs/specs/2026-11-11-reading-a-project-design.md"
+      ],
+      "words": ["fooo", "SELEC", "suprression", "tems"]
+    },
+    {
+      // Possessives in the names of tests, which can hold no apostrophe.
+      "filename": [
+        "/docs/plans/2026-11-12-reading-2-file-list-packages.md",
+        "/docs/plans/2026-11-12-reading-3-imports.md",
+        "/docs/plans/2026-11-12-reading-5-pages.md",
+        "/docs/plans/2026-11-13-dead-code-1-entry-points.md",
+        "/docs/plans/2026-11-17-comparison-4-decision.md",
+        "/docs/plans/2026-12-01-duplication-vue-templates-and-css-1-css.md",
+        "/docs/plans/2026-12-02-duplication-vue-templates-and-css-2-markup.md",
+        "/docs/plans/2026-12-04-yak-graph-12-attribute-routes.md",
+        "/docs/plans/2026-12-13-read-working-tree-without-git.md"
+      ],
+      "words": ["aspnets", "copys", "jsons", "pnpms", "repositorys"]
+    },
+    {
+      // Names of other repositories, matched by a pattern so that no list repeats them.
+      "filename": [
+        "/docs/plans/2026-11-17-comparison-3-run.md",
+        "/docs/specs/2026-11-15-dead-code-comparison-design.md",
+        "/docs/specs/2026-12-13-entry-points-at-fallow-time-design.md"
+      ],
+      "ignoreRegExpList": ["/\\b(brick|prj-)[a-z]+\\b/g"]
     },
     {
       "filename": "/LICENSE",

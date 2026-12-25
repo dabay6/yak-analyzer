@@ -325,7 +325,7 @@ class DecodingTests(unittest.TestCase):
 
         self.assertEqual(facts({"a.py": text})[0]["type"], "file")
 
-    def test_honours_a_byte_order_mark(self):
+    def test_honors_a_byte_order_mark(self):
         self.assertEqual(facts({"a.py": b"\xef\xbb\xbfx = 1\n"})[0]["type"], "file")
 
     def test_a_file_that_is_not_utf_8_and_declares_nothing_does_not_parse(self):
@@ -615,7 +615,7 @@ def load(root: str, path: str) -> bytes:
 
 def decode(data: bytes) -> str:
     """A Python file's text: in the encoding its first two lines declare, else UTF-8, with a byte-order mark
-    honoured (yak-graph Python spec PYR-5)."""
+    honored (yak-graph Python spec PYR-5)."""
     encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
 
     return data.decode(encoding)
@@ -676,7 +676,7 @@ Expected: one commit, the hooks passing.
 
 **Interfaces:**
 - Consumes: `source.real`, `project.read_project`.
-- Produces: `yak_reader.packages.{Packages, read_packages, is_package_file, normalised}`; a read's `published` and `depends` messages.
+- Produces: `yak_reader.packages.{Packages, read_packages, is_package_file, normalized}`; a read's `published` and `depends` messages.
 
 The root's `pyproject.toml` gives the package the project publishes, its top-level modules and its dependencies; requirements files give dependencies, following `-r` includes inside the project once each. Anything not read is noted, one note per file.
 
@@ -691,7 +691,7 @@ depend on (yak-graph Python spec PKG-1, PKG-2, PKG-2a, PKG-2b, PKG-3)."""
 import unittest
 
 from tests.projects import facts
-from yak_reader.packages import normalised
+from yak_reader.packages import normalized
 
 
 def dependency(name: str, version_range: str | None, file: str, line: int) -> dict:
@@ -878,10 +878,10 @@ class RequirementsTests(unittest.TestCase):
         )
 
 
-class NormalisingTests(unittest.TestCase):
-    def test_normalises_a_name_as_pep_503_does(self):
-        self.assertEqual(normalised("Acme_Shared..Models"), "acme-shared-models")
-        self.assertNotEqual(normalised("acme-shared"), normalised("acmeshared"))
+class NormalizingTests(unittest.TestCase):
+    def test_normalizes_a_name_as_pep_503_does(self):
+        self.assertEqual(normalized("Acme_Shared..Models"), "acme-shared-models")
+        self.assertNotEqual(normalized("acme-shared"), normalized("acmeshared"))
 
 
 if __name__ == "__main__":
@@ -930,11 +930,11 @@ class Packages:
 
     said: dict[str, list[dict]] = field(default_factory=dict)
     depended: dict[str, str] = field(default_factory=dict)
-    """Each package depended on, by its name as PEP 503 normalises it, with its name as first listed."""
+    """Each package depended on, by its name as PEP 503 normalizes it, with its name as first listed."""
 
 
-def normalised(name: str) -> str:
-    """A package's name as PEP 503 normalises it: lower case, each run of `-`, `_` and `.` one `-` (yak-graph
+def normalized(name: str) -> str:
+    """A package's name as PEP 503 normalizes it: lower case, each run of `-`, `_` and `.` one `-` (yak-graph
     Python spec PKG-3)."""
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -1226,7 +1226,7 @@ def requirement(text: str) -> tuple[str, str | None] | None:
 def depend(said: list[dict], packages: Packages, found: tuple[str, str | None], path: str, line: int) -> None:
     """A dependency's message, and its name among those depended on."""
     name, version_range = found
-    packages.depended.setdefault(normalised(name), name)
+    packages.depended.setdefault(normalized(name), name)
     said.append(
         {"type": "dependency", "ecosystem": "python", "name": name, "range": version_range, "file": path, "line": line}
     )
@@ -2600,7 +2600,7 @@ import posixpath
 import sys
 from dataclasses import dataclass
 
-from .packages import normalised
+from .packages import normalized
 from .scopes import Scope
 from .symbols import Index, Module, Symbol
 
@@ -2906,7 +2906,7 @@ class Resolver:
         """An import outside the project, named with the standard library, a package depended on, or none."""
         first = dotted.split(".")[0]
 
-        package = "stdlib" if first in STDLIB else self.depended.get(normalised(first))
+        package = "stdlib" if first in STDLIB else self.depended.get(normalized(first))
 
         return Ext(dotted, dotted, package)
 
@@ -3515,7 +3515,7 @@ Expected: one commit, the hooks passing.
 
 **Interfaces:**
 - Consumes: `resolve.Resolver`, `uses.Uses`.
-- Produces: `Resolver.{local, typed, hinted, initialised, returns, order, lookup, candidates}`; a reference's `candidates` and `overrides` relations.
+- Produces: `Resolver.{local, typed, hinted, initialized, returns, order, lookup, candidates}`; a reference's `candidates` and `overrides` relations.
 
 A receiver's class comes from `self` and `cls`, a hint, a constructor call bound once, `__init__`'s binding or a return; a method is found through the class's method order, `super()` included. A call on a value of unknown class names every class of the project with that method as a candidate, narrowed by the other methods called on it.
 
@@ -3863,7 +3863,7 @@ OPEN = Opened()
         context = self.defining(symbol)
 
         if symbol.owner.kind == "type":
-            found = self.initialised(symbol)
+            found = self.initialized(symbol)
 
             if found is not None:
                 return found
@@ -3955,7 +3955,7 @@ OPEN = Opened()
 
         return UNKNOWN
 
-    def initialised(self, symbol: Symbol) -> Value | None:
+    def initialized(self, symbol: Symbol) -> Value | None:
         """What an instance attribute holds when its class's `__init__` binds it once: what its hint names, or
         what its value is."""
         module = self.index.modules[symbol.path]
