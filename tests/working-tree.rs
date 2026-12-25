@@ -7,7 +7,7 @@
     dead_code,
     reason = "the shared project helpers include running `graph` alone and writing a hand-off file, which these tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use std::fs;

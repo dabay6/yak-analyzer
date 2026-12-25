@@ -1,11 +1,11 @@
 //! Checks the hand-off files the tests use against the copy of yakshaver's schema, and that the analyzer
 //! and the schema agree on files made wrong on purpose (spec HO-1).
 
-mod support;
+mod common;
 
 use serde_json::{Value, json};
 
-use support::{document, folder, run, written};
+use common::{document, folder, run, written};
 
 /// The copy of the schema of hand-off format 1. `tests/hand-off/README.md` says where it came from.
 const SCHEMA: &str = include_str!("hand-off/hand-off-1.schema.json");

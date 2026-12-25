@@ -6,9 +6,9 @@
     dead_code,
     reason = "the shared project helpers include `graph`'s own runs and a checkout's hand-off file, which a store's tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
-#[path = "support/store.rs"]
+#[path = "common/store.rs"]
 mod stores;
 
 use serde_json::{Value, json};
@@ -196,7 +196,7 @@ fn an_answer_says_what_it_could_not_see_and_where_each_project_stood() {
 }
 
 #[test]
-fn a_project_below_its_repositorys_top_has_only_its_own_changes_not_committed() {
+fn a_project_below_the_top_of_its_repository_has_only_its_own_changes_not_committed() {
     let repository = Project::new("store-package");
 
     repository

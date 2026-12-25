@@ -3,7 +3,9 @@
 //! script it cannot parse (spec PARSE-1, PARSE-2, PARSE-6, IMP-1 to IMP-4, RUN-4; dead-code spec USE-1,
 //! USE-2, USE-2a, FIX-1, FIX-2; comparison spec DYN-1 to DYN-4).
 
-#[path = "support/project.rs"]
+// cspell:ignore feff
+
+#[path = "common/project.rs"]
 mod project;
 
 use serde_json::{Value, json};

@@ -6,9 +6,9 @@
     dead_code,
     reason = "the shared project helpers include `graph`'s own runs and a checkout's hand-off file, which a store's tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
-#[path = "support/store.rs"]
+#[path = "common/store.rs"]
 mod stores;
 
 use std::fmt::Write as _;
@@ -683,7 +683,7 @@ fn an_empty_route_attribute_under_a_controllers_prefix_maps_the_prefix_alone() {
 }
 
 #[test]
-fn a_controller_written_as_aspnets_own_template_writes_it_links_to_the_front_ends_calls() {
+fn a_controller_written_as_the_template_of_asp_net_writes_it_links_to_the_front_ends_calls() {
     let proof = Proof::new("proof-controller");
     let hand_off = proof.hand_off(&[], csharp());
     let links = links_of(&proof.links(&hand_off));

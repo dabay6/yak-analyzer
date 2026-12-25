@@ -1,11 +1,11 @@
 //! Hands the built binary declarations and checks which it can use and how it refuses the rest (spec
 //! KEY-1, KEY-2, KEY-5, RUN-4, ENTRY-6a; comparison spec CONF-1, CI-1, CI-3, CI-4).
 
-mod support;
+mod common;
 
 use serde_json::{Value, json};
 
-use support::{document, folder, run, written};
+use common::{document, folder, run, written};
 
 /// The line the run stopped with when the stack `typescript` is handed the declarations given.
 fn refused(place: &str, pack: Value, project: Value) -> String {

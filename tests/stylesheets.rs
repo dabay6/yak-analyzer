@@ -8,7 +8,7 @@
     dead_code,
     reason = "the shared project helpers include `graph` with no hand-off file, and reading a stopped run or a document's paths, which these tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use serde_json::{Value, json};
@@ -430,7 +430,7 @@ fn lists_groups_of_statements_properties_and_rules_together() {
 }
 
 #[test]
-fn keeps_a_group_of_rules_accepted_when_a_copys_selectors_change() {
+fn keeps_a_group_of_rules_accepted_when_the_selectors_of_a_copy_change() {
     let project = Project::new("stylesheets-accepted");
     let edited = Project::new("stylesheets-accepted-edited");
 

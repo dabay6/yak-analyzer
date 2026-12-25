@@ -2,11 +2,13 @@
 //! limits it reads, the functions it finds and how it names them, and how it stops (complexity spec
 //! FN-1 to FN-5, LIMIT-1, LIMIT-2, CPX-4, CPX-5, SOLO-1 to SOLO-4, CASE-1).
 
+// cspell:ignore elsewise
+
 #[expect(
     dead_code,
     reason = "the shared project helpers include running `graph` and reading a document's paths, which these tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use std::collections::BTreeMap;
@@ -479,7 +481,7 @@ export function grouped(a, b, c, d) { return (a || b) && c || d; }
 export function passed(a, b, c) { return a && f(b && c); }
 export function optional(a) { return [a?.b, a?.b?.c, a?.b.c, a?.b(), a?.()]; }
 export function assigned(v) { v ||= 1; v &&= 2; v ??= 3; return v; }
-export function labelled(list) { outer: for (const x of list) { for (const y of x) { if (y) continue outer; break outer; } } }
+export function labeled(list) { outer: for (const x of list) { for (const y of x) { if (y) continue outer; break outer; } } }
 export function outer(a) { if (a) { const inner = (b) => { if (b) {} }; return inner; } }
 export function builds(a) { return class { static { if (a) {} } }; }
 export function defaults(a = b ?? 1) {}
@@ -510,7 +512,7 @@ class Top { static { if (x) {} } }
             ("passed", 3, 1),
             ("optional", 4, 0),
             ("assigned", 4, 0),
-            ("labelled", 4, 8),
+            ("labeled", 4, 8),
             ("outer", 2, 1),
             ("outer > inner", 2, 1),
             ("builds", 2, 1),
