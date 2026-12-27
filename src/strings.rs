@@ -28,8 +28,8 @@ use oxc_ast::AstKind;
 use oxc_ast::ast::{
     Argument as Passed, AssignmentExpression, AssignmentOperator, AssignmentTarget, BinaryExpression, BinaryOperator,
     CallExpression, Class, Decorator, Expression, IdentifierReference, MethodDefinition, NewExpression,
-    ObjectExpression, ObjectPropertyKind, Program, PropertyDefinition, PropertyKind, StaticMemberExpression,
-    TemplateLiteral, VariableDeclarator,
+    ObjectExpression, ObjectMethodKind, ObjectPropertyKind, Program, PropertyDefinition, PropertyKey,
+    StaticMemberExpression, TemplateLiteral, VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_semantic::{AstNode, AstNodes, NodeId, Reference, Semantic, SymbolId};
@@ -647,11 +647,7 @@ impl<'a> Finder<'_, 'a> {
             let ObjectPropertyKind::ObjectProperty(property) = property else {
                 continue;
             };
-            let Some(key) = property
-                .key
-                .static_name()
-                .filter(|_| property.kind == PropertyKind::Init)
-            else {
+            let Some(key) = property.key.static_name() else {
                 continue;
             };
             let named = if path.is_empty() {
@@ -795,7 +791,6 @@ impl<'a> Visit<'a> for Finder<'_, 'a> {
         if !self.declared.contains(&object.span) {
             for property in &object.properties {
                 if let ObjectPropertyKind::ObjectProperty(property) = property
-                    && property.kind == PropertyKind::Init
                     && let Some(key) = property.key.static_name()
                 {
                     for value in textual(self.branches(&property.value, 0)) {
@@ -895,20 +890,24 @@ fn written(callee: &Expression<'_>) -> Option<String> {
 }
 
 /// The value an object literal gives the member of the name given: the last it writes, as JavaScript
-/// keeps it.
+/// keeps it; none where that is a method.
 fn property<'a>(object: &'a ObjectExpression<'a>, name: &str) -> Option<&'a Expression<'a>> {
-    object.properties.iter().rev().find_map(|property| match property {
-        ObjectPropertyKind::ObjectProperty(property)
-            if property.kind == PropertyKind::Init
-                && property
-                    .key
-                    .static_name()
-                    .is_some_and(|key| key.display().to_string() == name) =>
-        {
-            Some(&property.value)
-        }
-        _ => None,
-    })
+    let named = |key: &PropertyKey<'_>| key.static_name().is_some_and(|key| key.display().to_string() == name);
+
+    object
+        .properties
+        .iter()
+        .rev()
+        .find_map(|property| match property {
+            ObjectPropertyKind::ObjectProperty(property) if named(&property.key) => Some(Some(&property.value)),
+            ObjectPropertyKind::MethodProperty(method)
+                if method.kind == ObjectMethodKind::Method && named(&method.key) =>
+            {
+                Some(None)
+            }
+            _ => None,
+        })
+        .flatten()
 }
 
 /// A call's name as the script writes it, which the reader does not resolve.

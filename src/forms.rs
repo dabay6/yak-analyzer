@@ -20,11 +20,12 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use oxc_allocator::Vec as ArenaVec;
-use oxc_ast::AstKind;
 use oxc_ast::ast::{
-    Argument, ArrowFunctionBody, ArrowFunctionExpression, BindingPattern, CallExpression, ClassElement, Expression,
-    JSXAttributeValue, JSXChild, ObjectPropertyKind, Program, PropertyKey, Statement, TemplateElement,
+    Argument, ArrayAssignmentTargetElement, ArrayPatternElement, ArrowFunctionBody, ArrowFunctionExpression,
+    BindingPattern, CallExpression, ClassElement, Expression, Function, FunctionBody, JSXAttributeValue, JSXChild,
+    ObjectMethodKind, ObjectPropertyKind, Program, PropertyKey, Statement, TemplateElement,
 };
+use oxc_ast::{AstKind, AstType};
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::{Kind, Token};
 use oxc_span::{GetSpan, Span};
@@ -156,7 +157,6 @@ pub fn lists(program: &Program<'_>, tokens: &[Token], text: &str, lines: &Lines<
         chained: false,
         testing: false,
         attribute: false,
-        keys: Vec::new(),
         dropped: Dropped::default(),
     };
 
@@ -245,31 +245,26 @@ fn template(element: &TemplateElement<'_>) -> String {
 /// and the byte after its last; none for any other value, or a body with no statement (inside
 /// statements spec NEST-3).
 fn body(value: &Expression<'_>) -> Option<(u32, u32)> {
-    let statements = match value.without_parentheses() {
-        Expression::FunctionExpression(function) => &function.body.as_ref()?.statements,
+    match value.without_parentheses() {
+        Expression::FunctionExpression(function) => function_body(function),
         Expression::ArrowFunctionExpression(arrow) => match &arrow.body {
-            ArrowFunctionBody::FunctionBody(body) => &body.statements,
-            _ => return None,
+            ArrowFunctionBody::FunctionBody(body) => within(body),
+            _ => None,
         },
-        _ => return None,
-    };
-
-    Some((statements.first()?.span().start, statements.last()?.span().end))
-}
-
-/// Whether a node with a property key has its key computed; none for a node with no property key.
-fn computed(kind: AstKind<'_>) -> Option<bool> {
-    match kind {
-        AstKind::ObjectProperty(node) => Some(node.computed),
-        AstKind::AssignmentTargetPropertyProperty(node) => Some(node.computed),
-        AstKind::BindingProperty(node) => Some(node.computed),
-        AstKind::MethodDefinition(node) => Some(node.computed),
-        AstKind::PropertyDefinition(node) => Some(node.computed),
-        AstKind::AccessorProperty(node) => Some(node.computed),
-        AstKind::TSPropertySignature(node) => Some(node.computed),
-        AstKind::TSMethodSignature(node) => Some(node.computed),
         _ => None,
     }
+}
+
+/// What [`body`] gives for a function: a function expression's, or a method's in an object literal.
+fn function_body(function: &Function<'_>) -> Option<(u32, u32)> {
+    within(function.body.as_ref()?)
+}
+
+/// The first byte of a function body's first statement and the byte after its last.
+fn within(body: &FunctionBody<'_>) -> Option<(u32, u32)> {
+    let statements = &body.statements;
+
+    Some((statements.first()?.span().start, statements.last()?.span().end))
 }
 
 /// The tokens the fixed form leaves out that only the tree tells apart (spec SIZE-1).
@@ -415,9 +410,6 @@ struct Former<'l> {
     testing: bool,
     /// Whether the walk is at a JSX attribute's string value.
     attribute: bool,
-    /// Whether each node with a property key the walk is inside has its key computed, the innermost
-    /// last.
-    keys: Vec<bool>,
     /// The tokens the size leaves out.
     dropped: Dropped,
 }
@@ -566,22 +558,28 @@ impl Former<'_> {
                 "{:?}",
                 (
                     &node.accessibility,
-                    &node.computed,
+                    node.key.is_computed(),
                     &node.definite,
                     &node.r#override,
                     &node.r#static,
                     &node.r#type
                 )
             )),
-            // A hole in an array's destructuring has no node of its own, so where each one sits is
-            // written here.
+            // Where each hole in an array's destructuring sits is written here, and the walk passes over
+            // the hole's own node.
             AstKind::ArrayAssignmentTarget(node) => self.flags(format_args!(
                 "{:?}",
-                node.elements.iter().map(Option::is_some).collect::<Vec<_>>()
+                node.elements
+                    .iter()
+                    .map(|element| !matches!(element, ArrayAssignmentTargetElement::Elision(_)))
+                    .collect::<Vec<_>>()
             )),
             AstKind::ArrayPattern(node) => self.flags(format_args!(
                 "{:?}",
-                node.elements.iter().map(Option::is_some).collect::<Vec<_>>()
+                node.elements
+                    .iter()
+                    .map(|element| !matches!(element, ArrayPatternElement::Elision(_)))
+                    .collect::<Vec<_>>()
             )),
             AstKind::ArrowFunctionExpression(node) => {
                 self.flags(format_args!("{}", node.r#async));
@@ -591,11 +589,11 @@ impl Former<'_> {
                 self.flags(format_args!("{:?}", node.operator));
             }
             AstKind::AssignmentTargetPropertyProperty(node) => {
-                self.flags(format_args!("{}", node.computed));
+                self.flags(format_args!("{}", node.name.is_computed()));
             }
             AstKind::BinaryExpression(node) => self.flags(format_args!("{:?}", node.operator)),
             AstKind::BindingProperty(node) => {
-                self.flags(format_args!("{:?}", (&node.computed, &node.shorthand)));
+                self.flags(format_args!("{:?}", (node.key.is_computed(), &node.shorthand)));
             }
             AstKind::CallExpression(node) => self.flags(format_args!("{}", node.optional)),
             AstKind::Class(node) => self.flags(format_args!("{:?}", (&node.declare, &node.r#abstract, &node.r#type))),
@@ -635,7 +633,7 @@ impl Former<'_> {
                 "{:?}",
                 (
                     &node.accessibility,
-                    &node.computed,
+                    node.key.is_computed(),
                     &node.kind,
                     &node.optional,
                     &node.r#override,
@@ -646,10 +644,24 @@ impl Former<'_> {
             AstKind::NewExpression(node) if node.arguments.is_empty() => {
                 self.dropped.empty.insert(node.span.end);
             }
-            AstKind::ObjectProperty(node) => self.flags(format_args!(
-                "{:?}",
-                (&node.computed, &node.kind, &node.method, &node.shorthand)
-            )),
+            // A method is written with the values a property has, so that the two kinds of node make forms of
+            // one shape: whether its key is computed, its kind, whether it is a method, and its shorthand.
+            AstKind::ObjectProperty(node) => {
+                self.flags(format_args!(
+                    "({}, Init, false, {})",
+                    node.key.is_computed(),
+                    node.shorthand
+                ));
+            }
+            AstKind::ObjectMethodProperty(node) => {
+                let (kind, method) = match node.kind {
+                    ObjectMethodKind::Method => ("Init", true),
+                    ObjectMethodKind::Get => ("Get", false),
+                    ObjectMethodKind::Set => ("Set", false),
+                };
+
+                self.flags(format_args!("({}, {kind}, {method}, false)", node.key.is_computed()));
+            }
             AstKind::PrivateFieldExpression(node) => {
                 self.flags(format_args!("{}", node.optional));
             }
@@ -657,7 +669,7 @@ impl Former<'_> {
                 "{:?}",
                 (
                     &node.accessibility,
-                    &node.computed,
+                    node.key.is_computed(),
                     &node.declare,
                     &node.definite,
                     &node.optional,
@@ -695,14 +707,20 @@ impl Former<'_> {
                 )
             )),
             AstKind::TSMethodSignature(node) => {
-                self.flags(format_args!("{:?}", (&node.computed, &node.kind, &node.optional)));
+                self.flags(format_args!(
+                    "{:?}",
+                    (node.key.is_computed(), &node.kind, &node.optional)
+                ));
             }
             AstKind::TSNamedTupleMember(node) => self.flags(format_args!("{}", node.optional)),
             AstKind::TSNamespaceDeclaration(node) => {
                 self.flags(format_args!("{:?}", (&node.declare, &node.kind)));
             }
             AstKind::TSPropertySignature(node) => {
-                self.flags(format_args!("{:?}", (&node.computed, &node.optional, &node.readonly)));
+                self.flags(format_args!(
+                    "{:?}",
+                    (node.key.is_computed(), &node.optional, &node.readonly)
+                ));
             }
             AstKind::TSTypeAliasDeclaration(node) => self.flags(format_args!("{}", node.declare)),
             AstKind::TSTypeOperator(node) => self.flags(format_args!("{:?}", node.operator)),
@@ -741,9 +759,15 @@ impl<'a> Visit<'a> for Former<'_> {
             // A JSX text that holds only white space is not part of the shape (spec SAME-1).
             AstKind::JSXText(node) if rendered(node.value.as_str()).is_empty() => {}
             _ => {
-                self.put(b'w', format!("{:?}", kind.ty()).as_bytes());
+                // The name is part of every fingerprint a person may have accepted, so a method in an object
+                // literal keeps the name of the property it is.
+                let named = match kind.ty() {
+                    AstType::ObjectMethodProperty => AstType::ObjectProperty,
+                    other => other,
+                };
+
+                self.put(b'w', format!("{named:?}").as_bytes());
                 self.values(kind);
-                self.keys.extend(computed(kind));
             }
         }
     }
@@ -752,13 +776,7 @@ impl<'a> Visit<'a> for Former<'_> {
         match kind {
             AstKind::ParenthesizedExpression(_) | AstKind::TSParenthesizedType(_) => {}
             AstKind::JSXText(node) if rendered(node.value.as_str()).is_empty() => {}
-            _ => {
-                if computed(kind).is_some() {
-                    self.keys.pop();
-                }
-
-                self.close();
-            }
+            _ => self.close(),
         }
     }
 
@@ -804,6 +822,7 @@ impl<'a> Visit<'a> for Former<'_> {
         for property in properties {
             let body = match property {
                 ObjectPropertyKind::ObjectProperty(property) => body(&property.value),
+                ObjectPropertyKind::MethodProperty(method) => function_body(&method.value),
                 ObjectPropertyKind::SpreadProperty(_) => None,
             };
 
@@ -911,11 +930,22 @@ impl<'a> Visit<'a> for Former<'_> {
         self.attribute = false;
     }
 
+    // A hole in an array's destructuring is written with the array's own values, not as a node.
+    fn visit_array_assignment_target_element(&mut self, element: &ArrayAssignmentTargetElement<'a>) {
+        if !matches!(element, ArrayAssignmentTargetElement::Elision(_)) {
+            walk::walk_array_assignment_target_element(self, element);
+        }
+    }
+
+    fn visit_array_pattern_element(&mut self, element: &ArrayPatternElement<'a>) {
+        if !matches!(element, ArrayPatternElement::Elision(_)) {
+            walk::walk_array_pattern_element(self, element);
+        }
+    }
+
     fn visit_property_key(&mut self, key: &PropertyKey<'a>) {
         // A key written in quotes is the name it spells; a computed key is not a name (spec SAME-1).
-        if let PropertyKey::StringLiteral(literal) = key
-            && self.keys.last() == Some(&false)
-        {
+        if let PropertyKey::StaticStringLiteral(literal) = key {
             self.put(b'w', b"IdentifierName");
             self.name(&literal.value.display().to_string());
             self.close();

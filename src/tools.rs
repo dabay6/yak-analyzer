@@ -4,7 +4,7 @@
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrayExpressionElement, AssignmentTarget, Expression, ObjectExpression, ObjectPropertyKind, Statement,
+    ArrayExpressionElement, AssignmentTarget, Expression, ObjectExpression, ObjectPropertyKind, PropertyKey, Statement,
 };
 use oxc_parser::Parser;
 use oxc_span::SourceType;
@@ -208,20 +208,20 @@ fn unwrapped<'s, 'a>(expression: &'s Expression<'a>) -> &'s Expression<'a> {
 }
 
 /// The value an object literal states for a key, written as a plain property; the last such one, as the
-/// object's own value is the last one written.
+/// object's own value is the last one written; none where that is a method or an accessor.
 fn value_of<'s, 'a>(object: &'s ObjectExpression<'a>, key: &str) -> Option<&'s Expression<'a>> {
-    object.properties.iter().rev().find_map(|property| match property {
-        ObjectPropertyKind::ObjectProperty(property)
-            if !property.computed
-                && property
-                    .key
-                    .static_name()
-                    .is_some_and(|name| name.as_str() == Some(key)) =>
-        {
-            Some(&property.value)
-        }
-        _ => None,
-    })
+    let named = |written: &PropertyKey<'_>| written.is_specific_literal_name(key);
+
+    object
+        .properties
+        .iter()
+        .rev()
+        .find_map(|property| match property {
+            ObjectPropertyKind::ObjectProperty(property) if named(&property.key) => Some(Some(&property.value)),
+            ObjectPropertyKind::MethodProperty(method) if named(&method.key) => Some(None),
+            _ => None,
+        })
+        .flatten()
 }
 
 /// The strings a value is written as: one string, or a list of strings and nothing else.
