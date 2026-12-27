@@ -65,7 +65,7 @@ and the rule's fields. This is plan 12, its own pull request stacked on plan 11'
    declares,** breadth first, each type once; an interface is followed too, and gives none, since it holds
    no prefix attribute.
 10. **A rule that names only composition fields** names no list, and is refused as one that names none.
-11. **The generic pack's rules for ASP.NET (RULE-15)** belong to yakshaver-pack, through the work item this
+11. **The generic pack's rules for ASP.NET (RULE-15)** belong to yakshaver's content pack, through the work item this
     item opens there (OWED-2): no block here writes them, and the tests write the same rule in made-up form.
 
 ## Review focus

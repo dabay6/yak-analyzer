@@ -3,7 +3,7 @@
 **Goal:** the C# and SQL readers are released on their own, apart from the analyzer and from each other,
 each as an npm package holding a framework-dependent .NET build that runs on the .NET runtime of any
 platform, through the release machinery the analyzer already has; and what the first slice owes yakshaver
-and yakshaver-pack is filed there.
+and its content pack is filed there.
 
 **Architecture:** each reader's folder (`readers/CSharp`, `readers/Sql`) becomes a release-please component
 of its own, tagged `yak-reader-csharp-v<version>` and `yak-reader-sql-v<version>`, which bumps the reader's
@@ -31,7 +31,7 @@ own pull request stacked on plan 8's.
   script (OWED-1): the packages have no `bin`, and a reader is started as `dotnet <assembly>.dll`.
 - Nothing publishes but the publishing job, after the owner's approval, in the environment only `main`
   can use (spec PUB-2, CI-5): one job asks for an identity token, holds the npm token and publishes.
-- What is owed goes to yakshaver and yakshaver-pack through a work item this item opens in each, and not
+- What is owed goes to yakshaver and its content pack through a work item this item opens in each, and not
   in this repository (OWED-1, OWED-2). The item closes once each is filed there.
 
 ## The decisions this plan makes
@@ -75,7 +75,7 @@ own pull request stacked on plan 8's.
    publish of each reader, with a token, is made from `main` once plans 1 to 9 are merged, as
    CONTRIBUTING.md's new "The readers' releases" says. The item's own close waits only for task 5.
 10. **What is owed is filed as task 5,** a live check: a work item in yakshaver for OWED-1 and one in
-    yakshaver-pack for OWED-2, each listing what the spec says goes there, and naming the published
+    yakshaver's content pack for OWED-2, each listing what the spec says goes there, and naming the published
     packages and their command. The owner checks that both exist and say it.
 
 ## Review focus
@@ -1848,7 +1848,7 @@ git commit -m "docs(readers): say how each reader is released on its own"
 
 Expected: every gate passes; the commit is made.
 
-### Task 5: What is owed, filed in yakshaver and yakshaver-pack
+### Task 5: What is owed, filed in yakshaver and its content pack
 
 **Implements:** OWED-1, OWED-2
 
@@ -1857,7 +1857,7 @@ format 2 schema's home; the engine writing a format 2 hand-off file for a store,
 declarations, the readers it installed with the commands that start and update them, and each project's
 rules from its packs; the impact question as a `yak` command and then its MCP tool, running
 `yak-analyzer impact`; the tool-servers spec's non-goal and rejected alternative amended), and one in
-yakshaver-pack listing OWED-2's (the readers as pinned tools, `@dabay6/yak-reader-csharp` and
+yakshaver's content pack listing OWED-2's (the readers as pinned tools, `@dabay6/yak-reader-csharp` and
 `@dabay6/yak-reader-sql`, started as `dotnet <package>/reader/<assembly>.dll`, with the .NET 10 runtime,
 their extensions and the kinds each supplies; the generic pack's rules for minimal-API route calls and a
 stored procedure call by command type; the organization's pack's rule for its endpoint group convention and
@@ -1873,13 +1873,13 @@ yak work open --slug yak-graph-owed --title "yak-graph: what the first slice owe
 
 Expected: a new item in yakshaver's queue, whose description lists OWED-1's four parts and links this item.
 
-- [ ] **Step 2: File the yakshaver-pack item**
+- [ ] **Step 2: File the content pack's item**
 
-From a checkout of yakshaver-pack:
+From a checkout of yakshaver's content pack:
 
 ```bash
 yak work open --slug yak-graph-owed --title "yak-graph: the readers and rules the first slice owes the pack" --description "$(cat owed-2.md)"
 ```
 
-Expected: a new item in yakshaver-pack's queue, whose description lists OWED-2's three parts, the two
+Expected: a new item in the content pack's queue, whose description lists OWED-2's three parts, the two
 packages and their command, and links this item.

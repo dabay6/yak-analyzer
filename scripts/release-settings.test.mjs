@@ -91,7 +91,7 @@ test("each reader is a release component of its own folder: its tag is its compo
   }
 });
 
-test('pull requests move the Cargo pins, the actions, the Rust version and the commit check (spec PUB-7; commits spec PIN-3)', () => {
+test('pull requests move the Cargo pins, the actions, the Rust version and the commit config (spec PUB-7; commit-config spec CI-2)', () => {
   const dependabot = read('.github/dependabot.yml');
 
   for (const ecosystem of ['cargo', 'github-actions', 'rust-toolchain', 'npm']) {
@@ -100,7 +100,7 @@ test('pull requests move the Cargo pins, the actions, the Rust version and the c
 
   assert.match(
     dependabot.replaceAll('\r\n', '\n'),
-    /- package-ecosystem: npm\n {4}directory: \/\n {4}schedule:\n {6}interval: weekly\n(?: {4}#.*\n)* {4}groups:\n {6}commit-check:\n {8}patterns:\n {10}- "\*"\n/u,
+    /- package-ecosystem: npm\n {4}directory: \/\n {4}schedule:\n {6}interval: weekly\n$/u,
   );
 });
 

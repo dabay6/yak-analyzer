@@ -67,7 +67,7 @@ This item is the first slice of that design (owner): the graph core, the reader 
 SQL readers, the TypeScript reading behind the same interface, the link rules, and the impact question,
 proven on a chain of that shape. Later items, already opened: a viewer that draws the graph
 (yakshaver); the Python and Rust readers (this repository); retiring codegraph and graphify from the
-pack once yak-graph is proven against them (yakshaver-pack).
+pack once yak-graph is proven against them (yakshaver's content pack).
 
 Terms:
 
@@ -723,7 +723,7 @@ Terms:
     `yak-analyzer impact` and passes its answer through;
   - the tool-servers spec's non-goal against one tool merging codegraph and graphify, and its rejected
     alternative of rebuilding them as too big, amended for this work.
-- **OWED-2** These go to yakshaver-pack, through a work item this item opens there: the readers as
+- **OWED-2** These go to yakshaver's content pack, through a work item this item opens there: the readers as
   pinned tools with the runtime each needs, their extensions and the kinds of declaration each supplies (LINK-6); the generic pack's rules for the frameworks the first
   slice meets (minimal-API route calls, a stored procedure call by command type); and the
   organization's pack's rule for its endpoint group convention and its mediator's handler type.
