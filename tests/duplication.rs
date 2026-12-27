@@ -381,6 +381,42 @@ fn gives_the_same_groups_for_an_attribute_written_over_lines_whatever_the_line_e
 }
 
 #[test]
+fn keeps_the_fingerprint_of_methods_keys_and_holes_that_oxc_reads_as_other_nodes() {
+    let body = r#"  const { a, 'b': b, ['c']: c } = given;
+  const [first, , third] = a;
+  [b.x, , b.y] = c;
+  return {
+    plain() { return first; },
+    get size() { return third; },
+    set size(value) { b.size = value; },
+    'quoted'() { return 1; },
+    ['computed']: 2,
+    "text": 3,
+    b,
+  };
+"#;
+    let project = Project::new("duplication-kept-fingerprint");
+
+    project
+        .write(
+            "src/a.js",
+            &format!("export function one(given) {{\n{body}}}\nexport function two(given) {{\n{body}}}\n"),
+        )
+        .commit();
+
+    let document = looking(&project, &json!({ "duplicationMinimum": 5 }));
+
+    // The fingerprint the analyzer gave with oxc 0.159, which had no nodes of their own for an object
+    // literal's method, a key in quotes and a hole in an array's destructuring. A person's
+    // `duplicationAccepted` names it, so an update of oxc must not change it (spec DUP-4).
+    assert_eq!(groups(&document), [vec![("src/a.js", 2, 13), ("src/a.js", 16, 27)]]);
+    assert_eq!(
+        document["groups"][0]["fingerprint"],
+        json!("0d0194cbb1455d6d568e43ce68f951ae")
+    );
+}
+
+#[test]
 fn loosens_names_strings_and_numbers_as_declared() {
     let project = Project::new("duplication-loosened");
 
