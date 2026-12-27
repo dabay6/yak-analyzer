@@ -6,10 +6,10 @@
 
 **Amends:**
 
-- `docs/specs/2026-12-24-spelling-of-every-file-design.md` (**the spelling spec**): its non-goal "A spelling check in
-  a git hook" and the matching rejected alternative, which HOOK-1 here reverses; PKG-2, PKG-3, FILE-1 to FILE-3,
-  FILE-5, GATE-1, CI-1, CI-2, GUIDE-1, DOCS-2 and DOCS-3, whose files and commands this work replaces; and DOCS-1,
-  which allowed only spelling to change in an approved document (NAME-2 here).
+- `docs/specs/2026-12-24-spelling-of-every-file-design.md` (**the spelling spec**): its non-goal "A spelling check in a
+  git hook" and the matching rejected alternative, which HOOK-1 here reverses; PKG-2, PKG-3, FILE-1 to FILE-3, FILE-5,
+  GATE-1, CI-1, CI-2, GUIDE-1, WORD-1, WORD-2 and DOCS-2 to DOCS-4, whose files and commands this work replaces; and
+  DOCS-1, which allowed only spelling to change in an approved document (NAME-2 here).
 - `docs/specs/2026-12-14-conventional-commits-check-design.md` (**the commits spec**): HOOK-1 to HOOK-5, CHECK-1,
   CHECK-4, CONF-1 to CONF-5, PIN-1, PIN-3, RULE-9, DOC-1 to DOC-3, TEST-1, TEST-1a and TEST-4, for the same reason.
 
@@ -51,7 +51,8 @@ private repositories from the check. 2.0.0 has no patterns, and the owner wants 
 **Goals:**
 
 - This repository uses the package as the README sets it up (owner).
-- Every file checked today is still checked, old specs and plans included (owner).
+- Every file checked today is still checked, old specs and plans included (owner), but for `.gitignore`, which the
+  package always skips.
 - No tracked file names a private repository other than yakshaver, but for the synced brand files, which NAME-4 leaves
   to the owner (owner).
 
@@ -98,9 +99,9 @@ private repositories from the check. 2.0.0 has no patterns, and the owner wants 
 - **WORD-4** The MCP server spec, `docs/specs/2026-12-12-mcp-server-design.md`, belongs to work still open, so it is not
   edited, and WORD-3 keeps its British spellings allowed (owner). The comment on its exception still says that once that
   work has merged, the spellings are corrected and only the one that is part of a name of MCP's own stays allowed.
-- **WORD-5** `skip` holds `docs/brand/**` and `tests/sarif/sarif-schema-2.1.0.json`, which are copied from elsewhere and
-  corrected only there. `tests/hand-off/hand-off-1.schema.json` is a copy too, but nothing in it is refused, so it is
-  now checked. The package always skips the rest of today's `ignorePaths` that git tracks.
+- **WORD-5** `skip` holds the three places skipped today because they are copied from elsewhere and corrected only
+  there: `docs/brand/**`, `tests/hand-off/hand-off-1.schema.json` and `tests/sarif/sarif-schema-2.1.0.json`. The
+  package always skips the rest of today's `ignorePaths` that git tracks.
 - **WORD-6** The `cspell:ignore` comments already in files stay. The README allows them.
 
 ### Names of private repositories
@@ -110,11 +111,15 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 
 - **NAME-1** Each of the five names is removed from every tracked file outside `docs/brand/`, and is put on no list
   (owner). That includes names of files and folders built from one of them. The files are two tests in `scripts/`, one
-  of them on publishing and one on the README, four plans and five specs.
+  of them on publishing and one on the README, four plans and five specs. The pattern quoted in
+  `docs/plans/2026-12-25-spelling-2-the-specs-and-plans.md` stays, since it holds no whole name.
 - **NAME-2** In the text, a description takes the name's place, such as "a private repository" or "yakshaver's content
   pack", and a sentence that tells two repositories apart still does. No requirement, ID, decision or number changes.
   The work of all nine documents has merged. The guide's rule that only spelling changes in an approved document gains
   this second case: the name of a private repository.
+- **NAME-2a** The plan and the commits do not quote a line that holds one of the names. The plan gives each place by
+  file and line number, with the line's new text, and the edit replaces the line by its number. The diff still shows
+  the old lines, as the history does.
 - **NAME-3** The check does not prove NAME-1, since it accepts a name made of words it knows: it accepts three of the
   five. A search of the tracked files, ignoring case, for each of the five names does.
 - **NAME-4** `docs/brand/` is copied here by a sync, which would undo an edit. After the merge the owner changes the
@@ -124,9 +129,9 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 ### CI and Dependabot
 
 - **CI-1** The job `commits` in `.github/workflows/ci.yml` runs the check as one step, in place of its three. Its name
-  stays `Commit messages`, which `main` requires (owner). Its steps before that stay as they are, pinned
-  to exact versions as this repository pins every action; they already do what the README's do. The comment
-  above it says what it now checks.
+  stays `Commit messages`, which `main` requires (owner). Its steps before that stay as they are, but for the `id` of
+  the install step, which nothing uses any more. They are pinned to exact versions as this repository pins every
+  action; they already do what the README's do. The comment above it says what it now checks.
 - **CI-2** In `.github/dependabot.yml`, the npm entry's `ignore` rules go, as the README says, and so does its group
   `commit-check`, since one package needs no group. Dependabot goes on proposing new versions of the package.
 
@@ -153,9 +158,9 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 
 - **GUIDE-1** The seventh gate is the check, in place of `npm run spell`. It still needs `npm ci` first, and CI still
   runs it once, in the `Commit messages` job.
-- **GUIDE-2** The toolchain section names the one package, and says: run `npm ci` once in each checkout and each new
-  worktree, since commits are refused until it has run; and after the move, a branch from before it has no hooks until
-  it is updated. What it says of husky and of yak's carry setting goes.
+- **GUIDE-2** The toolchain section names the one package, and says to run `npm ci` once in each checkout and each new
+  worktree, since commits are refused until it has run. What it says of husky and of yak's carry setting goes. For what
+  happens on a branch from before the move, it links to the README.
 - **GUIDE-3** The sections on spelling and on commits keep what is this repository's own, and link to the README for the
   rules themselves and for fixing a refused message. What is its own:
   - where an allowed word goes: `words`, the specs' and plans' exception, an exception for one file, or a
