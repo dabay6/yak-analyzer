@@ -10,11 +10,12 @@ mod tests;
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
-    Argument, BindingIdentifier, BindingPattern, CallExpression, Declaration, ExportAllDeclaration,
-    ExportDefaultDeclarationKind, ExportFromDeclaration, Expression, ImportDeclaration, ImportDeclarationSpecifier,
-    ImportExpression, JSXMemberExpressionObject, ModuleExportName, ObjectExpression, ObjectPattern, ObjectPropertyKind,
-    Program, PropertyKey, PropertyKind, Statement, StringLiteral, TSImportEqualsDeclaration, TSImportType,
-    TSImportTypeQualifier, TSModuleReference, TSTypeName, UnaryOperator, VariableDeclarator,
+    Argument, ArrayPatternElement, BindingIdentifier, BindingPattern, CallExpression, Declaration,
+    ExportAllDeclaration, ExportDefaultDeclarationKind, ExportFromDeclaration, Expression, ImportDeclaration,
+    ImportDeclarationSpecifier, ImportExpression, JSXMemberExpressionObject, ModuleExportName, ObjectExpression,
+    ObjectMethodKind, ObjectPattern, ObjectPropertyKind, Program, PropertyKey, Statement, StringLiteral,
+    TSImportEqualsDeclaration, TSImportType, TSImportTypeQualifier, TSModuleReference, TSTypeName, UnaryOperator,
+    VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
@@ -743,7 +744,11 @@ impl<'a> Finder<'_, 'a> {
                 }
             }
             BindingPattern::ArrayPattern(array) => {
-                for element in array.elements.iter().flatten() {
+                for element in array
+                    .elements
+                    .iter()
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
+                {
                     Self::patterned(element, found);
                 }
 
@@ -846,17 +851,16 @@ impl<'a> Finder<'_, 'a> {
     /// computed, or is not a name or a string, is not one (yak-graph spec FACT-9).
     fn object_members(&mut self, object: &ObjectExpression<'a>, path: &str) {
         for property in &object.properties {
-            let ObjectPropertyKind::ObjectProperty(property) = property else {
-                continue;
+            let (key, span, value) = match property {
+                ObjectPropertyKind::ObjectProperty(property) => (&property.key, property.span, Some(&property.value)),
+                ObjectPropertyKind::MethodProperty(method) if method.kind == ObjectMethodKind::Method => {
+                    (&method.key, method.span, None)
+                }
+                _ => continue,
             };
-
-            if property.computed || property.kind != PropertyKind::Init {
-                continue;
-            }
-
-            let key = match &property.key {
+            let key = match key {
                 PropertyKey::StaticIdentifier(identifier) => identifier.name.to_string(),
-                PropertyKey::StringLiteral(literal) => Self::text(literal),
+                PropertyKey::StaticStringLiteral(literal) => Self::text(literal),
                 _ => continue,
             };
             let named = format!("{path}.{key}");
@@ -864,13 +868,13 @@ impl<'a> Finder<'_, 'a> {
             if self.members.iter().all(|earlier| earlier.name != named) {
                 self.members.push(Member {
                     name: named.clone(),
-                    line: self.lines.at(property.span.start),
+                    line: self.lines.at(span.start),
                 });
             }
 
-            self.holders.push((property.span, named.clone()));
+            self.holders.push((span, named.clone()));
 
-            if let Expression::ObjectExpression(inner) = property.value.get_inner_expression() {
+            if let Some(Expression::ObjectExpression(inner)) = value.map(Expression::get_inner_expression) {
                 self.object_members(inner, &named);
             }
         }
