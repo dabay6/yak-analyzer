@@ -23,11 +23,14 @@
   <https://github.com/dabay6/commit-config/blob/commit-config-v2.0.0/README.md>.
 - **The check** is `npx --no-install dabay6-commit-config check`. It checks the package's setup, the spelling of every
   file git tracks, and, in a pull request's CI run, the messages of its commits.
-- **The settings file** is `commit-config.jsonc`. In it, `words` allows words in every file and message;
-  `britishWords` allows a word on the package's list of British spellings, which `words` cannot; `skip` names files
-  that are not checked; and an **exception** allows words, British words or cspell's own dictionaries in the files it
-  names, and never in a message.
-- **The guide** is `CONTRIBUTING.md`.
+- **commitlint** checks a commit message's form, and **cspell** checks spelling; the package runs both. **husky** turns
+  on git hooks, and the package does without it.
+- **The settings file** is `commit-config.jsonc`, at the repository's root. In it, `words` allows words in every file
+  and message; `britishWords` allows a word on the package's list of British spellings, which `words` cannot; `skip`
+  names files that are not checked; and an **exception** allows words, British words or cspell's own dictionaries in
+  the files it names, and never in a message.
+- **The guide** is `CONTRIBUTING.md`. **A gate** is one of the seven commands it lists that must pass before a change
+  is reviewable. **release-please** is the tool that makes this repository's releases from its commits.
 - **yak** is the command of yakshaver, the owner's work-item tool.
 - **The trial** is this move made in a throwaway clone of `main` at 8efc1e7 on 2026-12-26, before this spec.
 
@@ -77,9 +80,9 @@ private repositories from the check. 2.0.0 has no patterns, and the owner wants 
 - **SETUP-1** The root `package.json` has one development dependency, `@dabay6/commit-config`, pinned to exactly
   `2.0.0`. `@commitlint/cli`, `cspell` and `husky` go, and so do the scripts `spell` and `test:commits`. The
   `description` says what the package is for now.
-- **SETUP-2** What the package's `setup` command writes is committed as written: `cspell.config.mjs`,
+- **SETUP-2** What `npx --no-install dabay6-commit-config setup` writes is committed as written: `cspell.config.mjs`,
   `.githooks/commit-msg`, `.githooks/pre-commit`, `.githooks/.gitattributes`, and the `prepare` script
-  `dabay6-commit-config hooks`.
+  `dabay6-commit-config hooks`. It also writes a first, empty settings file, which WORD-1 to WORD-5 fill in.
 - **SETUP-3** `commitlint.config.mjs`, `cspell.json`, `.cspell/` and `.husky/commit-msg` are deleted (owner).
 - **SETUP-4** The settings file sets no `helpUrl`. A refused message then links to the README's section on fixing it.
 
@@ -90,13 +93,14 @@ private repositories from the check. 2.0.0 has no patterns, and the owner wants 
 
 ### Allowed words
 
-- **WORD-1** `words` holds the words of `.cspell/project-words.txt`, without those the check no longer needs: `dabay`
-  and `usize` in the trial.
+- **WORD-1** `words` holds the words of `.cspell/project-words.txt`, without `dabay` and `usize`, which the trial found
+  the check no longer needs: it passes without them.
 - **WORD-2** One exception for `docs/plans/**` and `docs/specs/**` holds the words of `.cspell/document-words.txt`, and
   the dictionaries `csharp`, `css`, `node`, `python`, `rust` and `sql`. The other four named today add nothing.
 - **WORD-3** Each entry under `overrides` in `cspell.json` that names single files becomes an exception for the same
   files: its `ignoreWords` as `britishWords`, its `words` as `words`, with the comment that says why. The entry with a
-  pattern has no successor (NAME-1).
+  pattern has no successor (NAME-1). Nor has the pattern at the top of `cspell.json`, for two names that rmcp and
+  GitHub control: the package always allows both.
 - **WORD-4** The MCP server spec, `docs/specs/2026-12-12-mcp-server-design.md`, belongs to work still open, so it is not
   edited, and WORD-3 keeps its British spellings allowed (owner). The comment on its exception still says that once that
   work has merged, the spellings are corrected and only the one that is part of a name of MCP's own stays allowed.
@@ -111,9 +115,9 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 2026-12-27-move-to-commit-config-2`, the owner's decisions), and are not repeated here.
 
 - **NAME-1** Each of the five names is removed from every tracked file outside `docs/brand/`, and is put on no list
-  (owner). That includes names of files and folders built from one of them. The files are two tests in `scripts/`, one
-  of them on publishing and one on the README, four plans and five specs. The pattern quoted in
-  `docs/plans/2026-12-25-spelling-2-the-specs-and-plans.md` stays, since it holds no whole name.
+  (owner). That includes a longer name in the text that is built from one of them, such as a report file's. The files
+  are two tests in `scripts/`, one of them on publishing and one on the README, four plans and five specs. The pattern
+  quoted in `docs/plans/2026-12-25-spelling-2-the-specs-and-plans.md` stays, since it holds no whole name.
 - **NAME-2** In the text, a description takes the name's place, such as "a private repository" or "yakshaver's content
   pack", and a sentence that tells two repositories apart still does. No requirement, ID, decision or number changes.
   The work of all nine documents has merged. The guide's rule that only spelling changes in an approved document gains
@@ -121,8 +125,8 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 - **NAME-2a** The plan and the commits do not quote a line that holds one of the names. The plan gives each place by
   file and line number, with its new text. The diff still shows the old lines, as the history does.
 - **NAME-3** The check does not prove NAME-1, since it accepts a name made of words it knows: it accepts three of the
-  five. A search of the tracked files, ignoring case, for each of the five names does. The same search is run on this
-  branch's name and commit messages, and on the pull request's title and description.
+  five. A search of the tracked files and their paths, ignoring case, for each of the five names does. The same search
+  is run on this branch's name and commit messages, and on the pull request's title and description.
 - **NAME-4** `docs/brand/` is copied here by a sync, which would undo an edit. After the merge the owner changes the
   text of its `README.md` and `NOTICE.md` at the source, along with the title the sync gives its commits and pull
   requests. The pull request's description says so, without the name.
@@ -160,8 +164,8 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 - **GUIDE-1** The seventh gate is the check, in place of `npm run spell`. It still needs `npm ci` first, and CI still
   runs it once, in the `Commit messages` job.
 - **GUIDE-2** The toolchain section names the one package, and says to run `npm ci` once in each checkout and each new
-  worktree, since commits are refused until it has run. What it says of husky and of yak's carry setting goes. For what
-  happens on a branch from before the move, it links to the README.
+  worktree, since until it has run, a fresh clone checks no commit and a new worktree refuses every one. What it says
+  of husky and of yak's carry setting goes. For what happens on a branch from before the move, it links to the README.
 - **GUIDE-3** The sections on spelling and on commits keep what is this repository's own, and link to the README for the
   rules themselves and for fixing a refused message. What is its own:
   - where an allowed word goes: `words`, the specs' and plans' exception, an exception for one file, or a
@@ -177,13 +181,15 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 ### Done
 
 - **DONE-1** The check ends with 0 setup problems and 0 spelling problems, and the other six gates pass.
-- **DONE-2** The files the check skips are only those of WORD-5 and those the README says are always skipped.
+- **DONE-2** The files the check skips are only those of WORD-5 and those the README says are always skipped. The check
+  prints how many it skipped, and that is the number of tracked files on those two lists: 19 in the trial.
 - **DONE-3** In a clone where `npm ci` has run, a commit whose message has no type is refused, and so is one that adds a
   file with a British spelling.
 - **DONE-4** NAME-3's searches find nothing outside `docs/brand/`. In the diff, every changed line of a spec or plan
   from before this work differs only by NAME-2.
 - **DONE-5** The pull request's `Commit messages` job passes with the new step.
-- **DONE-6** No commit is of a type that makes release-please release a version, since nothing changes for users.
+- **DONE-6** No commit is of a type that `release-please-config.json` lists without `hidden`, such as `feat`, `fix` or
+  `deps`, or is marked as breaking, since nothing changes for users. `build`, `docs`, `ci` and `test` are safe.
 
 ## Alternatives considered
 
