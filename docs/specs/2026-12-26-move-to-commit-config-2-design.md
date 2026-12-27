@@ -8,8 +8,8 @@
 
 - `docs/specs/2026-12-24-spelling-of-every-file-design.md` (**the spelling spec**): its non-goal "A spelling check in a
   git hook" and the matching rejected alternative, which HOOK-1 here reverses; PKG-2, PKG-3, FILE-1 to FILE-3, FILE-5,
-  GATE-1, CI-1, CI-2, GUIDE-1, WORD-1, WORD-2, CI-3 and DOCS-2 to DOCS-4, whose files and commands this work replaces;
-  and DOCS-1, which allowed only spelling to change in an approved document (NAME-2 here).
+  GATE-1, CI-1, CI-2, GUIDE-1, WORD-1, WORD-2, WORD-4, CI-3 and DOCS-2 to DOCS-4, whose files and commands this work
+  replaces; and DOCS-1, which allowed only spelling to change in an approved document (NAME-2 here).
 - `docs/specs/2026-12-14-conventional-commits-check-design.md` (**the commits spec**): HOOK-1 to HOOK-5, CHECK-1,
   CHECK-4, CONF-1 to CONF-5, PIN-1, PIN-3, RULE-9, DOC-1 to DOC-3, TEST-1, TEST-1a, TEST-4 and TEST-5, for the same
   reason.
@@ -129,7 +129,8 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
   file and line number, with its new text. The diff still shows the old lines, as the history does.
 - **NAME-3** The check does not prove NAME-1, since it accepts a name made of words it knows: it accepts three of the
   five. A search of the tracked files and their paths, ignoring case, for each of the five names does. The same search
-  is run on this branch's name and commit messages, and on the pull request's title and description.
+  is run on this branch's name and commit messages before each push, and on the pull request's title and description
+  before it is opened.
 - **NAME-4** `docs/brand/` is copied here by a sync, which would undo an edit. After the merge the owner changes the
   text of its `README.md` and `NOTICE.md` at the source, along with the title the sync gives its commits and pull
   requests. The pull request's description says so, without the name.
@@ -180,7 +181,8 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
     settings file has no top-level `britishWords`, though the README and the check's own refusal suggest one. A comment
     in the settings file says the same;
   - when an approved document may be edited, with NAME-2's second case;
-  - that an update of the package settles in its own pull request what it newly refuses;
+  - that an update of the package settles in its own pull request what it newly refuses, and that a major one also needs
+    `setup` run and its files committed there;
   - what release-please does with each type, and how work reaches `main`;
   - how to check a branch's messages before pushing: the check with `--from origin/main --to HEAD`.
 - **GUIDE-4** The guide says how to allow a new word while a spec or plan is being written: with a `cspell:ignore`
@@ -243,6 +245,9 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 - **yak's own spelling check** of a spec or plan runs the `cspell` command in `node_modules/.bin/`. After the move that
   command is there only because the package depends on cspell, as it was in the trial. If a later version stopped
   bringing it, yak's check would have no cspell; the package's hook and CI would still check the document.
+- **The plan's own check may fail** before 2.0.0 is installed here: the plan holds `cspell.config.mjs`, which imports
+  what 1.2.2 does not have. This was read in the code, not tried. If it happens, 2.0.0 is installed in this worktree
+  first, uncommitted.
 - **Going back.** Reverting the pull request brings back 1.2.2 and its files, and the names with them, so NAME-1's edits
   would be kept. Each clone then runs `npm ci` again.
 
