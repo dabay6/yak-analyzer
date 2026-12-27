@@ -96,8 +96,8 @@ private repositories from the check. 2.0.0 has no patterns, and the owner wants 
 
 ### Allowed words
 
-- **WORD-1** `words` holds the words of `.cspell/project-words.txt`, without `dabay` and `usize`, which the trial found
-  the check no longer needs: it passes without them.
+- **WORD-1** `words` holds the words of `.cspell/project-words.txt`, without `dabay`, which the trial found neither the
+  files nor a message need any more.
 - **WORD-2** One exception for `docs/plans/**` and `docs/specs/**` holds the words of `.cspell/document-words.txt`, and
   the dictionaries `csharp`, `css`, `node`, `python`, `rust` and `sql`. The other four named today add nothing.
 - **WORD-3** Each entry under `overrides` in `cspell.json` that names single files becomes an exception for the same
@@ -168,13 +168,17 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 - **GUIDE-1** The seventh gate is the check, in place of `npm run spell`. It still needs `npm ci` first, and CI still
   runs it once, in the `Commit messages` job.
 - **GUIDE-2** The toolchain section names the one package, and says to run `npm ci` once in each checkout and each new
-  worktree, since until it has run, a fresh clone checks no commit and a new worktree refuses every one. What it says
-  of husky goes, and so does the carry setting for husky's folder. The one for `node_modules/` stays. For what happens
-  on a branch from before the move, it links to the README.
+  worktree, since until it has run, a fresh clone checks no commit and a new worktree refuses every one. It says too
+  that `npm ci` runs once more in a checkout from before the move, which otherwise checks no commit. What it says of
+  husky goes, and so does the carry setting for husky's folder. The one for `node_modules/` stays. For what happens on
+  a branch from before the move, it links to the README.
 - **GUIDE-3** The sections on spelling and on commits keep what is this repository's own, and link to the README for the
   rules themselves and for fixing a refused message. What is its own:
   - where an allowed word goes: `words`, the specs' and plans' exception, an exception for one file, or a
     `cspell:ignore` comment;
+  - that a British spelling is allowed only for the one file that needs it, by an exception or a comment, and that the
+    settings file has no top-level `britishWords`, though the README and the check's own refusal suggest one. A comment
+    in the settings file says the same;
   - when an approved document may be edited, with NAME-2's second case;
   - that an update of the package settles in its own pull request what it newly refuses;
   - what release-please does with each type, and how work reaches `main`;
@@ -207,7 +211,8 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 - **Leave out the `pre-commit` hook,** as the spelling spec chose. Commits would be faster. Rejected by the owner: the
   hook comes with the package, and the check fails without it.
 - **Keep the tests of the word lists, pointed at the settings file.** They would catch a British word allowed too
-  widely. Rejected: they would repeat the settings file, and a reviewer sees each change to it in the pull request.
+  widely. Rejected: most would repeat the settings file. One guards a rule instead, that a British word is allowed for
+  one file only; its loss is under Risks.
 - **Remove the names in a pull request of its own.** Easier to review apart. Rejected: the check refuses two of the five
   names until they are gone, so the move needs part of that work anyway, and the rest is about twenty lines.
 
@@ -218,6 +223,12 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
   before the move does not have, so its commits are not checked. `npm ci` on such a branch turns the setting back, and
   moved worktrees then run no hooks until `npm ci` runs in one. CI checks each pull request either way. On 2026-12-26
   the clone had no worktree but this work's and the main checkout.
+- **Clones from before the move check nothing,** and say nothing, once they pull it: they still look for hooks in
+  husky's folder, which finds `.husky/commit-msg` gone and lets every commit through. So after the merge the owner runs
+  `npm ci` in the main checkout on each machine, then sees a commit with a bad message refused there. The pull
+  request's description says so.
+- **A British word allowed everywhere.** No test stops a top-level `britishWords` any more. Accepted: the guide and the
+  settings file's comment say not to add one, and a reviewer sees each change to that file.
 - **New worktrees refuse commits** until `npm ci` has run there, even commits of documents alone. The hook says what to
   run.
 - **A carry setting is left behind.** On each machine, yak goes on carrying `.husky/_/` into new worktrees. It is
@@ -238,6 +249,7 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 ## Left to the builder
 
 - The order of the commits, so that each passes the hooks in force when it is made.
-- The words that replace each name, within NAME-2, and how the plan makes those edits, within NAME-2a.
+- The words that replace each name, within NAME-2, and how the plan makes those edits, within NAME-2a: for the two
+  tests, writing the whole file quotes no old line.
 - The wording of the guide, of comments, and of the changed tests.
 - The order of the settings file's lists, and which files share an exception.
