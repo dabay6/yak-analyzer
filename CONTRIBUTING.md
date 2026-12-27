@@ -171,9 +171,10 @@ A refused word is read, then settled:
 - A correct word in a spec or a plan goes in `.cspell/document-words.txt`, unless the project's list
   holds it. Commit messages are not checked against that list.
 
-Check a new spec or plan before asking for its approval. When the check comes to refuse a misspelling or
-a British spelling in an approved one whose work has merged, correct the spelling alone, in an ordinary
-commit, and change nothing else in it. One whose work is still open needs the owner's correction
+Check a new spec or plan before asking for its approval. An approved one whose work has merged changes in
+two cases only, each in an ordinary commit that changes nothing else in it: to correct the spelling alone,
+when the check comes to refuse a misspelling or a British spelling, and to take out the name of a private
+repository, which a description replaces. One whose work is still open needs the owner's correction
 instead, which `yak work correct` asks for.
 
 An update of the package can refuse text that passed before. The update's own pull request settles it.

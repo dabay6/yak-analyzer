@@ -241,7 +241,8 @@ test('the guide names the spelling gate, the last and the only one that needs np
     '`.cspell/document-words.txt`',
     'a `cspell:ignore` comment near the top of that file',
     'Check a new spec or plan before asking for its approval.',
-    'correct the spelling alone, in an ordinary commit',
+    'in an ordinary commit that changes nothing else in it: to correct the spelling alone',
+    'to take out the name of a private repository, which a description replaces',
     "needs the owner's correction instead, which `yak work correct` asks for",
     "The update's own pull request settles it.",
   ]) {

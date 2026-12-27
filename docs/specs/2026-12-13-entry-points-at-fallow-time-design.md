@@ -500,7 +500,7 @@ step's time. It showed the cause: the walk took 53 ms, but the check of each tra
 disk, one system call a file in turn, took 171 ms of the 235 ms. That is about 60 µs a file on Windows,
 against 2.5 µs on Linux, and a plain PowerShell `GetAttributes` loop over the same files costs the
 same: the cost is the system's file call on that machine, not the analyzer's code around it. The times
-and the split are in `judged-pace-pr2-windows.md` and `bricklog-miss-notes.md`, in the item's report
+and the split are in `judged-pace-pr2-windows.md` and in the notes on one root's miss, in the item's report
 folder (BAR-5). Taking that check away saves about 170 ms on the first root, whose miss is
 about 80 ms, and about 84 ms on the second, whose miss is 20 ms to 30 ms. Since the walk is not where
 the miss is, WT-3a's reserve does not apply. Running the checks in parallel was considered and

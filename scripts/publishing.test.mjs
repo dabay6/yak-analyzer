@@ -108,7 +108,7 @@ test("each release's line names only the packages of that release the run publis
   assert.deepEqual(releaseLines(new Map(), false), {});
 });
 
-test('no package ships a brand file: no image, nothing from docs/brand and no brand notice (yak-brand LIC-3)', () => {
+test('no package ships a brand file: no image, nothing from docs/brand and no brand notice (brand spec LIC-3)', () => {
   for (const dir of PACKAGE_DIRS) {
     const packed = npm('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: dir });
 

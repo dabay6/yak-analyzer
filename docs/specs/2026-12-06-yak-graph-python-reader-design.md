@@ -512,7 +512,7 @@ Terms, beyond the first slice's:
   launcher (which starts a second program, READ-6) and never the Microsoft Store's `python` stub; writing
   PYR-3's command with it; writing HOX-1's file names for an analyzer that reads them; and, when no
   suitable Python is found, writing the reason and the fix (SKIP-2: install Python 3.11 or later).
-- **OWE-2** These go to yakshaver-pack, through a work item this item opens there: the Python reader as a
+- **OWE-2** These go to yakshaver's content pack, through a work item this item opens there: the Python reader as a
   pinned tool with its runtime, extension, file names and the kinds it supplies (PYR-6); and the generic
   pack's rules for Flask (the route decorators, `Blueprint`'s `url_prefix`, `register_blueprint`, the
   `methods` argument), FastAPI (the method decorators and `api_route`, `APIRouter`'s `prefix`,
