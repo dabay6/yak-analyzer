@@ -404,7 +404,7 @@ launcher, the five targets and the report folder. Added here:
   lacks a stored file makes git fail, which stops the run with git's line, and never fetches over
   the network (reading RUN-6). The git floor of the reading spec's DEP-2 stays where it is for this:
   when an audit with a base runs in a partial clone (one whose settings name a promisor remote) and
-  the git found is older than the first version that honours the switch, the run stops before the
+  the git found is older than the first version that honors the switch, the run stops before the
   base is read, with a line that names both versions and says a partial clone needs the newer git.
   A run without a base, and a run in a full clone, need nothing more. Session's call: it keeps the
   promise of no network without raising the floor for everyone. The plan names the oldest git version the commands this item adds work with,
@@ -471,7 +471,7 @@ launcher, the five targets and the report folder. Added here:
 
 - **LIFE-1** When the npm launcher (skeleton spec) that started the binary ends, as when yak stops
   it, the binary ends soon after, on every target, writing nothing. A binary started directly is
-  stopped directly, and its behaviour does not change: nothing about it depends on what its
+  stopped directly, and its behavior does not change: nothing about it depends on what its
   standard input is. The launcher still passes standard input, output and error through as the
   skeleton spec's PKG-5 says; what it adds is only what lets the binary know it was started by a
   launcher that has since gone, such as the launcher's process id in a variable of the binary's

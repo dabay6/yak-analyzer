@@ -54,7 +54,7 @@ test('the checks required on main are the nine jobs a pull request runs (spec PR
   }
 });
 
-test("the commit messages job checks a pull request's commits from the base branch, and publishes nothing (commits spec CHECK-1 to CHECK-4, CHECK-6)", () => {
+test("the commit messages job runs the commit config's one check on a pull request's whole history, and publishes nothing (commits spec CHECK-2, CHECK-3, CHECK-6; commit-config spec CI-1)", () => {
   const commits = job('commits').replaceAll('\r\n', '\n');
 
   for (const said of [
@@ -65,30 +65,14 @@ test("the commit messages job checks a pull request's commits from the base bran
     '\n          persist-credentials: false\n',
     '\n          node-version: 22.18.0\n',
     '\n          package-manager-cache: false\n',
-    'npm ci --ignore-scripts',
-    'npm run test:commits',
-    'npx --no-install dabay6-commit-check',
+    '\n      - run: npm ci --ignore-scripts\n',
+    '\n        run: npx --no-install dabay6-commit-config check\n',
   ]) {
     assert.ok(commits.includes(said), said);
   }
 
-  for (const absent of ['upload-artifact', 'permissions:', 'secrets.', 'environment:', 'needs:']) {
+  for (const absent of ['upload-artifact', 'permissions:', 'secrets.', 'environment:', 'needs:', 'npm run ']) {
     assert.ok(!commits.includes(absent), absent);
-  }
-});
-
-test('the commit messages job checks the spelling too, and each of its checks runs once the packages are installed, whatever another found (spelling spec CI-1, CI-2)', () => {
-  const commits = job('commits').replaceAll('\r\n', '\n');
-  const installed = commits.indexOf('\n      - id: packages\n        run: npm ci --ignore-scripts\n');
-
-  assert.ok(installed >= 0, 'the step that installs the packages has an id');
-
-  for (const command of ['npm run spell', 'npm run test:commits', 'npx --no-install dabay6-commit-check']) {
-    const step = commits.indexOf(
-      `\n        if: \${{ !cancelled() && steps.packages.outcome == 'success' }}\n        run: ${command}\n`
-    );
-
-    assert.ok(step > installed, command);
   }
 });
 

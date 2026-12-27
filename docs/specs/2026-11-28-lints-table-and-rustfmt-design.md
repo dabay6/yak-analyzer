@@ -37,7 +37,7 @@ yak-analyzer has the first two and lacks the last two. The cost of the gap:
   before the reformat; at 120 columns some counts will move (`too_many_lines` counts lines), so the
   lints pull request measures again from formatted main.
 - **There is no `rustfmt.toml`.** rustfmt, Rust's formatter, falls back to its defaults (lines of at
-  most 100 characters), and yak does not recognise the project as a rustfmt project:
+  most 100 characters), and yak does not recognize the project as a rustfmt project:
   `yak stack format` answers "No file to format". With `max_width = 120`, `cargo fmt` changes 563
   places across the 53 tracked `.rs` files (counted as the `Diff in` lines of
   `cargo fmt --check -- --config max_width=120`).
@@ -66,7 +66,7 @@ Terms:
 
 **Goals:**
 
-- `Cargo.toml` and `rustfmt.toml` say exactly what `rust-tool-settings` asks for, and yak recognises
+- `Cargo.toml` and `rustfmt.toml` say exactly what `rust-tool-settings` asks for, and yak recognizes
   the project as a rustfmt project. yak's rustfmt stack is the part of yak that runs `rustfmt` on the
   files a session edits; it is switched on for a project that has a `rustfmt.toml`, which is why
   today `yak stack format` answers "No file to format". (Checked on 2026-11-28: `yak stack list` in
@@ -92,7 +92,7 @@ Terms:
   extension lint; the session's call for every lint).
 - A formatting commit that also changes code: it is listed in `.git-blame-ignore-revs` and would hide
   that change from blame.
-- A lint fix that changes behaviour. The lints pull request changes a test only where clippy flags the
+- A lint fix that changes behavior. The lints pull request changes a test only where clippy flags the
   test's own code.
 
 ## Requirements
@@ -157,7 +157,7 @@ Terms:
   than the code it replaces, and then with `#[expect(lint, reason = "...")]` on the smallest item that
   covers it, never with a crate-wide allow or a module-wide attribute (session's call). A warning
   whose fix would change what the analyzer reads, parses or reports is never fixed in this item: the
-  builder silences it with `#[expect]`, keeping today's behaviour, and names it in the pull request's
+  builder silences it with `#[expect]`, keeping today's behavior, and names it in the pull request's
   description, where the owner decides whether it becomes an item of its own (session's call).
 - **LINT-3** The seven `case_sensitive_file_extension_comparisons` warnings are silenced, each at its
   site with `#[expect]`, with a reason saying the analyzer matches extensions by case on purpose, as
@@ -248,9 +248,9 @@ Terms:
 - **Blame shows the reformat between the two merges.** Until the lints pull request merges,
   `.git-blame-ignore-revs` does not exist and GitHub's blame attributes reformatted lines to the
   formatting commit. Accepted: the gap lasts only until the second pull request merges.
-- **A lint fix changes behaviour.** Some pedantic fixes alter types or ownership (passing by
+- **A lint fix changes behavior.** Some pedantic fixes alter types or ownership (passing by
   reference, `map_or`, casts). Handled by the test suite on all five targets, and by LINT-2: a fix
-  that would change behaviour is not made, and the warning is silenced and named in the pull request.
+  that would change behavior is not made, and the warning is silenced and named in the pull request.
 - **Warnings only some targets see.** Handled by LINT-4 and CI's five-target run.
 - **The count is from a debug build on Windows; CI lints a release build.** Some lints depend on the
   build profile or target. Handled the same way: the release-build CI run on all five targets is the

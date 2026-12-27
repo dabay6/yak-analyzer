@@ -129,7 +129,7 @@ comparison, the swap and the report folder. Added here:
   default branch that day (owner). Every run, both tools' and every rerun after a fix, is on the
   pinned commits, until the final run of GO-1. The pinned commits are written at the top of the
   judged list.
-- **CMP-2** The named repositories and roots are the live check's: yakshaver, bricklog with its web
+- **CMP-2** The named repositories and roots are the live check's: yakshaver, a third private repository with its web
   app's sub-folder as a second root, and the two private repositories, the smaller with its frontend
   sub-folder as a second root; six roots in four repositories. Their names come from the record of
   the design spec's work item, and the live check's report folder names them; this spec does not
@@ -190,7 +190,7 @@ comparison, the swap and the report folder. Added here:
   failure stops that run to be looked at. Session's call.
 - **CMP-7** Both tools are run on each root from that root, as the gate runs (design PROOF-2). A
   sub-folder root runs fallow from the sub-folder too, so each pair of counts in the judged list is
-  of the same root. The live check set fallow's root counts for bricklog and the smaller private
+  of the same root. The live check set fallow's root counts for the third private repository and the smaller private
   repository beside the analyzer's without that rule; those counts are redone.
 
 ### Judging
@@ -221,7 +221,7 @@ comparison, the swap and the report folder. Added here:
   each is joined to its fingerprint through the live check's last SARIF run of that root,
   `runs/<root>.final.sarif`, where `<root>` is that root's own folder name in the live check's report
   folder, as it stands there (six folders, one per root; a sub-folder root's folder is named for the
-  repository and the sub-folder, as `bricklog-web` is). A repository's `judged.md` covers all its
+  repository and the sub-folder, as `<repository>-web` is). A repository's `judged.md` covers all its
   roots and says which root each finding is from. The join uses JDG-2's matching rule. The live check's branch audits are not carried: BRA-1 chooses branches
   afresh. Carried, when none of these changed:
   - for every finding of a root: in any `package.json` under the root, a field the analyzer reads for
@@ -253,7 +253,7 @@ comparison, the swap and the report folder. Added here:
   - the kinds the design spec's FIND-12 puts out of scope: unused class members, unused store
     members, unused, unlisted or misplaced dependencies, duplicate exports and architecture
     boundaries (in the live check's fallow output, 96 class members in the larger private repository
-    and 2 store members in bricklog, among others). Each is listed by kind and count, so the owner
+    and 2 store members in the third private repository, among others). Each is listed by kind and count, so the owner
     sees how much unused code of these kinds fallow reports;
   - unused files that are not scripts or Vue components, such as CSS, which the stage-1 spec's
     KIND-1 does not report;

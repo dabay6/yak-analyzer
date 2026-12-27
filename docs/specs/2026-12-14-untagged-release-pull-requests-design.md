@@ -104,7 +104,7 @@ The work does three things, in an order that matters (UNBLOCK-1):
 ### A red run while a release pull request waits for its tag
 
 - **CATCH-1** A job of its own in `.github/workflows/ci.yml` runs on every push to `main`, after the
-  release-please job, and runs when that job failed but not when the run was cancelled. It lists the
+  release-please job, and runs when that job failed but not when the run was canceled. It lists the
   merged pull requests that still carry the label `autorelease: pending`, and fails when one counts
   under CATCH-3. It covers every package's release pull requests, not only the analyzer's.
 - **CATCH-2** The job uses the workflow's own token, outside any environment, with two rights, both
@@ -132,7 +132,7 @@ The work does three things, in an order that matters (UNBLOCK-1):
   the message only from what `gh` returns at run time, never through an expression the workflow
   file expands, so a title cannot inject a command.
 - **CATCH-6** `scripts/workflow.test.mjs` asserts CATCH-1's and CATCH-2's shape: it runs only on a
-  push, after the release-please job when that job passed or failed but not on a cancelled run, with
+  push, after the release-please job when that job passed or failed but not on a canceled run, with
   CATCH-2's rights and no others, and without `RELEASE_PLEASE_TOKEN` or an environment.
 - **CATCH-7** `scripts/contributing.test.mjs` asserts the entry's bold title, "A merged release
   pull request is not tagged", under "### When a release fails", so CATCH-5's message never points at

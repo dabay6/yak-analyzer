@@ -2,7 +2,7 @@
 
 **Goal:** prove the Python reader end to end on made-up projects of the Intent's shape, run its tests and
 the proof on every CI target, release it as its own npm package, say so in the guides, and hand what the
-engine and the pack owe to yakshaver and yakshaver-pack.
+engine and the pack owe to yakshaver and its content pack.
 
 **Architecture:** a new Rust test target, `tests/python-proof.rs`, starts the Python reader in
 `readers/python/` from its source folder, as yakshaver starts it, through a reader entry in
@@ -68,7 +68,7 @@ plan 3 of 3, its own pull request, stacked on plan 2's.
    (its test allows a reader with none).
 9. **REL-3 asks nothing here:** no task changes the protocol's or the hand-off's schema, so the .NET
    readers are not released.
-10. **OWE-1 and OWE-2 are opened as queued work items** in yakshaver and yakshaver-pack, from their
+10. **OWE-1 and OWE-2 are opened as queued work items** in yakshaver and its content pack, from their
     checkouts, with the text task 5 gives; the item closes once each is filed and TST-2 and TST-5 pass.
 11. **TST-5's answer is a ruling on task 5:** the hand-off file's shape and what `impact` answered for the
     sign-in route, with no project, path or route named in it.
@@ -1055,7 +1055,7 @@ fn a_blueprint_registered_twice_a_methods_list_and_flasks_converters_make_their_
             ),
         ]
     );
-    // `Acme_Catalog>=1` is `acme-catalog` once normalised, and `-r more/base.txt` is followed.
+    // `Acme_Catalog>=1` is `acme-catalog` once normalized, and `-r more/base.txt` is followed.
     assert_eq!(
         answer["links"][0]["kind"],
         json!({ "kind": "package", "range": ">=1", "version": "1.2.0" })
@@ -1710,7 +1710,7 @@ reader sets up no Python.
 
 - [ ] **Step 3: Write the code**
 
-Generalise the readers' list, pack and check the Python reader, and add its package, its README, its release
+Generalize the readers' list, pack and check the Python reader, and add its package, its README, its release
 component and its version's marker.
 
 ```yaml edit path=.github/workflows/ci.yml
@@ -2611,7 +2611,7 @@ Expected: one commit, the hooks passing.
 
 **Implements:** OWE-1, OWE-2, TST-5
 
-**Check:** the owner reads the two queued work items, in yakshaver and yakshaver-pack, and runs `impact` on
+**Check:** the owner reads the two queued work items, in yakshaver and its content pack, and runs `impact` on
 the work codebase's sign-in route with a hand-made hand-off file: its callers in the other repositories are
 among the affected places, each through an `http` link.
 
@@ -2620,7 +2620,7 @@ among the affected places, each through an `http` link.
 **Interfaces:**
 - Consumes: the built analyzer and reader; the rules in `tests/python-proof.rs`, which the pack's rules
   follow; the reader's entry in `tests/support/python.rs`, which the engine's follows.
-- Produces: a queued work item in yakshaver and one in yakshaver-pack; a ruling on this task with TST-5's
+- Produces: a queued work item in yakshaver and one in its content pack; a ruling on this task with TST-5's
   answer.
 
 This task has no code and no test command: each step is checked by what it prints, and the last is
@@ -2635,10 +2635,10 @@ yak work open --slug python-reader-engine --title "Start yak-analyzer's Python r
 
 Expected: one line naming the queued item's id, `<date>-python-reader-engine`.
 
-- [ ] **Step 2: Open OWE-2 in yakshaver-pack**
+- [ ] **Step 2: Open OWE-2 in yakshaver's content pack**
 
 ```bash
-cd ../yakshaver-pack
+cd ../<the content pack's checkout>
 yak work open --slug python-reader-pack --title "The Python reader as a pinned tool, and Flask, FastAPI, requests and httpx rules" --priority soon --description "yak-analyzer's Python reader (yak-analyzer's spec docs/specs/2026-12-06-yak-graph-python-reader-design.md, OWE-2) needs the pack to: pin the npm package @dabay6/yak-reader-python as a tool with its runtime 'Python 3.11 or later', its extension .py, its file names pyproject.toml and requirements*.txt, and the kinds it supplies, route, call and package (PYR-6); and give the generic pack's rules: Flask's route decorators on flask.Blueprint and flask.Flask with the methods argument (default GET), Blueprint's url_prefix and register_blueprint's url_prefix, which replaces it; FastAPI's method decorators and api_route on fastapi.APIRouter and fastapi.FastAPI, APIRouter's prefix and include_router's prefix, which goes before it; each a decorators-only rule named through its group call (RT-2); HTTP calls through requests and httpx, and a Session, Client or AsyncClient bound from them (CALL-1); and same origin on fetch (CALL-3). The rules yak-analyzer's proof uses are in tests/python-proof.rs."
 ```
 

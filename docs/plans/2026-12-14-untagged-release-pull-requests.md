@@ -21,7 +21,7 @@ drift apart.
 - The new job uses `github.token` with `contents: read` and `pull-requests: read` and nothing else, in no
   environment, and never `RELEASE_PLEASE_TOKEN` (CATCH-2, pipeline spec PUB-1a).
 - It runs on a push only, after the release-please job, when that job passed or failed, never on a
-  cancelled run (CATCH-1).
+  canceled run (CATCH-1).
 - A pull request's title reaches the message only from `gh`'s output at run time, never through a `${{ }}`
   expression (CATCH-5).
 - No time-based rule decides what counts (spec, Left to the builder).

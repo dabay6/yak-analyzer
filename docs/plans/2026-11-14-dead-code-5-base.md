@@ -28,7 +28,7 @@ repositories (LIVE-1 to LIVE-8) and changes the README and `CONTRIBUTING.md` (DO
   network is used (COMMIT-1, reading RUN-6).
 - A commit's contents are read in one batch from git, never with one start of git per file, as git
   stores them, with no filter applied (COMMIT-2).
-- Lazy fetching is turned off for every start of git; a partial clone with a git too old to honour that
+- Lazy fetching is turned off for every start of git; a partial clone with a git too old to honor that
   stops an audit with a base before the base is read (COMMIT-2, CMD-3 stop 7c).
 - A base that begins with `-` or holds a control character is refused before git sees it, exit 2; only
   git's full name for the base is used afterwards (CMD-2).
@@ -57,7 +57,7 @@ repositories (LIVE-1 to LIVE-8) and changes the README and `CONTRIBUTING.md` (DO
    Contents come from one `git cat-file --batch` per base reading, asked by each file's object id, and a
    tsconfig above the root by `<commit>:<path from the top>`; `cat-file --batch` applies no filter. The
    batch's input is closed when the reading ends, which ends it (LIFE-2).
-4. **Lazy fetching.** Every start of git gets `GIT_NO_LAZY_FETCH=1`, which git honours from 2.44. A
+4. **Lazy fetching.** Every start of git gets `GIT_NO_LAZY_FETCH=1`, which git honors from 2.44. A
    repository is a partial clone when its settings hold `extensions.partialClone` or a `remote.*.promisor`
    that is true; then a git older than 2.44 stops an audit with a base, naming both versions (stop 7c).
    The DEP-2 floor stays at 2.15: every command this plan adds, `rev-parse --verify --quiet`,
@@ -741,7 +741,7 @@ fn a_partial_clone_reads_its_base_with_a_git_that_never_fetches_and_stops_with_a
         binary.args(["--base", "main"]);
     });
 
-    // git 2.44 is the first to honour the switch that turns lazy fetching off (spec COMMIT-2, CMD-3
+    // git 2.44 is the first to honor the switch that turns lazy fetching off (spec COMMIT-2, CMD-3
     // stop 7c).
     if numbers.as_slice() >= [2, 44].as_slice() {
         assert_eq!(printed(&output)["version"], json!("2.1.0"));

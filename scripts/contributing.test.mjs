@@ -197,51 +197,45 @@ test('the guide says a new Rust test file needs no entry in Cargo.toml (lint set
   assert.ok(!text.includes('`[[test]]`'));
 });
 
-test('the guide says how commits are checked, and how a refused one is fixed (commits spec DOC-1, DOC-2)', () => {
+test('the guide says how commits are checked, and how a refused one is fixed (commits spec DOC-1, DOC-2; commit-config spec GUIDE-2, GUIDE-3)', () => {
   for (const said of [
     'They need no\n  package beyond Node itself.',
-    'for the commit check and the spelling check only',
-    '`npm ci` once in each checkout or',
-    'not from `.git/hooks`',
-    '`.husky/_/`',
-    '`yak project carry-add /.husky/_/`',
+    'for the commit check\n  and the spelling check only',
+    '`npm ci` once in each checkout and each new worktree',
+    'a fresh clone checks no\n  commit, and a new worktree refuses every one',
+    'before the move to version 2, which otherwise checks no commit',
     "`yak project carry-add '!/node_modules/'`",
-    'never decline',
-    'from the main checkout into each worktree',
     '## Commits and pull requests',
     'in the imperative',
-    '`build`, `revert`, `wip` and `deps`',
-    'from 4 to 72 characters',
-    'from 4 to 80 characters',
-    'below the scissors line',
-    'URLs, paths or commit',
-    "Dependabot's commits are not checked",
-    '`npx commitlint --from origin/main`',
-    '`git commit --amend`',
-    '`git push --force-with-lease`',
+    'https://github.com/dabay6/commit-config#a-commit-message',
+    'The `pre-commit` hook checks the spelling of the files in each commit.',
+    '`npx --no-install dabay6-commit-config check --from origin/main --to HEAD`',
+    'https://github.com/dabay6/commit-config#fixing-a-refused-message',
     'is under [Spelling](#spelling)',
-    '`npm run test:commits`',
   ]) {
     assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
   }
 });
 
-test('the guide names the spelling gate, the last and the only one that needs npm ci, and says how a refused word is settled (spelling spec GATE-1, GUIDE-1, GUIDE-2)', () => {
+test('the guide names the spelling gate, the last and the only one that needs npm ci, and says how a refused word is settled (commit-config spec GUIDE-1, GUIDE-3, GUIDE-4)', () => {
   const text = guide.replace(/\s+/gu, ' ');
 
   for (const said of [
-    '"scripts/**/*.test.mjs" npm run spell ```',
+    '"scripts/**/*.test.mjs" npx --no-install dabay6-commit-config check ```',
     'The last needs the npm packages, so run `npm ci` first; the others need none.',
     'CI runs the first six on all five targets',
-    '`npm run spell` once, on Linux, in the `Commit messages` job',
-    '`npm run spell` checks every file git tracks',
+    '`npx --no-install dabay6-commit-config check` once, on Linux, in the `Commit messages` job',
+    'checks the spelling of every file git tracks',
     'A new file is checked only once `git add` has added it.',
-    'No word list can allow a word on the British list.',
-    '`.cspell/project-words.txt`',
-    '`.cspell/document-words.txt`',
+    'has no `britishWords` of its own outside the exceptions',
+    'goes in `words`, on a line of its own, in alphabetical order',
+    'in the exception for `docs/plans` and `docs/specs`',
     'a `cspell:ignore` comment near the top of that file',
+    'yak refuses an edit to any file that is not Markdown',
+    'also needs `npx --no-install dabay6-commit-config setup`',
     'Check a new spec or plan before asking for its approval.',
-    'correct the spelling alone, in an ordinary commit',
+    'in an ordinary commit that changes nothing else in it: to correct the spelling alone',
+    'to take out the name of a private repository, which a description replaces',
     "needs the owner's correction instead, which `yak work correct` asks for",
     "The update's own pull request settles it.",
   ]) {

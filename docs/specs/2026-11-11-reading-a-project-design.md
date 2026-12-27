@@ -977,7 +977,7 @@ RUN-6a stands; this amendment settles the duplicate.
     list whose paths differ from it in letter case alone: those equal to it once each character of
     both is put in lower case by itself, with Rust's `char::to_lowercase`, Unicode's full
     lower-case mapping. Taking each character by itself keeps a letter's mapping from depending on
-    its neighbours, as the Greek capital sigma's would in a whole-text mapping. A path here is the
+    its neighbors, as the Greek capital sigma's would in a whole-text mapping. A path here is the
     whole path from the root, folders included.
   - **Whether they are one file.** The operating system says. The two paths are first looked at
     without following a link, and are compared only when both are ordinary files, so no link is
@@ -1030,7 +1030,7 @@ RUN-6a stands; this amendment settles the duplicate.
   Three other designs were weighed. Comparing the lower-case forms alone, with no look at the disk,
   was this amendment's first draft: it drops real files on a file system that keeps case apart, and
   takes two files for one wherever the file system and Unicode's mapping disagree. Applying the rule
-  only on a volume that ignores letter case needs the analyzer to know the volume's behaviour, which
+  only on a volume that ignores letter case needs the analyzer to know the volume's behavior, which
   on Windows can differ from one folder to the next; asking about the pair itself needs no such
   knowledge. And leaving `core.ignorecase` at the repository's own setting would make ignore
   patterns match differently on Windows and macOS than on Linux, which RUN-6a exists to prevent.
