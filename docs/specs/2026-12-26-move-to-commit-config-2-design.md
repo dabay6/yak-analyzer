@@ -31,7 +31,9 @@
   the files it names, and never in a message.
 - **The guide** is `CONTRIBUTING.md`. **A gate** is one of the seven commands it lists that must pass before a change
   is reviewable. **release-please** is the tool that makes this repository's releases from its commits.
-- **yak** is the command of yakshaver, the owner's work-item tool.
+- **yak** is the command of yakshaver, the owner's work-item tool. Its **carry setting**, kept on each machine in
+  the main checkout's `yak.json`, names the ignored files it copies into a new worktree, or never offers to.
+  **Dependabot** is GitHub's service that opens pull requests to update pinned packages.
 - **The trial** is this move made in a throwaway clone of `main` at 8efc1e7 on 2026-12-26, before this spec.
 
 Choices marked **owner** are the owner's, from this item's brainstorm. Every other choice is the **session's call**:
@@ -79,10 +81,11 @@ private repositories from the check. 2.0.0 has no patterns, and the owner wants 
 
 - **SETUP-1** The root `package.json` has one development dependency, `@dabay6/commit-config`, pinned to exactly
   `2.0.0`. `@commitlint/cli`, `cspell` and `husky` go, and so do the scripts `spell` and `test:commits`. The
-  `description` says what the package is for now.
-- **SETUP-2** What `npx --no-install dabay6-commit-config setup` writes is committed as written: `cspell.config.mjs`,
-  `.githooks/commit-msg`, `.githooks/pre-commit`, `.githooks/.gitattributes`, and the `prepare` script
-  `dabay6-commit-config hooks`. It also writes a first, empty settings file, which WORD-1 to WORD-5 fill in.
+  `description` says what that dependency is for. `package-lock.json` is updated with it and committed.
+- **SETUP-2** Once 2.0.0 is installed, what `npx --no-install dabay6-commit-config setup` writes is committed as
+  written: `cspell.config.mjs`, `.githooks/commit-msg`, `.githooks/pre-commit`, `.githooks/.gitattributes`, and the
+  `prepare` script `dabay6-commit-config hooks`. It also writes a first, empty settings file, which WORD-1 to WORD-5
+  fill in.
 - **SETUP-3** `commitlint.config.mjs`, `cspell.json`, `.cspell/` and `.husky/commit-msg` are deleted (owner).
 - **SETUP-4** The settings file sets no `helpUrl`. A refused message then links to the README's section on fixing it.
 
@@ -99,8 +102,8 @@ private repositories from the check. 2.0.0 has no patterns, and the owner wants 
   the dictionaries `csharp`, `css`, `node`, `python`, `rust` and `sql`. The other four named today add nothing.
 - **WORD-3** Each entry under `overrides` in `cspell.json` that names single files becomes an exception for the same
   files: its `ignoreWords` as `britishWords`, its `words` as `words`, with the comment that says why. The entry with a
-  pattern has no successor (NAME-1). Nor has the pattern at the top of `cspell.json`, for two names that rmcp and
-  GitHub control: the package always allows both.
+  pattern has no successor (NAME-1). Nor has the pattern at the top of `cspell.json`, for `cancelled()` and
+  `is_cancelled()`, names that GitHub's workflows and a Rust library control: the package always allows both.
 - **WORD-4** The MCP server spec, `docs/specs/2026-12-12-mcp-server-design.md`, belongs to work still open, so it is not
   edited, and WORD-3 keeps its British spellings allowed (owner). The comment on its exception still says that once that
   work has merged, the spellings are corrected and only the one that is part of a name of MCP's own stays allowed.
@@ -133,10 +136,11 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 
 ### CI and Dependabot
 
-- **CI-1** The job `commits` in `.github/workflows/ci.yml` runs the check as one step, in place of its three. Its name
-  stays `Commit messages`, which `main` requires (owner). Its steps before that stay as they are, but for the `id` of
-  the install step, which nothing uses any more. They are pinned to exact versions as this repository pins every
-  action; they already do what the README's do. The comment above it says what it now checks.
+- **CI-1** The job `commits` in `.github/workflows/ci.yml` runs the check as one step, in place of its three. The check
+  always runs its three parts, so one push still shows every problem. Its name stays `Commit messages`, which `main`
+  requires (owner). Its steps before that stay as they are, but for the `id` of the install step, which nothing uses
+  any more. They are pinned to exact versions as this repository pins every action; they already do what the README's
+  do. The comment above it says what it now checks.
 - **CI-2** In `.github/dependabot.yml`, the npm entry's `ignore` rules go, as the README says, and so does its group
   `commit-check`, since one package needs no group. Dependabot goes on proposing new versions of the package.
 
@@ -152,8 +156,8 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
   - in `scripts/workflow.test.mjs`, "the commit messages job checks the spelling too, …", which is about three steps
     running whatever another found.
 - **TEST-2** These tests are changed to say what is now true:
-  - in `scripts/commit-hook.test.mjs`, the test on the root package: it is private, and the package is its one
-    dependency, at an exact version. It names no version, so that Dependabot's pull requests pass;
+  - in `scripts/commit-hook.test.mjs`, the test on the root package: it is private, the package is its one dependency,
+    at an exact version, and `prepare` is the package's. It names no version, so that Dependabot's pull requests pass;
   - in `scripts/workflow.test.mjs`, "the commit messages job checks a pull request's commits …": the one step;
   - in `scripts/release-settings.test.mjs`, the test on what Dependabot moves: no group in the npm entry;
   - in `scripts/contributing.test.mjs`, the tests on how commits are checked and on the spelling gate: the guide's new
@@ -165,7 +169,8 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
   runs it once, in the `Commit messages` job.
 - **GUIDE-2** The toolchain section names the one package, and says to run `npm ci` once in each checkout and each new
   worktree, since until it has run, a fresh clone checks no commit and a new worktree refuses every one. What it says
-  of husky and of yak's carry setting goes. For what happens on a branch from before the move, it links to the README.
+  of husky goes, and so does the carry setting for husky's folder. The one for `node_modules/` stays. For what happens
+  on a branch from before the move, it links to the README.
 - **GUIDE-3** The sections on spelling and on commits keep what is this repository's own, and link to the README for the
   rules themselves and for fixing a refused message. What is its own:
   - where an allowed word goes: `words`, the specs' and plans' exception, an exception for one file, or a
@@ -215,9 +220,9 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
   the clone had no worktree but this work's and the main checkout.
 - **New worktrees refuse commits** until `npm ci` has run there, even commits of documents alone. The hook says what to
   run.
-- **yak's carry setting is left behind.** On each machine, the main checkout's `yak.json` carries `.husky/_/` into new
-  worktrees. It is harmless once unused. After the merge the owner may remove it, with `yak project carry-remove
-  /.husky/_/`; the entry for `node_modules/` stays, since it keeps yak from offering to copy that folder.
+- **A carry setting is left behind.** On each machine, yak goes on carrying `.husky/_/` into new worktrees. It is
+  harmless once unused. After the merge the owner may remove it, with `yak project carry-remove /.husky/_/`; the entry
+  for `node_modules/` stays, since it keeps yak from offering to copy that folder.
 - **A name comes back.** Only the guide's written rule keeps private names out, and it has failed before. The check
   refuses a name made of a word it does not know, now that no pattern hides one, but accepts the others. A test holding
   the names would publish them. Accepted: a reviewer watches for it.
