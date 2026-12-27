@@ -1,0 +1,3 @@
+# Written by @dabay6/commit-config, which replaces any change made here. Settings go in commit-config.jsonc.
+commit-msg text eol=lf
+pre-commit text eol=lf
