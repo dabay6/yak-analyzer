@@ -238,6 +238,28 @@ export class Client {
 }
 
 #[test]
+fn takes_a_member_a_later_method_of_the_same_name_hides_as_known_only_at_run_time() {
+    let script = "\
+const paths = { list: '/items', list() { return '/other'; }, get one() { return '/one'; }, one: '/item' };
+fetch(paths.list);
+fetch(paths.one);
+";
+
+    let passed: Vec<Text> = strings("src/paths.ts", script)
+        .into_iter()
+        .filter(|text| matches!(text.site, Site::Argument(_)))
+        .collect();
+
+    assert_eq!(
+        passed,
+        vec![
+            text(Value::Unknown, argument("fetch", 0), 2, &[]),
+            text(constant("/item"), argument("fetch", 0), 3, &[]),
+        ]
+    );
+}
+
+#[test]
 fn reports_values_assigned_to_members_and_given_to_an_object_outside_a_declaration() {
     let script = "\
 export function send(command: { text: string }) {

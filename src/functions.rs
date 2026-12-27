@@ -14,8 +14,9 @@ use oxc_ast::ast::{
     BreakStatement, CallExpression, CatchClause, ChainElement, ChainExpression, Class, ConditionalExpression,
     ContinueStatement, DoWhileStatement, ExportDefaultDeclaration, Expression, ForInStatement, ForOfStatement,
     ForStatement, FormalParameters, IfStatement, JSXElement, JSXFragment, LogicalExpression, LogicalOperator,
-    MethodDefinition, MethodDefinitionKind, ObjectExpression, ObjectProperty, Program, PropertyDefinition, PropertyKey,
-    PropertyKind, Statement, SwitchCase, SwitchStatement, VariableDeclarator, WhileStatement,
+    MethodDefinition, MethodDefinitionKind, ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
+    Program, PropertyDefinition, PropertyKey, Statement, SwitchCase, SwitchStatement, VariableDeclarator,
+    WhileStatement,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_semantic::{NodeId, ScopeFlags, Semantic};
@@ -434,8 +435,8 @@ fn hook(name: &str) -> bool {
 /// `get ` or `set ` before an accessor's, or `default` for an anonymous default export. A computed key
 /// gives no name (spec FN-4, CPX-2).
 fn declared(holder: AstKind<'_>, outer: Span) -> Option<(String, Option<u32>)> {
-    let keyed = |key: &PropertyKey<'_>, computed: bool, before: &str| {
-        key_name(key, computed).map(|name| (format!("{before}{name}"), Some(key.span().start)))
+    let keyed = |key: &PropertyKey<'_>, before: &str| {
+        key_name(key).map(|name| (format!("{before}{name}"), Some(key.span().start)))
     };
 
     match holder {
@@ -443,14 +444,15 @@ fn declared(holder: AstKind<'_>, outer: Span) -> Option<(String, Option<u32>)> {
             BindingPattern::BindingIdentifier(identifier) => Some((identifier.name.to_string(), None)),
             _ => None,
         },
-        AstKind::ObjectProperty(property) if property.value.span() == outer => {
-            let before = match property.kind {
-                PropertyKind::Get => "get ",
-                PropertyKind::Set => "set ",
-                PropertyKind::Init => "",
+        AstKind::ObjectProperty(property) if property.value.span() == outer => keyed(&property.key, ""),
+        AstKind::ObjectMethodProperty(method) if method.value.span == outer => {
+            let before = match method.kind {
+                ObjectMethodKind::Get => "get ",
+                ObjectMethodKind::Set => "set ",
+                ObjectMethodKind::Method => "",
             };
 
-            keyed(&property.key, property.computed, before)
+            keyed(&method.key, before)
         }
         AstKind::MethodDefinition(method) => {
             let before = match method.kind {
@@ -459,14 +461,10 @@ fn declared(holder: AstKind<'_>, outer: Span) -> Option<(String, Option<u32>)> {
                 MethodDefinitionKind::Constructor | MethodDefinitionKind::Method => "",
             };
 
-            keyed(&method.key, method.computed, before)
+            keyed(&method.key, before)
         }
-        AstKind::PropertyDefinition(property) if holds(property.value.as_ref(), outer) => {
-            keyed(&property.key, property.computed, "")
-        }
-        AstKind::AccessorProperty(property) if holds(property.value.as_ref(), outer) => {
-            keyed(&property.key, property.computed, "")
-        }
+        AstKind::PropertyDefinition(property) if holds(property.value.as_ref(), outer) => keyed(&property.key, ""),
+        AstKind::AccessorProperty(property) if holds(property.value.as_ref(), outer) => keyed(&property.key, ""),
         AstKind::ExportDefaultDeclaration(_) => Some((DEFAULT.to_owned(), None)),
         _ => None,
     }
@@ -484,9 +482,9 @@ fn passed(arguments: &[Argument<'_>], outer: Span) -> bool {
 
 /// The name of a key that is not computed: an identifier, a private name with its `#`, or a literal's
 /// value.
-fn key_name(key: &PropertyKey<'_>, computed: bool) -> Option<String> {
+fn key_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
-        _ if computed => None,
+        _ if key.is_computed() => None,
         PropertyKey::PrivateIdentifier(private) => Some(format!("#{}", private.name)),
         _ => key.static_name().map(|name| name.display().to_string()),
     }
@@ -636,19 +634,25 @@ impl<'a> Visit<'a> for Scorer<'_, 'a> {
     }
 
     fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {
-        self.hold(key_name(&property.key, property.computed), |scorer| {
+        self.hold(key_name(&property.key), |scorer| {
             walk::walk_object_property(scorer, property);
         });
     }
 
+    fn visit_object_method_property(&mut self, method: &ObjectMethodProperty<'a>) {
+        self.hold(key_name(&method.key), |scorer| {
+            walk::walk_object_method_property(scorer, method);
+        });
+    }
+
     fn visit_method_definition(&mut self, method: &MethodDefinition<'a>) {
-        self.hold(key_name(&method.key, method.computed), |scorer| {
+        self.hold(key_name(&method.key), |scorer| {
             walk::walk_method_definition(scorer, method);
         });
     }
 
     fn visit_property_definition(&mut self, property: &PropertyDefinition<'a>) {
-        self.hold(key_name(&property.key, property.computed), |scorer| {
+        self.hold(key_name(&property.key), |scorer| {
             walk::walk_property_definition(scorer, property);
         });
     }
