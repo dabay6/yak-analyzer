@@ -8,10 +8,11 @@
 
 - `docs/specs/2026-12-24-spelling-of-every-file-design.md` (**the spelling spec**): its non-goal "A spelling check in a
   git hook" and the matching rejected alternative, which HOOK-1 here reverses; PKG-2, PKG-3, FILE-1 to FILE-3, FILE-5,
-  GATE-1, CI-1, CI-2, GUIDE-1, WORD-1, WORD-2 and DOCS-2 to DOCS-4, whose files and commands this work replaces; and
-  DOCS-1, which allowed only spelling to change in an approved document (NAME-2 here).
+  GATE-1, CI-1, CI-2, GUIDE-1, WORD-1, WORD-2, CI-3 and DOCS-2 to DOCS-4, whose files and commands this work replaces;
+  and DOCS-1, which allowed only spelling to change in an approved document (NAME-2 here).
 - `docs/specs/2026-12-14-conventional-commits-check-design.md` (**the commits spec**): HOOK-1 to HOOK-5, CHECK-1,
-  CHECK-4, CONF-1 to CONF-5, PIN-1, PIN-3, RULE-9, DOC-1 to DOC-3, TEST-1, TEST-1a and TEST-4, for the same reason.
+  CHECK-4, CONF-1 to CONF-5, PIN-1, PIN-3, RULE-9, DOC-1 to DOC-3, TEST-1, TEST-1a, TEST-4 and TEST-5, for the same
+  reason.
 
 **Builds from:** no requirement of the analyzer's design spec, which is about the analyzer alone.
 
@@ -118,10 +119,10 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
   The work of all nine documents has merged. The guide's rule that only spelling changes in an approved document gains
   this second case: the name of a private repository.
 - **NAME-2a** The plan and the commits do not quote a line that holds one of the names. The plan gives each place by
-  file and line number, with the line's new text, and the edit replaces the line by its number. The diff still shows
-  the old lines, as the history does.
+  file and line number, with its new text. The diff still shows the old lines, as the history does.
 - **NAME-3** The check does not prove NAME-1, since it accepts a name made of words it knows: it accepts three of the
-  five. A search of the tracked files, ignoring case, for each of the five names does.
+  five. A search of the tracked files, ignoring case, for each of the five names does. The same search is run on this
+  branch's name and commit messages, and on the pull request's title and description.
 - **NAME-4** `docs/brand/` is copied here by a sync, which would undo an edit. After the merge the owner changes the
   text of its `README.md` and `NOTICE.md` at the source, along with the title the sync gives its commits and pull
   requests. The pull request's description says so, without the name.
@@ -179,8 +180,8 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 - **DONE-2** The files the check skips are only those of WORD-5 and those the README says are always skipped.
 - **DONE-3** In a clone where `npm ci` has run, a commit whose message has no type is refused, and so is one that adds a
   file with a British spelling.
-- **DONE-4** NAME-3's search finds nothing outside `docs/brand/`. In the diff, every changed line of a spec or plan from
-  before this work differs only by NAME-2.
+- **DONE-4** NAME-3's searches find nothing outside `docs/brand/`. In the diff, every changed line of a spec or plan
+  from before this work differs only by NAME-2.
 - **DONE-5** The pull request's `Commit messages` job passes with the new step.
 - **DONE-6** No commit is of a type that makes release-please release a version, since nothing changes for users.
 
@@ -211,6 +212,9 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 - **yak's carry setting is left behind.** On each machine, the main checkout's `yak.json` carries `.husky/_/` into new
   worktrees. It is harmless once unused. After the merge the owner may remove it, with `yak project carry-remove
   /.husky/_/`; the entry for `node_modules/` stays, since it keeps yak from offering to copy that folder.
+- **A name comes back.** Only the guide's written rule keeps private names out, and it has failed before. The check
+  refuses a name made of a word it does not know, now that no pattern hides one, but accepts the others. A test holding
+  the names would publish them. Accepted: a reviewer watches for it.
 - **Slower commits.** The README measures about 3.4 seconds with both hooks. Accepted by the owner with HOOK-1.
 - **An update that refuses more.** A later version can refuse text that passes today. The exact pin and the lockfile
   hold it still until a pull request moves them, whose CI run shows what is refused.
@@ -223,6 +227,6 @@ The five names to remove are on this item's record (`yak work brainstorm-show --
 ## Left to the builder
 
 - The order of the commits, so that each passes the hooks in force when it is made.
-- The words that replace each name, within NAME-2.
+- The words that replace each name, within NAME-2, and how the plan makes those edits, within NAME-2a.
 - The wording of the guide, of comments, and of the changed tests.
 - The order of the settings file's lists, and which files share an exception.
