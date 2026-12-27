@@ -5,7 +5,7 @@
     dead_code,
     reason = "the shared project helpers include reading a document's paths and notices and writing a hand-off file, which these tests do not need"
 )]
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use serde_json::Value;

@@ -4,6 +4,8 @@
 //! is asked about once, with one start of git for all of them, to tell an ignored path from a missing
 //! one.
 
+// cspell:ignore dgram wasi
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};

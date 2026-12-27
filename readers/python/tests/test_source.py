@@ -1,6 +1,8 @@
 """Reading a project's files: modules by their dotted names, decoding as Python does, and a file that cannot
 be read named with why while the rest is read (yak-graph Python spec PYR-2, PYR-4, PYR-5, PYF-1a, PKG-2b)."""
 
+# cspell:ignore xbfx
+
 import platform
 import unittest
 
@@ -28,7 +30,7 @@ class DecodingTests(unittest.TestCase):
 
         self.assertEqual(facts({"a.py": text})[0]["type"], "file")
 
-    def test_honours_a_byte_order_mark(self):
+    def test_honors_a_byte_order_mark(self):
         self.assertEqual(facts({"a.py": b"\xef\xbb\xbfx = 1\n"})[0]["type"], "file")
 
     def test_a_file_that_is_not_utf_8_and_declares_nothing_does_not_parse(self):

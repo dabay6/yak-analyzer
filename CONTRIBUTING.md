@@ -35,18 +35,15 @@ contract is made in the spec first.
   fetches that version by itself the first time it runs here.
 - Node 22.18 or later, for the launcher, its tests and the scripts in `scripts/`. They need no
   package beyond Node itself.
-- npm packages for the commit check only: `@dabay6/commit-config`, commitlint, cspell and husky,
-  pinned in the root `package.json`, with `package-lock.json` committed. Run `npm ci` once in each checkout or
-  worktree: it installs them and, through husky, turns on the `commit-msg` hook. From then on git
-  runs this clone's hooks from husky's folder, `.husky/_/`, not from `.git/hooks`. yak carries that
-  folder from the main checkout into each worktree it makes, so run `npm ci` in the main checkout
-  first. The carry is a setting of yak's in the main checkout's `yak.json`, not a file of the
-  repository: on each machine, add it once with `yak project carry-add /.husky/_/` and
-  `yak project carry-add '!/node_modules/'`, and check its `carry` list in that `yak.json`. A
-  worktree made another way runs no hook until `npm ci` runs in it, and after a husky upgrade, run
-  `npm ci` again in each older worktree. When yak offers to carry `.husky/_/`, never decline it:
-  a decline turns the hook off on that machine for good. Where the packages are not installed, the hook refuses every commit and says to run
-  `npm ci`.
+- The npm package [`@dabay6/commit-config`](https://github.com/dabay6/commit-config), for the commit check
+  and the spelling check only, pinned in the root `package.json`, with `package-lock.json` committed. Run
+  `npm ci` once in each checkout and each new worktree: it installs the package and turns on its two hooks,
+  `commit-msg` and `pre-commit`, which git runs from `.githooks/`. Until it has run, a fresh clone checks no
+  commit, and a new worktree refuses every one and says to run it. Run it once more in a checkout from
+  before the move to version 2, which otherwise checks no commit. What happens on a branch from before the
+  move is in [the package's README](https://github.com/dabay6/commit-config#moving-onto-the-package). On each
+  machine, `yak project carry-add '!/node_modules/'`, run once, keeps yak from offering to copy that folder
+  into the worktrees it makes.
 - The .NET 10 SDK or later, for the C# and SQL readers in `readers/dotnet/`. `global.json` runs
   their tests on Microsoft.Testing.Platform, and their packages are pinned in
   `readers/dotnet/Directory.Packages.props`.
@@ -67,7 +64,8 @@ Every dependency in `Cargo.toml` is pinned to one exact version, written with `=
 
 ## The gates
 
-Six commands. All six pass before a change is reviewable.
+Seven commands. All seven pass before a change is reviewable. The last needs the npm packages, so run
+`npm ci` first; the others need none.
 
 ```bash
 cargo fmt --check
@@ -76,6 +74,7 @@ dotnet test --solution readers/dotnet/Readers.slnx
 python -m unittest discover -s readers/python/tests -t readers/python
 cargo test --release --locked
 node --test "npm/**/*.test.mjs" "scripts/**/*.test.mjs"
+npx --no-install dabay6-commit-config check
 ```
 
 `dotnet test` builds the readers and leaves them under `target/readers/`, where the Rust tests
@@ -85,9 +84,10 @@ no build: its tests run from its folder, which `-t readers/python` puts on their
 the Rust tests start it from there. A Rust test that finds no Python 3.11 or later fails with one
 line naming it and `YAK_TEST_PYTHON`.
 
-CI runs them on all five targets, each on a runner of its own operating system and processor. It
-then packs the npm packages, installs the packed files into a new folder with no registry to
-reach, and runs the launcher there. The same steps run locally:
+CI runs the first six on all five targets, each on a runner of its own operating system and
+processor, and `npx --no-install dabay6-commit-config check` once, on Linux, in the
+`Commit messages` job. On each target it then packs the npm packages, installs the packed files into a
+new folder with no registry to reach, and runs the launcher there. The same steps run locally:
 
 ```bash
 cargo build --release
@@ -143,6 +143,43 @@ formatting commit's hash, as `.git-blame-ignore-revs` lists it:
 Step 2 stops, to be settled by hand, on a conflict `-X theirs` cannot settle (a file deleted or
 renamed on one side) and on a commit `cargo fmt` cannot parse; after settling it, run `cargo fmt`,
 `git add` and `git rebase --continue`.
+
+### Spelling
+
+`npx --no-install dabay6-commit-config check` checks the spelling of every file git tracks, in American
+English, and that the package's setup is as it wrote it. The rules, and the words always allowed, are the
+package's: [its README](https://github.com/dabay6/commit-config#what-it-checks) says them.
+`commit-config.jsonc` adds the words that belong to this repository, and names the few files left out. A new
+file is checked only once `git add` has added it.
+
+A refused word is read, then settled:
+
+- A misspelling or a British spelling is corrected. A British spelling stays only where it is a name someone
+  else controls, where the text is about the word itself, or where it quotes someone else. It is then allowed
+  for that file alone, by a `cspell:ignore` comment in it, or by `britishWords` in an exception for the file
+  where the file cannot hold a comment or is an approved spec or plan. `commit-config.jsonc` has no
+  `britishWords` of its own outside the exceptions, though the README and the refusal suggest one: it would
+  allow the word in every file and every commit message.
+- A correct word that more than one file uses, or that a commit message is likely to use, goes in `words`, on
+  a line of its own, in alphabetical order.
+- A correct word that only one file uses, such as a made-up name in a test, goes in a `cspell:ignore`
+  comment near the top of that file, or, where the file cannot hold a comment, in `words` in an exception
+  for it.
+- A correct word in a spec or a plan goes in `words` in the exception for `docs/plans` and `docs/specs`, unless
+  the repository's own `words` holds it. Commit messages are not checked against that exception. While a spec
+  or a plan is being written, yak refuses an edit to any file that is not Markdown, so the word goes in a
+  `cspell:ignore` comment in the document instead.
+
+Check a new spec or plan before asking for its approval. An approved one whose work has merged changes in
+two cases only, each in an ordinary commit that changes nothing else in it: to correct the spelling alone,
+when the check comes to refuse a misspelling or a British spelling, and to take out the name of a private
+repository, which a description replaces. One whose work is still open needs the owner's correction
+instead, which `yak work correct` asks for.
+
+An update of the package can refuse text that passed before. The update's own pull request settles it.
+Where that text is an approved document whose work is still open, the update waits until the owner's
+correction has merged. A new major version also needs `npx --no-install dabay6-commit-config setup`, and the
+files that writes committed in the same pull request.
 
 ## The commands
 
@@ -294,7 +331,7 @@ The tests in `tests/` run the built binary on made-up projects, one small projec
 pattern a real repository wires imports with. A test writes its project into a temporary folder,
 makes it a git repository of its own there, with the tracked, untracked and ignored files it
 needs, runs `graph` on it, and compares what is printed with what it expects, written in the
-test. `tests/support/project.rs` holds the helpers: `Project::new`, `write`, `commit`, `git`,
+test. `tests/common/project.rs` holds the helpers: `Project::new`, `write`, `commit`, `git`,
 `hand_off`, `graph` and `run`. Git and the binary run with the machine's and the user's own git
 settings shut out, so a result does not depend on the machine.
 
@@ -419,32 +456,19 @@ to refuse tokens.
 ## Commits and pull requests
 
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
-  `type(scope): description`, in the imperative, with no trailing period. The `commit-msg` hook
-  checks each message as it is written, and the `Commit messages` job checks each commit a pull
-  request brings, both with `commitlint.config.mjs`:
-  - the type is one of `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`,
-    `build`, `revert`, `wip` and `deps`;
-  - the scope, when there is one, is in kebab-case;
-  - the subject, after `type(scope): `, is from 4 to 72 characters, is not in PascalCase or upper
-    case, and ends in neither a period nor white space;
-  - every line after the first is empty or from 4 to 80 characters; git's `#` lines and
-    everything below the scissors line are not checked;
-  - cspell checks the spelling of every part, but not text in backticks, URLs, paths or commit
-    hashes, and refuses British spellings;
-  - merge commits, `fixup!`, `squash!` and `amend!` commits, git's own `Revert "…"` messages and
-    Dependabot's commits are not checked.
+  `type(scope): description`, in the imperative, with no trailing period. The `commit-msg` hook checks
+  each message as it is written, and the `Commit messages` job checks each commit a pull request brings.
+  The types, the limits and what is not checked are in
+  [the package's README](https://github.com/dabay6/commit-config#a-commit-message), and change there.
+- The `pre-commit` hook checks the spelling of the files in each commit.
 - release-please writes the notes from the types: `feat`, `fix`, `perf`, `revert` and `deps` are
   listed, and the rest, `wip` among them, are not. A feature committed as `wip` is left out of the
   notes.
-- To check a branch's commits before pushing, run `npx commitlint --from origin/main`. When a
-  message is refused, write it again before committing; reword the last commit with
-  `git commit --amend`; reword commits already pushed, or made on GitHub's website, from a checkout
-  with `git rebase -i`, then `git push --force-with-lease`. A word of this project's that cspell
-  does not know goes in `.cspell/project-words.txt`, in the same pull request.
-- The rules and the British spellings come from
-  [`@dabay6/commit-config`](https://github.com/dabay6/commit-config), and change there. After moving
-  its version or changing `commitlint.config.mjs`, run `npm run test:commits`. These tests are not
-  among the gates, since only such a change can break them, and CI runs them on every pull request.
+- To check a branch's commits before pushing, run
+  `npx --no-install dabay6-commit-config check --from origin/main --to HEAD`. The README says
+  [how to fix a refused message](https://github.com/dabay6/commit-config#fixing-a-refused-message), one
+  already pushed too. What to do with a refused word is under [Spelling](#spelling); a word added to
+  `commit-config.jsonc` goes in the same pull request.
 - Work reaches `main` through a pull request, from a topic branch.
 - Pull requests are merged with a merge commit or a rebase, never a squash, so each commit's type
   stays visible to the release tooling.

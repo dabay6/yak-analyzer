@@ -27,11 +27,11 @@ class Packages:
 
     said: dict[str, list[dict]] = field(default_factory=dict)
     depended: dict[str, str] = field(default_factory=dict)
-    """Each package depended on, by its name as PEP 503 normalises it, with its name as first listed."""
+    """Each package depended on, by its name as PEP 503 normalizes it, with its name as first listed."""
 
 
-def normalised(name: str) -> str:
-    """A package's name as PEP 503 normalises it: lower case, each run of `-`, `_` and `.` one `-` (yak-graph
+def normalized(name: str) -> str:
+    """A package's name as PEP 503 normalizes it: lower case, each run of `-`, `_` and `.` one `-` (yak-graph
     Python spec PKG-3)."""
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -323,7 +323,7 @@ def requirement(text: str) -> tuple[str, str | None] | None:
 def depend(said: list[dict], packages: Packages, found: tuple[str, str | None], path: str, line: int) -> None:
     """A dependency's message, and its name among those depended on."""
     name, version_range = found
-    packages.depended.setdefault(normalised(name), name)
+    packages.depended.setdefault(normalized(name), name)
     said.append(
         {"type": "dependency", "ecosystem": "python", "name": name, "range": version_range, "file": path, "line": line}
     )

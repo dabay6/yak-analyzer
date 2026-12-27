@@ -2,6 +2,8 @@
 //! leaves nothing behind, and no project's size or depth runs it out of stack (dead-code spec LIFE-1
 //! to LIFE-3).
 
+// cspell:ignore mkfifo notcontains pgid
+
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;

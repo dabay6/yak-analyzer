@@ -1,6 +1,8 @@
 //! The file list: every file under the root that git tracks, and every file there that is untracked and
 //! that git does not ignore (spec LIST-1 to LIST-4, LIST-6, LIST-7, LIST-10, LIST-11).
 
+// cspell:ignore icase
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -180,7 +182,7 @@ pub fn one_folder(first: &Path, second: &Path) -> bool {
 }
 
 /// A path with each character put in lower case by itself, so that no letter's mapping depends on its
-/// neighbours (spec LIST-10).
+/// neighbors (spec LIST-10).
 pub fn lowered(path: &str) -> String {
     path.chars().flat_map(char::to_lowercase).collect()
 }
@@ -255,10 +257,10 @@ pub fn list(work: &WorkTree, notices: &mut Vec<Notice>) -> Result<Listing, Stop>
     Ok(folded(work.root(), records, notices))
 }
 
-/// The stop for a root spelt on disk otherwise than git holds the files under it (spec LIST-11).
+/// The stop for a root spelled on disk otherwise than git holds the files under it (spec LIST-11).
 fn misspelt(root: &Path, prefix: &str, spelling: &str) -> Stop {
     Stop::new(format!(
-        "the root {} is spelt `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
+        "the root {} is spelled `{}` on disk, and git holds the files under it as `{spelling}`; rename the \
          folder on disk to git's spelling, or record the disk's with `git mv`, and run again",
         root.display(),
         prefix.trim_end_matches('/')

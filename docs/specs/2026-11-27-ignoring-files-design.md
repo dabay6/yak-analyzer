@@ -38,7 +38,7 @@ The two keys that come close each say the wrong thing:
 - `data` (the reading spec's KEY-4) says a file is not the project's code: it is never parsed, so
   what it imports doesn't count as used, and ignoring a script with it would turn the helpers only
   that script uses into unused exports.
-- `generated` (design FIND-10) says a generator wrote the file. Its behaviour is close, but writing
+- `generated` (design FIND-10) says a generator wrote the file. Its behavior is close, but writing
   `docs/research/**` under `generated` is untrue, and the next person to read the declaration is
   misled. It also still reports circular dependencies through a generated file, and a project-only
   list it is not: a pack declares it for the tools it knows.

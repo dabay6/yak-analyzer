@@ -17,8 +17,8 @@ use crate::stop;
 pub struct Job {
     /// The call itself: reads and answers.
     pub call: Box<dyn FnOnce() -> CallToolResult + Send>,
-    /// Whether the host has cancelled the call (spec SRV-6).
-    pub cancelled: Box<dyn Fn() -> bool + Send>,
+    /// Whether the host has canceled the call (spec SRV-6).
+    pub canceled: Box<dyn Fn() -> bool + Send>,
     /// The line of the answer when the call runs over its time, saying which arguments narrow it (spec
     /// SRV-6a).
     pub over_time: String,
@@ -27,7 +27,7 @@ pub struct Job {
 }
 
 /// Takes the calls from the queue until it closes, or until the server is ending, when a call still
-/// waiting is dropped. A call the host cancelled before its turn is dropped too. A call that runs over
+/// waiting is dropped. A call the host canceled before its turn is dropped too. A call that runs over
 /// the limit is answered as over its time and its thread is left to end by itself; when a second call
 /// runs over its time while that thread still runs, `overran` is called, which ends the process (spec
 /// SRV-6, SRV-6a, SRV-10).
@@ -35,7 +35,7 @@ pub fn work(jobs: &Receiver<Job>, limit: Duration, closing: &AtomicBool, overran
     let mut abandoned: Option<JoinHandle<()>> = None;
 
     while let Ok(job) = jobs.recv() {
-        if closing.load(Ordering::SeqCst) || (job.cancelled)() {
+        if closing.load(Ordering::SeqCst) || (job.canceled)() {
             continue;
         }
 
@@ -67,7 +67,7 @@ pub fn work(jobs: &Receiver<Job>, limit: Duration, closing: &AtomicBool, overran
             Err(RecvTimeoutError::Disconnected) => fault(&running.join().err().map_or_else(String::new, text)),
         };
 
-        // A cancelled call's answer is dropped by the protocol's side; the next call starts either way.
+        // A canceled call's answer is dropped by the protocol's side; the next call starts either way.
         let _ = job.reply.send(answer);
     }
 }

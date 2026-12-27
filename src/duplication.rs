@@ -13,6 +13,8 @@
 //! runs of statements only (inside statements spec EXACT-1; duplication in Vue templates and CSS spec
 //! BIG-4, TELL-6).
 
+// cspell:ignore Abouelhoda Kurtz Ohlebusch
+
 #[cfg(test)]
 mod tests;
 

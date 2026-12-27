@@ -3,7 +3,7 @@
 //! document's text use (spec PARSE-2 to PARSE-5, IMP-1, RES-7, CFG-2, FIX-2, FIX-4; dead-code spec
 //! USE-4, USE-5, FIX-1; comparison spec DYN-1).
 
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use serde_json::{Value, json};

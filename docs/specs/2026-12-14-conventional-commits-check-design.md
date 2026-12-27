@@ -237,7 +237,7 @@ Terms:
   seeded before the check is turned on (session's call): cspell, with the settings of CONF-3, runs
   over every commit message on `main` that RULE-8 checks, so neither merge commits nor Dependabot's,
   and each word it flags that is a real term of this project (a crate, a tool, a spec ID's prefix, a
-  scope, `yak-brand`) goes on the list. A misspelling found that way does not; the plan lists them.
+  scope, a repository's name) goes on the list. A misspelling found that way does not; the plan lists them.
 - **CONF-5** The commit config is a file the repository's root `commitlint` setup loads, by a
   root config file one line long that re-exports it, so lifting the folder into a package later
   changes only that line (session's call).

@@ -12,6 +12,8 @@ a module's name, and an assignment through a class (`Config.BASE = ...`) of a cl
 project's index applies.
 """
 
+# cspell:ignore finalbody orelse
+
 import ast
 from dataclasses import dataclass, field
 

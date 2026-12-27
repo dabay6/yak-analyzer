@@ -1,6 +1,8 @@
 //! The built-in reader's facts of a made-up project, through the readers' interface (yak-graph spec
 //! READ-3, FACT-1 to FACT-6).
 
+// cspell:ignore ababababababababababababababababa babababababababababababababababab abababababababababababababababab eabababababababababababababababa eabababababababababababababababab
+
 use std::fs;
 use std::path::PathBuf;
 

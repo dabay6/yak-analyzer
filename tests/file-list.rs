@@ -2,7 +2,7 @@
 //! what it leaves untouched (spec LIST-1 to LIST-4, LIST-6 to LIST-8, LIST-10, RUN-4, RUN-6, RUN-6a,
 //! FIX-1, FIX-6, FIX-7).
 
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use std::collections::BTreeMap;
@@ -439,7 +439,7 @@ fn stops_on_a_root_whose_folder_git_spells_otherwise_where_case_is_ignored() {
         assert_eq!(
             stopped(&output),
             format!(
-                "yak-analyzer: the root {} is spelt `apps/web` on disk, and git holds the files under it as \
+                "yak-analyzer: the root {} is spelled `apps/web` on disk, and git holds the files under it as \
                  `Apps/web`; rename the folder on disk to git's spelling, or record the disk's with `git mv`, \
                  and run again",
                 root.display()
@@ -602,7 +602,7 @@ fn does_not_obey_a_callers_variables_that_point_git_at_another_repository() {
 }
 
 #[test]
-fn does_not_start_a_program_the_repositorys_own_settings_name() {
+fn does_not_start_a_program_the_settings_of_the_repository_name() {
     let project = Project::new("git-program");
 
     project.write("src/main.ts", "").commit();

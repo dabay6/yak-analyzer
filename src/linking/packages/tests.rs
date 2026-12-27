@@ -115,7 +115,7 @@ fn links_a_dependency_to_the_project_that_publishes_it_with_both_versions() {
 }
 
 #[test]
-fn links_a_python_dependency_to_its_publisher_by_the_name_pep_503_normalises() {
+fn links_a_python_dependency_to_its_publisher_by_the_name_pep_503_normalizes() {
     let app = Facts {
         dependencies: vec![
             dependency(Ecosystem::Python, "Acme_Shared.Models", ">=1.0", "requirements.txt", 3),

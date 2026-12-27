@@ -64,7 +64,7 @@ test('it opens with the logo, light or dark to match the reader\'s theme, from t
   assert.match(top, /<img [^>]*alt="[^"]+"/u);
 });
 
-test('its license section says the brand files are not under the MIT license and points to their notice (yak-brand LIC-3)', () => {
+test('its license section says the brand files are not under the MIT license and points to their notice (brand spec LIC-3)', () => {
   const license = readme.slice(readme.indexOf('\n## License\n'));
 
   assert.ok(license.includes('[docs/brand/NOTICE.md](docs/brand/NOTICE.md)'));

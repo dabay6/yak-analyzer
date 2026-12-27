@@ -1,4 +1,4 @@
-//! How the worker takes calls: one at a time in their order, a cancelled one dropped, a fault answered,
+//! How the worker takes calls: one at a time in their order, a canceled one dropped, a fault answered,
 //! a call over its time answered and left, and a second over its time ending the server (MCP server spec
 //! SRV-6, SRV-6a, SRV-8, SRV-10).
 
@@ -29,17 +29,17 @@ fn text(answer: &CallToolResult) -> &str {
     }
 }
 
-/// A job that runs the call given, cancelled when `cancelled` is, and the answer's receiver.
+/// A job that runs the call given, canceled when `canceled` is, and the answer's receiver.
 fn job(
     call: impl FnOnce() -> CallToolResult + Send + 'static,
-    cancelled: bool,
+    canceled: bool,
 ) -> (Job, oneshot::Receiver<CallToolResult>) {
     let (reply, answer) = oneshot::channel();
 
     (
         Job {
             call: Box::new(call),
-            cancelled: Box::new(move || cancelled),
+            canceled: Box::new(move || canceled),
             over_time: "over its time; narrow it".to_owned(),
             reply,
         },
@@ -56,12 +56,12 @@ fn worker(limit: Duration) -> (Sender<Job>, thread::JoinHandle<()>) {
 }
 
 #[test]
-fn runs_the_calls_one_at_a_time_in_their_order_and_drops_a_cancelled_one() {
+fn runs_the_calls_one_at_a_time_in_their_order_and_drops_a_canceled_one() {
     let (sender, started) = worker(Duration::from_secs(30));
     let order = Arc::new(Mutex::new(Vec::new()));
     let mut answers = Vec::new();
 
-    for (index, cancelled) in [(0, false), (1, true), (2, false)] {
+    for (index, canceled) in [(0, false), (1, true), (2, false)] {
         let order = Arc::clone(&order);
         let (queued, answer) = job(
             move || {
@@ -69,7 +69,7 @@ fn runs_the_calls_one_at_a_time_in_their_order_and_drops_a_cancelled_one() {
                 thread::sleep(Duration::from_millis(50));
                 CallToolResult::success(vec![ContentBlock::text(format!("call {index}"))])
             },
-            cancelled,
+            canceled,
         );
 
         sender.send(queued).expect("the worker takes calls");

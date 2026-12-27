@@ -76,7 +76,7 @@ OWED-1).
 7. **The fixtures for the base** go in `tests/audit.test.rs`, beside the base tests whose helpers
    (`branched`, `audited`, `marked`, `sentence`) they use. A group's copies are made with
    `counting(name, number)`, a function whose body differs from another group's only in its number,
-   so groups in one project never meet; `labelled(name, label)` holds a string, for loosening.
+   so groups in one project never meet; `labeled(name, label)` holds a string, for loosening.
 8. **The existing tests that list `audit`'s notifications** each gain the TUNE-1 notice,
    `duplication-not-checked`, since their projects declare no `duplicationMinimum`; the one that
    compares them with `graph`'s notices leaves out both "not checked" notices, and the two that read a
@@ -969,7 +969,7 @@ fn counting(name: &str, number: u32) -> String {
 }
 
 /// A function whose body holds a string: its statements are lines 2 to 4 of the function.
-fn labelled(name: &str, label: &str) -> String {
+fn labeled(name: &str, label: &str) -> String {
     format!(
         "export function {name}(items: number[]) {{\n  const total = items.length + 40;\n  console.log(\"{label}\", \
          total);\n  return total * 40;\n}}\n"
@@ -996,8 +996,8 @@ fn a_group_is_unchanged_only_where_the_base_has_each_of_its_copies_in_its_file_a
             ("src/edited-2.ts", &counting("e2", 6)),
             ("src/swapped-1.ts", &counting("s1", 7)),
             ("src/swapped-2.ts", &counting("s2", 7)),
-            ("src/label-1.ts", &labelled("l1", "first")),
-            ("src/label-2.ts", &labelled("l2", "first")),
+            ("src/label-1.ts", &labeled("l1", "first")),
+            ("src/label-2.ts", &labeled("l2", "first")),
         ],
     );
 
@@ -1023,7 +1023,7 @@ fn a_group_is_unchanged_only_where_the_base_has_each_of_its_copies_in_its_file_a
         .write("src/swapped-2.ts", "export const gone = 2;\n")
         .write("src/swapped-3.ts", &counting("s3", 7))
         // With strings loosened, a string changed in one copy leaves the fingerprint as it was.
-        .write("src/label-2.ts", &labelled("l2", "second"))
+        .write("src/label-2.ts", &labeled("l2", "second"))
         // A group only the branch has.
         .write("src/only-1.ts", &counting("o1", 8))
         .write("src/only-2.ts", &counting("o2", 8))
@@ -1111,8 +1111,8 @@ fn a_rewrap_leaves_a_group_as_it_was_unless_it_takes_it_over_the_line_minimum() 
         &[
             ("src/long-1.ts", &counting("g1", 1)),
             ("src/long-2.ts", &counting("g2", 1)),
-            ("src/short-1.ts", &labelled("h1", "same")),
-            ("src/short-2.ts", &labelled("h2", "same")),
+            ("src/short-1.ts", &labeled("h1", "same")),
+            ("src/short-2.ts", &labeled("h2", "same")),
         ],
     );
 
@@ -1126,14 +1126,14 @@ fn a_rewrap_leaves_a_group_as_it_was_unless_it_takes_it_over_the_line_minimum() 
         .write("src/long-2.ts", &counting("g2", 1).replace('\n', "\r\n"))
         .write(
             "src/short-1.ts",
-            &labelled("h1", "same").replace(
+            &labeled("h1", "same").replace(
                 "console.log(\"same\", ",
                 "console.log(\n    \"same\",\n    ",
             ),
         )
         .write(
             "src/short-2.ts",
-            &labelled("h2", "same").replace(
+            &labeled("h2", "same").replace(
                 "console.log(\"same\", ",
                 "console.log(\n    \"same\",\n    ",
             ),

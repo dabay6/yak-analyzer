@@ -10,6 +10,7 @@
  * `--cold` says the folder's files are not in the file cache, as on the first run after a restart. On Linux,
  * `--drop-caches` empties the cache first, with passwordless sudo.
  */
+// cspell:ignore passwordless
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

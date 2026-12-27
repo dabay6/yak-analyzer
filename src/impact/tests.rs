@@ -3,6 +3,8 @@
 //! direct uses alone (yak-graph spec IMP-1, IMP-3, IMP-4, IMP-7, TEST-7; impact closeness spec DIRECT-2,
 //! PROOF-6).
 
+// cspell:ignore destructures
+
 use super::{Affected, Answer, How, Question, Step, answer};
 use crate::facts::{Dependency, Ecosystem, Facts, File, Reference, Relation, SymbolKind, Target};
 use crate::linking::sample::{declared, export, file, place, procedure, project, resolved, top_type, unresolved};

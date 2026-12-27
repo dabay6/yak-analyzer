@@ -1,0 +1,15 @@
+#!/bin/sh
+# Written by @dabay6/commit-config, which replaces any change made here. Settings go in commit-config.jsonc.
+check=node_modules/@dabay6/commit-config/bin/dabay6-commit-config.mjs
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Node is needed to check this commit: install Node, then commit again." >&2
+  exit 1
+fi
+
+if [ ! -f "$check" ]; then
+  echo "@dabay6/commit-config is not installed in this checkout: run \`npm ci\` in its root, then commit again." >&2
+  exit 1
+fi
+
+exec node "$check" staged

@@ -5,7 +5,9 @@
 //! their scores (complexity spec CPX-1 to CPX-3, NEW-1 to NEW-5, FN-6, CASE-1), duplication findings by
 //! their groups' copies (duplication spec DUP-1 to DUP-3, QUIET-1, QUIET-2, FRESH-1 to FRESH-4).
 
-#[path = "support/project.rs"]
+// cspell:ignore nosuch
+
+#[path = "common/project.rs"]
 mod project;
 
 use std::collections::BTreeMap;
@@ -1238,7 +1240,7 @@ fn a_partial_clone_reads_its_base_with_a_git_that_never_fetches_and_stops_with_a
         binary.args(["--base", "main"]);
     });
 
-    // git 2.44 is the first to honour the switch that turns lazy fetching off (spec COMMIT-2, CMD-3
+    // git 2.44 is the first to honor the switch that turns lazy fetching off (spec COMMIT-2, CMD-3
     // stop 7c).
     if numbers.as_slice() >= [2, 44].as_slice() {
         assert_eq!(printed(&output)["version"], json!("2.1.0"));
@@ -1856,7 +1858,7 @@ fn counting(name: &str, number: u32) -> String {
 }
 
 /// A function whose body holds a string: its statements are lines 2 to 4 of the function.
-fn labelled(name: &str, label: &str) -> String {
+fn labeled(name: &str, label: &str) -> String {
     format!(
         "export function {name}(items: number[]) {{\n  const total = items.length + 40;\n  console.log(\"{label}\", \
          total);\n  return total * 40;\n}}\n"
@@ -1883,8 +1885,8 @@ fn a_group_is_unchanged_only_where_the_base_has_each_of_its_copies_in_its_file_a
             ("src/edited-2.ts", &counting("e2", 6)),
             ("src/swapped-1.ts", &counting("s1", 7)),
             ("src/swapped-2.ts", &counting("s2", 7)),
-            ("src/label-1.ts", &labelled("l1", "first")),
-            ("src/label-2.ts", &labelled("l2", "first")),
+            ("src/label-1.ts", &labeled("l1", "first")),
+            ("src/label-2.ts", &labeled("l2", "first")),
         ],
     );
 
@@ -1910,7 +1912,7 @@ fn a_group_is_unchanged_only_where_the_base_has_each_of_its_copies_in_its_file_a
         .write("src/swapped-2.ts", "export const gone = 2;\n")
         .write("src/swapped-3.ts", &counting("s3", 7))
         // With strings loosened, a string changed in one copy leaves the fingerprint as it was.
-        .write("src/label-2.ts", &labelled("l2", "second"))
+        .write("src/label-2.ts", &labeled("l2", "second"))
         // A group only the branch has.
         .write("src/only-1.ts", &counting("o1", 8))
         .write("src/only-2.ts", &counting("o2", 8))
@@ -1987,8 +1989,8 @@ fn a_rewrap_leaves_a_group_as_it_was_unless_it_takes_it_over_the_line_minimum() 
         &[
             ("src/long-1.ts", &counting("g1", 1)),
             ("src/long-2.ts", &counting("g2", 1)),
-            ("src/short-1.ts", &labelled("h1", "same")),
-            ("src/short-2.ts", &labelled("h2", "same")),
+            ("src/short-1.ts", &labeled("h1", "same")),
+            ("src/short-2.ts", &labeled("h2", "same")),
         ],
     );
 
@@ -1999,11 +2001,11 @@ fn a_rewrap_leaves_a_group_as_it_was_unless_it_takes_it_over_the_line_minimum() 
         .write("src/long-2.ts", &counting("g2", 1).replace('\n', "\r\n"))
         .write(
             "src/short-1.ts",
-            &labelled("h1", "same").replace("console.log(\"same\", ", "console.log(\n    \"same\",\n    "),
+            &labeled("h1", "same").replace("console.log(\"same\", ", "console.log(\n    \"same\",\n    "),
         )
         .write(
             "src/short-2.ts",
-            &labelled("h2", "same").replace("console.log(\"same\", ", "console.log(\n    \"same\",\n    "),
+            &labeled("h2", "same").replace("console.log(\"same\", ", "console.log(\n    \"same\",\n    "),
         )
         .commit();
 

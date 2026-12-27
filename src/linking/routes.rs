@@ -25,6 +25,8 @@
 //! spec RT-3). A call's arguments are told apart from another call's by the call they are given to, its
 //! receiver, the symbol they are in and the line, which a reader gives as the call's own.
 
+// cspell:ignore unrooted
+
 #[cfg(test)]
 mod tests;
 

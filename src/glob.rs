@@ -3,6 +3,8 @@
 //! A glob is turned into a regular expression once, and matched against a path relative to the glob's
 //! folder, written with forward slashes, with exact letter case.
 
+// cspell:ignore myfixtures srcx axxb oddn
+
 use regex::Regex;
 
 /// A glob, ready to match.

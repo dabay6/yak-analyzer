@@ -1,13 +1,13 @@
 //! Hands the built binary a hand-off file and checks what it reads and what it refuses (spec HO-2 to
 //! HO-5, RUN-3, RUN-4; yak-graph spec HO-4).
 
-mod support;
+mod common;
 
 use std::fs;
 
 use serde_json::{Value, json};
 
-use support::{document, folder, run, written};
+use common::{document, folder, run, written};
 
 /// The one line a stopped run wrote, after checking that it stopped as a stop does.
 fn stopped(args: &[&str]) -> String {

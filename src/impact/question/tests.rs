@@ -1,5 +1,7 @@
 //! What a question changes, and the questions refused (yak-graph spec IMP-1, IMP-2).
 
+// cspell:ignore tems
+
 use std::collections::BTreeMap;
 
 use super::changed;

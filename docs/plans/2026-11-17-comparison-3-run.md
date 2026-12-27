@@ -28,8 +28,8 @@ decision (GO-1 to GO-3, FREEZE-1, FREEZE-2).
 - Nothing committed names a machine or a private repository other than yakshaver: the judged list,
   the hand-off files, fallow's configurations and every run stay in the report folder,
   `.git/yak-reports/2026-11-16-dead-code-comparison/cmp/`, committed nowhere (JDG-6, CMP-2).
-- Every run is on the pinned commits: yakshaver `2a5406ff`, bricklog `5a7e747a`, hsp-platform
-  `bacfb9db`, prj-hspterminal `677cb740` (CMP-1).
+- Every run is on the pinned commits: yakshaver `2a5406ff`, and three private repositories at `5a7e747a`,
+  `bacfb9db` and `677cb740` (CMP-1).
 - The analyzer runs on a clean worktree; fallow 3.39.0 on a second worktree of the same commit,
   installed from its lockfile with install scripts off (CMP-3, CMP-4, CMP-6).
 - Only a pack states `commandFiles`, as only a pack states `configEntries` (CI-4).
@@ -1509,7 +1509,7 @@ root's hand-off file and every branch audit's, write the change in `cmp/CURE-2.m
 `audit --hand-off <file>` on the six roots and `audit --hand-off <file> --base <base>` on the twelve
 branch-audit roots, saving each beside the earlier run.
 
-Expected: each run exits 0. hsp-platform's `scripts/check-ci-gates.mjs` is no longer reported; no
+Expected: each run exits 0. The second private repository's `scripts/check-ci-gates.mjs` is no longer reported; no
 other finding changes on any root or branch, or each that does is judged in Step 2.
 
 - [ ] **Step 2: Match, judge and update the judged list**

@@ -1,14 +1,10 @@
 {
   "private": true,
-  "description": "The commit check's packages only: the analyzer, its launcher and its scripts need none.",
+  "description": "The package that checks the commits and the spelling: the analyzer, its launcher and its scripts need none.",
   "scripts": {
-    "prepare": "husky",
-    "test:commits": "node --test commitlint.config.test.mjs"
+    "prepare": "dabay6-commit-config hooks"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.0",
-    "@dabay6/commit-config": "1.0.0",
-    "cspell": "10.3.3",
-    "husky": "9.1.7"
+    "@dabay6/commit-config": "2.0.0"
   }
 }

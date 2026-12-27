@@ -3,7 +3,7 @@
 //! outside the project, and how a run stops on one it cannot read (spec CFG-1 to CFG-4, RES-2, RES-4,
 //! MAP-1, MAP-3, LIST-4, LIST-8, RUN-4, FIX-2, FIX-3, FIX-4).
 
-#[path = "support/project.rs"]
+#[path = "common/project.rs"]
 mod project;
 
 use serde_json::{Value, json};

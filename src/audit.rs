@@ -3,6 +3,8 @@
 //!
 //! The run names the tool and lists its rules, the findings and the notices.
 
+// cspell:ignore SRCROOT
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::thread;

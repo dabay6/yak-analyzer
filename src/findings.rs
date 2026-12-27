@@ -2,6 +2,8 @@
 //! and its fingerprint, and the notices that say where some kinds are not reported (spec KIND-1 to
 //! KIND-5, ENTRY-8 to ENTRY-10, REPORT-2, REPORT-3; duplication spec DUP-1, DUP-2).
 
+// cspell:ignore Tarjan's
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 

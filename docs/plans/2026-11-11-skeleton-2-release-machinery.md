@@ -1258,7 +1258,7 @@ on:
 permissions:
   contents: read
 
-# A pull request's newer run replaces its older one. Runs on main are never cancelled or queued behind each
+# A pull request's newer run replaces its older one. Runs on main are never canceled or queued behind each
 # other: one of them may be a release waiting for the owner's approval.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}

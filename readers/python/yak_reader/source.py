@@ -44,7 +44,7 @@ def load(root: str, path: str) -> bytes:
 
 def decode(data: bytes) -> str:
     """A Python file's text: in the encoding its first two lines declare, else UTF-8, with a byte-order mark
-    honoured (yak-graph Python spec PYR-5)."""
+    honored (yak-graph Python spec PYR-5)."""
     encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
 
     return data.decode(encoding)

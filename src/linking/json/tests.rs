@@ -1,6 +1,8 @@
 //! The graph's places, ends and links as JSON, and the text of a path and of a procedure's name
 //! (yak-graph spec CMD-1, CMD-2, CMD-4).
 
+// cspell:ignore getitem
+
 use serde_json::json;
 
 use super::{end, link, method_text, name_text, path_text, place, unmatched};
