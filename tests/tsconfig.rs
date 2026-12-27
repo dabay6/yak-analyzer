@@ -227,6 +227,29 @@ fn maps_one_alias_to_source_by_paths_and_build_output_back_by_out_dir() {
 }
 
 #[test]
+fn reads_an_inherited_include_from_the_folder_of_the_config_that_states_it() {
+    let project = Project::new("tsconfig-inherited-include");
+
+    project
+        .write("package.json", r#"{ "name": "app" }"#)
+        .write("tsconfig.json", r#"{ "extends": "./config/tsconfig.base.json" }"#)
+        .write(
+            "config/tsconfig.base.json",
+            r##"{ "include": ["../src"], "compilerOptions": { "paths": { "#lib/*": ["../src/lib/*"] } } }"##,
+        )
+        .write("src/lib/a.ts", "")
+        .write("src/main.ts", "import '#lib/a';\n")
+        .commit();
+
+    let document = project.graph();
+
+    assert_eq!(
+        led(&document, "src/main.ts", "#lib/a"),
+        files("paths", &["src/lib/a.ts"])
+    );
+}
+
+#[test]
 fn reads_a_config_above_a_sub_folder_root_that_one_under_it_extends() {
     let project = Project::new("tsconfig-above");
 

@@ -369,7 +369,9 @@ impl Loaded {
         let builds = self.builds();
         let named_files = self.named_files();
         let options = ResolveOptions {
-            tsconfig: Some(TsconfigDiscovery::Auto),
+            // Only a config whose `files` or `include` covers a file governs it; `Auto` falls back to the
+            // nearest config.
+            tsconfig: Some(TsconfigDiscovery::AutoStrict),
             ..ResolveOptions::default()
         };
 
