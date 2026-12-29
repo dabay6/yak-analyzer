@@ -104,12 +104,13 @@ machine, so only the figures of this table compare with each other:
   holds in every reading that resolves, the base's included. Working out one import reads only what the
   reading already holds, and neither the disk nor git, so scripts do not depend on each other.
 - **LEAD-2** The results are taken in the scripts' order, by path. When working out more than one script
-  fails, the run stops on the first of them by path, with the message it gives today. A script no thread
-  worked on (its `scripts::Slot` is empty, as when no thread could be started) is worked out by the thread
-  that takes the results, as `scripts::read` does for a file no thread parsed, and a panic is passed on when
-  its script is reached (`scripts::taken`). No project is known that makes working out a script fail: the
-  one failure there is, that the tsconfig of a file cannot be read (`Configs::governing`), concerns configs
-  that were read and checked before.
+  fails, the run stops on the first of them by path, with the message it gives today. The calling thread
+  works through the scripts too, so none is left over when another thread cannot start. The type
+  `scripts::Slot` still allows a script without a result: the thread that takes the results then works it
+  out, as `scripts::read` does, and no test is asked for that. A panic is passed on when its script is
+  reached (`scripts::taken`). No project is known that makes working out a script fail: the one failure
+  there is, that the tsconfig of a file cannot be read (`Configs::governing`), concerns configs that were
+  read and checked before.
 - **LEAD-3** What follows does not change: git is asked once, after every script is worked out, about all
   the paths that led to no file.
 - **LEAD-4** The timing line, which `YAK_ANALYZER_TIMINGS=1` writes on standard error (`src/timings.rs`),
@@ -126,13 +127,17 @@ machine, so only the figures of this table compare with each other:
       another. A relative import never reaches the tsconfig library's cache, which the threads share.
     - One folder's tsconfig extends another config that extends it back. Such a loop stops nothing, and the
       library keeps less of it in its cache than of other configs.
-    - Each number of threads starts from tsconfigs loaded afresh, so that the cache starts empty.
+    - Each run starts from tsconfigs loaded afresh, so that the cache starts empty. The project has at least
+      200 scripts, and each number of threads above 1 runs 20 times, so that several threads do meet in the
+      cache: one thread could finish a small project before another starts.
 - **SAME-2** Every existing test passes unchanged.
 - **SAME-3** On each root, `graph --hand-off <file>`, with the hand-off file MET-1 gives the root, prints
   the same bytes with this work's build and with `ebdec71`'s, run on the same checkout, before any timing
   counts. So does the command `audit` with the base commit MET-4 gives the root, which covers the base's
   reading. This is done on Linux and on Windows. On Linux, so does `links` on a store file for yakshaver. A
-  difference is a fault.
+  difference is a fault. When this branch has taken in a newer `main`, the commit it took in stands in for
+  `ebdec71` here and in MET-1 and MET-4, since `audit` prints the analyzer's version and other work may
+  change answers or times.
     - yak does not write a store's hand-off file (format 2, `tests/hand-off/hand-off-2.schema.json`) yet, so
       the builder makes one from yakshaver's own: one project, `dabay6/yakshaver`, with that file's `root`,
       `detection` and `stacks`, and with no rules and no readers. Tried on 2026-12-29: `links` reads such a
@@ -194,8 +199,8 @@ machine, so only the figures of this table compare with each other:
   0.02 s.
 - **Cutting the repeated work instead of using threads.** Rejected: it takes a fifth off resolving, where
   threads take off six sevenths, so the explain tools would still be slower than fallow on warm calls.
-- **Cutting it as well.** Rejected for now: with threads it saves about 5 ms of a call of about 0.15 s, for a
-  second way through the code that looks for a file. MET-3's times on Windows may give it a reason.
+- **Cutting it as well.** Rejected for now: with threads it saves about 5 ms of a call of about 0.15 s, for
+  a second way through the code that looks for a file. MET-3's times on Windows may give it a reason.
 
 ## Risks
 
