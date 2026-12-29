@@ -53,6 +53,16 @@ median of ten, the three taking turns call by call on a busy machine:
 Resolving went from about 0.19 s to 0.03 s, and the output of `graph` was the same, byte for byte, on the
 three repositories compared.
 
+Resolving is slow on one thread because yakshaver has 21,065 imports, at about 9 µs each, and not because
+of one slow part. A second scratch build timed the parts and cut the two repeats that showed: it found the
+tsconfig that governs a script once per script, not once per import, and made each file name to look for
+only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on a busy machine:
+
+| Code | 1 thread | 4 threads | 16 threads |
+|---|---|---|---|
+| Today's | 242 ms | 70 ms | 34 ms |
+| With both repeats cut | 193 ms | 52 ms | 29 ms |
+
 ## Goals, non-goals and anti-goals
 
 **Goals:**
@@ -100,7 +110,9 @@ three repositories compared.
   another.
 - **SAME-2** Every existing test passes unchanged.
 - **SAME-3** On each root that MET-1 times, `graph` prints the same bytes with this work's build and with
-  `ebdec71`'s, run on the same checkout, before any timing counts. A difference is a fault.
+  `ebdec71`'s, run on the same checkout, before any timing counts. So does `links` on yakshaver's store
+  hand-off file (the file, format 2, that yak writes for a store, naming each of its projects). A
+  difference is a fault.
 
 ### Meeting fallow's time
 
@@ -115,9 +127,11 @@ three repositories compared.
 - **MET-3** A root that still misses the bar does not hold this work back: what it gained is merged, and
   that root's times are written on the cache item, `2026-12-29-mcp-hash-checked-cache`. This takes the
   place of PACE-4 for the explain tools.
-- **MET-4** In the same sitting, `audit`, `complexity`, `duplicates` and `entry_points` are timed with
-  this work's build and with `ebdec71`'s. One whose first-call or warm median is slower by more than a
-  tenth is timed once more, and if it is still slower, that is a fault to fix before merging.
+- **MET-4** In the same sitting, the other tools that resolve imports, `audit`, `complexity` and
+  `entry_points`, are timed with this work's build and with `ebdec71`'s. `duplicates` resolves none. A
+  store's reading, which no tool makes, is timed through the command `links` on the file SAME-3 names,
+  five runs, their median. One whose first-call or warm median, or `links`' median, is slower by more than
+  a tenth is timed once more, and if it is still slower, that is a fault to fix before merging.
 - **MET-5** The times and judgments go in `judged-pace.md`, with the machine's name for the Windows run,
   in this item's report folder, never in the repository. Of the private roots, only yakshaver is named in
   the repository.
@@ -133,6 +147,11 @@ three repositories compared.
 - **Resolving a script on the thread that parsed it,** in one pass. Rejected: resolving a file needs only
   the listing, but it would mix two steps that are timed and tested apart, to save little: the parse
   takes 0.02 s.
+
+- **Cutting the repeated work instead of using threads.** Rejected: it takes a fifth off resolving, where
+  threads take off six sevenths, so the explain tools would still be slower than fallow on warm calls.
+- **Cutting it as well.** Rejected for now: with threads it saves about 5 ms of a call of about 0.2 s, for
+  a second way through the code that looks for a file. MET-3's times on Windows may give it a reason.
 
 ## Risks
 
