@@ -20,11 +20,19 @@ CACHE-1 to CACHE-4, unbuilt.
 
 **Names used below.** **The explain tools** are the MCP server's `explain_export`, `explain_file` and
 `import_path`. **fallow** is the analyzer yakshaver uses today; its matching tools are `trace_export`,
-`trace_file` and `trace_import_path`. **A reading** is one run of `reading::read` (`src/reading.rs`) over
-a project's files; every explain call makes one. **Resolving** is the part of a reading that works out
+`trace_file` and `trace_import_path`. **A reading** is one pass over a project's
+files, made by one of the functions of `src/reading.rs`: `read` for a checkout, which every explain call
+makes, `entries` for `entry_points`, `store` for each project of a store, and `lists` for `duplicates`,
+the only one that resolves no import. **A script** is any file whose imports a reading collects: a script,
+and also a Vue component, an MDX document, a type declaration file or an HTML page (`src/scripts.rs`).
+**The base** is the commit `audit --base` compares the working tree with, read in a reading of its own.
+**The report folder** of an item is `.yak/reports/<item>/` in the main checkout, which git ignores; the
+older specs name its old place, `<git common dir>/yak-reports/`.
+**Resolving** is the part of a reading that works out
 where each import leads: `Resolver::resolve` (`src/resolve.rs`). **The first call** is the first one a
 freshly started server answers, and **a warm call** is one made straight after another.
-**The trial** is a throwaway copy of the analyzer that the brainstorm timed; nothing of it is kept.
+**The trial** is a throwaway copy of the analyzer that the brainstorm timed; nothing of it is kept. **The
+roots** are the six project folders, of four repositories at pinned commits, that the MCP server spec times.
 
 A choice the owner made says so. Every other choice is the **session's call**, made by the Claude
 session that wrote this spec, and the owner rules on it by approving the spec. The record of the
@@ -38,7 +46,7 @@ one file reaches another. fallow is the bar for how fast they answer (owner). On
 
 Later work (pull requests #102 to #104, #113 and #114) made every reading faster. Timed again on
 2026-12-29 on Linux, on yakshaver, the first call now beats fallow and only warm calls are slower.
-Of a reading's 0.29 s, resolving takes 0.17 s, on one thread; parsing, already on threads, takes
+Of a reading's 0.29 s, resolving takes 0.17 s, on one thread and a quiet machine; parsing, already on threads, takes
 0.02 s.
 
 The trial resolved each script on several threads. Warm calls on yakshaver, Linux, 16 threads, the
@@ -50,13 +58,14 @@ median of ten, the three taking turns call by call on a busy machine:
 | `explain_file` | 0.36 s | 0.21 s | 0.27 s |
 | `import_path` | 0.41 s | 0.23 s | 0.31 s |
 
-Resolving went from about 0.19 s to 0.03 s, and the output of `graph` was the same, byte for byte, on the
+In that busier sitting resolving went from about 0.19 s to 0.03 s, and the output of `graph` was the same, byte for byte, on the
 three repositories compared.
 
 Resolving is slow on one thread because yakshaver has 21,065 imports, at about 9 µs each, and not because
 of one slow part. A second scratch build timed the parts and cut the two repeats that showed: it found the
 tsconfig that governs a script once per script, not once per import, and made each file name to look for
-only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on a busy machine:
+only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on a machine busier still, so only the figures of this
+table compare with each other:
 
 | Code | 1 thread | 4 threads | 16 threads |
 |---|---|---|---|
@@ -68,7 +77,7 @@ only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on
 **Goals:**
 
 - The explain tools are no slower than fallow, on Linux and on Windows.
-- Every reading gains, since `audit`, `complexity` and `graph` resolve imports the same way.
+- Every reading that resolves gains, such as those of `audit`, `complexity` and `graph`.
 
 **Non-goals:**
 
@@ -81,7 +90,7 @@ only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on
 
 - An answer, a notice, or the message of a run that stops differs from today's, or differs from one run
   to the next.
-- Another tool gets slower.
+- Another tool gets slower, by more than the tenth MET-4 allows for noise.
 
 ## Requirements
 
@@ -90,16 +99,17 @@ only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on
 - **LEAD-1** `Resolver::resolve` works out where the imports of each script lead on several threads, one
   script at a time on each, through `scripts::ahead` (`src/scripts.rs`), the one helper for such passes.
   The number of threads is `scripts::threads`' for the machine's parallelism and the number of scripts.
-  This holds in every reading that resolves, `audit`'s base included. Working out one import reads only
+  This holds in every reading that resolves, the base's included. Working out one import reads only
   what the reading already holds, and neither the disk nor git, so scripts do not depend on each other.
 - **LEAD-2** The results are taken in the scripts' order, by path. When working out more than one script
-  fails, the run stops on the first of them by path, with the message it gives today. A script whose
-  slot holds no result is worked out by the thread that takes the results, as
+  fails, the run stops on the first of them by path, with the message it gives today. A script no
+  thread worked on (its `scripts::Slot` is empty, as when no thread could be started) is worked out by the thread that takes the results, as
   `scripts::read` does for a file no thread parsed, and a panic is passed on when its script is reached
   (`scripts::taken`).
 - **LEAD-3** What follows does not change: git is asked once, after every script is worked out, about all
   the paths that led to no file.
-- **LEAD-4** The timing line keeps its keys. `resolve` stays the wall-clock time of the whole step.
+- **LEAD-4** The timing line, which `YAK_ANALYZER_TIMINGS=1` writes on standard error
+  (`src/timings.rs`), keeps its keys. `resolve` stays the wall-clock time of the whole step.
 
 ### Proof
 
@@ -109,13 +119,17 @@ only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on
     - Its imports include one that leads to a file, one that leads outside the project, one that leads to
       no file, and one that leads to a file git ignores.
     - Some go through a tsconfig's `paths`, from several scripts under one tsconfig and from scripts under
-      another. Only such imports reach the tsconfig library's cache, which the threads share.
+      another. A relative import never reaches the tsconfig library's cache, which the threads share.
     - Each number of threads starts from tsconfigs loaded afresh, so that the cache starts empty.
 - **SAME-2** Every existing test passes unchanged.
-- **SAME-3** On each root that MET-1 times, `graph` prints the same bytes with this work's build and with
-  `ebdec71`'s, run on the same checkout, before any timing counts. So does `links` on yakshaver's store
-  hand-off file (the file, format 2, that yak writes for a store, naming each of its projects). A
+- **SAME-3** On each root, `graph --hand-off <file>`, with the hand-off file MET-1 gives the root, prints the
+  same bytes with this work's build and with `ebdec71`'s, run on the same checkout, before any timing
+  counts. This is done on Linux and on Windows. On Linux, so does `links` on a store file for yakshaver. A
   difference is a fault.
+    - yak does not write a store's hand-off file (format 2, `tests/hand-off/hand-off-2.schema.json`) yet,
+      so the builder makes one from yakshaver's own: one project, `dabay6/yakshaver`, with that file's
+      `root`, `detection` and `stacks`, and with no rules and no readers. Tried on 2026-12-29: `links`
+      reads such a file in 0.78 s.
 - **SAME-4** A test covers the order of failures (LEAD-2). In two folders, a tsconfig and a second config
   extend each other in a loop, which the analyzer finds only while it resolves, and a script in each
   folder imports a package. With 1 thread and with 8, the run stops on the script that is first by path.
@@ -123,21 +137,31 @@ only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on
 ### Meeting fallow's time
 
 - **MET-1** The explain tools are timed beside fallow's as the MCP server spec's PACE-1 and PACE-2 say:
-  through both servers, on the same six roots and commits, on the owner's Linux and Windows machines,
-  with the pace scripts in the report folder of `2026-12-12-mcp-server`. The Windows times are the
-  first taken for these tools, and run from a package sent to that machine, as the duplicates spec's
-  MEET-6 says.
+  through both servers, on the roots, on the owner's Linux and Windows machines. These are the first
+  Windows times of these tools beside fallow's.
+    - **The setup** is that of the report folder of `2026-12-12-mcp-server`. Its `floor/judged-floor.md` lists
+      the pinned commits. Its `floor/pace/settings-linux.json` holds the roots, their hand-off files and
+      the questions to ask, which are the ones the times of 2026-12-13 answer. That file's paths are out
+      of date, since the worktrees it names are gone: the builder makes them again and corrects the paths.
+    - **fallow** is version 3.39.0, the one those times were taken with. If yak pins another by then, that
+      one is timed, and the record says so.
+    - **On Windows** the timing runs from a package sent to that machine, as the duplicates spec's MEET-6
+      says. The package also holds `ebdec71`'s build and a settings file for the explain tools.
+    - **The script** is `pace/scripts/pace2.py` in the report folder of
+      `2026-12-12-mcp-duplicates-resident-cache`. It times any two servers, which take turns.
 - **MET-2** The bar is met on a root when neither the first-call median nor the warm median of any explain
   tool is slower than fallow's there. Where two medians are within a tenth of each other, the pair is
   timed once more and the second timing decides (PACE-3).
 - **MET-3** A root that still misses the bar does not hold this work back: what it gained is merged, and
   that root's times are written on the cache item, `2026-12-29-mcp-hash-checked-cache`. This takes the
   place of PACE-4 for the explain tools.
-- **MET-4** In the same sitting, the other tools that resolve imports, `audit`, `complexity` and
-  `entry_points`, are timed with this work's build and with `ebdec71`'s. `duplicates` resolves none. A
-  store's reading, which no tool makes, is timed through the command `links` on the file SAME-3 names,
-  five runs, their median. One whose first-call or warm median, or `links`' median, is slower by more than
-  a tenth is timed once more, and if it is still slower, that is a fault to fix before merging.
+- **MET-4** In the same sitting, the other tools that resolve imports, `audit` with a base, `complexity` and
+  `entry_points`, are timed with this work's build beside `ebdec71`'s, by the same script, on both
+  machines. The two builds take turns within each pair, so that both meet the same load.
+    - A store's reading, which no tool makes, is timed on Linux through the command `links` on the store
+      file SAME-3 describes: five runs of each build, in turns, and their medians.
+    - A tool whose first-call or warm median, or `links`' median, is slower by more than a tenth is timed
+      once more. If it is still slower, that is a fault to fix before merging.
 - **MET-5** The times and judgments go in `judged-pace.md`, with the machine's name for the Windows run,
   in this item's report folder, never in the repository. Of the private roots, only yakshaver is named in
   the repository.
