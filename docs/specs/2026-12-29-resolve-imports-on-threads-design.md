@@ -104,15 +104,21 @@ only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on
 ### Proof
 
 - **SAME-1** A unit test resolves a made-up project with 1, 2, 3 and 8 threads, and with more scripts
-  than threads, and gets the same outcomes and rules in the same order each time. Its imports include
-  one that leads to a file, one that leads outside the project, one that leads to no file, and one that
-  leads to a file git ignores. It checks the result against the outcomes written in the test, not only one run against
-  another.
+  than threads, and gets the same outcomes and rules in the same order each time. It checks them against
+  the outcomes written in the test, not only one run against another.
+    - Its imports include one that leads to a file, one that leads outside the project, one that leads to
+      no file, and one that leads to a file git ignores.
+    - Some go through a tsconfig's `paths`, from several scripts under one tsconfig and from scripts under
+      another. Only such imports reach the tsconfig library's cache, which the threads share.
+    - Each number of threads starts from tsconfigs loaded afresh, so that the cache starts empty.
 - **SAME-2** Every existing test passes unchanged.
 - **SAME-3** On each root that MET-1 times, `graph` prints the same bytes with this work's build and with
   `ebdec71`'s, run on the same checkout, before any timing counts. So does `links` on yakshaver's store
   hand-off file (the file, format 2, that yak writes for a store, naming each of its projects). A
   difference is a fault.
+- **SAME-4** A test covers the order of failures (LEAD-2). In two folders, a tsconfig and a second config
+  extend each other in a loop, which the analyzer finds only while it resolves, and a script in each
+  folder imports a package. With 1 thread and with 8, the run stops on the script that is first by path.
 
 ### Meeting fallow's time
 
@@ -155,10 +161,12 @@ only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on
 
 ## Risks
 
-- **Threads change an order, or which failure stops the run.** Handled by LEAD-2, SAME-1 and SAME-3.
+- **Threads change an order, or which failure stops the run.** Handled by LEAD-2. SAME-1 and SAME-3 check
+  the order of the results, and SAME-4 which failure stops the run.
 - **The library that finds the tsconfig of a file keeps a cache inside itself,** which threads now share.
   It is `oxc_resolver`, given the configs from memory. The trial compiled, so the compiler accepts sharing
-  it, and its output was the same. SAME-3 compares whole projects.
+  it, and its output was the same. SAME-1 fills that cache from several threads, in every run of the test
+  suite, and SAME-3 compares whole projects.
 - **`audit` makes two readings at once,** each with its own threads, so it may start twice as many as the
   machine runs at once. Parsing already does this; MET-4 times it.
 - **Windows gains less than Linux.** Not known until it is timed; MET-3 says what happens then.
