@@ -47,26 +47,27 @@ file reaches another. fallow is the bar for how fast they answer (owner). On 202
 0.72 s on yakshaver, where fallow took 0.23 s to 0.43 s, so the item was opened for a cache.
 
 Later work (pull requests #102 to #104, #113 and #114) made every reading faster. Timed again on 2026-12-29
-on Linux, on yakshaver, the first call now beats fallow and only warm calls are slower. Of a reading's 0.29
-s, resolving takes 0.17 s, on one thread and a quiet machine; parsing, already on threads, takes 0.02 s.
+at `ebdec71`, on Linux, on yakshaver, the first call beats fallow and only warm calls are slower. Resolving
+takes about half of such a call, 0.155 s, and runs on one thread; parsing, already on threads, takes 0.02 s.
 
-The trial resolved each script on several threads. Warm calls on yakshaver, Linux, 16 threads, the median of
-ten, the three taking turns call by call on a busy machine:
+The trial resolved each script on several threads, and is `ebdec71` with that one change. Through the MCP
+servers on yakshaver, on Linux with 16 threads, in seconds; each figure is the median of three first calls
+or of ten warm ones, the three programs taking turns:
 
-| Tool | Before | On threads | fallow |
+| Tool | `ebdec71`: first / warm | The trial: first / warm | fallow: first / warm |
 |---|---|---|---|
-| `explain_export` | 0.37 s | 0.22 s | 0.33 s |
-| `explain_file` | 0.36 s | 0.21 s | 0.27 s |
-| `import_path` | 0.41 s | 0.23 s | 0.31 s |
+| `explain_export` | 0.293 / 0.273 | 0.167 / 0.150 | 0.407 / 0.212 |
+| `explain_file` | 0.304 / 0.275 | 0.171 / 0.155 | 0.388 / 0.199 |
+| `import_path` | 0.291 / 0.268 | 0.158 / 0.145 | 0.412 / 0.214 |
 
-In that busier sitting resolving went from about 0.19 s to 0.03 s, and the output of `graph` was the same,
-byte for byte, on the three repositories compared.
+Resolving alone went from 155 ms to 42 ms with 4 threads and 22 ms with 16. The tools' answers were the
+same, and so was the output of `graph`, byte for byte, on the three repositories compared.
 
-Resolving is slow on one thread because yakshaver has 21,065 imports, at about 9 µs each, and not because of
-one slow part. A second scratch build timed the parts and cut the two repeats that showed: it found the
-tsconfig that governs a script once per script, not once per import, and made each file name to look for
-only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on a machine busier still, so
-only the figures of this table compare with each other:
+Resolving is slow on one thread because yakshaver has 21,065 imports, at 7 to 9 µs each, and not because of
+one slow part. Another scratch build, made from version 0.20.2, timed the parts and cut the two repeats that
+showed: it found the tsconfig that governs a script once per script, not once per import, and made each file
+name to look for only when it was needed. Medians of 12 runs of resolving alone, on yakshaver, on a busy
+machine, so only the figures of this table compare with each other:
 
 | Code | 1 thread | 4 threads | 16 threads |
 |---|---|---|---|
@@ -106,7 +107,9 @@ only the figures of this table compare with each other:
   fails, the run stops on the first of them by path, with the message it gives today. A script no thread
   worked on (its `scripts::Slot` is empty, as when no thread could be started) is worked out by the thread
   that takes the results, as `scripts::read` does for a file no thread parsed, and a panic is passed on when
-  its script is reached (`scripts::taken`).
+  its script is reached (`scripts::taken`). No project is known that makes working out a script fail: the
+  one failure there is, that the tsconfig of a file cannot be read (`Configs::governing`), concerns configs
+  that were read and checked before.
 - **LEAD-3** What follows does not change: git is asked once, after every script is worked out, about all
   the paths that led to no file.
 - **LEAD-4** The timing line, which `YAK_ANALYZER_TIMINGS=1` writes on standard error (`src/timings.rs`),
@@ -121,19 +124,19 @@ only the figures of this table compare with each other:
       file, and one that leads to a file git ignores.
     - Some go through a tsconfig's `paths`, from several scripts under one tsconfig and from scripts under
       another. A relative import never reaches the tsconfig library's cache, which the threads share.
+    - One folder's tsconfig extends another config that extends it back. Such a loop stops nothing, and the
+      library keeps less of it in its cache than of other configs.
     - Each number of threads starts from tsconfigs loaded afresh, so that the cache starts empty.
 - **SAME-2** Every existing test passes unchanged.
 - **SAME-3** On each root, `graph --hand-off <file>`, with the hand-off file MET-1 gives the root, prints
   the same bytes with this work's build and with `ebdec71`'s, run on the same checkout, before any timing
-  counts. This is done on Linux and on Windows. On Linux, so does `links` on a store file for yakshaver. A
+  counts. So does the command `audit` with the base commit MET-4 gives the root, which covers the base's
+  reading. This is done on Linux and on Windows. On Linux, so does `links` on a store file for yakshaver. A
   difference is a fault.
     - yak does not write a store's hand-off file (format 2, `tests/hand-off/hand-off-2.schema.json`) yet, so
       the builder makes one from yakshaver's own: one project, `dabay6/yakshaver`, with that file's `root`,
       `detection` and `stacks`, and with no rules and no readers. Tried on 2026-12-29: `links` reads such a
       file in 0.78 s.
-- **SAME-4** A test covers the order of failures (LEAD-2). In two folders, a tsconfig and a second config
-  extend each other in a loop, which the analyzer finds only while it resolves, and a script in each folder
-  imports a package. With 1 thread and with 8, the run stops on the script that is first by path.
 
 ### Meeting fallow's time
 
@@ -150,8 +153,12 @@ only the figures of this table compare with each other:
       `2026-12-12-mcp-server`, which the times of 2026-12-13 answer.
     - **fallow** is version 3.39.0, the one those times were taken with. If yak pins another by then, that
       one is timed, and the record says so.
-    - **On Windows** the timing runs from a package sent to that machine, as the duplicates spec's MEET-6
-      says. The package also holds `ebdec71`'s build and a settings file for the explain tools.
+    - **On Windows** the setup is the one `pace/judged-pace-windows.md` describes, in the same folder as the
+      Linux record. There all four repositories have their dependencies installed, where on Linux two have
+      none, so each machine is set up as it was. Its checkouts are used again where they still stand at
+      their pinned commits, and made again where not. The timing runs from a package sent to that machine,
+      as the duplicates spec's MEET-6 says, which also holds `ebdec71`'s build and a settings file for the
+      explain tools.
     - **The script** is `pace/scripts/pace2.py` in the report folder of
       `2026-12-12-mcp-duplicates-resident-cache`. It times any two servers, which take turns. Its settings
       have the form of `settings-meet5.json` beside it, not that of the file with the questions.
@@ -185,20 +192,22 @@ only the figures of this table compare with each other:
 - **Resolving a script on the thread that parsed it,** in one pass. Rejected: resolving a file needs only
   the listing, but it would mix two steps that are timed and tested apart, to save little: the parse takes
   0.02 s.
-
 - **Cutting the repeated work instead of using threads.** Rejected: it takes a fifth off resolving, where
   threads take off six sevenths, so the explain tools would still be slower than fallow on warm calls.
-- **Cutting it as well.** Rejected for now: with threads it saves about 5 ms of a call of about 0.2 s, for a
+- **Cutting it as well.** Rejected for now: with threads it saves about 5 ms of a call of about 0.15 s, for a
   second way through the code that looks for a file. MET-3's times on Windows may give it a reason.
 
 ## Risks
 
-- **Threads change an order, or which failure stops the run.** Handled by LEAD-2. SAME-1 and SAME-3 check
-  the order of the results, and SAME-4 which failure stops the run.
+- **Threads change an order, or which failure stops the run.** Handled by LEAD-2: the results are taken in
+  path order, and nothing else decides it. SAME-1 and SAME-3 check the order of the results. The order of
+  failures has no test of its own, since no project is known that causes one; `src/scripts/tests.rs` tests
+  that `scripts::ahead` gives each result in its item's place, whatever the number of threads.
 - **The library that finds the tsconfig of a file keeps a cache inside itself,** which threads now share. It
   is `oxc_resolver`, given the configs from memory. The trial compiled, so the compiler accepts sharing it,
-  and its output was the same. SAME-1 fills that cache from several threads, in every run of the test suite,
-  and SAME-3 compares whole projects.
+  and its output was the same, also in 60 runs over a made-up project whose tsconfigs extend each other in a
+  loop. SAME-1 fills that cache from several threads, in every run of the test suite, and SAME-3 compares
+  whole projects.
 - **`audit` makes two readings at once,** each with its own threads, so it may start twice as many as the
   machine runs at once. Parsing already does this; MET-4 times it.
 - **Windows gains less than Linux.** Not known until it is timed; MET-3 says what happens then.
