@@ -7,8 +7,8 @@ calls waiting in the server's queue share a reading; the brainstorm moved it to 
 this file's name stay.
 
 **Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**): the server offers eight
-tools, not seven, and CLI-1, ANS-2, ANS-4 and VER-1 change for the new one (DOC-3). That spec's text is not
-edited.
+tools, not seven, and CLI-1, SRV-6a, ANS-2, ANS-4, VER-1 and PACE-1 change for the new one (DOC-3). That spec's
+text is not edited.
 
 **Builds on:** `main` at `7ce371f`. Every source file and symbol named here is cited as it stands there.
 
@@ -127,12 +127,13 @@ on Windows has been measured for this spec.
   file does not export, it is the line the single tool refuses with, cut only as LONG-3 says. For a field that
   is missing, unknown or of the wrong type, it names the field and lists what a question of that kind takes,
   which is not `checkout`. A question that is not an object, or whose `ask` is missing or not one of the three,
-  has an `error` that says what a question holds. The other questions are answered (confirmed).
-- **REPLY-5** What can be told without reading the project is checked first: that a question is an object of at
-  most 1,000 characters (LONG-3), its `ask`, its fields, and that its paths do not leave the root. Whether the
-  checkout holds a file, and what a file exports, is found only from the reading. When no question passes the
-  first checks, the project is not read, and the document holds the errors, with the notices that working out
-  the checkout gave.
+  has an `error` that says what a question holds. LONG-3 adds two errors about size. The other questions are
+  answered (confirmed).
+- **REPLY-5** What can be told without reading the project is checked first: that a question is an object and
+  not too long (LONG-3), its `ask`, its fields, and that its paths do not leave the root. Whether the checkout
+  holds a file, and what a file exports, is found only from the reading. When no question passes the first
+  checks, the project is not read, and the document holds the errors, with the notices that working out the
+  checkout gave.
 - **REPLY-6** The whole call is refused, as a tool error with one line, when `questions` is missing, is not a
   list, is empty or holds more than 20, when an argument other than `questions` and `checkout` is given, when
   the checkout is refused, or when the reading stops. The line for more than 20 says to ask the rest in
@@ -150,14 +151,21 @@ on Windows has been measured for this spec.
   lists of all the answers. So long lists give way first, and short answers stay whole.
 - **LONG-2** Each answer's `cut` says how many entries each of its own lists left out, or is `null`. Its line
   on narrowing is the single tool's, and adds that a call of its own may hold more.
-- **LONG-3** The bound holds with 20 answers cut. Today `src/serve/cut.rs` sets aside 2,000 characters for the
-  fields added after the cutting is done; `explain` sets aside enough for every answer's `cut`.
-    - An `error` longer than 1,000 characters is cut there, and ends by saying that it was cut and that the
-      single tool gives it whole. One that lists the many names a file exports can be that long.
-    - A question whose own JSON is longer than 1,000 characters is not looked up: its `question` is `null`, and
-      its `error` says that it is too long.
-    - So neither can empty the good answers' lists. As in ANS-3, when no list has an entry left the answer is
-      sent as it is, over the bound, which many long import paths could still cause.
+- **LONG-3** The whole answer stays under 60,000 even when what cannot be cut is long: the hops of an import
+  path, a file's `findings`, an `error`, and the questions given back. Every size in this section is counted as
+  `src/serve/cut.rs` counts today, in bytes of compact JSON text.
+    - An `error` over 1,000 is cut there, and ends by saying that it was cut and that the single tool gives it
+      whole. One that lists the many names a file exports can be that long.
+    - A question over 1,000 is not looked up: its `question` is `null`, and its `error` says that it is too
+      long.
+    - Before any list is cut, the part of the document that cannot be cut is measured. While it is over 30,000,
+      the answer whose own such part is the largest is replaced by an `error`, which says that the answer is
+      too long to share a call and names the single tool to ask. It stops when no answer is left. So the lists
+      always have about half of the document, and 20 errors at their longest still fit.
+    - `src/serve/cut.rs` sets aside 2,000 for the fields added after the cutting; `explain` sets aside enough
+      for every answer's `cut`.
+    - In a call of one question nothing is replaced, and an answer still over the bound with its lists empty is
+      sent as it is, as ANS-3 says of a single tool.
 
 ### The documents and the interface
 
@@ -181,6 +189,11 @@ on Windows has been measured for this spec.
       a tool error (REPLY-6).
     - **VER-1,** that a tool's name and arguments are fixed from the release that brings it: `explain` is a
       draft (DOC-1).
+    - **SRV-6a,** that the line for a call over its time says which arguments narrow it: the line for `explain`
+      says to ask fewer questions at once (REPLY-1).
+    - **PACE-1,** that every tool is timed beside fallow's matching tool: fallow has none that takes several
+      questions, so `explain` is timed as MEAS-1 to MEAS-4 say.
+
 - **DOC-4** Owed in the yakshaver repository, not here: the design spec's list of tools (MCP-1) gains
   `explain`, along with the amendment the MCP server spec's OWE-1 already owes for the seventh; and where the
   swap names the tools for agents, it can name this one, knowing it is a draft. The owner is told of both when
@@ -196,12 +209,17 @@ on Windows has been measured for this spec.
   second such test names another checkout of the repository.
 - **CHECK-3** One call holds a good question of each kind and one of every mistake REPLY-4 names. The good ones
   are answered, each bad one has its error, equal to the single tool's where REPLY-4 says so, and the order is
-  the one asked. A call with only questions refused before the reading makes none.
+  the one asked. A call with only questions refused before the reading makes none, and its document holds the
+  notices of working out the checkout. The line for an `explain` call over its time is tested for REPLY-1's
+  words.
 - **CHECK-4** Each refusal of REPLY-6 is tested, 20 questions are accepted, and 21 are refused.
-- **CHECK-5** Two calls whose answers are too long together are tested, and each stays under 60,000 characters.
-  One has 20 questions of `explain_file` or `explain_export` whose answers are all cut, and each `cut` counts
-  what its own answer left out. The other has a few long answers and one with short lists, which is whole. An
-  `error` over 1,000 characters is cut and says so, and a question over 1,000 characters gets its error.
+- **CHECK-5** Two calls whose answers are too long together are tested, and each stays under the bound of
+  60,000. One has 20 questions of `explain_file` or `explain_export` whose answers are all cut, and each `cut`
+  counts what its own answer left out and holds the words LONG-2 adds. The other has a few long answers and one
+  with short lists, which is whole. An `error` over LONG-3's limit is cut and says so, and a question over it
+  gets its error. In a third call, import paths too long to fit together are replaced by errors, the longest
+  first, while the lists of the answers beside them keep entries, and the whole stays under the bound. The
+  sizes are tested with text that is not ASCII too.
 - **CHECK-6** `tools/list` gives the eight tools in order, with ASK-3's schema. Every existing test passes,
   changed only where it lists the tools or their descriptions, or calls a function that has changed. The
   single tools' answers stay the same, byte for byte.
@@ -259,8 +277,12 @@ on Windows has been measured for this spec.
   question too, and the single tools' descriptions name it.
 - **Questions that depend on an earlier answer** cannot be asked together. The agent makes another call, as
   today.
-- **Many answers crowd each other out.** Handled by LONG-1 and LONG-2: the longest lists give way first, and
-  each cut answer says so and how to get more.
+- **Many answers crowd each other out.** Handled by LONG-1 to LONG-3: the longest lists give way first, what
+  cannot be cut may fill only about half of the document, and each answer cut or replaced says so and how to
+  get it whole.
+- **A host checks a call against the schema and refuses all of it for one bad question.** Not checked for any
+  host. Accepted: the agent sees the host's message, nothing was read, and it asks again. The other tools'
+  schemas are as strict.
 - **The gain is smaller than the readings saved.** `explain_export` and `explain_file` each work out the
   project's dead-code findings again (`findings::counted`) for every question. MEAS-2 measures whole answers,
   so it counts this. If it matters, working them out once for a call is left to the builder.
