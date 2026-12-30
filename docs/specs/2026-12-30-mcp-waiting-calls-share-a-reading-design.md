@@ -1,273 +1,239 @@
-# Waiting explain calls share one fresh reading
+# Several explain questions in one call, answered from one reading
 
 **Status:** draft.
 
-**Work item:** `2026-12-30-mcp-waiting-calls-share-a-reading`. It answers no issue.
+**Work item:** `2026-12-30-mcp-waiting-calls-share-a-reading`. It answers no issue. The item was opened to let
+calls waiting in the server's queue share a reading; the brainstorm moved it to this design, and its id and
+this file's name stay.
 
-**Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**), its SRV-6, SRV-6a, SRV-7,
-SRV-8, SRV-10, CHK-2 and CHK-3, for the explain tools alone. And
-`docs/specs/2026-12-13-entry-points-at-fallow-time-design.md`, its WHERE-1, in the same way. AMEND-1 says what
-changes in each. Neither spec's text is edited.
+**Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**): the server offers eight
+tools, not seven, and CLI-1 and ANS-2 do not hold for the new one (DOC-3). That spec's text is not edited.
 
 **Builds on:** `main` at `7ce371f`. Every source file and symbol named here is cited as it stands there.
 
 **Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the
-yakshaver repository. It covers no new design requirement, and leaves that spec's cache requirements, CACHE-1
-to CACHE-4, unbuilt: nothing is kept once the calls that share a reading are answered.
+yakshaver repository. It adds a tool to those MCP-1 there lists, under the rule of IF-6 that a change may add
+to the interface; DOC-4 says what that spec is owed. Its cache requirements, CACHE-1 to CACHE-4, stay unbuilt.
 
 **Names used below.** **The server** is `yak-analyzer serve`, which offers the analyzer's tools to an agent
-over MCP, the Model Context Protocol. **A host** is the program that runs the agent and starts the server, such
-as Claude Code. **The explain tools** are the server's `explain_export`, `explain_file` and `import_path`; **an
-explain call** is a call of one of them. **A reading** is one pass over a project's files that finds their
-imports, where each leads and every use of an export (`reading::read` in `src/reading.rs`); every explain call
-makes one today and answers from it. **A checkout** is a working tree of the repository. **The hand-off file**
-is what yakshaver's command, yak, gives the analyzer: which folder to read, and what the project declares about
-it. **A stop** is a run that cannot go on, with one line saying why (`Stop` in `src/stop.rs`). **A fault** is a
-panic in the analyzer itself. **The worker** is the thread that takes calls from the server's queue one at a
-time (`work` in `src/serve/worker.rs`). **A group** is the explain calls that share one reading; a group may
-hold a single call. **A piece of work** is what the worker does at one time: a group, or one call of another
-tool. **The root**, and an answer's `checkout`, `place`, `cut` and notices, are as the MCP server spec defines
-them; so is **the interface version**, the number that says what yak can rely on in the analyzer's output.
-**The live check** is the run a person does on the built change, before the owner validates it, to see it work.
-**The swap** is yakshaver starting to use the analyzer in place of fallow, the analyzer it uses today.
+over MCP, the Model Context Protocol. **A host** is the program that runs the agent and starts the server,
+such as Claude Code. **The single tools** are the server's `explain_export` (why an export is used or unused),
+`explain_file` (a file's place in the import graph) and `import_path` (how one file reaches another through
+imports). **A reading** is one pass over a project's files that finds their imports, where each leads and
+every use of an export (`reading::read` in `src/reading.rs`); every call of a single tool makes one and
+answers from it. **A stop** is a run that cannot go on, with one line saying why (`Stop` in `src/stop.rs`).
+**The hand-off file** is what yakshaver's command, yak, gives the analyzer: which folder to read, and what the
+project declares about it. **The root**, and an answer's `checkout`, `place`, `cut` and `notices`, are as the
+MCP server spec defines them; so is **the interface version**, the number that says what yak can rely on.
+**The live check** is the run a person does on the built change, before the owner validates it, to see it
+work. **The swap** is yakshaver starting to use the analyzer in place of fallow, the analyzer it uses today.
 
 A choice the owner made says so. Every other choice is the **session's call**, made by the Claude session that
-wrote this spec, and the owner rules on it by approving the spec. The record of the brainstorm is printed by
-`yak work brainstorm-show --item 2026-12-30-mcp-waiting-calls-share-a-reading`.
+wrote this spec, and the owner rules on it by approving the spec. The owner confirmed the main ones, marked
+**confirmed**, when they were played back. The record of the brainstorm is printed by `yak work
+brainstorm-show --item 2026-12-30-mcp-waiting-calls-share-a-reading`.
 
 ## Intent
 
 An agent exploring the code to see how a change fits, or walking someone through how a purchase is handled,
-asks several explain questions about the same code (owner). The server answers calls one at a time, and each
-explain call reads the whole project again. So the last of five calls waits for five readings, though the
-three tools are only different views of one reading.
+has several explain questions about the same code (owner). Today each is a call of its own, the server answers
+calls one at a time, and each call reads the whole project again. Five questions cost five readings, though
+the three tools are only different views of one reading.
 
-This work lets explain calls that are already waiting share one reading, started after they all arrived.
+This work adds one tool that takes several questions at once and answers them all from one fresh reading.
 
-**What it cannot do.** When the server is idle, the first call of a burst starts its reading at once, so the
-burst takes at least two readings. Only a burst that waits behind other work can take one. Calls further apart
-than one reading takes share nothing. What was measured on 2026-12-30:
+**Why now.** No agent uses the analyzer's tools yet: they come into use with the swap. So there are no habits
+to change, and the first agents to meet the tools will ask in whatever way they offer (owner).
 
-- On yakshaver, on Linux, an explain call took 0.24 s to 0.44 s through the command, on a busy machine. A trial
-  of resolving imports on several threads, which is now on `main` (pull request #137), took 0.15 s to 0.17 s
-  through the server, on 2026-12-29. No time on Windows has been measured for this spec.
-- Claude Code 2.1.358 sends a message's calls of read-only tools without waiting for earlier answers, and
-  every tool of the server declares itself read-only. Each goes out as the model finishes writing it: 0.09 s
-  to 0.15 s apart in one small test with a fast model.
-- In the owner's past sessions on one machine, since 2026-08-16, the median gap between two file reads or
-  searches in one message was 0.75 s. Agents made 77 calls to fallow and codegraph, a code index, and no two
-  of them would have waited together.
+**Why agents may use it.** In the owner's past sessions on one machine, from 2026-08-16 to 2026-12-30, agents
+sent 78% of their 86,773 file reads and searches in a message with at least one other. So they often know
+several questions at once. Whether they will ask the analyzer this way is not known. It can be counted after
+the swap.
 
-The owner chose to build it all the same: support for fallow and codegraph was never fully built out, because
-the analyzer looked promising, so the missing history may come from that and not from how agents work. Whether
-everyday use gains is not promised here; it can be counted after the swap.
+**What one reading costs.** On yakshaver, on Linux, a call of a single tool took 0.15 s to 0.17 s through the
+server in a trial on 2026-12-29 of the change `main` now holds (pull request #137), and 0.24 s to 0.44 s
+through the command on 2026-12-30, on a busy machine, with about 1.4 s of processor time. No time on Windows
+has been measured for this spec.
 
 ## Goals, non-goals and anti-goals
 
 **Goals:**
 
-- Explain calls that wait together about one checkout are answered from one reading (owner).
-- Five calls sent at once, or 0.1 s apart, are all answered sooner than today, on Linux and on Windows (owner).
+- An agent asks several explain questions about one checkout in one call, and one reading answers them all
+  (owner).
+- Five questions in one call are answered sooner than in five calls, on Linux and on Windows (confirmed).
 
 **Non-goals:**
 
-- Holding a call back in case more arrive (owner).
-- Sharing a reading with, or among, `audit`, `complexity`, `duplicates` and `entry_points` (owner).
-- Keeping a reading, or anything taken from one, after its group is answered (owner).
-- Running two pieces of work at once.
-- Making one answer faster to work out from a reading.
+- Sharing a reading among separate calls that wait in the queue. It can follow if counts after the swap show
+  such calls waiting together (owner).
+- Asking questions of `audit`, `complexity`, `duplicates` or `entry_points` in the same call.
+- A command for a person at a terminal (confirmed).
+- Keeping a reading, or anything taken from one, after its call is answered.
 
-**Anti-goals,** failures even if it technically works (owner):
+**Anti-goals,** failures even if it technically works:
 
-- A stale answer: one from a reading that started before its question arrived.
-- A single call that is slower than today.
-- One call's fault or refusal that loses the others' answers.
+- A question that cannot be answered takes the others' answers with it (confirmed).
+- A single tool that answers differently, or is slower, than today (confirmed).
+- An answer cut short with no word of it.
 
 ## Requirements
 
-### Which calls share
+### Asking
 
-- **SHARE-1** When the worker takes an explain call, it also takes every other explain call then waiting whose
-  `checkout` argument is the same. The three tools share with each other. No call joins a group later, and the
-  worker never waits for one to come.
-- **SHARE-2** Two `checkout` arguments are the same when both are left out, or when both are given with equal
-  JSON values. They are compared as written. One checkout named in two ways, as by its path and by leaving the
-  argument out, costs one more reading and never gives a wrong answer. Comparing what they lead to would mean
-  running part of a call's work, which can fail, only to form the group.
-- **SHARE-3** A group is closed before its checkout is worked out and before its reading starts, so the
-  hand-off file and every project file are read after each of its calls arrived. A call that arrives later
-  waits for another piece of work.
-- **SHARE-4** The next piece of work is always the one that holds the oldest call still waiting. So explain
-  calls may pass a call of another tool (owner), but only those that were already waiting when their group was
-  formed, and no call can be passed without end.
-- **SHARE-5** A call the host canceled is dropped, as today, when its group is formed and again before each step
-  of GROUP-1: it gets no answer, and with no call left the reading is not made. One canceled while its own
-  answer is worked out is treated as SRV-6 treats a running call: that answer is not sent.
+- **ASK-1** The server offers an eighth tool, `explain` (confirmed), listed after the seven. It takes
+  `questions`, needed, a list of 1 to 20 questions (the most is confirmed), and `checkout`, optional, as every
+  tool does. The whole call is about one checkout. It declares `readOnlyHint` true.
+- **ASK-2** A question is an object. Its `ask` is the name of a single tool: `explain_export`, `explain_file`
+  or `import_path`. Its other fields are that tool's own arguments without `checkout`, with the same names and
+  meanings: `path` and `name`, `path`, or `from` and `to`. One call may mix the three (confirmed). For
+  example:
 
-### How a group is answered
+  ```json
+  {
+    "questions": [
+      { "ask": "explain_file", "path": "src/cart/checkout.ts" },
+      { "ask": "explain_export", "path": "src/cart/checkout.ts", "name": "placeOrder" },
+      { "ask": "import_path", "from": "src/index.ts", "to": "src/payment/charge.ts" }
+    ]
+  }
+  ```
 
-- **GROUP-1** A group is worked through in **steps**, one after another: one that prepares, one that reads, and
-  one for each answer. Each runs as a whole call does today, on a thread of its own with SRV-6a's limit of 120
-  seconds and SRV-8's handling of a fault.
-    - **Preparing** checks each call's arguments, then works out the group's checkout and hand-off file once
-      (`checkout::asked`), then checks each call's paths against the root. A call refused by its arguments or
-      its paths is sent its refusal, the line it gets today, as soon as the refusal is found and before the
-      step goes on, so nothing that happens later in the step takes its place. When no call is left, nothing is
-      read.
-    - **Reading** reads the project once for the calls that are left.
-- **GROUP-2** **Answering** works out each answer from that reading, in the order the calls arrived, and sends
-  it before the next one is started.
-- **GROUP-3** Each answer is, byte for byte, the one its call would get alone on the same files: its document
-  with its own `checkout`, `place`, `cut` and every notice, or its own refusal. A refusal found only after the
-  reading, as for a file the checkout does not hold, is that call's alone.
-- **GROUP-4** A stop, a fault or a run over the limit in the preparing or the reading step is the answer of
-  every call in the group not yet answered, each with the text it would get today, unless GROUP-6 ends the
-  server; the line for a call over its time is its own tool's. Each call would have met the same trouble with
-  the checkout or the reading alone. The checks of arguments and paths look only at the text given, so a fault
-  in one is not expected; if one happens, it too answers them all.
-- **GROUP-5** A fault or a run over the limit while working out one answer is that call's answer alone, and the
-  group goes on with the next, unless GROUP-6 ends the server.
-- **GROUP-6** SRV-6a ends the server when a second call runs over its time while the thread of the first is
-  still running. A step counts here as a call does, and once, however many calls it answers. So two answers of
-  one group that hang end the server, as two calls that hang do today. Even a lone call may take three times
-  120 seconds in all, where today it may take one. That is accepted: only a step that hangs should reach the
-  limit, as the MCP server spec says of a call, and the steps are apart so that a refusal goes out before the
-  reading and a hung answer costs no other call.
-- **GROUP-7** The reading and everything taken from it are let go once the group is answered, or, where an
-  answer ran over the limit, once the thread left behind ends.
-- **GROUP-8** The worker knows only that some calls may share, not what an explain question is. The explain
-  commands read and answer through the same functions as the tools, as the MCP server spec's CLI-1 asks.
+- **ASK-3** The input schema gives a question as one flat object: `ask` with its three values, and `path`,
+  `name`, `from` and `to` as strings, each saying which `ask` it goes with. Only `ask` is marked needed there,
+  and no other field is allowed. The schema uses no `oneOf`, since not every host is known to pass one on; the
+  server checks which fields go together (REPLY-4).
+- **ASK-4** The tool's description says that it answers several questions from one reading, that it is the one
+  to use whenever there is more than one question, and what the three kinds answer. Each single tool's
+  description gains one sentence that points to `explain` for more than one question (confirmed).
 
-### The earlier spec and the documents
+### Answering
 
-- **AMEND-1** For explain calls, this spec changes the MCP server spec so:
-    - **SRV-6,** that calls run one at a time in the order they arrive: pieces of work run one at a time, in
-      SHARE-4's order.
-    - **SRV-6a,** the limit on a call: it holds for each step of a group, as GROUP-1 and GROUP-6 say.
-    - **SRV-7,** that each call reads afresh: each group does, after its calls arrived. Nothing is kept from
-      an earlier group.
-    - **SRV-8,** that each call runs on a thread of its own: each step of a group does, and GROUP-4 and
-      GROUP-5 say who gets a fault.
-    - **SRV-10,** that the server ends after the call running, and drops those waiting: the step running ends
-      or reaches its limit, and what it answers is handed on as the running call's answer is today. No further
-      step starts, and the group's other calls are dropped with those waiting.
-    - **CHK-2 and CHK-3,** that git's list of checkouts and the hand-off file are read at each call: they are
-      read once for each group, in its preparing step. WHERE-1 of the entry points spec, that the checkout
-      check is still worked out at each call, changes the same way.
-- **AMEND-2** Comments in the code that state the old rules are changed to match, and so is the paragraph on
-  `serve` in `CONTRIBUTING.md`, which says the hand-off file is read "afresh at each call". The interface
-  version stays 1, and no tool's name, arguments, description or answer changes.
+- **REPLY-1** A call makes one reading, after it arrived, and lets it go once it is answered. It is one call
+  under the MCP server spec: it takes its turn in the queue, runs on one thread and has one limit of 120
+  seconds. The line for a call over its time says to ask fewer questions at once.
+- **REPLY-2** The answer is one JSON document with `interfaceVersion`, `notices`, `checkout` and `place`, each
+  once, and `answers`: one entry for each question, in the order asked (confirmed). An entry holds `question`,
+  the question as it was given, and either `answer` or `error`.
+- **REPLY-3** `answer` is the document the question's single tool would answer on the same files, without the
+  four fields that stand once at the top. It keeps its own `cut`.
+- **REPLY-4** `error` is the one line the single tool would refuse the question with: a field that is missing,
+  unknown or of the wrong type, a path that leaves the root, a file the checkout does not hold, or a name its
+  file does not export. A question that is not an object, or whose `ask` is missing or not one of the three,
+  has an `error` that says what a question holds. The other questions are answered (confirmed).
+- **REPLY-5** Fields and paths are checked before the reading. When no question passes, nothing is read, and
+  the document holds the errors.
+- **REPLY-6** The whole call is refused, as a tool error with one line, when `questions` is missing, is not a
+  list, is empty or holds more than 20, when an argument other than `questions` and `checkout` is given, when
+  the checkout is refused, or when the reading stops. The line for more than 20 says to ask the rest in
+  another call. A document with an `error` in some or all of its entries is not a tool error.
+- **REPLY-7** A fault in the analyzer itself, or a run over the limit, is answered for the whole call, as for
+  every tool. Neither is a mistake in a question, and an agent can still ask the questions one by one.
+
+### Long answers
+
+- **LONG-1** The limits of the MCP server spec's ANS-3 hold for the whole answer (confirmed): each list keeps
+  at most 500 entries, and the text stays under 60,000 characters. While it is over, an entry is taken from
+  the end of the list with the most left, among the lists of all the answers. So long lists give way first,
+  and short answers stay whole.
+- **LONG-2** Each answer's `cut` says how many entries each of its own lists left out, or is `null`. Its line
+  on narrowing is the single tool's, and adds that a call of its own may hold more.
+- **LONG-3** The room kept for what is added after the cut allows for every answer's `cut`, so the bound holds
+  with 20 answers cut. As in ANS-3, when no list has an entry left the answer is sent as it is, over the
+  bound; the hops of an import path are never cut.
+
+### The documents and the interface
+
+- **DOC-1** The interface version stays 1, since the change only adds. From the release that brings it, the
+  name `explain`, its arguments, a question's fields and the values of `ask` are fixed, as the other tools'
+  names and arguments are. The shape of the answer is not part of the interface version, as theirs is not.
+- **DOC-2** `CONTRIBUTING.md` names the new tool where it lists the server's tools, says what it answers, and
+  names it where it says what interface version 1 covers. The test that holds those paragraphs
+  (`scripts/contributing.test.mjs`) changes to match.
+- **DOC-3** This changes the MCP server spec so: its count of seven tools becomes eight; CLI-1, that each tool
+  has a command, and ANS-2, that each tool's document is its command's, do not hold for `explain`, whose
+  answers are the documents of the single tools' commands.
+- **DOC-4** Owed in the yakshaver repository, not here: the design spec's list of tools (MCP-1) gains
+  `explain`, along with the amendment the MCP server spec's OWE-1 already owes for the seventh; and where the
+  swap names the tools for agents, it can name this one. The owner is told of both when this work is handed
+  over.
 
 ### Proof
 
-- **PROOF-1** A test holds one explain call inside its reading while four more explain calls for the same
-  checkout queue, using all three tools among the five. It counts exactly two readings (owner), and gets five
-  right answers. It drives the tools' own code over a made-up project, not stand-in calls, so it fails if one
-  of the three tools reads by itself. No timing decides whether it passes.
-- **PROOF-2** With a first call held in its reading, a file is changed and then a second call is sent. The
-  second call's answer shows the change.
-- **PROOF-3** With the worker held as in PROOF-1, a group queues that holds each explain tool, a refused
-  argument, a path that leaves the root, a file that does not exist and a name its file does not export. The
-  test counts one reading for the group, and each answer has the same bytes as when its call is sent alone. A
-  second such test names another checkout of the repository. A third holds only calls that are refused before
-  the reading, and counts none.
-- **PROOF-3a** Through the built server, five explain calls written at once, using all three tools, each get
-  the same bytes as when sent alone. This test covers the way in and out, and does not say how many readings
-  were made.
-- **PROOF-4** Tests of the worker hold it busy, queue calls, and check that:
-    - of an explain call, an `audit` call and two more explain calls, the three explain calls run as one
-      group and the `audit` call runs next;
-    - calls with different `checkout` arguments do not share;
-    - a call canceled while waiting is dropped and the rest of its group is answered;
-    - when working out the second of three answers panics, that call alone gets the fault;
-    - when the shared reading panics, every call in the group gets the fault, and the next piece of work runs;
-    - when the second of three answers runs over the limit, that call alone gets its over-time line, and the
-      first and third are answered;
-    - when the shared reading runs over the limit, every call in the group gets its own over-time line, and it
-      counts as one overrun;
-    - when two answers of one group run over the limit while the first's thread still runs, the server is ended;
-    - a call canceled after its group is formed and before its answer is started gets none, and the others are
-      answered; when every call is canceled before the reading, nothing is read;
-    - when the server is closing while a group is worked through, the step running ends, and no further step
-      starts;
-    - a call refused in the preparing step has its refusal although a later part of that step panics.
-- **PROOF-5** Every existing test passes, changed only where a type or a function it calls has changed.
+- **CHECK-1** A test asks five questions of all three kinds in one call, through the tool's own code over a
+  made-up project, and counts exactly one reading (confirmed). It fails if answering a question makes a
+  reading of its own.
+- **CHECK-2** Through the built server, each entry's `answer` in such a call, put together with the four
+  fields at the top, equals the document of the matching single call. A second such test names another
+  checkout of the repository.
+- **CHECK-3** One call holds a good question of each kind and one of every mistake REPLY-4 names. The good ones
+  are answered, each bad one has its error, equal to the single tool's where there is one, and the order is
+  the one asked. A call with only questions refused before the reading makes none.
+- **CHECK-4** Each refusal of REPLY-6 is tested, 20 questions are accepted, and 21 are refused.
+- **CHECK-5** A call whose answers are too long together stays under 60,000 characters, with 20 answers that
+  are each cut. Each `cut` counts what its own answer left out, and an answer with short lists beside them is
+  whole.
+- **CHECK-6** `tools/list` gives the eight tools in order, with ASK-3's schema. Every existing test passes,
+  changed only where it lists the tools or their descriptions, or calls a function that has changed. The
+  single tools' answers stay the same, byte for byte.
 
 ### Speed
 
-- **SPEED-1** This work's build is timed beside a build of the `main` commit the branch last took in
-  (**today's**), on Linux and on the owner's Windows machine, through the server over stdio, with yakshaver at
-  one recorded commit as the project and its hand-off file given. Each run starts a server, makes one call
-  that is not counted, and then sends the same five explain calls, which use all three tools. The two builds
-  take turns, ten runs each for each spacing.
-- **SPEED-2** The bar (owner), on each machine. "All answered" is the time from sending the first call to
-  receiving the last answer, and the median of the ten runs counts:
-
-  | Calls are sent | Must be |
-  |---|---|
-  | all at once | all answered sooner than today's |
-  | 0.1 s apart | all answered sooner than today's |
-  | 0.75 s apart | no slower than today's |
-
-  At 0.75 s apart the sending takes most of the time, so there the median time of a single call, from sending
-  it to receiving its answer, is compared instead. It is no slower when it is within a tenth of today's, which
-  allows for noise. A row that misses is timed once more, and the second timing decides.
-- **SPEED-3** A row that still misses holds the work back, and the owner decides what follows. Five
-  calls 0.1 s apart share nothing when a call takes less than about 0.135 s: the last chance to share is when
-  the third call ends, and the fifth arrives 0.4 s after the first, so three calls must take at least 0.4 s. If
-  that is why the row misses, the record says so.
-- **SPEED-4** The timing is part of the live check. Its script and results stay in the item's report folder
+- **MEAS-1** The timing is done on Linux and on the owner's Windows machine, through the server over stdio,
+  with yakshaver at one recorded commit as the project and its hand-off file given. Each run starts a server,
+  makes one call that is not counted, and then makes the calls it times. Ten runs of each kind take turns, and
+  the median counts.
+- **MEAS-2** The bar on each machine (confirmed):
+    - Five questions, using all three kinds, in one call of `explain` are answered sooner than the same five as
+      five single calls sent all at once to the same build. The time runs from sending the first call to
+      receiving the last answer.
+    - A call of each single tool is no slower with this work's build than with a build of the `main` commit
+      the branch last took in. It is no slower when it is within a tenth, which allows for noise.
+- **MEAS-3** A comparison that misses is timed once more, and the second timing decides. One that still misses
+  holds the work back, and the owner decides what follows.
+- **MEAS-4** The timing is part of the live check. Its script and results stay in the item's report folder
   (`yak work report-folder`), never in the repository. On Windows it runs from a package sent to that machine,
-  holding both builds, the script and its instructions, and the owner runs it. That machine needs a checkout of
-  yakshaver at the recorded commit, and the instructions say how to make one. The package's hand-off file is the
-  one used on Linux with its `root` set to that checkout, so both machines read with the same declarations.
+  with both builds, the script and its instructions, and the owner runs it. That machine needs a checkout of
+  yakshaver at the recorded commit, and the instructions say how to make one. The package's hand-off file is
+  the one used on Linux with its `root` set to that checkout.
 
 ## Alternatives considered
 
-- **Drop the item.** The session recommended it, since no recorded calls would have shared a reading. Rejected
-  by the owner, for the reason under Intent.
-- **Hold each call for a moment to gather more.** At a gap of 0.75 s it would take a wait longer than a whole
-  reading to gather anything, and every single call would pay it. Rejected (owner).
-- **Take several questions in one call,** as a list of files or exports. It would share a reading whatever the
-  gap between calls, but only when the agent thinks to ask that way, and it changes the tools' arguments and
-  answers, which this work does not. It does not replace this work or stand in its way, so it is left for an
-  item of its own.
-- **Keep the last reading, and check that no file changed.** It would also help calls made one after another,
-  but it holds a project in memory and must check every file at every call. The owner dropped that item,
-  `2026-12-29-mcp-hash-checked-cache`, for this one.
-- **Run explain calls at the same time.** Each would still read the whole project, at about 1.4 s of processor
-  time a call (measured on yakshaver, on Linux with 16 threads, on 2026-12-30, on the brainstorm record),
-  beside yak's own audit after an edit. The MCP server spec rejected it for that reason.
-- **Let a call join a reading that has started.** It would help calls spread further apart, but a file could
-  have changed after it was read and before the question came, so the answer could be stale. Rejected.
-- **Share only among explain calls next to each other in the queue.** It would keep SRV-6's order whole. But
-  one `audit` between them would cost a second reading, and the `audit` call is delayed only by the time to
-  work out the answers that join. Rejected (owner).
-- **Let every tool share.** `audit` reads a base commit as well, and `duplicates` and `entry_points` have
-  readings of their own that leave parts out. Rejected (owner).
+- **Share a reading among calls that wait in the queue.** This spec's first draft, which is in the branch's
+  history. It works with no change in how an agent asks, but only when calls arrive closer together than one
+  reading takes. In the owner's past sessions the median gap between two file reads or searches in one message
+  was 0.75 s, longer than a reading, so such calls would share nothing. It also makes the queue, its time
+  limit and its handling of faults harder to follow. Set aside by the owner until counts after the swap show a
+  use for it.
+- **Let each single tool take a list.** No new tool to choose between, but one call could not mix the kinds,
+  as following a purchase needs, and each tool would have two ways to ask and two shapes of answer.
+- **Replace the single tools with `explain`.** Fewer tools, and nobody uses the old ones yet. But their names
+  are fixed since the release that brought them, v0.19.0, so removing them raises the interface version, which
+  yak checks. They can still be removed later, if counts show nobody calls them.
+- **Keep the last reading, and check that no file changed.** It holds a project in memory and must check every
+  file at every call. The owner dropped that item, `2026-12-29-mcp-hash-checked-cache`.
+- **Do nothing.** No recorded session would have gained, but those sessions had no finished tool of this kind
+  to use. Rejected by the owner.
 
 ## Risks
 
-- **A stale answer.** Handled by SHARE-3: a group closes before anything is read. PROOF-2 tests it.
-- **Calls fail together that failed apart.** A stop or fault in the shared reading now answers the whole
-  group. Each call would have met the same one, unless a file changed in between; the agent can ask again.
-- **One slow answer holds back the others.** Handled by GROUP-2, which sends each answer when it is ready, and
-  by the limit on each step: an answer that hangs costs the calls behind it that time, and not their answers
-  (GROUP-5).
+- **Agents keep asking one question at a time.** Then nothing is gained, and one more tool stands in the list.
+  ASK-4's descriptions are the handling there is. Counting calls after the swap tells whether they work.
+- **An agent picks the wrong tool of the eight.** Each still answers correctly: `explain` takes a single
+  question too, and the single tools' descriptions name it.
+- **Questions that depend on an earlier answer** cannot be asked together. The agent makes another call, as
+  today.
+- **Many answers crowd each other out.** Handled by LONG-1 and LONG-2: the longest lists give way first, and
+  each cut answer says so and how to get more.
 - **The gain is smaller than the readings saved.** `explain_export` and `explain_file` each work out the
-  project's dead-code findings again (`findings::counted`) for every answer. SPEED-2 measures whole answers,
-  so it counts this. If it turns out to matter, working them out once for a group is a change of its own.
-- **Everyday use never makes a group.** Accepted by the owner. The cost is then the code this adds.
-- **A reading cannot be shared between threads.** It can: a scratch copy of `main` at `7ce371f` that asks the
-  compiler for `Reading` to be `Send` and `Sync` compiles.
-- **More memory is held.** No: one reading exists at a time, as today, apart from one left behind over the
-  limit, which SRV-6a already allows.
+  project's dead-code findings again (`findings::counted`) for every question. MEAS-2 measures whole answers,
+  so it counts this. If it matters, working them out once for a call is left to the builder.
+- **Splitting the reading from the answering changes a single tool's answer.** Handled by CHECK-6.
 
 ## Left to the builder
 
-- How a call says it may share and with which, and the shape of the worker's queue.
-- How the three kinds of step are split in `src/explain.rs` and
-  `src/serve/tools.rs`.
-- How PROOF-1 and PROOF-2 count and hold a reading. One way is to pass in the function that reads, as `work`
-  is already given `overran`.
-- Which five questions SPEED-1 asks, and the timing script.
+- How `explain::document` in `src/explain.rs` is split into a reading and an answer to one question, which the
+  commands, the single tools and `explain` all use.
+- How CHECK-1 counts readings.
+- How `src/serve/cut.rs` is given the lists of several answers.
+- The words of the descriptions, within ASK-4, and which five questions MEAS-2 asks.
