@@ -198,7 +198,6 @@ on Windows has been measured for this spec.
       says to ask fewer questions at once (REPLY-1).
     - **PACE-1,** that every tool is timed beside fallow's matching tool: fallow has none that takes several
       questions, so `explain` is timed as MEAS-1 to MEAS-4 say.
-
 - **DOC-4** Owed in the yakshaver repository, not here: the design spec's list of tools (MCP-1) gains
   `explain`, along with the amendment the MCP server spec's OWE-1 already owes for the seventh; and where the
   swap names the tools for agents, it can name this one, knowing it is a draft. The owner is told of both when
