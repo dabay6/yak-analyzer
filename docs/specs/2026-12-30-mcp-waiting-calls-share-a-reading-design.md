@@ -96,8 +96,9 @@ everyday use gains is not promised here; it can be counted after the swap.
 - **SHARE-4** The next piece of work is always the one that holds the oldest call still waiting. So explain
   calls may pass a call of another tool (owner), but only those that were already waiting when their group was
   formed, and no call can be passed without end.
-- **SHARE-5** A call the host canceled before its group is formed is dropped, as today. One canceled later is
-  treated as SRV-6 treats a running call: its answer is not sent, and the others' answers are.
+- **SHARE-5** A call the host canceled is dropped, as today, when its group is formed and again before each step
+  of GROUP-1: it gets no answer, and with no call left the reading is not made. One canceled while its own
+  answer is worked out is treated as SRV-6 treats a running call: that answer is not sent.
 
 ### How a group is answered
 
@@ -119,8 +120,9 @@ everyday use gains is not promised here; it can be counted after the swap.
 - **GROUP-5** A fault or a run over the limit while working out one answer is that call's answer alone, and the
   group goes on with the next.
 - **GROUP-6** A step over the limit counts once, however many calls it answers, toward the second that ends the
-  server (SRV-6a). A group may so take longer than 120 seconds in all; only a step that hangs should reach the
-  limit, as the MCP server spec says of a call.
+  server (SRV-6a). Even a lone call may so take three times 120 seconds in all, where today it may take one.
+  That is accepted: only a step that hangs should reach the limit, as the MCP server spec says of a call, and
+  the steps are apart so that a refusal goes out before the reading and a hung answer costs no other call.
 - **GROUP-7** The reading and everything taken from it are let go once the group is answered, or, where an
   answer ran over the limit, once the thread left behind ends.
 - **GROUP-8** The worker knows only that some calls may share, not what an explain question is. The explain
@@ -136,8 +138,8 @@ everyday use gains is not promised here; it can be counted after the swap.
       an earlier group.
     - **SRV-8,** that each call runs on a thread of its own: each step of a group does, and GROUP-4 and
       GROUP-5 say who gets a fault.
-    - **SRV-10,** that the server ends after the call running, and drops those waiting: the group running
-      counts as running, and its calls are all worked through.
+    - **SRV-10,** that the server ends after the call running, and drops those waiting: the step running ends
+      or reaches its limit, and the group's calls not yet answered are dropped with the rest.
 - **AMEND-2** Comments in the code that state the old rules are changed to match, and so is the paragraph on
   `serve` in `CONTRIBUTING.md`, which says the hand-off file is read "afresh at each call". The interface
   version stays 1, and no tool's name, arguments, description or answer changes.
@@ -198,6 +200,10 @@ everyday use gains is not promised here; it can be counted after the swap.
   by the owner, for the reason under Intent.
 - **Hold each call for a moment to gather more.** At a gap of 0.75 s it would take a wait longer than a whole
   reading to gather anything, and every single call would pay it. Rejected (owner).
+- **Take several questions in one call,** as a list of files or exports. It would share a reading whatever the
+  gap between calls, but only when the agent thinks to ask that way, and it changes the tools' arguments and
+  answers, which this work does not. It does not replace this work or stand in its way, so it is left for an
+  item of its own.
 - **Keep the last reading, and check that no file changed.** It would also help calls made one after another,
   but it holds a project in memory and must check every file at every call. The owner dropped that item,
   `2026-12-29-mcp-hash-checked-cache`, for this one.
