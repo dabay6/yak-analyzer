@@ -11,9 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use crate::files::Listing;
-use crate::imports::{Form, Import};
+use crate::imports::{Form, Import, Read};
 use crate::packages::{self, Package, Packages};
-use crate::scripts::Scripts;
+use crate::scripts::{Scripts, ahead, taken};
 use crate::stop::Stop;
 use crate::tree::Tree;
 use crate::tsconfig::Configs;
@@ -238,17 +238,27 @@ impl<'p> Resolver<'p> {
     }
 
     /// Where every import of every script read leads, by the script's path, in the order of its imports.
-    pub fn resolve(&self, tree: &Tree, scripts: &Scripts) -> Result<BTreeMap<String, Vec<Resolution>>, Stop> {
-        let mut found: Vec<(&str, Vec<(Found, Rule)>)> = Vec::with_capacity(scripts.read.len());
+    /// The scripts are worked out on the number of threads given, and their results taken in the order of
+    /// their paths, so the first of them that fails stops the run (resolving on threads spec LEAD-1,
+    /// LEAD-2).
+    pub fn resolve(
+        &self,
+        tree: &Tree,
+        scripts: &Scripts,
+        count: usize,
+    ) -> Result<BTreeMap<String, Vec<Resolution>>, Stop> {
+        let read: Vec<(&String, &Read)> = scripts.read.iter().collect();
+        let work = |(path, read): &(&String, &Read)| {
+            read.imports
+                .iter()
+                .map(|import| self.one(path, import))
+                .collect::<Result<Vec<_>, Stop>>()
+        };
+        let mut found: Vec<(&str, Vec<(Found, Rule)>)> = Vec::with_capacity(read.len());
 
-        for (path, read) in &scripts.read {
-            found.push((
-                path,
-                read.imports
-                    .iter()
-                    .map(|import| self.one(path, import))
-                    .collect::<Result<_, Stop>>()?,
-            ));
+        for (script, slot) in read.iter().zip(ahead(&read, count, |_| true, work)) {
+            // A script no thread worked out is worked out here.
+            found.push((script.0, taken(slot).unwrap_or_else(|| work(script))?));
         }
 
         // One question answers for every path that led to no file.
@@ -1098,3 +1108,6 @@ fn under(path: &str, places: &BTreeSet<String>) -> bool {
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     })
 }
+
+#[cfg(test)]
+mod tests;
