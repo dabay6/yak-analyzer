@@ -12,8 +12,8 @@ tools, not seven, and CLI-1 and ANS-2 do not hold for the new one (DOC-3). That 
 **Builds on:** `main` at `7ce371f`. Every source file and symbol named here is cited as it stands there.
 
 **Builds from:** the analyzer's design spec, `docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the
-yakshaver repository. It adds a tool to those MCP-1 there lists, under the rule of IF-6 that a change may add
-to the interface; DOC-4 says what that spec is owed. Its cache requirements, CACHE-1 to CACHE-4, stay unbuilt.
+yakshaver repository. It adds a tool to those MCP-1 there lists, as a draft outside the interface version
+(DOC-1); DOC-4 says what that spec is owed. Its cache requirements, CACHE-1 to CACHE-4, stay unbuilt.
 
 **Names used below.** **The server** is `yak-analyzer serve`, which offers the analyzer's tools to an agent
 over MCP, the Model Context Protocol. **A host** is the program that runs the agent and starts the server,
@@ -116,11 +116,14 @@ has been measured for this spec.
   once, and `answers`: one entry for each question, in the order asked (confirmed). An entry holds `question`,
   the question as it was given, and either `answer` or `error`.
 - **REPLY-3** `answer` is the document the question's single tool would answer on the same files, without the
-  four fields that stand once at the top. It keeps its own `cut`.
-- **REPLY-4** `error` is the one line the single tool would refuse the question with: a field that is missing,
-  unknown or of the wrong type, a path that leaves the root, a file the checkout does not hold, or a name its
-  file does not export. A question that is not an object, or whose `ask` is missing or not one of the three,
-  has an `error` that says what a question holds. The other questions are answered (confirmed).
+  four fields that stand once at the top, and with a `cut` of its own. The two are the same until something is
+  cut (LONG-1).
+- **REPLY-4** `error` is one line that says what is wrong with the question. For a path that leaves the root, a
+  file the checkout does not hold, or a name its file does not export, it is the line the single tool refuses
+  with. For a field that is missing, unknown or of the wrong type, it names the field and lists what a question
+  of that kind takes, which is not `checkout`. A question that is not an object, or whose `ask` is missing or
+  not one of the three, has an `error` that says what a question holds. The other questions are answered
+  (confirmed).
 - **REPLY-5** Fields and paths are checked before the reading. When no question passes, nothing is read, and
   the document holds the errors.
 - **REPLY-6** The whole call is refused, as a tool error with one line, when `questions` is missing, is not a
@@ -139,40 +142,45 @@ has been measured for this spec.
 - **LONG-2** Each answer's `cut` says how many entries each of its own lists left out, or is `null`. Its line
   on narrowing is the single tool's, and adds that a call of its own may hold more.
 - **LONG-3** The room kept for what is added after the cut allows for every answer's `cut`, so the bound holds
-  with 20 answers cut. As in ANS-3, when no list has an entry left the answer is sent as it is, over the
-  bound; the hops of an import path are never cut.
+  with 20 answers cut. An `error` longer than 1,000 characters, as one that lists the many names a file exports
+  can be, is cut there and says so, and that the single tool gives it whole. So errors cannot empty the good
+  answers' lists. As in ANS-3, when no list has an entry left the answer is sent as it is, over the bound; the
+  hops of an import path are never cut.
 
 ### The documents and the interface
 
-- **DOC-1** The interface version stays 1, since the change only adds. From the release that brings it, the
-  name `explain`, its arguments, a question's fields and the values of `ask` are fixed, as the other tools'
-  names and arguments are. The shape of the answer is not part of the interface version, as theirs is not.
+- **DOC-1** The interface version stays 1, since the change only adds. `explain` is a **draft**: its name, its
+  arguments, a question's fields and the values of `ask` are not yet part of interface version 1, and may
+  change in any release, which says so in its notes. `complexity` and `duplication` had such a draft before. It
+  ends by a change of its own, once calls made after the swap have been counted: `explain` is then fixed as it
+  is, changed, or taken out. When this work is handed over, the owner is asked whether to queue an item for
+  that count.
 - **DOC-2** `CONTRIBUTING.md` names the new tool where it lists the server's tools, says what it answers, and
-  names it where it says what interface version 1 covers. The test that holds those paragraphs
-  (`scripts/contributing.test.mjs`) changes to match.
+  says, where it lists what interface version 1 covers, that `explain` is a draft. The test that holds those
+  paragraphs (`scripts/contributing.test.mjs`) changes to match.
 - **DOC-3** This changes the MCP server spec so: its count of seven tools becomes eight; CLI-1, that each tool
   has a command, and ANS-2, that each tool's document is its command's, do not hold for `explain`, whose
   answers are the documents of the single tools' commands.
 - **DOC-4** Owed in the yakshaver repository, not here: the design spec's list of tools (MCP-1) gains
   `explain`, along with the amendment the MCP server spec's OWE-1 already owes for the seventh; and where the
-  swap names the tools for agents, it can name this one. The owner is told of both when this work is handed
-  over.
+  swap names the tools for agents, it can name this one, knowing it is a draft. The owner is told of both when
+  this work is handed over.
 
 ### Proof
 
 - **CHECK-1** A test asks five questions of all three kinds in one call, through the tool's own code over a
   made-up project, and counts exactly one reading (confirmed). It fails if answering a question makes a
   reading of its own.
-- **CHECK-2** Through the built server, each entry's `answer` in such a call, put together with the four
-  fields at the top, equals the document of the matching single call. A second such test names another
-  checkout of the repository.
+- **CHECK-2** Through the built server, on a project small enough that nothing is cut, each entry's `answer` in
+  such a call, put together with the four fields at the top, equals the document of the matching single call. A
+  second such test names another checkout of the repository.
 - **CHECK-3** One call holds a good question of each kind and one of every mistake REPLY-4 names. The good ones
-  are answered, each bad one has its error, equal to the single tool's where there is one, and the order is
+  are answered, each bad one has its error, equal to the single tool's where REPLY-4 says so, and the order is
   the one asked. A call with only questions refused before the reading makes none.
 - **CHECK-4** Each refusal of REPLY-6 is tested, 20 questions are accepted, and 21 are refused.
 - **CHECK-5** A call whose answers are too long together stays under 60,000 characters, with 20 answers that
   are each cut. Each `cut` counts what its own answer left out, and an answer with short lists beside them is
-  whole.
+  whole. An `error` over 1,000 characters is cut and says so.
 - **CHECK-6** `tools/list` gives the eight tools in order, with ASK-3's schema. Every existing test passes,
   changed only where it lists the tools or their descriptions, or calls a function that has changed. The
   single tools' answers stay the same, byte for byte.
@@ -208,8 +216,8 @@ has been measured for this spec.
 - **Let each single tool take a list.** No new tool to choose between, but one call could not mix the kinds,
   as following a purchase needs, and each tool would have two ways to ask and two shapes of answer.
 - **Replace the single tools with `explain`.** Fewer tools, and nobody uses the old ones yet. But their names
-  are fixed since the release that brought them, v0.19.0, so removing them raises the interface version, which
-  yak checks. They can still be removed later, if counts show nobody calls them.
+  are part of interface version 1 since the release that brought them, v0.19.0, so removing them raises the
+  interface version, which yak checks. They can still be removed later, if counts show nobody calls them.
 - **Keep the last reading, and check that no file changed.** It holds a project in memory and must check every
   file at every call. The owner dropped that item, `2026-12-29-mcp-hash-checked-cache`.
 - **Do nothing.** No recorded session would have gained, but those sessions had no finished tool of this kind
@@ -218,7 +226,8 @@ has been measured for this spec.
 ## Risks
 
 - **Agents keep asking one question at a time.** Then nothing is gained, and one more tool stands in the list.
-  ASK-4's descriptions are the handling there is. Counting calls after the swap tells whether they work.
+  ASK-4's descriptions are the handling there is. Counting calls after the swap tells whether they work, and
+  until then the tool is a draft that can be changed or taken out (DOC-1).
 - **An agent picks the wrong tool of the eight.** Each still answers correctly: `explain` takes a single
   question too, and the single tools' descriptions name it.
 - **Questions that depend on an earlier answer** cannot be asked together. The agent makes another call, as
