@@ -198,10 +198,10 @@ on Windows has been measured for this spec.
   are answered, each bad one has its error, equal to the single tool's where REPLY-4 says so, and the order is
   the one asked. A call with only questions refused before the reading makes none.
 - **CHECK-4** Each refusal of REPLY-6 is tested, 20 questions are accepted, and 21 are refused.
-- **CHECK-5** A call whose answers are too long together stays under 60,000 characters, with 20 answers that
-  are each cut, all of `explain_file` or `explain_export`. Each `cut` counts what its own answer left out, and
-  an answer with short lists beside them is whole. An `error` over 1,000 characters is cut and says so, and a
-  question over 1,000 characters gets its error.
+- **CHECK-5** Two calls whose answers are too long together are tested, and each stays under 60,000 characters.
+  One has 20 questions of `explain_file` or `explain_export` whose answers are all cut, and each `cut` counts
+  what its own answer left out. The other has a few long answers and one with short lists, which is whole. An
+  `error` over 1,000 characters is cut and says so, and a question over 1,000 characters gets its error.
 - **CHECK-6** `tools/list` gives the eight tools in order, with ASK-3's schema. Every existing test passes,
   changed only where it lists the tools or their descriptions, or calls a function that has changed. The
   single tools' answers stay the same, byte for byte.
@@ -228,7 +228,9 @@ on Windows has been measured for this spec.
   (`yak work report-folder`), never in the repository. On Windows it runs from a package sent to that machine,
   with both builds, the script and its instructions, and the owner runs it. That machine needs a checkout of
   yakshaver at the recorded commit, and the instructions say how to make one. The package's hand-off file is
-  the one used on Linux with its `root` set to that checkout.
+  the one used on Linux with `root` set to that checkout and `siblings` to a folder on that machine, both
+  absolute paths there, as `src/hand_off.rs` asks. Both Windows builds are release builds of their commits by
+  the toolchain `rust-toolchain.toml` pins, made the same way, on that machine or on CI's Windows runner.
 
 ## Alternatives considered
 
