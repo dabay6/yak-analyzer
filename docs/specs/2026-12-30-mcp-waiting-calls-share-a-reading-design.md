@@ -52,8 +52,9 @@ the swap.
 
 **What one reading costs.** On yakshaver, on Linux, a call of a single tool took 0.15 s to 0.17 s through the
 server in a trial on 2026-12-29 of the change `main` now holds (pull request #137), and 0.24 s to 0.44 s
-through the command on 2026-12-30, on a busy machine, with about 1.4 s of processor time. No time on Windows
-has been measured for this spec.
+through the command on 2026-12-30, on a busy machine, with about 1.4 s of processor time. So five questions in
+one call should save four readings, about 0.6 s on Linux, and about 5 s of processor time (estimated). No time
+on Windows has been measured for this spec.
 
 ## Goals, non-goals and anti-goals
 
@@ -114,7 +115,7 @@ has been measured for this spec.
   seconds. The line for a call over its time says to ask fewer questions at once.
 - **REPLY-2** The answer is one JSON document with `interfaceVersion`, `notices`, `checkout` and `place`, each
   once, and `answers`: one entry for each question, in the order asked (confirmed). An entry holds `question`,
-  the question as it was given, and either `answer` or `error`.
+  the question as it was given (LONG-3 names one exception), and either `answer` or `error`.
 - **REPLY-3** `answer` is the document the question's single tool would answer on the same files, without the
   four fields that stand once at the top, and with a `cut` of its own. The two are the same until something is
   cut (LONG-1).
@@ -143,18 +144,21 @@ has been measured for this spec.
   on narrowing is the single tool's, and adds that a call of its own may hold more.
 - **LONG-3** The room kept for what is added after the cut allows for every answer's `cut`, so the bound holds
   with 20 answers cut. An `error` longer than 1,000 characters, as one that lists the many names a file exports
-  can be, is cut there and says so, and that the single tool gives it whole. So errors cannot empty the good
-  answers' lists. As in ANS-3, when no list has an entry left the answer is sent as it is, over the bound; the
-  hops of an import path are never cut.
+  can be, is cut there and says so, and that the single tool gives it whole. A question whose own JSON is
+  longer than 1,000 characters is not looked up: its `question` is `null` and its `error` says that it is too
+  long. So neither can empty the good answers' lists. As in ANS-3, when no list has an entry left the answer is
+  sent as it is, over the bound; the hops of an import path are never cut.
 
 ### The documents and the interface
 
 - **DOC-1** The interface version stays 1, since the change only adds. `explain` is a **draft**: its name, its
   arguments, a question's fields and the values of `ask` are not yet part of interface version 1, and may
   change in any release, which says so in its notes. `complexity` and `duplication` had such a draft before. It
-  ends by a change of its own, once calls made after the swap have been counted: `explain` is then fixed as it
-  is, changed, or taken out. When this work is handed over, the owner is asked whether to queue an item for
-  that count.
+  ends by a change of its own, once calls made after the swap have been counted in the hosts' session
+  transcripts, as this work's brainstorm counted other tools. The count says how many calls of `explain` held
+  more than one question, and how many calls of the single tools came in one message with another. The owner
+  then decides whether `explain` is fixed as it is, changed, or taken out. When this work is handed over, the
+  owner is asked whether to queue an item for that count.
 - **DOC-2** `CONTRIBUTING.md` names the new tool where it lists the server's tools, says what it answers, and
   says, where it lists what interface version 1 covers, that `explain` is a draft. The test that holds those
   paragraphs (`scripts/contributing.test.mjs`) changes to match.
@@ -180,7 +184,8 @@ has been measured for this spec.
 - **CHECK-4** Each refusal of REPLY-6 is tested, 20 questions are accepted, and 21 are refused.
 - **CHECK-5** A call whose answers are too long together stays under 60,000 characters, with 20 answers that
   are each cut. Each `cut` counts what its own answer left out, and an answer with short lists beside them is
-  whole. An `error` over 1,000 characters is cut and says so.
+  whole. An `error` over 1,000 characters is cut and says so, and a question over 1,000 characters gets its
+  error.
 - **CHECK-6** `tools/list` gives the eight tools in order, with ASK-3's schema. Every existing test passes,
   changed only where it lists the tools or their descriptions, or calls a function that has changed. The
   single tools' answers stay the same, byte for byte.
@@ -194,7 +199,9 @@ has been measured for this spec.
 - **MEAS-2** The bar on each machine (confirmed):
     - Five questions, using all three kinds, in one call of `explain` are answered sooner than the same five as
       five single calls sent all at once to the same build. The time runs from sending the first call to
-      receiving the last answer.
+      receiving the last answer. Sent all at once, the five single calls lose no time between them, so this is
+      the comparison hardest on `explain`; an agent that writes them one by one waits longer. The record gives
+      the seconds saved, not only which was sooner.
     - A call of each single tool is no slower with this work's build than with a build of the `main` commit
       the branch last took in. It is no slower when it is within a tenth, which allows for noise.
 - **MEAS-3** A comparison that misses is timed once more, and the second timing decides. One that still misses
@@ -210,9 +217,9 @@ has been measured for this spec.
 - **Share a reading among calls that wait in the queue.** This spec's first draft, which is in the branch's
   history. It works with no change in how an agent asks, but only when calls arrive closer together than one
   reading takes. In the owner's past sessions the median gap between two file reads or searches in one message
-  was 0.75 s, longer than a reading, so such calls would share nothing. It also makes the queue, its time
-  limit and its handling of faults harder to follow. Set aside by the owner until counts after the swap show a
-  use for it.
+  was 0.75 s, longer than a reading, so at least half of such pairs would share nothing. It also makes the
+  queue, its time limit and its handling of faults harder to follow. Set aside by the owner until counts after
+  the swap show a use for it.
 - **Let each single tool take a list.** No new tool to choose between, but one call could not mix the kinds,
   as following a purchase needs, and each tool would have two ways to ask and two shapes of answer.
 - **Replace the single tools with `explain`.** Fewer tools, and nobody uses the old ones yet. But their names
