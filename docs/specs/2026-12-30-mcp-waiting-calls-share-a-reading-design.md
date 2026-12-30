@@ -7,8 +7,8 @@ calls waiting in the server's queue share a reading; the brainstorm moved it to 
 this file's name stay.
 
 **Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**): the server offers eight
-tools, not seven, and CLI-1, SRV-6a, ANS-2, ANS-4, VER-1 and PACE-1 change for the new one (DOC-3). That spec's
-text is not edited.
+tools, not seven, and CLI-1, CHK-5, SRV-6a, ANS-2, ANS-3, ANS-4, VER-1 and PACE-1 change for the new one
+(DOC-3). That spec's text is not edited.
 
 **Builds on:** `main` at `7ce371f`. Every source file and symbol named here is cited as it stands there.
 
@@ -151,21 +151,24 @@ on Windows has been measured for this spec.
   lists of all the answers. So long lists give way first, and short answers stay whole.
 - **LONG-2** Each answer's `cut` says how many entries each of its own lists left out, or is `null`. Its line
   on narrowing is the single tool's, and adds that a call of its own may hold more.
-- **LONG-3** The whole answer stays under 60,000 even when what cannot be cut is long: the hops of an import
-  path, a file's `findings`, an `error`, and the questions given back. Every size in this section is counted as
+- **LONG-3** What cannot be cut may not push the good answers out: the hops of an import path, a file's
+  `findings`, an `error`, and the questions given back. Every size in this section is counted as
   `src/serve/cut.rs` counts today, in bytes of compact JSON text.
-    - An `error` over 1,000 is cut there, and ends by saying that it was cut and that the single tool gives it
+    - An `error` over 500 is cut there, and ends by saying that it was cut and that the single tool gives it
       whole. One that lists the many names a file exports can be that long.
-    - A question over 1,000 is not looked up: its `question` is `null`, and its `error` says that it is too
-      long.
-    - Before any list is cut, the part of the document that cannot be cut is measured. While it is over 30,000,
-      the answer whose own such part is the largest is replaced by an `error`, which says that the answer is
-      too long to share a call and names the single tool to ask. It stops when no answer is left. So the lists
-      always have about half of the document, and 20 errors at their longest still fit.
+    - A question over 700 is not looked up: its `question` is `null`, and its `error` says that it is too long.
+    - Before any list is cut, each `answer` is measured with its lists that can be cut taken as empty. While
+      these sizes add up to more than 25,000, the answer with the largest is replaced by an `error`, which says
+      that the answer is too long to share a call and names the single tool to ask. Questions, errors and the
+      call's own `notices` do not count here, so neither a bad question nor a project with many notices
+      replaces an answer.
     - `src/serve/cut.rs` sets aside 2,000 for the fields added after the cutting; `explain` sets aside enough
       for every answer's `cut`.
-    - In a call of one question nothing is replaced, and an answer still over the bound with its lists empty is
-      sent as it is, as ANS-3 says of a single tool.
+    - So 20 questions and errors at their longest take 24,000, the answers' own fixed parts 25,000, and the
+      bound holds with room for the cuts. Only `notices` have no limit of their own. Where they are so long
+      that the document is over the bound with every list empty, it is sent as it is, as ANS-3 says of a single
+      tool.
+    - In a call of one question nothing is replaced, and ANS-3 holds as it does for a single tool.
 
 ### The documents and the interface
 
@@ -184,9 +187,11 @@ on Windows has been measured for this spec.
     - Its count of seven tools becomes eight.
     - **CLI-1,** that each tool has a command, and **ANS-2,** that each tool's document is its command's:
       `explain` has no command, and its answers are the documents of the single tools' commands.
-    - **ANS-4,** that a refused argument, path, file or export makes the call a tool error: a mistake in one
-      question is that question's `error`, in a normal document (REPLY-4). What refuses the whole call is still
-      a tool error (REPLY-6).
+    - **ANS-3,** how a long answer is cut: the limits hold for the whole answer, `cut` stands in each answer
+      and not at the top, and LONG-3 adds what is done with the parts that cannot be cut.
+    - **CHK-5,** that a path that leaves the root is refused as a tool error, and **ANS-4,** that a refused
+      argument, path, file or export makes the call a tool error: a mistake in one question is that question's
+      `error`, in a normal document (REPLY-4). What refuses the whole call is still a tool error (REPLY-6).
     - **VER-1,** that a tool's name and arguments are fixed from the release that brings it: `explain` is a
       draft (DOC-1).
     - **SRV-6a,** that the line for a call over its time says which arguments narrow it: the line for `explain`
@@ -217,9 +222,10 @@ on Windows has been measured for this spec.
   60,000. One has 20 questions of `explain_file` or `explain_export` whose answers are all cut, and each `cut`
   counts what its own answer left out and holds the words LONG-2 adds. The other has a few long answers and one
   with short lists, which is whole. An `error` over LONG-3's limit is cut and says so, and a question over it
-  gets its error. In a third call, import paths too long to fit together are replaced by errors, the longest
-  first, while the lists of the answers beside them keep entries, and the whole stays under the bound. The
-  sizes are tested with text that is not ASCII too.
+  gets its error. A call over a project with more than 30,000 of notices still answers its questions, and 19
+  bad questions at their longest leave the one good answer in place. In another call, import paths too long to
+  fit together are replaced by errors, the longest first, while the lists of the answers beside them keep
+  entries, and the whole stays under the bound. The sizes are tested with text that is not ASCII too.
 - **CHECK-6** `tools/list` gives the eight tools in order, with ASK-3's schema. Every existing test passes,
   changed only where it lists the tools or their descriptions, or calls a function that has changed. The
   single tools' answers stay the same, byte for byte.
@@ -278,8 +284,8 @@ on Windows has been measured for this spec.
 - **Questions that depend on an earlier answer** cannot be asked together. The agent makes another call, as
   today.
 - **Many answers crowd each other out.** Handled by LONG-1 to LONG-3: the longest lists give way first, what
-  cannot be cut may fill only about half of the document, and each answer cut or replaced says so and how to
-  get it whole.
+  cannot be cut in the answers may fill only 25,000 of the 60,000, and each answer cut or replaced says so and
+  how to get it whole.
 - **A host checks a call against the schema and refuses all of it for one bad question.** Not checked for any
   host. Accepted: the agent sees the host's message, nothing was read, and it asks again. The other tools'
   schemas are as strict.
