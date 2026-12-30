@@ -5,8 +5,9 @@
 **Work item:** `2026-12-30-mcp-waiting-calls-share-a-reading`. It answers no issue.
 
 **Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**), its SRV-6, SRV-6a, SRV-7,
-SRV-8, SRV-10, CHK-2 and CHK-3, for the explain tools alone. AMEND-1 says what changes in each. That spec's
-text stays as it is.
+SRV-8, SRV-10, CHK-2 and CHK-3, for the explain tools alone. And
+`docs/specs/2026-12-13-entry-points-at-fallow-time-design.md`, its WHERE-1, in the same way. AMEND-1 says what
+changes in each. Neither spec's text is edited.
 
 **Builds on:** `main` at `7ce371f`. Every source file and symbol named here is cited as it stands there.
 
@@ -151,7 +152,8 @@ everyday use gains is not promised here; it can be counted after the swap.
       or reaches its limit, and what it answers is handed on as the running call's answer is today. No further
       step starts, and the group's other calls are dropped with those waiting.
     - **CHK-2 and CHK-3,** that git's list of checkouts and the hand-off file are read at each call: they are
-      read once for each group, in its preparing step.
+      read once for each group, in its preparing step. WHERE-1 of the entry points spec, that the checkout
+      check is still worked out at each call, changes the same way.
 - **AMEND-2** Comments in the code that state the old rules are changed to match, and so is the paragraph on
   `serve` in `CONTRIBUTING.md`, which says the hand-off file is read "afresh at each call". The interface
   version stays 1, and no tool's name, arguments, description or answer changes.
