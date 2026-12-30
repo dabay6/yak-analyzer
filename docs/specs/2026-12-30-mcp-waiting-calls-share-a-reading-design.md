@@ -15,18 +15,20 @@ yakshaver repository. It covers no new design requirement, and leaves that spec'
 to CACHE-4, unbuilt: nothing is kept once the calls that share a reading are answered.
 
 **Names used below.** **The server** is `yak-analyzer serve`, which offers the analyzer's tools to an agent
-over MCP, the Model Context Protocol. **A host** is the program that runs the agent and starts the server,
-such as Claude Code. **The explain tools** are the server's `explain_export`, `explain_file` and
-`import_path`; **an explain call** is a call of one of them. **A reading** is one pass over a project's files
-that finds their imports, where each leads and every use of an export (`reading::read` in `src/reading.rs`);
-every explain call makes one today and answers from it. **A checkout** is a working tree of the repository.
-**The hand-off file** is what yakshaver's command, yak, gives the analyzer: which folder to read, and what the
-project declares about it. **A stop** is a run that cannot go on, with one line saying why (`Stop` in
-`src/stop.rs`). **A fault** is a panic in the analyzer itself. **The worker** is the thread that takes calls
-from the server's queue one at a time (`work` in `src/serve/worker.rs`). **A group** is the explain calls that
-share one reading; a group may hold a single call. **A piece of work** is what the worker does at one time: a
-group, or one call of another tool. **The swap** is yakshaver starting to use the analyzer in place of fallow,
-the analyzer it uses today.
+over MCP, the Model Context Protocol. **A host** is the program that runs the agent and starts the server, such
+as Claude Code. **The explain tools** are the server's `explain_export`, `explain_file` and `import_path`; **an
+explain call** is a call of one of them. **A reading** is one pass over a project's files that finds their
+imports, where each leads and every use of an export (`reading::read` in `src/reading.rs`); every explain call
+makes one today and answers from it. **A checkout** is a working tree of the repository. **The hand-off file**
+is what yakshaver's command, yak, gives the analyzer: which folder to read, and what the project declares about
+it. **A stop** is a run that cannot go on, with one line saying why (`Stop` in `src/stop.rs`). **A fault** is a
+panic in the analyzer itself. **The worker** is the thread that takes calls from the server's queue one at a
+time (`work` in `src/serve/worker.rs`). **A group** is the explain calls that share one reading; a group may
+hold a single call. **A piece of work** is what the worker does at one time: a group, or one call of another
+tool. **The root**, and an answer's `checkout`, `place`, `cut` and notices, are as the MCP server spec defines
+them; so is **the interface version**, the number that says what yak can rely on in the analyzer's output.
+**The live check** is the run a person does on the built change, before the owner validates it, to see it work.
+**The swap** is yakshaver starting to use the analyzer in place of fallow, the analyzer it uses today.
 
 A choice the owner made says so. Every other choice is the **session's call**, made by the Claude session that
 wrote this spec, and the owner rules on it by approving the spec. The record of the brainstorm is printed by
@@ -41,12 +43,13 @@ three tools are only different views of one reading.
 
 This work lets explain calls that are already waiting share one reading, started after they all arrived.
 
-**What it cannot do.** The first call of a burst starts its reading at once, so a burst takes at least two
-readings. Calls further apart than one reading takes share nothing. What was measured on 2026-12-30:
+**What it cannot do.** When the server is idle, the first call of a burst starts its reading at once, so the
+burst takes at least two readings. Only a burst that waits behind other work can take one. Calls further apart
+than one reading takes share nothing. What was measured on 2026-12-30:
 
-- On yakshaver, on Linux, an explain call took 0.24 s to 0.44 s through the command, on a busy machine. A
-  trial of the change that is now on `main` took 0.15 s to 0.17 s through the server, on 2026-12-29. No time
-  on Windows has been measured for this spec.
+- On yakshaver, on Linux, an explain call took 0.24 s to 0.44 s through the command, on a busy machine. A trial
+  of resolving imports on several threads, which is now on `main` (pull request #137), took 0.15 s to 0.17 s
+  through the server, on 2026-12-29. No time on Windows has been measured for this spec.
 - Claude Code 2.1.358 sends a message's calls of read-only tools without waiting for earlier answers, and
   every tool of the server declares itself read-only. Each goes out as the model finishes writing it: 0.09 s
   to 0.15 s apart in one small test with a fast model.
@@ -114,15 +117,19 @@ everyday use gains is not promised here; it can be counted after the swap.
 - **GROUP-3** Each answer is, byte for byte, the one its call would get alone on the same files: its document
   with its own `checkout`, `place`, `cut` and every notice, or its own refusal. A refusal found only after the
   reading, as for a file the checkout does not hold, is that call's alone.
-- **GROUP-4** A stop, a fault or a run over the limit while working out the checkout or while reading is the
-  answer of every call in the group not yet answered, each with the text it would get today; the line for a
-  call over its time is its own tool's. Each of them would have met it alone.
+- **GROUP-4** A stop, a fault or a run over the limit in the preparing or the reading step is the answer of
+  every call in the group not yet answered, each with the text it would get today; the line for a call over its
+  time is its own tool's. Each call would have met the same trouble with the checkout or the reading alone. The
+  checks of arguments and paths look only at the text given, so a fault in one is not expected; if one happens,
+  it too answers them all.
 - **GROUP-5** A fault or a run over the limit while working out one answer is that call's answer alone, and the
-  group goes on with the next.
-- **GROUP-6** A step over the limit counts once, however many calls it answers, toward the second that ends the
-  server (SRV-6a). Even a lone call may so take three times 120 seconds in all, where today it may take one.
-  That is accepted: only a step that hangs should reach the limit, as the MCP server spec says of a call, and
-  the steps are apart so that a refusal goes out before the reading and a hung answer costs no other call.
+  group goes on with the next, unless GROUP-6 ends the server.
+- **GROUP-6** SRV-6a ends the server when a second call runs over its time while the thread of the first is
+  still running. A step counts here as a call does, and once, however many calls it answers. So two answers of
+  one group that hang end the server, as two calls that hang do today. Even a lone call may take three times
+  120 seconds in all, where today it may take one. That is accepted: only a step that hangs should reach the
+  limit, as the MCP server spec says of a call, and the steps are apart so that a refusal goes out before the
+  reading and a hung answer costs no other call.
 - **GROUP-7** The reading and everything taken from it are let go once the group is answered, or, where an
   answer ran over the limit, once the thread left behind ends.
 - **GROUP-8** The worker knows only that some calls may share, not what an explain question is. The explain
@@ -139,7 +146,8 @@ everyday use gains is not promised here; it can be counted after the swap.
     - **SRV-8,** that each call runs on a thread of its own: each step of a group does, and GROUP-4 and
       GROUP-5 say who gets a fault.
     - **SRV-10,** that the server ends after the call running, and drops those waiting: the step running ends
-      or reaches its limit, and the group's calls not yet answered are dropped with the rest.
+      or reaches its limit, and what it answers is handed on as the running call's answer is today. No further
+      step starts, and the group's other calls are dropped with those waiting.
 - **AMEND-2** Comments in the code that state the old rules are changed to match, and so is the paragraph on
   `serve` in `CONTRIBUTING.md`, which says the hand-off file is read "afresh at each call". The interface
   version stays 1, and no tool's name, arguments, description or answer changes.
@@ -187,12 +195,15 @@ everyday use gains is not promised here; it can be counted after the swap.
   At 0.75 s apart the sending takes most of the time, so there the median time of a single call, from sending
   it to receiving its answer, is compared instead. It is no slower when it is within a tenth of today's, which
   allows for noise. A row that misses is timed once more, and the second timing decides.
-- **SPEED-3** A row that still misses holds the work back, and the owner decides what follows. When a
-  call takes less than about 0.135 s on a machine, five calls 0.1 s apart share nothing there, since no two of
-  them are waiting when an earlier one ends; the record says so, and that too goes to the owner.
+- **SPEED-3** A row that still misses holds the work back, and the owner decides what follows. Five
+  calls 0.1 s apart share nothing when a call takes less than about 0.135 s: the last chance to share is when
+  the third call ends, and the fifth arrives 0.4 s after the first, so three calls must take at least 0.4 s. If
+  that is why the row misses, the record says so.
 - **SPEED-4** The timing is part of the live check. Its script and results stay in the item's report folder
   (`yak work report-folder`), never in the repository. On Windows it runs from a package sent to that machine,
-  holding both builds, the script and its instructions, and the owner runs it.
+  holding both builds, the script and its instructions, and the owner runs it. That machine needs a checkout of
+  yakshaver at the recorded commit, and the instructions say how to make one. The package's hand-off file is the
+  one used on Linux with its `root` set to that checkout, so both machines read with the same declarations.
 
 ## Alternatives considered
 
