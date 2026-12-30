@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 #[cfg(test)]
 mod tests;
@@ -269,7 +270,10 @@ fn read_as(
     )?;
     let sheets = styles::read(tree, files, &marks.data, &marks.generated, lens);
     let resolver = stages.time("resolve", || Resolver::new(&listing, &packages, &configs));
-    let resolutions = stages.time("resolve", || resolver.resolve(tree, &scripts))?;
+    // As many threads as the machine runs at once, and never more than the scripts (resolving on threads
+    // spec LEAD-1).
+    let count = scripts::threads(thread::available_parallelism(), scripts.read.len());
+    let resolutions = stages.time("resolve", || resolver.resolve(tree, &scripts, count))?;
     let mut entries = stages.time("entries", || {
         entries::find(
             &entries::Project {
