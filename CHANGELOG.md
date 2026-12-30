@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.4](https://github.com/dabay6/yak-analyzer/compare/v0.20.3...v0.20.4) (2026-12-30)
+
+
+### Performance Improvements
+
+* work out where imports lead on several threads ([7ce371f](https://github.com/dabay6/yak-analyzer/commit/7ce371f764ce070a19b9e33497b8eee688f98c25))
+* work out where imports lead on several threads ([079a47b](https://github.com/dabay6/yak-analyzer/commit/079a47b316a28b6802d323471aaec64a7dab2ce0))
+
 ## [0.20.3](https://github.com/dabay6/yak-analyzer/compare/v0.20.2...v0.20.3) (2026-12-27)
 
 
