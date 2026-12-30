@@ -5,8 +5,8 @@
 **Work item:** `2026-12-30-mcp-waiting-calls-share-a-reading`. It answers no issue.
 
 **Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**), its SRV-6, SRV-6a, SRV-7,
-SRV-8 and SRV-10, for the explain tools alone. AMEND-1 says what changes in each. That spec's text
-stays as it is.
+SRV-8, SRV-10, CHK-2 and CHK-3, for the explain tools alone. AMEND-1 says what changes in each. That spec's
+text stays as it is.
 
 **Builds on:** `main` at `7ce371f`. Every source file and symbol named here is cited as it stands there.
 
@@ -110,7 +110,9 @@ everyday use gains is not promised here; it can be counted after the swap.
   seconds and SRV-8's handling of a fault.
     - **Preparing** checks each call's arguments, then works out the group's checkout and hand-off file once
       (`checkout::asked`), then checks each call's paths against the root. A call refused by its arguments or
-      its paths is answered then, with the line it gets today. When no call is left, nothing is read.
+      its paths is sent its refusal, the line it gets today, as soon as the refusal is found and before the
+      step goes on, so nothing that happens later in the step takes its place. When no call is left, nothing is
+      read.
     - **Reading** reads the project once for the calls that are left.
 - **GROUP-2** **Answering** works out each answer from that reading, in the order the calls arrived, and sends
   it before the next one is started.
@@ -118,10 +120,10 @@ everyday use gains is not promised here; it can be counted after the swap.
   with its own `checkout`, `place`, `cut` and every notice, or its own refusal. A refusal found only after the
   reading, as for a file the checkout does not hold, is that call's alone.
 - **GROUP-4** A stop, a fault or a run over the limit in the preparing or the reading step is the answer of
-  every call in the group not yet answered, each with the text it would get today; the line for a call over its
-  time is its own tool's. Each call would have met the same trouble with the checkout or the reading alone. The
-  checks of arguments and paths look only at the text given, so a fault in one is not expected; if one happens,
-  it too answers them all.
+  every call in the group not yet answered, each with the text it would get today, unless GROUP-6 ends the
+  server; the line for a call over its time is its own tool's. Each call would have met the same trouble with
+  the checkout or the reading alone. The checks of arguments and paths look only at the text given, so a fault
+  in one is not expected; if one happens, it too answers them all.
 - **GROUP-5** A fault or a run over the limit while working out one answer is that call's answer alone, and the
   group goes on with the next, unless GROUP-6 ends the server.
 - **GROUP-6** SRV-6a ends the server when a second call runs over its time while the thread of the first is
@@ -148,6 +150,8 @@ everyday use gains is not promised here; it can be counted after the swap.
     - **SRV-10,** that the server ends after the call running, and drops those waiting: the step running ends
       or reaches its limit, and what it answers is handed on as the running call's answer is today. No further
       step starts, and the group's other calls are dropped with those waiting.
+    - **CHK-2 and CHK-3,** that git's list of checkouts and the hand-off file are read at each call: they are
+      read once for each group, in its preparing step.
 - **AMEND-2** Comments in the code that state the old rules are changed to match, and so is the paragraph on
   `serve` in `CONTRIBUTING.md`, which says the hand-off file is read "afresh at each call". The interface
   version stays 1, and no tool's name, arguments, description or answer changes.
@@ -160,9 +164,14 @@ everyday use gains is not promised here; it can be counted after the swap.
   of the three tools reads by itself. No timing decides whether it passes.
 - **PROOF-2** With a first call held in its reading, a file is changed and then a second call is sent. The
   second call's answer shows the change.
-- **PROOF-3** Through the server, explain calls written at once, among them each tool, a refused argument, a
-  path that leaves the root and a file that does not exist, get the same bytes as when each is sent alone. A
-  test of its own does this for a second checkout of the repository.
+- **PROOF-3** With the worker held as in PROOF-1, a group queues that holds each explain tool, a refused
+  argument, a path that leaves the root, a file that does not exist and a name its file does not export. The
+  test counts one reading for the group, and each answer has the same bytes as when its call is sent alone. A
+  second such test names another checkout of the repository. A third holds only calls that are refused before
+  the reading, and counts none.
+- **PROOF-3a** Through the built server, five explain calls written at once, using all three tools, each get
+  the same bytes as when sent alone. This test covers the way in and out, and does not say how many readings
+  were made.
 - **PROOF-4** Tests of the worker hold it busy, queue calls, and check that:
     - of an explain call, an `audit` call and two more explain calls, the three explain calls run as one
       group and the `audit` call runs next;
@@ -173,7 +182,13 @@ everyday use gains is not promised here; it can be counted after the swap.
     - when the second of three answers runs over the limit, that call alone gets its over-time line, and the
       first and third are answered;
     - when the shared reading runs over the limit, every call in the group gets its own over-time line, and it
-      counts as one overrun.
+      counts as one overrun;
+    - when two answers of one group run over the limit while the first's thread still runs, the server is ended;
+    - a call canceled after its group is formed and before its answer is started gets none, and the others are
+      answered; when every call is canceled before the reading, nothing is read;
+    - when the server is closing while a group is worked through, the step running ends, and no further step
+      starts;
+    - a call refused in the preparing step has its refusal although a later part of that step panics.
 - **PROOF-5** Every existing test passes, changed only where a type or a function it calls has changed.
 
 ### Speed
@@ -219,7 +234,8 @@ everyday use gains is not promised here; it can be counted after the swap.
   but it holds a project in memory and must check every file at every call. The owner dropped that item,
   `2026-12-29-mcp-hash-checked-cache`, for this one.
 - **Run explain calls at the same time.** Each would still read the whole project, at about 1.4 s of processor
-  time a reading, beside yak's own audit after an edit. The MCP server spec rejected it for that reason.
+  time a call (measured on yakshaver, on Linux with 16 threads, on 2026-12-30, on the brainstorm record),
+  beside yak's own audit after an edit. The MCP server spec rejected it for that reason.
 - **Let a call join a reading that has started.** It would help calls spread further apart, but a file could
   have changed after it was read and before the question came, so the answer could be stale. Rejected.
 - **Share only among explain calls next to each other in the queue.** It would keep SRV-6's order whole. But
