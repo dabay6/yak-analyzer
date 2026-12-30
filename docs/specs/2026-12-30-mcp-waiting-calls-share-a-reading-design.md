@@ -4,8 +4,9 @@
 
 **Work item:** `2026-12-30-mcp-waiting-calls-share-a-reading`. It answers no issue.
 
-**Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**), its SRV-6, SRV-6a, SRV-7
-and SRV-8, for the explain tools alone. AMEND-1 says what changes in each. That spec's text stays as it is.
+**Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**), its SRV-6, SRV-6a, SRV-7,
+SRV-8 and SRV-10, for the explain tools alone. AMEND-1 says what changes in each. That spec's text
+stays as it is.
 
 **Builds on:** `main` at `7ce371f`. Every source file and symbol named here is cited as it stands there.
 
@@ -100,24 +101,28 @@ everyday use gains is not promised here; it can be counted after the swap.
 
 ### How a group is answered
 
-- **GROUP-1** Each call's arguments are checked first, then the group's checkout and hand-off file are worked
-  out once (`checkout::asked`), then each call's paths are checked against the root. A call refused by its
-  arguments or its paths is answered then, before the reading, with the line it gets today. When no call is
-  left, nothing is read.
-- **GROUP-2** The project is read once for the calls that are left. Each answer is worked out from that
-  reading and sent as soon as it is ready, in the order the calls arrived, before the next one is worked out.
+- **GROUP-1** A group is worked through in **steps**, one after another: one that prepares, one that reads, and
+  one for each answer. Each runs as a whole call does today, on a thread of its own with SRV-6a's limit of 120
+  seconds and SRV-8's handling of a fault.
+    - **Preparing** checks each call's arguments, then works out the group's checkout and hand-off file once
+      (`checkout::asked`), then checks each call's paths against the root. A call refused by its arguments or
+      its paths is answered then, with the line it gets today. When no call is left, nothing is read.
+    - **Reading** reads the project once for the calls that are left.
+- **GROUP-2** **Answering** works out each answer from that reading, in the order the calls arrived, and sends
+  it before the next one is started.
 - **GROUP-3** Each answer is, byte for byte, the one its call would get alone on the same files: its document
   with its own `checkout`, `place`, `cut` and every notice, or its own refusal. A refusal found only after the
   reading, as for a file the checkout does not hold, is that call's alone.
-- **GROUP-4** A stop while working out the checkout or while reading is the answer of every call in the group
-  not yet answered. So is a fault there, with SRV-8's text. Each of them would have met it alone.
-- **GROUP-5** A fault while working out one answer is that call's answer, with SRV-8's text, and the group goes
-  on with the next.
-- **GROUP-6** A group is one piece of work under SRV-6a. It has one thread and one limit of 120 seconds, from
-  when the worker starts it. At the limit, each call not yet answered gets its own tool's line for a call over
-  its time, as today; the answers already sent stand; and the thread left behind starts no further answer. A
-  group over the limit counts as one, not one for each call, toward the second that ends the server.
-- **GROUP-7** The reading and everything taken from it are let go once the group is answered.
+- **GROUP-4** A stop, a fault or a run over the limit while working out the checkout or while reading is the
+  answer of every call in the group not yet answered, each with the text it would get today; the line for a
+  call over its time is its own tool's. Each of them would have met it alone.
+- **GROUP-5** A fault or a run over the limit while working out one answer is that call's answer alone, and the
+  group goes on with the next.
+- **GROUP-6** A step over the limit counts once, however many calls it answers, toward the second that ends the
+  server (SRV-6a). A group may so take longer than 120 seconds in all; only a step that hangs should reach the
+  limit, as the MCP server spec says of a call.
+- **GROUP-7** The reading and everything taken from it are let go once the group is answered, or, where an
+  answer ran over the limit, once the thread left behind ends.
 - **GROUP-8** The worker knows only that some calls may share, not what an explain question is. The explain
   commands read and answer through the same functions as the tools, as the MCP server spec's CLI-1 asks.
 
@@ -126,11 +131,13 @@ everyday use gains is not promised here; it can be counted after the swap.
 - **AMEND-1** For explain calls, this spec changes the MCP server spec so:
     - **SRV-6,** that calls run one at a time in the order they arrive: pieces of work run one at a time, in
       SHARE-4's order.
-    - **SRV-6a,** the limit on a call: it holds for a group, as GROUP-6 says.
+    - **SRV-6a,** the limit on a call: it holds for each step of a group, as GROUP-1 and GROUP-6 say.
     - **SRV-7,** that each call reads afresh: each group does, after its calls arrived. Nothing is kept from
       an earlier group.
-    - **SRV-8,** that each call runs on a thread of its own: each group does, and GROUP-4 and GROUP-5 say who
-      gets a fault.
+    - **SRV-8,** that each call runs on a thread of its own: each step of a group does, and GROUP-4 and
+      GROUP-5 say who gets a fault.
+    - **SRV-10,** that the server ends after the call running, and drops those waiting: the group running
+      counts as running, and its calls are all worked through.
 - **AMEND-2** Comments in the code that state the old rules are changed to match, and so is the paragraph on
   `serve` in `CONTRIBUTING.md`, which says the hand-off file is read "afresh at each call". The interface
   version stays 1, and no tool's name, arguments, description or answer changes.
@@ -153,8 +160,10 @@ everyday use gains is not promised here; it can be counted after the swap.
     - a call canceled while waiting is dropped and the rest of its group is answered;
     - when working out the second of three answers panics, that call alone gets the fault;
     - when the shared reading panics, every call in the group gets the fault, and the next piece of work runs;
-    - when the second of three answers runs over the limit, the first has already been received, the other two
-      get their over-time lines, the third is never started, and it counts as one overrun.
+    - when the second of three answers runs over the limit, that call alone gets its over-time line, and the
+      first and third are answered;
+    - when the shared reading runs over the limit, every call in the group gets its own over-time line, and it
+      counts as one overrun.
 - **PROOF-5** Every existing test passes, changed only where a type or a function it calls has changed.
 
 ### Speed
@@ -176,9 +185,9 @@ everyday use gains is not promised here; it can be counted after the swap.
   At 0.75 s apart the sending takes most of the time, so there the median time of a single call, from sending
   it to receiving its answer, is compared instead. It is no slower when it is within a tenth of today's, which
   allows for noise. A row that misses is timed once more, and the second timing decides.
-- **SPEED-3** A row that still misses holds the work back, and the owner decides what follows. If one reading
-  takes less than 0.1 s on a machine, calls 0.1 s apart share nothing there; the record says so, and that too
-  goes to the owner.
+- **SPEED-3** A row that still misses holds the work back, and the owner decides what follows. When a
+  call takes less than about 0.135 s on a machine, five calls 0.1 s apart share nothing there, since no two of
+  them are waiting when an earlier one ends; the record says so, and that too goes to the owner.
 - **SPEED-4** The timing is part of the live check. Its script and results stay in the item's report folder
   (`yak work report-folder`), never in the repository. On Windows it runs from a package sent to that machine,
   holding both builds, the script and its instructions, and the owner runs it.
@@ -208,18 +217,21 @@ everyday use gains is not promised here; it can be counted after the swap.
 - **Calls fail together that failed apart.** A stop or fault in the shared reading now answers the whole
   group. Each call would have met the same one, unless a file changed in between; the agent can ask again.
 - **One slow answer holds back the others.** Handled by GROUP-2, which sends each answer when it is ready, and
-  by the group's one limit (GROUP-6).
+  by the limit on each step: an answer that hangs costs the calls behind it that time, and not their answers
+  (GROUP-5).
 - **The gain is smaller than the readings saved.** `explain_export` and `explain_file` each work out the
   project's dead-code findings again (`findings::counted`) for every answer. SPEED-2 measures whole answers,
   so it counts this. If it turns out to matter, working them out once for a group is a change of its own.
 - **Everyday use never makes a group.** Accepted by the owner. The cost is then the code this adds.
+- **A reading cannot be shared between threads.** It can: a scratch copy of `main` at `7ce371f` that asks the
+  compiler for `Reading` to be `Send` and `Sync` compiles.
 - **More memory is held.** No: one reading exists at a time, as today, apart from one left behind over the
   limit, which SRV-6a already allows.
 
 ## Left to the builder
 
 - How a call says it may share and with which, and the shape of the worker's queue.
-- How the three explain steps, checking, reading and answering, are split in `src/explain.rs` and
+- How the three kinds of step are split in `src/explain.rs` and
   `src/serve/tools.rs`.
 - How PROOF-1 and PROOF-2 count and hold a reading. One way is to pass in the function that reads, as `work`
   is already given `overran`.
