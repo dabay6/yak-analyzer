@@ -7,7 +7,8 @@ calls waiting in the server's queue share a reading; the brainstorm moved it to 
 this file's name stay.
 
 **Amends:** `docs/specs/2026-12-12-mcp-server-design.md` (**the MCP server spec**): the server offers eight
-tools, not seven, and CLI-1 and ANS-2 do not hold for the new one (DOC-3). That spec's text is not edited.
+tools, not seven, and CLI-1, ANS-2, ANS-4 and VER-1 change for the new one (DOC-3). That spec's text is not
+edited.
 
 **Builds on:** `main` at `7ce371f`. Every source file and symbol named here is cited as it stands there.
 
@@ -16,17 +17,19 @@ yakshaver repository. It adds a tool to those MCP-1 there lists, as a draft outs
 (DOC-1); DOC-4 says what that spec is owed. Its cache requirements, CACHE-1 to CACHE-4, stay unbuilt.
 
 **Names used below.** **The server** is `yak-analyzer serve`, which offers the analyzer's tools to an agent
-over MCP, the Model Context Protocol. **A host** is the program that runs the agent and starts the server,
-such as Claude Code. **The single tools** are the server's `explain_export` (why an export is used or unused),
+over MCP, the Model Context Protocol. **A host** is the program that runs the agent and starts the server, such
+as Claude Code. **The single tools** are the server's `explain_export` (why an export is used or unused),
 `explain_file` (a file's place in the import graph) and `import_path` (how one file reaches another through
-imports). **A reading** is one pass over a project's files that finds their imports, where each leads and
-every use of an export (`reading::read` in `src/reading.rs`); every call of a single tool makes one and
-answers from it. **A stop** is a run that cannot go on, with one line saying why (`Stop` in `src/stop.rs`).
-**The hand-off file** is what yakshaver's command, yak, gives the analyzer: which folder to read, and what the
-project declares about it. **The root**, and an answer's `checkout`, `place`, `cut` and `notices`, are as the
-MCP server spec defines them; so is **the interface version**, the number that says what yak can rely on.
-**The live check** is the run a person does on the built change, before the owner validates it, to see it
-work. **The swap** is yakshaver starting to use the analyzer in place of fallow, the analyzer it uses today.
+imports). **A reading** is one pass over a project's files that finds their imports, where each leads and every
+use of an export (`reading::read` in `src/reading.rs`); every call of a single tool makes one and answers from
+it. **A stop** is a run that cannot go on, with one line saying why (`Stop` in `src/stop.rs`). **The hand-off
+file** is what yakshaver's command, yak, gives the analyzer: which folder to read, and what the project
+declares about it. **The root**, and an answer's `checkout`, `place` and `cut`, are as the MCP server spec
+defines them; so is **the interface version**, the number that says what yak can rely on. **Notices** are what
+a person should know about a run that did not stop it, such as that no hand-off file was given
+(`src/notice.rs`). **The builder** is whoever plans and carries out this spec. **The live check** is the run a
+person does on the built change, before the owner validates it, to see it work. **The swap** is yakshaver
+starting to use the analyzer in place of fallow, the analyzer it uses today.
 
 A choice the owner made says so. Every other choice is the **session's call**, made by the Claude session that
 wrote this spec, and the owner rules on it by approving the spec. The owner confirmed the main ones, marked
@@ -120,13 +123,16 @@ on Windows has been measured for this spec.
   four fields that stand once at the top, and with a `cut` of its own. The two are the same until something is
   cut (LONG-1).
 - **REPLY-4** `error` is one line that says what is wrong with the question. For a path that leaves the root, a
-  file the checkout does not hold, or a name its file does not export, it is the line the single tool refuses
-  with. For a field that is missing, unknown or of the wrong type, it names the field and lists what a question
-  of that kind takes, which is not `checkout`. A question that is not an object, or whose `ask` is missing or
-  not one of the three, has an `error` that says what a question holds. The other questions are answered
-  (confirmed).
-- **REPLY-5** Fields and paths are checked before the reading. When no question passes, nothing is read, and
-  the document holds the errors.
+  file the checkout does not hold, a file whose imports and exports the analyzer does not read, or a name its
+  file does not export, it is the line the single tool refuses with, cut only as LONG-3 says. For a field that
+  is missing, unknown or of the wrong type, it names the field and lists what a question of that kind takes,
+  which is not `checkout`. A question that is not an object, or whose `ask` is missing or not one of the three,
+  has an `error` that says what a question holds. The other questions are answered (confirmed).
+- **REPLY-5** What can be told without reading the project is checked first: that a question is an object of at
+  most 1,000 characters (LONG-3), its `ask`, its fields, and that its paths do not leave the root. Whether the
+  checkout holds a file, and what a file exports, is found only from the reading. When no question passes the
+  first checks, the project is not read, and the document holds the errors, with the notices that working out
+  the checkout gave.
 - **REPLY-6** The whole call is refused, as a tool error with one line, when `questions` is missing, is not a
   list, is empty or holds more than 20, when an argument other than `questions` and `checkout` is given, when
   the checkout is refused, or when the reading stops. The line for more than 20 says to ask the rest in
@@ -137,17 +143,21 @@ on Windows has been measured for this spec.
 ### Long answers
 
 - **LONG-1** The limits of the MCP server spec's ANS-3 hold for the whole answer (confirmed): each list keeps
-  at most 500 entries, and the text stays under 60,000 characters. While it is over, an entry is taken from
-  the end of the list with the most left, among the lists of all the answers. So long lists give way first,
-  and short answers stay whole.
+  at most 500 entries, and the text stays under 60,000 characters. The lists that can be cut are those the MCP
+  server spec names for each single tool: the uses and the files with imports that cannot be followed of
+  `explain_export` (TOOL-5), and the importers, imports and exports of `explain_file` (TOOL-6). `import_path`
+  has none (TOOL-7). While it is over, an entry is taken from the end of the list with the most left, among the
+  lists of all the answers. So long lists give way first, and short answers stay whole.
 - **LONG-2** Each answer's `cut` says how many entries each of its own lists left out, or is `null`. Its line
   on narrowing is the single tool's, and adds that a call of its own may hold more.
-- **LONG-3** The room kept for what is added after the cut allows for every answer's `cut`, so the bound holds
-  with 20 answers cut. An `error` longer than 1,000 characters, as one that lists the many names a file exports
-  can be, is cut there and says so, and that the single tool gives it whole. A question whose own JSON is
-  longer than 1,000 characters is not looked up: its `question` is `null` and its `error` says that it is too
-  long. So neither can empty the good answers' lists. As in ANS-3, when no list has an entry left the answer is
-  sent as it is, over the bound; the hops of an import path are never cut.
+- **LONG-3** The bound holds with 20 answers cut. Today `src/serve/cut.rs` sets aside 2,000 characters for the
+  fields added after the cutting is done; `explain` sets aside enough for every answer's `cut`.
+    - An `error` longer than 1,000 characters is cut there, and ends by saying that it was cut and that the
+      single tool gives it whole. One that lists the many names a file exports can be that long.
+    - A question whose own JSON is longer than 1,000 characters is not looked up: its `question` is `null`, and
+      its `error` says that it is too long.
+    - So neither can empty the good answers' lists. As in ANS-3, when no list has an entry left the answer is
+      sent as it is, over the bound, which many long import paths could still cause.
 
 ### The documents and the interface
 
@@ -162,9 +172,15 @@ on Windows has been measured for this spec.
 - **DOC-2** `CONTRIBUTING.md` names the new tool where it lists the server's tools, says what it answers, and
   says, where it lists what interface version 1 covers, that `explain` is a draft. The test that holds those
   paragraphs (`scripts/contributing.test.mjs`) changes to match.
-- **DOC-3** This changes the MCP server spec so: its count of seven tools becomes eight; CLI-1, that each tool
-  has a command, and ANS-2, that each tool's document is its command's, do not hold for `explain`, whose
-  answers are the documents of the single tools' commands.
+- **DOC-3** This changes the MCP server spec so, for `explain` alone but for the first:
+    - Its count of seven tools becomes eight.
+    - **CLI-1,** that each tool has a command, and **ANS-2,** that each tool's document is its command's:
+      `explain` has no command, and its answers are the documents of the single tools' commands.
+    - **ANS-4,** that a refused argument, path, file or export makes the call a tool error: a mistake in one
+      question is that question's `error`, in a normal document (REPLY-4). What refuses the whole call is still
+      a tool error (REPLY-6).
+    - **VER-1,** that a tool's name and arguments are fixed from the release that brings it: `explain` is a
+      draft (DOC-1).
 - **DOC-4** Owed in the yakshaver repository, not here: the design spec's list of tools (MCP-1) gains
   `explain`, along with the amendment the MCP server spec's OWE-1 already owes for the seventh; and where the
   swap names the tools for agents, it can name this one, knowing it is a draft. The owner is told of both when
@@ -183,9 +199,9 @@ on Windows has been measured for this spec.
   the one asked. A call with only questions refused before the reading makes none.
 - **CHECK-4** Each refusal of REPLY-6 is tested, 20 questions are accepted, and 21 are refused.
 - **CHECK-5** A call whose answers are too long together stays under 60,000 characters, with 20 answers that
-  are each cut. Each `cut` counts what its own answer left out, and an answer with short lists beside them is
-  whole. An `error` over 1,000 characters is cut and says so, and a question over 1,000 characters gets its
-  error.
+  are each cut, all of `explain_file` or `explain_export`. Each `cut` counts what its own answer left out, and
+  an answer with short lists beside them is whole. An `error` over 1,000 characters is cut and says so, and a
+  question over 1,000 characters gets its error.
 - **CHECK-6** `tools/list` gives the eight tools in order, with ASK-3's schema. Every existing test passes,
   changed only where it lists the tools or their descriptions, or calls a function that has changed. The
   single tools' answers stay the same, byte for byte.
@@ -194,8 +210,10 @@ on Windows has been measured for this spec.
 
 - **MEAS-1** The timing is done on Linux and on the owner's Windows machine, through the server over stdio,
   with yakshaver at one recorded commit as the project and its hand-off file given. Each run starts a server,
-  makes one call that is not counted, and then makes the calls it times. Ten runs of each kind take turns, and
-  the median counts.
+  makes one `explain_file` call that is not counted, so that the files are in the operating system's cache, and
+  then makes the calls it times. There are eight kinds of run: the five questions in one call; the same five as
+  single calls; and one call of each of the three single tools, with each of the two builds MEAS-2 names. Each
+  kind is run ten times, the kinds taking turns, and the median of the ten counts.
 - **MEAS-2** The bar on each machine (confirmed):
     - Five questions, using all three kinds, in one call of `explain` are answered sooner than the same five as
       five single calls sent all at once to the same build. The time runs from sending the first call to
