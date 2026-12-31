@@ -1,6 +1,6 @@
 [package]
 name = "yak-analyzer"
-version = "0.20.3"
+version = "0.20.4"
 edition = "2024"
 description = "A static analyzer for TypeScript and JavaScript, built for yakshaver"
 license = "MIT"
@@ -42,7 +42,7 @@ same-file = "=1.0.6"
 yaml-rust2 = { version = "=0.13.2", default-features = false }
 # Speaks MCP over standard input and output for `serve`: the handshake, the protocol's versions, its
 # requests and errors (MCP server spec SRV-2, SRV-4). Moved only in a pull request of its own (SRV-4a).
-rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.17.0", default-features = false, features = ["server", "transport-io"] }
 # Runs rmcp's side of `serve` on one thread, with the timers rmcp sets, and carries each call's answer
 # back from the thread that reads (MCP server spec SRV-4); each reading still runs on a thread of its own.
 tokio = { version = "=1.54.2", default-features = false, features = ["rt", "sync", "time"] }
