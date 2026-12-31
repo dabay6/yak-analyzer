@@ -117,6 +117,22 @@ test('the guide says what the MCP server and its explain tools add to interface 
   assert.ok(!text.includes("draft until the analyzer's stage 5"));
 });
 
+test('the guide says what the server\'s `explain` tool takes and answers, and that it is a draft (several questions spec DOC-1, DOC-2)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+
+  for (const said of [
+    '`explain_file`, `import_path` and `explain`. Each tool but `explain` answers its command\'s document',
+    '`explain` has no command: it takes 1 to 20 `questions` about one checkout',
+    'answers them all from one reading, in the order asked',
+    'or an `error` of its own',
+    'The server\'s eighth tool, `explain`, is a draft, outside interface version 1',
+    'the fields of a question and the values of `ask` may change in any release, whose notes say so',
+    'once the calls agents make after the swap have been counted',
+  ]) {
+    assert.ok(text.includes(said), said);
+  }
+});
+
 test('the guide says each package has a release pull request of its own, released and approved on its own (untagged spec DOCS-1)', () => {
   const text = guide.replace(/\s+/gu, ' ');
 
