@@ -1,5 +1,7 @@
 //! The tools: what each is called, what it takes, what it answers, and how it is narrowed (MCP server
-//! spec TOOL-1 to TOOL-7, ANS-1 to ANS-5, CHK-1).
+//! spec TOOL-1 to TOOL-7, ANS-1 to ANS-5, CHK-1; several questions spec ASK-1 to ASK-4).
+
+mod questions;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -36,6 +38,8 @@ pub enum Name {
     ExplainFile,
     /// `import_path` (spec TOOL-7).
     ImportPath,
+    /// `explain` (several questions spec ASK-1).
+    Explain,
 }
 
 /// The kind of an argument's value.
@@ -47,10 +51,28 @@ enum Kind {
     Flag,
     /// A line number, counted from one.
     Line,
+    /// A list of explain questions.
+    Questions,
 }
 
 /// One argument a tool takes: its name, its kind and what it says.
 type Argument = (&'static str, Kind, &'static str);
+
+/// The lists of a document that can be cut, each by its name and its JSON pointer.
+type Lists = &'static [(&'static str, &'static str)];
+
+/// The lists of `explain_export`'s document (spec TOOL-5).
+const EXPORT_LISTS: Lists = &[("uses", "/uses"), ("unfollowed", "/unfollowed")];
+
+/// The lists of `explain_file`'s document (spec TOOL-6).
+const FILE_LISTS: Lists = &[
+    ("importers", "/importers"),
+    ("imports", "/imports"),
+    ("exports", "/exports"),
+];
+
+/// The lists of `import_path`'s document: a chain of hops is never cut (spec TOOL-7).
+const CHAIN_LISTS: Lists = &[];
 
 /// What every tool takes: the checkout it is about (spec CHK-1).
 const CHECKOUT: Argument = (
@@ -83,7 +105,7 @@ const ALL: Argument = (
 
 /// The tools, in the order `tools/list` gives them: each one's name, description, arguments and the
 /// line its cut and its over-time answer say narrows it.
-const TOOLS: [(Name, &str, &str, &[Argument], &str); 7] = [
+const TOOLS: [(Name, &str, &str, &[Argument], &str); 8] = [
     (
         Name::Audit,
         "audit",
@@ -149,7 +171,8 @@ const TOOLS: [(Name, &str, &str, &[Argument], &str); 7] = [
         "Answers why an export of a file is used or unused: the export of that name with its line and its \
          dead-code finding, every use of it, by a file and line or by an entry point, whether the entry points \
          reach its file, and, when nothing uses it, the files whose imports cannot be followed. Use it before \
-         removing an export, or to see who depends on it.",
+         removing an export, or to see who depends on it. For more than one question, ask them together with \
+         `explain`.",
         &[
             FILE,
             ("name", Kind::Text, "The export's name, as the file exports it."),
@@ -163,7 +186,7 @@ const TOOLS: [(Name, &str, &str, &[Argument], &str); 7] = [
         "Answers a file's place in the import graph: its kind and package, whether it is an entry point and why, \
          whether the entry points reach it, the files that import it, its own imports and where each leads, its \
          exports and whether each is used, and its dead-code findings. Use it to see what depends on a file and \
-         what it depends on.",
+         what it depends on. For more than one question, ask them together with `explain`.",
         &[FILE, CHECKOUT],
         "no argument narrows it; ask `explain_export` about one of its exports",
     ),
@@ -172,7 +195,8 @@ const TOOLS: [(Name, &str, &str, &[Argument], &str); 7] = [
         "import_path",
         "Answers whether one file reaches another through imports, and the shortest chain of imports from the \
          first to the second, each hop with its file, line and specifier and whether it imports types only. Use \
-         it to see why a file is loaded, or how two files are tied.",
+         it to see why a file is loaded, or how two files are tied. For more than one question, ask them \
+         together with `explain`.",
         &[
             (
                 "from",
@@ -188,6 +212,25 @@ const TOOLS: [(Name, &str, &str, &[Argument], &str); 7] = [
         ],
         "no argument narrows it",
     ),
+    (
+        Name::Explain,
+        "explain",
+        "Answers several questions about one checkout from one reading of it, sooner than a call for each. Use it \
+         whenever you have more than one question. Each question is of one of three kinds, which one call may mix: \
+         `explain_export`, why an export is used or unused and who uses it; `explain_file`, what a file imports, \
+         what imports it and what it exports; and `import_path`, how one file reaches another through imports. \
+         The answers come in the order asked, and a question that cannot be answered has an error of its own \
+         beside the others' answers.",
+        &[
+            (
+                "questions",
+                Kind::Questions,
+                "The questions, 1 to 20, each with the kind it is as `ask` and that kind's own fields.",
+            ),
+            CHECKOUT,
+        ],
+        "ask fewer questions at once",
+    ),
 ];
 
 /// The arguments a tool needs, which every call of it gives (spec TOOL-5 to TOOL-7).
@@ -196,6 +239,7 @@ const fn needs(tool: Name) -> &'static [&'static str] {
         Name::ExplainExport => &["path", "name"],
         Name::ExplainFile => &["path"],
         Name::ImportPath => &["from", "to"],
+        Name::Explain => &["questions"],
         Name::Audit | Name::Complexity | Name::Duplicates | Name::EntryPoints => &[],
     }
 }
@@ -213,6 +257,7 @@ pub fn listed() -> Vec<Tool> {
                         Kind::Text => json!({ "type": "string", "description": said }),
                         Kind::Flag => json!({ "type": "boolean", "description": said }),
                         Kind::Line => json!({ "type": "integer", "minimum": 1, "description": said }),
+                        Kind::Questions => questions::schema(said),
                     };
 
                     ((*argument).to_owned(), shape)
@@ -270,6 +315,11 @@ pub fn answer(tool: Name, hand_off: Option<&Path>, arguments: &JsonObject) -> Ca
 fn document(tool: Name, hand_off: Option<&Path>, arguments: &JsonObject) -> Result<Value, Stop> {
     let (_, name, _, takes, narrowing) = tool_of(tool);
     let given = Given::checked(name, takes, needs(tool), arguments)?;
+
+    if tool == Name::Explain {
+        return questions::document(hand_off, given.text("checkout"), given.questions());
+    }
+
     let asked = checkout::asked(hand_off, given.text("checkout"))?;
     let narrow = Narrow {
         path: given.text("path").map(str::to_owned),
@@ -319,40 +369,10 @@ fn document(tool: Name, hand_off: Option<&Path>, arguments: &JsonObject) -> Resu
             &[("groups", "/groups")],
         ),
         Name::EntryPoints => (entry_points::document(start, &narrow)?, &[("entries", "/entries")]),
-        Name::ExplainExport => (
-            explain::document(
-                start,
-                &Question::Export {
-                    path: given.needed("path"),
-                    name: given.needed("name"),
-                },
-            )?,
-            &[("uses", "/uses"), ("unfollowed", "/unfollowed")],
-        ),
-        Name::ExplainFile => (
-            explain::document(
-                start,
-                &Question::File {
-                    path: given.needed("path"),
-                },
-            )?,
-            &[
-                ("importers", "/importers"),
-                ("imports", "/imports"),
-                ("exports", "/exports"),
-            ],
-        ),
-        // A chain of hops is never cut (spec TOOL-7).
-        Name::ImportPath => (
-            explain::document(
-                start,
-                &Question::Path {
-                    from: given.needed("from"),
-                    to: given.needed("to"),
-                },
-            )?,
-            &[],
-        ),
+        Name::ExplainExport => (explain::document(start, &export(&given))?, EXPORT_LISTS),
+        Name::ExplainFile => (explain::document(start, &file(&given))?, FILE_LISTS),
+        Name::ImportPath => (explain::document(start, &chain(&given))?, CHAIN_LISTS),
+        Name::Explain => unreachable!("`explain` was answered above"),
     };
     let said = cut::cut(&mut document, lists, narrowing);
 
@@ -363,6 +383,29 @@ fn document(tool: Name, hand_off: Option<&Path>, arguments: &JsonObject) -> Resu
     }
 
     Ok(document)
+}
+
+/// The question of a call of `explain_export`.
+fn export(given: &Given<'_>) -> Question {
+    Question::Export {
+        path: given.needed("path"),
+        name: given.needed("name"),
+    }
+}
+
+/// The question of a call of `explain_file`.
+fn file(given: &Given<'_>) -> Question {
+    Question::File {
+        path: given.needed("path"),
+    }
+}
+
+/// The question of a call of `import_path`.
+fn chain(given: &Given<'_>) -> Question {
+    Question::Path {
+        from: given.needed("from"),
+        to: given.needed("to"),
+    }
 }
 
 /// The tool's entry in the list.
@@ -395,6 +438,7 @@ impl<'a> Given<'a> {
                     Kind::Text => "a string",
                     Kind::Flag => "true or false",
                     Kind::Line => "a line number from 1",
+                    Kind::Questions => "a list of 1 to 20 questions",
                 };
                 let needed = if needs.contains(name) { ", needed" } else { "" };
 
@@ -411,6 +455,7 @@ impl<'a> Given<'a> {
                     Kind::Text => value.is_string(),
                     Kind::Flag => value.is_boolean(),
                     Kind::Line => value.as_u64().is_some_and(|line| line >= 1),
+                    Kind::Questions => value.is_array(),
                 });
 
             if !fits {
@@ -443,6 +488,14 @@ impl<'a> Given<'a> {
     /// A true-or-false argument, false where it was not given.
     fn flag(&self, name: &str) -> bool {
         self.0.get(name).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// The questions, where they were given.
+    fn questions(&self) -> &'a [Value] {
+        self.0
+            .get("questions")
+            .and_then(Value::as_array)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// A line number argument, where it was given.

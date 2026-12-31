@@ -13,6 +13,13 @@ use std::thread;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+thread_local! {
+    /// How many readings `read_as` has made on this thread, for the tests that count them (several
+    /// questions spec CHECK-1).
+    pub static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 use crate::complexity::Limits;
 use crate::declarations;
 use crate::duplication::Settings;
@@ -233,6 +240,9 @@ fn read_as(
     stages: &mut Stages,
     mode: Mode,
 ) -> Result<Reading, Stop> {
+    #[cfg(test)]
+    MADE.set(MADE.get() + 1);
+
     let files = listing.files.as_slice();
     let marks = stages.time("marks", || marks::apply(files, handed, &mut notices))?;
     // The `package.json` files are read before the tsconfig files, and the fields of both are checked
