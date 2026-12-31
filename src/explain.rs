@@ -46,25 +46,8 @@ pub fn run(hand_off: Option<&Path>, question: &Question) -> Result<String, Stop>
 /// checkout does not hold, and a name the file does not export, are refused after (spec ANS-4).
 pub fn document(start: Start, question: &Question) -> Result<Value, Stop> {
     let question = checked(question)?;
-    let Start {
-        handed,
-        root,
-        mut notices,
-    } = start;
-    let work = WorkTree::open(root, &mut notices);
-    let listing = files::list(&work, &mut notices)?;
-    let reading = reading::read(
-        handed.as_ref(),
-        &Tree::working(work),
-        listing,
-        notices,
-        &mut Stages::new(false),
-    )?;
-    let mut document = match &question {
-        Question::Export { path, name } => export(&reading, path, name)?,
-        Question::File { path } => file(&reading, path)?,
-        Question::Path { from, to } => chain(&reading, from, to)?,
-    };
+    let reading = read(start)?;
+    let mut document = answer(&reading, &question)?;
 
     document["interfaceVersion"] = json!(INTERFACE_VERSION);
     document["notices"] = json!(notice::printed(reading.notices));
@@ -74,9 +57,38 @@ pub fn document(start: Start, question: &Question) -> Result<Value, Stop> {
     Ok(document)
 }
 
+/// Reads the working tree from the start given, for any number of questions.
+pub fn read(start: Start) -> Result<Reading, Stop> {
+    let Start {
+        handed,
+        root,
+        mut notices,
+    } = start;
+    let work = WorkTree::open(root, &mut notices);
+    let listing = files::list(&work, &mut notices)?;
+
+    reading::read(
+        handed.as_ref(),
+        &Tree::working(work),
+        listing,
+        notices,
+        &mut Stages::new(false),
+    )
+}
+
+/// The answer to a question `checked` returned, from a reading and with none of its own; the interface
+/// version and the notices are the caller's to add.
+pub fn answer(reading: &Reading, question: &Question) -> Result<Value, Stop> {
+    match question {
+        Question::Export { path, name } => export(reading, path, name),
+        Question::File { path } => file(reading, path),
+        Question::Path { from, to } => chain(reading, from, to),
+    }
+}
+
 /// The question with each path as the reading writes it, from the root, or the refusal of a path that
 /// leaves the root (spec CHK-5).
-fn checked(question: &Question) -> Result<Question, Stop> {
+pub fn checked(question: &Question) -> Result<Question, Stop> {
     Ok(match question {
         Question::Export { path, name } => Question::Export {
             path: narrow::path_from_root(path)?,

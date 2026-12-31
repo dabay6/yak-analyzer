@@ -233,13 +233,16 @@ files that writes committed in the same pull request.
   on a command line it refuses. The server's `explain_export`, `explain_file` and `import_path` tools
   answer the same documents.
 - `yak-analyzer serve` starts an MCP server over standard input and output, for an agent, with the
-  tools `audit`, `complexity`, `duplicates`, `entry_points`, `explain_export`, `explain_file` and
-  `import_path`. Each tool answers its command's
+  tools `audit`, `complexity`, `duplicates`, `entry_points`, `explain_export`, `explain_file`,
+  `import_path` and `explain`. Each tool but `explain` answers its command's
   document, compact, about the server's checkout or another checkout of the repository named by its
   `checkout` argument, with the checkout and the root's place in it, and cuts a long answer, saying
   what it left out and how to narrow the question. `yak-analyzer serve --hand-off <file>` reads with
   the hand-off file's declarations, afresh at each call. It ends with exit 0 when its standard input
-  closes.
+  closes. `explain` has no command: it takes 1 to 20 `questions` about one checkout, each with an `ask`
+  of `explain_export`, `explain_file` or `import_path` and that tool's own arguments, and answers them
+  all from one reading, in the order asked. Each question has an `answer`, which is that tool's
+  document without the fields that stand once at the top, or an `error` of its own.
 - `yak-analyzer impact --hand-off <file> --project <id> --path <path> [--symbol <name>] [--json] [--direct]`
   reads every project of the store a format 2 hand-off file describes, with the built-in reader and
   the reader programs the file names, links them with the rules it carries, and prints what changing
@@ -279,6 +282,10 @@ are not part of the interface version: an agent
 or a person reads them, and yak parses none. A field may be added at any time, and a field removed or
 renamed is said in the release's notes. The `audit` tool's report is `audit`'s report, which interface
 version 1 already covers.
+
+The server's eighth tool, `explain`, is a draft, outside interface version 1: its name, its arguments,
+the fields of a question and the values of `ask` may change in any release, whose notes say so. The
+draft ends by a change of its own, once the calls agents make after the swap have been counted.
 
 A `complexity` finding carries its function's scores in its property bag, `complexity`:
 `function`, `cyclomatic`, `cognitive`, `cyclomaticLimit`, `cognitiveLimit` and `over`, and with a

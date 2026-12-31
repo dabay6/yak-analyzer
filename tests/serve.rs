@@ -1,7 +1,8 @@
 //! Starts the built binary's `serve` on made-up projects, speaks MCP to it over its standard input and
 //! output, and checks the handshake, the tools, the checkouts they answer about, how they are narrowed
 //! and cut, and how the server refuses and ends (MCP server spec SRV-1 to SRV-10, CHK-1 to CHK-5, ANS-1
-//! to ANS-5, TOOL-1 to TOOL-7, CLI-1, CLI-2).
+//! to ANS-5, TOOL-1 to TOOL-7, CLI-1, CLI-2), and that `explain` answers what its single tools answer
+//! (several questions spec CHECK-2, CHECK-6).
 
 #[expect(
     dead_code,
@@ -253,7 +254,7 @@ fn made(name: &str) -> (Project, String) {
 }
 
 #[test]
-fn answers_the_handshake_and_lists_seven_read_only_tools_without_reading_anything() {
+fn answers_the_handshake_and_lists_eight_read_only_tools_without_reading_anything() {
     // The hand-off file is not there: the server starts and lists its tools without reading it (spec
     // SRV-5).
     let project = Project::new("serve-handshake");
@@ -291,7 +292,8 @@ fn answers_the_handshake_and_lists_seven_read_only_tools_without_reading_anythin
             "entry_points",
             "explain_export",
             "explain_file",
-            "import_path"
+            "import_path",
+            "explain"
         ]
     );
 
@@ -310,6 +312,43 @@ fn answers_the_handshake_and_lists_seven_read_only_tools_without_reading_anythin
     assert_eq!(tools[5]["inputSchema"]["required"], json!(["path"]));
     assert_eq!(tools[6]["inputSchema"]["required"], json!(["from", "to"]));
     assert!(tools[0]["inputSchema"].get("required").is_none());
+
+    // A question is one flat object that needs its `ask` alone (several questions spec ASK-1, ASK-3).
+    let several = &tools[7]["inputSchema"];
+    let questions = &several["properties"]["questions"];
+    let question = &questions["items"];
+
+    assert_eq!(several["required"], json!(["questions"]));
+    assert_eq!(several["additionalProperties"], json!(false));
+    assert_eq!(
+        (&questions["type"], &questions["minItems"], &questions["maxItems"]),
+        (&json!("array"), &json!(1), &json!(20))
+    );
+    assert_eq!(question["type"], json!("object"));
+    assert_eq!(question["required"], json!(["ask"]));
+    assert_eq!(question["additionalProperties"], json!(false));
+    assert_eq!(
+        question["properties"]["ask"]["enum"],
+        json!(["explain_export", "explain_file", "import_path"])
+    );
+
+    let fields = question["properties"].as_object().expect("a question has fields");
+
+    assert_eq!(fields.len(), 5, "{question}");
+
+    for field in ["ask", "path", "name", "from", "to"] {
+        assert_eq!(fields[field]["type"], json!("string"), "{field}");
+    }
+
+    // Each single explain tool points to the one that takes several questions (spec ASK-4).
+    for tool in &tools[4..7] {
+        assert!(
+            tool["description"]
+                .as_str()
+                .is_some_and(|said| said.contains("`explain`")),
+            "{tool}"
+        );
+    }
 
     let refused = session.refusal("complexity", &json!({}));
 
@@ -543,6 +582,82 @@ fn the_explain_tools_answer_their_commands_documents_and_refuse_what_they_cannot
 
         assert!(refused.contains(said), "{arguments}: {refused}");
     }
+
+    let (status, error) = session.end();
+
+    assert_eq!(status.code(), Some(0));
+    assert_eq!(error, "");
+}
+
+/// Asks a question of each kind in one call of `explain`, about the checkout given or the server's own, and
+/// checks each answer, put together with the fields that stand once at the top, against its single tool's
+/// document (several questions spec CHECK-2).
+fn answers_as_the_single_tools_do(session: &mut Session, checkout: Option<&str>) {
+    let asked = [
+        ("explain_file", json!({ "path": "src/a.ts" })),
+        ("explain_export", json!({ "path": "src/a.ts", "name": "a" })),
+        ("explain_export", json!({ "path": "src/a.ts", "name": "old" })),
+        ("import_path", json!({ "from": "src/index.ts", "to": "src/b.ts" })),
+        ("explain_file", json!({ "path": "src/index.ts" })),
+    ];
+    let with = |arguments: &Value, name: &str, value: Option<&str>| {
+        let mut arguments = arguments.clone();
+
+        if let Some(value) = value {
+            arguments[name] = json!(value);
+        }
+
+        arguments
+    };
+    let questions: Vec<Value> = asked
+        .iter()
+        .map(|(tool, arguments)| with(arguments, "ask", Some(tool)))
+        .collect();
+    let document = session.document(
+        "explain",
+        &with(&json!({ "questions": questions }), "checkout", checkout),
+    );
+    let answers = document["answers"].as_array().expect("a list of answers");
+
+    assert_eq!(answers.len(), asked.len(), "{document}");
+    assert_eq!(document.as_object().map(serde_json::Map::len), Some(5), "{document}");
+
+    for ((entry, question), (tool, arguments)) in answers.iter().zip(&questions).zip(&asked) {
+        let mut answer = entry["answer"].clone();
+
+        for field in ["interfaceVersion", "notices", "checkout", "place"] {
+            assert!(answer.get(field).is_none(), "{field}: {entry}");
+            answer[field] = document[field].clone();
+        }
+
+        assert_eq!(&entry["question"], question);
+        assert_eq!(answer, session.document(tool, &with(arguments, "checkout", checkout)));
+    }
+}
+
+#[test]
+fn explain_answers_each_question_as_its_single_tool_does() {
+    let (project, hand_off) = made("serve-several");
+    let mut session = Session::start(&project, Some(&hand_off));
+
+    answers_as_the_single_tools_do(&mut session, None);
+
+    let (status, error) = session.end();
+
+    assert_eq!(status.code(), Some(0));
+    assert_eq!(error, "");
+}
+
+#[test]
+fn explain_answers_about_another_checkout_as_the_single_tools_do() {
+    let (project, hand_off) = made("serve-several-checkouts");
+    let linked = project.home.join("linked");
+
+    project.git(&["worktree", "add", "--quiet", "-b", "linked", &text(&linked)]);
+
+    let mut session = Session::start(&project, Some(&hand_off));
+
+    answers_as_the_single_tools_do(&mut session, Some(&text(&linked)));
 
     let (status, error) = session.end();
 
