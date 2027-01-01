@@ -139,8 +139,8 @@ reminder shows when a Claude Code session starts in this repository (owner).
   2027-01-01, so only a network that does not answer comes near the limit. When it cannot ask GitHub,
   because `gh` is missing, not signed in or offline, or has no answer in that time, it shows the owner
   one line saying that it could not check and why, and the session goes on. Claude is not told to repeat
-  that line. When GitHub
-  answered and only npm did not, or not in time, a waiting release is offered for approval as usual. The hook only reads.
+  that line. When GitHub answered and only npm did not, or not in time, a waiting release is offered for
+  approval as usual. The hook only reads.
 
 ### The guide and the settings
 
