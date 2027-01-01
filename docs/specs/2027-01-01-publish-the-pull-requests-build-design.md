@@ -10,7 +10,8 @@ below). This spec is the record of the change; the pipeline spec's text is not r
 - CI-1: a push to `main` no longer runs the jobs that lint, test, build and pack.
 - PUB-2: the release run no longer builds. It publishes the files the merged pull request's run built.
 - PUB-2a: the published files are no longer built from the tagged commit itself, but from a commit with
-  the same content (TAKE-3). The two facts that decide whether to publish stay.
+  the same content (TAKE-3). The two facts that decide whether to publish stay: a tag
+  for the version is on this run's commit, and that version is not yet whole on npm.
 - PUB-3: a target's job can no longer fail on the release run. DOC-1 says what replaces the steps.
 - PUB-10 and PUB-17: on a push to `main` the dry run is over the pull request's files (TAKE-5).
 
@@ -72,7 +73,8 @@ reminder shows when a Claude Code session starts in this repository (owner).
   rehearse the publishing run on pull requests only (owner). Their names stay, since the rule on `main`
   requires them by name. Each target's job stops after 60 minutes; the slowest recent one took 21.
 - **CI-11** The pull request's run also keeps a record of the git tree it built: the hash git gives to
-  the whole content of the checkout (`HEAD^{tree}`), as an artifact of its own. An **artifact** is a
+  the whole content of the checkout (`HEAD^{tree}`), as an artifact of its own. The job that rehearses
+  the publishing keeps it, since that job runs only when every packing job passed. An **artifact** is a
   file a run stores on GitHub, kept 90 days here. The jobs check out GitHub's trial merge of the pull
   request into `main`, not the branch itself, so the run has to say what it built.
 
@@ -121,28 +123,34 @@ reminder shows when a Claude Code session starts in this repository (owner).
   rejected. A newer version that is only tagged does not count: its files may be impossible to publish
   (TAKE-4), and the older one is then still worth approving. Approving it after the newer one is published fails without harm: npm refuses to publish a
   version lower than the latest (tried on 2027-01-01 with the npm the job uses, 11.21.2).
-- **WAIT-14** The hook gives up after 10 seconds. When it cannot ask GitHub, because `gh` is missing, not
-  signed in or offline, it shows one line saying that it could not check, and the session goes on.
+- **WAIT-14** When the hook cannot ask GitHub, because `gh` is missing, not signed in or offline, or has
+  no answer after 10 seconds, it shows the owner one line saying that it could not check and why, and the
+  session goes on. Claude is not told to repeat that line.
   When only npm cannot be asked, a waiting release is offered for approval as usual. The hook only reads.
 
 ### The guide and the settings
 
 - **DOC-1** "Releasing" in `CONTRIBUTING.md` says what is now true: the files come from the pull
   request's run, and the approval comes up minutes after the merge. It says what to do in these cases:
-  - **The new job found no run that passed, or files are missing:** run the pull request's run again,
-    then the failed job on `main`. GitHub allows this for 30 days after a run first started.
+  - **The new job found no run that passed, or files are missing:** run every job of the pull
+    request's run again, not only the failed ones, then the failed job on `main`. GitHub allows this for 30 days after a run first started.
   - **That is not possible, or the trees differ:** edit the GitHub release to say the version was not
     published to npm. The next version carries its changes.
   - **An approval was forgotten:** approve it, or, when a newer version is out or about to be, reject it
     and edit the GitHub release the same way. GitHub fails a run that has waited 30 days.
   - **A reader's approval was forgotten:** only that reader's next version makes up for it, since the
     readers are packages of their own.
+
+  Of the cases under "When a release fails", these replace "A target's job fails after the merge". The
+  others stay.
 - **SET-1** The live GitHub rule on `main` does not require "Pack the readers", though
   `.github/rulesets/main.json` lists it (read on 2027-01-01). The owner brings the live rule in line with
-  the file, and it is read back. Until then a pull request can merge with that job failed, and TAKE-2
-  then refuses its files.
+  the file, and it is read back. Until then a pull request can merge with that job failed: the rehearsal
+  that needs it is then skipped, and GitHub counts a skipped job as passed. TAKE-2 refuses the files of
+  such a run.
 - **TEST-10** The scripts' tests cover the choice of the run, each failure of TAKE-4, and the
-  reminder's lines for none, one and a superseded release, without asking GitHub. The workflow's and the
+  reminder's lines when nothing waits, when one release waits and when a newer version replaces a waiting
+  one (WAIT-13), without asking GitHub. The workflow's and the
   guide's tests are brought up to date with this spec.
 
 ## Alternatives considered
