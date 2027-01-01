@@ -13,6 +13,7 @@ below). This spec is the record of the change; the pipeline spec's text is not r
   the same content (TAKE-3). The two facts that decide whether to publish stay: a tag
   for the version is on this run's commit, and that version is not yet whole on npm.
 - PUB-3: a target's job can no longer fail on the release run. DOC-1 says what replaces the steps.
+- PUB-12: while a release waits for approval, it is the pull request's target jobs that have passed.
 - PUB-10 and PUB-17: on a push to `main` the dry run is over the pull request's files (TAKE-5).
 
 PROT-2, the owner's approval of the publishing job, stays as it is (owner).
@@ -126,7 +127,8 @@ reminder shows when a Claude Code session starts in this repository (owner).
   approval for 2 days: <address>" (owner).
 - **WAIT-11** Claude gets the same lines, and is told to repeat them in its first reply (owner).
 - **WAIT-12** When nothing waits, the hook shows nothing (owner). Nor does it when GitHub says the
-  signed-in account cannot approve the run, as for anyone else who works on a clone.
+  signed-in account cannot approve the run, as for anyone else who works on a clone. Someone with no
+  signed-in `gh` does get WAIT-14's line, since silence would hide a broken reminder from the owner too.
 - **WAIT-13** When a newer version of the same package is waiting too, or is already on npm, the older
   one is not offered for approval. Its line says that the newer version includes it and that its run can
   be rejected. A newer version that is only tagged does not count: its files may be impossible to
@@ -137,8 +139,8 @@ reminder shows when a Claude Code session starts in this repository (owner).
   2027-01-01, so only a network that does not answer comes near the limit. When it cannot ask GitHub,
   because `gh` is missing, not signed in or offline, or has no answer in that time, it shows the owner
   one line saying that it could not check and why, and the session goes on. Claude is not told to repeat
-  that line. When GitHub answered and only npm did not, a waiting release is offered for approval as
-  usual. The hook only reads.
+  that line. When GitHub
+  answered and only npm did not, or not in time, a waiting release is offered for approval as usual. The hook only reads.
 
 ### The guide and the settings
 
@@ -147,7 +149,9 @@ reminder shows when a Claude Code session starts in this repository (owner).
   - **GitHub did not answer:** run the failed job on `main` again. The message says when this is the case.
   - **The new job found no run that passed, or files are missing:** run every job of the pull request's
     run again, since running only the failed ones makes no new files for the jobs that passed. Then run
-    the failed job on `main` again. GitHub allows this for 30 days after a run first started.
+    the failed job on `main` again. GitHub allows this for 30 days after a run first
+    started, and the trial merge it builds can still be fetched then: those of #64 and #86 could be on
+    2027-01-01, 25 days after they were made.
   - **That is not possible, or the trees differ:** edit the GitHub release to say the version was not
     published to npm. The next version carries its changes. On a merge that released nothing there is
     nothing to put right for npm, and the next push to `main` runs the job afresh.
