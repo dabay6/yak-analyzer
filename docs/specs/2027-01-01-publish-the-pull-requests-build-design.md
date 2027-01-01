@@ -55,6 +55,7 @@ reminder shows when a Claude Code session starts in this repository (owner).
 - Publishing a version that was skipped. Each version is built from everything on `main`, so the next
   version of the same package holds what the skipped one did (owner: that is enough).
 - Finding why the Windows job hung. CI-10 only bounds the cost.
+- A reminder of a release whose run failed before the approval. That run is red, and GitHub mails it.
 - A reminder outside a Claude Code session in this repository (owner: accepted).
 
 **Anti-goals,** failures even if it technically works:
@@ -92,7 +93,8 @@ reminder shows when a Claude Code session starts in this repository (owner).
   when the trees differ, the job fails, and nothing is published. Its message says which of these it was,
   names the pull request and the run where it has them, and points to the steps in `CONTRIBUTING.md`
   (DOC-1). It never builds.
-- **TAKE-5** The job then runs the publishing's dry run over all the files, and uploads them again as
+- **TAKE-5** The job then runs the publishing's dry run over all the files, which is also what checks that
+  none is missing and takes under half a minute, and uploads them again as
   this run's own artifacts under the same names. The publishing job downloads them as it does today. It
   needs no new rights, and the files last 90 days from the merge. Only the new job can read other runs
   and pull requests, and it can write nothing.
@@ -112,10 +114,12 @@ reminder shows when a Claude Code session starts in this repository (owner).
   long it has waited and the address to approve it: "v0.22.0 has been waiting for your approval for 2
   days: <address>" (owner).
 - **WAIT-11** Claude gets the same lines, and is told to repeat them in its first reply (owner).
-- **WAIT-12** When nothing waits, the hook shows nothing (owner).
-- **WAIT-13** When a newer version of the same package is waiting or already tagged, the older one is not
-  offered for approval. Its line says that the newer version includes it and that its run can be
-  rejected. Approving it after the newer one is published fails without harm: npm refuses to publish a
+- **WAIT-12** When nothing waits, the hook shows nothing (owner). Nor does it when GitHub says the
+  signed-in account cannot approve the run, as for anyone else who works on a clone.
+- **WAIT-13** When a newer version of the same package is waiting too, or is already on npm, the older one
+  is not offered for approval. Its line says that the newer version includes it and that its run can be
+  rejected. A newer version that is only tagged does not count: its files may be impossible to publish
+  (TAKE-4), and the older one is then still worth approving. Approving it after the newer one is published fails without harm: npm refuses to publish a
   version lower than the latest (tried on 2027-01-01 with the npm the job uses, 11.21.2).
 - **WAIT-14** The hook gives up after 10 seconds. When it cannot ask GitHub, because `gh` is missing, not
   signed in or offline, it shows one line saying that it could not check, and the session goes on. It
