@@ -56,7 +56,7 @@ Goals:
 - In a checkout's reading, a listed folder with no `package.json` changes nothing in what the analyzer
   reports.
 - A project that states a key it may not state is told which key, and that only a pack may state it.
-- The npm registry says which interface version each release speaks.
+- From this release on, the npm registry says which interface version each release speaks.
 
 Non-goals:
 
@@ -88,24 +88,34 @@ Anti-goals:
   can't depend on it.
 - **FOLD-3** With `--base`, `audit` reads the checkout and the commit it is compared with, and each of the two
   decides from its own files. A branch that removes a folder's `package.json` so gets new findings for what
-  the package's globs had kept, and a branch that adds one gets none. Session's call.
+  the pack's globs had kept there. One that adds a `package.json` can change findings too, since the folder's
+  files are then matched from it and not from the folder above. Either way the change is the branch's own.
+  Session's call.
 - **FOLD-4** The root always counts, with or without a `package.json`, so a repository whose only package is
   in a sub-folder reads as it does today.
 - **FOLD-5** The analyzer adds no notice that it left a folder out: yak lists such folders in the ordinary
-  course, and there is nothing for a person to fix. The notices it gives today keep their rules, so a pack's
-  glob that matches only in a folder left out is now said to match no file. The notice for a package that is
-  in no listed folder stays as it is, since a package's folder always has a `package.json`. Session's call.
+  course, and in most there is nothing to fix. Where a file there is now reported, the finding names it. The
+  notices it gives today keep their rules, so a pack's glob that matches only in a folder left out is now said
+  to match no file. The notice for a package that is in no listed folder stays as it is, since a package's
+  folder always has a `package.json`. Session's call.
 - **FOLD-6** A hand-off file in format 2 is read as it is today. It describes a **store**, several projects in
   any language, for the commands `impact` and `links`. A C#, SQL or Python project's folder has no
   `package.json` in the ordinary case, and its pack's `data` globs must go on applying there. Those commands
   use no entry points, so they have nothing to gain from FOLD-1. Session's call.
-- **FOLD-7** A test's made-up project holds a listed folder with a `tsconfig.json` and no `package.json`, and
-  a second one that is a package. Files in the first that a pack's glob names are reported as unused, and the
-  ones in the second are not. A pack's `data` glob marks a file in the second and none in the first. A test of
-  a store holds a listed folder with no `package.json`, where a pack's `data` glob written relative to the
-  folder still applies. With `--base`, a branch that removes a folder's `package.json` gets its files as new
-  findings (FOLD-3). The `duplication` command, which marks data and generated files on a path of its own,
-  looks for copies in the same files as `audit` does.
+- **FOLD-7** Made-up projects in the tests cover each part of this. One holds a listed folder with a
+  `tsconfig.json` and no `package.json`, and a second one that is a package. Files in the first that a pack's
+  glob names are reported as unused, and the ones in the second are not. A pack's `data` glob marks a file in
+  the second and none in the first. A test of a store holds a listed folder with no `package.json`, where a
+  pack's `data` glob written relative to the folder still applies. With `--base`, a branch that removes a
+  folder's `package.json` gets its files as new findings (FOLD-3). The `duplication` command, which marks data
+  and generated files on a path of its own, looks for copies in the same files as `audit` does. Others cover,
+  for a folder left out that lies under one that counts: a `generated` glob, an `internal` path, a
+  `configEntries` file, and a command file, the last two matched from the folder above, with a value or a
+  command's folder relative to it; a root with no `package.json` (FOLD-4); and the notice for a glob that now
+  matches nothing (FOLD-5).
+- **FOLD-8** Before this work is handed over, the build and 0.21.0 are run on the same hand-off files, as yak
+  writes them, for each repository of the swap's comparison that is on the computer. Every finding that
+  differs is judged against the code, and a false one is settled before the release.
 
 ### The hand-off file's schema
 
@@ -133,8 +143,9 @@ Anti-goals:
   names no other.
 - **META-2** A test fails when that number and the one the analyzer is built with differ, so a change that
   raises one raises both.
-- **META-3** `CONTRIBUTING.md` says that the number is also there, and that the field's name and place are
-  part of interface version 1.
+- **META-3** `CONTRIBUTING.md` says that the number is also there, and that the field keeps its name and place
+  in every later interface version, since a reader looks there to learn the version. A release without the
+  field is older than this change.
 
 ## Alternatives considered
 
@@ -144,6 +155,10 @@ Anti-goals:
   at each place that uses the list. One list, cut once, can't be forgotten at a new one.
 - **A notice for each folder left out.** Rejected: it would appear on every run in a repository such as one
   with a .NET service beside a web app, and ask for nothing.
+- **A notice only where a pack's glob would have matched a file in a folder left out.** It would explain the
+  case in the first risk below. Rejected: it would also appear in every case this change is for, such as an
+  unused `test/index.js`, and there it would point a person to a declaration that hides a true finding. The
+  finding already names the file. Session's call.
 - **Keep the form's check and change its message** to name the key. Rejected by the design spec (HAND-9): two
   checks would then hold the list of keys a project may state.
 - **Put the interface version in the package's `keywords`, or in the release's notes.** Both can be read
@@ -158,9 +173,10 @@ Anti-goals:
   app in each sub-folder would show this most. A file that a pack called data or generated is read and
   reported on again, and a broken `package.json` or `tsconfig.json` among such data can stop the run. In each
   case the project declares the file itself, with a glob from the root. No repository gates on this analyzer
-  before the swap, and before the swap its results on real repositories are compared with those of a
-  hand-written file, on a release with this change (the design spec's PROOF-15), so such a case shows there
-  first. yakshaver's own pack states no `data` or `generated` glob.
+  before the swap. The comparison before the swap (the design spec's PROOF-15) uses one release for both of
+  its runs, so it can't show what this change does; FOLD-8 does. Tried with 0.21.0 on yakshaver and on one
+  other repository, with and without the 2 and 9 folders in question, the findings and notices were the same.
+  yakshaver's own pack states no `data` or `generated` glob.
 - **yakshaver's schema changes again before its pull request merges.** The copy names its commit, and the test
   that compares digests fails only when the copy and its note disagree, so nothing here notices. The swap's
   plan compares the two files once more.
