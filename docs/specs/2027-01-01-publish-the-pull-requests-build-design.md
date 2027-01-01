@@ -122,8 +122,8 @@ reminder shows when a Claude Code session starts in this repository (owner).
   (TAKE-4), and the older one is then still worth approving. Approving it after the newer one is published fails without harm: npm refuses to publish a
   version lower than the latest (tried on 2027-01-01 with the npm the job uses, 11.21.2).
 - **WAIT-14** The hook gives up after 10 seconds. When it cannot ask GitHub, because `gh` is missing, not
-  signed in or offline, it shows one line saying that it could not check, and the session goes on. It
-  only reads.
+  signed in or offline, it shows one line saying that it could not check, and the session goes on.
+  When only npm cannot be asked, a waiting release is offered for approval as usual. The hook only reads.
 
 ### The guide and the settings
 
