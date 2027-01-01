@@ -829,8 +829,10 @@ export const PACKED = [
   }),
 ];
 
-/** How many times GitHub is asked before the job fails, and the seconds between: a minute in all (spec TAKE-2). */
+/** How many times GitHub is asked before the job fails: with the waits between, for a minute (spec TAKE-2). */
 const TRIES = 7;
+
+/** How long to wait between two of them, in seconds. */
 const GAP = 10;
 
 /**
@@ -1048,6 +1050,7 @@ const unpack = ({ id, name }, folder) => {
   run('unzip', ['-o', '-q', zip, '-d', folder]);
 };
 
+/** The artifacts to take and the run that made them, or what is wrong. */
 const found = find(thisCommit(), git(['rev-parse', 'HEAD^{tree}']), {
   ask: (path) => {
     return JSON.parse(run('gh', ['api', `repos/{owner}/{repo}/${path}`]));
