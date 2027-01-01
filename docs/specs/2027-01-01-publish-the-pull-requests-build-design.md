@@ -27,7 +27,9 @@ writes this item's plan and code.
 
 ## Intent
 
-release-please, a GitHub action, keeps a **release pull request** open for each package with something
+The analyzer is published for five **targets**, each an operating system and processor, as five platform
+packages and a main one. The C#, SQL and Python **readers**, programs the analyzer starts to read those
+languages, are npm packages of their own. release-please, a GitHub action, keeps a **release pull request** open for each package with something
 to release. Merging one makes the tag and the GitHub release, and a job in the same workflow run then
 publishes to npm once the owner approves it.
 
@@ -95,11 +97,12 @@ reminder shows when a Claude Code session starts in this repository (owner).
   when the trees differ, the job fails, and nothing is published. Its message says which of these it was,
   names the pull request and the run where it has them, and points to the steps in `CONTRIBUTING.md`
   (DOC-1). It never builds.
-- **TAKE-5** The job then runs the publishing's dry run over all the files, which is also what checks that
-  none is missing and takes under half a minute, and uploads them again as
-  this run's own artifacts under the same names. The publishing job downloads them as it does today. It
-  needs no new rights, and the files last 90 days from the merge. Only the new job can read other runs
-  and pull requests, and it can write nothing.
+- **TAKE-5** The job then runs the publishing's dry run, npm's publish without sending anything
+  (`scripts/dry-run-publish.mjs --all`), over all the files. That is also what checks that none is
+  missing, and it takes under half a minute. It then uploads the files again as this run's own artifacts
+  under the same names, and the publishing job downloads them as it does today. So the publishing job
+  needs no new rights, and the files last 90 days from the merge. The new job can read the repository, its
+  runs and its pull requests, and can write nothing.
 - **TAKE-6** The publishing job waits for the new job and for the job that decides whether there is
   something to publish. Its approval, its environment, its order and its skipping of what is already
   published stay. So do release-please, the check for an untagged release, the release notes and the
@@ -121,33 +124,36 @@ reminder shows when a Claude Code session starts in this repository (owner).
 - **WAIT-13** When a newer version of the same package is waiting too, or is already on npm, the older one
   is not offered for approval. Its line says that the newer version includes it and that its run can be
   rejected. A newer version that is only tagged does not count: its files may be impossible to publish
-  (TAKE-4), and the older one is then still worth approving. Approving it after the newer one is published fails without harm: npm refuses to publish a
-  version lower than the latest (tried on 2027-01-01 with the npm the job uses, 11.21.2).
-- **WAIT-14** When the hook cannot ask GitHub, because `gh` is missing, not signed in or offline, or has
-  no answer after 10 seconds, it shows the owner one line saying that it could not check and why, and the
-  session goes on. Claude is not told to repeat that line.
-  When only npm cannot be asked, a waiting release is offered for approval as usual. The hook only reads.
+  (TAKE-4), and the older one is then still worth approving. Approving an older version after the newer
+  one is published does no harm: npm refuses to publish a version lower than the latest (tried on
+  2027-01-01 with the npm the job uses, 11.21.2).
+- **WAIT-14** The whole hook takes at most 10 seconds. When it cannot ask GitHub, because `gh` is missing,
+  not signed in or offline, or has no answer in that time, it shows the owner one line saying that it
+  could not check and why, and the session goes on. Claude is not told to repeat that line. When GitHub
+  answered and only npm did not, a waiting release is offered for approval as usual. The hook only reads.
 
 ### The guide and the settings
 
 - **DOC-1** "Releasing" in `CONTRIBUTING.md` says what is now true: the files come from the pull
   request's run, and the approval comes up minutes after the merge. It says what to do in these cases:
-  - **The new job found no run that passed, or files are missing:** run every job of the pull
-    request's run again, not only the failed ones, then the failed job on `main`. GitHub allows this for 30 days after a run first started.
+  - **The new job found no run that passed, or files are missing:** run every job of the pull request's
+    run again, since running only the failed ones makes no new files for the jobs that passed. Then run
+    the failed job on `main` again. GitHub allows this for 30 days after a run first started.
   - **That is not possible, or the trees differ:** edit the GitHub release to say the version was not
-    published to npm. The next version carries its changes.
-  - **An approval was forgotten:** approve it, or, when a newer version is out or about to be, reject it
-    and edit the GitHub release the same way. GitHub fails a run that has waited 30 days.
-  - **A reader's approval was forgotten:** only that reader's next version makes up for it, since the
-    readers are packages of their own.
+    published to npm. The next version carries its changes. On a merge that released nothing there is
+    nothing to put right for npm, and the next push to `main` runs the job afresh.
+  - **An approval was forgotten:** approve it late, or, when a newer version of the same package is out or
+    about to be, reject it and edit the GitHub release the same way. GitHub fails a run that has waited
+    30 days. This holds for a reader too, whose skipped version is made up for only by that reader's own
+    next version, never by the analyzer's.
 
   Of the cases under "When a release fails", these replace "A target's job fails after the merge". The
   others stay.
 - **SET-1** The live GitHub rule on `main` does not require "Pack the readers", though
-  `.github/rulesets/main.json` lists it (read on 2027-01-01). The owner brings the live rule in line with
-  the file, and it is read back. Until then a pull request can merge with that job failed: the rehearsal
-  that needs it is then skipped, and GitHub counts a skipped job as passed. TAKE-2 refuses the files of
-  such a run.
+  `.github/rulesets/main.json` lists it (read on 2027-01-01). Before this work's pull request is merged,
+  the owner brings the live rule in line with the file, and the builder reads it back. Until then a pull
+  request can merge with that job failed: the rehearsal that needs it is then skipped, and GitHub counts a
+  skipped job as passed. TAKE-2 refuses the files of such a run.
 - **TEST-10** The scripts' tests cover the choice of the run, each failure of TAKE-4, and the
   reminder's lines when nothing waits, when one release waits and when a newer version replaces a waiting
   one (WAIT-13), without asking GitHub. The workflow's and the
