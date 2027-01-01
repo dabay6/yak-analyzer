@@ -15,17 +15,18 @@
   format 2 (FORM-4).
 
 **Design spec:** HAND-9, HAND-15 and REL-8 of `docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the
-yakshaver repository, called "the design spec" below. This spec is the analyzer's part of step 1 of that
-spec's ORDER-3.
+yakshaver repository, called "the design spec" below. It is not on that repository's `main` yet, but on the
+branches of its pull requests #213 and up. A choice marked "Session's call" was made while writing this spec,
+not by the owner. This spec is the analyzer's part of step 1 of that spec's ORDER-3.
 
 ## Intent
 
-yakshaver is about to make this analyzer its audit, in place of fallow, which it calls **the swap**. yak,
-yakshaver's program, writes a **hand-off file** for each checkout: a JSON file that tells the analyzer where
-the checkout is, in which folders yak found something it knows (`detection.folders`), and the
-**declarations**, facts about how the project is wired. A declaration comes from a **pack**, yak's content
-about tools, or from the project itself. They are grouped by **stack**, yak's word for one technology a
-project uses.
+yakshaver is about to make this analyzer its audit, in place of fallow, the third-party analyzer it uses
+today. It calls that **the swap**. yak, yakshaver's program, writes a **hand-off file** for each checkout: a
+JSON file that tells the analyzer where the checkout is, in which folders yak found something it knows
+(`detection.folders`), and the **declarations**, facts about how the project is wired. A declaration comes
+from a **pack**, yak's content about tools, or from the project itself. They are grouped by **stack**, yak's
+word for one technology a project uses.
 
 Three things here stand in the way of the swap:
 
@@ -38,9 +39,11 @@ Three things here stand in the way of the swap:
   `commandFiles`, is told that the hand-off file is not format 1 and that yak should write it again. Writing
   it again changes nothing. The analyzer has the right message, which names the key, but the check of the
   file's form stops the run before it.
-- **yakshaver can't read the interface version without running the release.** A job there will look for a new
-  release each day and open a pull request that moves yakshaver to it. That job holds a token that can write
-  to the repository, so it must not run a release nobody has looked at.
+- **yakshaver can't read the interface version without running the release.** The **interface version** is the
+  number that says which form of hand-off file, declarations and output a release speaks (`CONTRIBUTING.md`,
+  "The commands"); yak refuses an analyzer with another one. A job there will look for a new release each day
+  and open a pull request that moves yakshaver to it. That job holds a token that can write to the repository,
+  so it must not run a release nobody has looked at.
 
 The swap names a release of the analyzer that has these changes, so its plan waits for that release.
 
@@ -59,8 +62,8 @@ Non-goals:
   analyzer to say (design spec HAND-15).
 - Timing the explain tools. The design spec's SWAP-12 asks that none is slower than fallow's. Pull request
   #137 timed them on Linux and Windows for 0.20.4, and each was faster on every project.
-- Accepting `unreported` from a pack. yakshaver no longer hands over a pack's empty list, which was the only
-  need for it.
+- Accepting `unreported` from a pack. It is the key for files in which no finding is reported, and only a
+  project may state it. yakshaver no longer hands over a pack's empty list, which was the only need for it.
 
 Anti-goals:
 
@@ -85,9 +88,10 @@ Anti-goals:
   none. Session's call.
 - **FOLD-4** The root always counts, with or without a `package.json`, so a repository whose only package is
   in a sub-folder reads as it does today.
-- **FOLD-5** The run says nothing about a folder it leaves out: yak lists such folders in the ordinary course,
-  and there is nothing for a person to fix. The notice for a package that is in no listed folder stays as it
-  is. Session's call.
+- **FOLD-5** The analyzer adds no notice that it left a folder out: yak lists such folders in the ordinary
+  course, and there is nothing for a person to fix. The notices it gives today keep their rules, so a pack's
+  glob that matches only in a folder left out is now said to match no file. The notice for a package that is
+  in no listed folder stays as it is. Session's call.
 - **FOLD-6** A hand-off file in format 2 is read as it is today. It describes a **store**, several projects in
   any language, for the commands `impact` and `links`. A C#, SQL or Python project's folder has no
   `package.json` in the ordinary case, and its pack's `data` globs must go on applying there. Those commands
@@ -97,21 +101,22 @@ Anti-goals:
   ones in the second are not. A pack's `data` glob marks a file in the second and none in the first. A test of
   a store holds a listed folder with no `package.json`, where a pack's `data` glob written relative to the
   folder still applies. With `--base`, a branch that removes a folder's `package.json` gets its files as new
-  findings (FOLD-3). `duplication`, which reads on a path of its own, leaves out the same files as `audit`.
+  findings (FOLD-3). The `duplication` command, which marks data and generated files on a path of its own,
+  looks for copies in the same files as `audit` does.
 
 ### The hand-off file's schema
 
 - **FORM-1** `tests/hand-off/hand-off-1.schema.json` becomes a copy of yakshaver's schema as its commit
-  `038ad79cbe49f51ef7fb3f81a4886e800a9ba2f7` or a later one has it. The note beside it names the commit, the
-  pull request that carries it, dabay6/yakshaver#425, and the new digest. A project's declaration may then
-  hold any JSON value.
+  `038ad79cbe49f51ef7fb3f81a4886e800a9ba2f7` or a later one has it. The note beside it,
+  `tests/hand-off/README.md`, names the commit, the pull request that carries it, dabay6/yakshaver#425, and
+  the new digest. A project's declaration may then hold any JSON value.
 - **FORM-2** The analyzer's check of the file's form takes any JSON value as a project's declaration. The
   check of the declarations, which comes next, refuses each value it can't use, as it does for a pack's today.
   A project that states `commandFiles` is so told that only a pack may state that key and to change it in the
   project's own declarations.
 - **FORM-3** Every value the analyzer refuses today is still refused, with exit 1, and only the message
-  changes. The one exception is a whole number above 2^53 - 1 as a limit: a project's is then taken, as a
-  pack's is today.
+  changes. The one exception is a whole number above 2^53 - 1, for a key that takes a number: a project's is
+  then taken, as a pack's is today.
 - **FORM-4** Format 2's schema and its check change in the same way, since format 2 says that it carries
   stacks as format 1 does, and one function reads both. Format 2's schema is this repository's own (the note
   beside it). Session's call.
