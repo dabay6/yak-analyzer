@@ -4,6 +4,14 @@
 
 **Work item:** `2026-12-30-yakshaver-swap-needs`.
 
+**Amends,** each for a checkout's file, format 1:
+
+- `docs/specs/2026-11-11-reading-a-project-design.md`, KEY-3: a pack's glob or path no longer applies in every folder yak
+  lists (FOLD-1).
+- `docs/specs/2026-11-13-dead-code-findings-design.md`, ENTRY-4 to ENTRY-6, and
+  `docs/specs/2026-11-15-dead-code-comparison-design.md`, CONF-1 and CI-1: a "detection folder" is one that counts under
+  FOLD-1.
+
 **Design spec:** HAND-9, HAND-15 and REL-8 of
 `docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the yakshaver repository, called "the design
 spec" below. This spec is the analyzer's part of step 1 of that spec's ORDER-3.
@@ -77,11 +85,14 @@ Anti-goals:
 - **FOLD-5** The run says nothing about a folder it leaves out: yak lists such folders in the ordinary course, and
   there is nothing for a person to fix. The notice for a package that is in no listed folder stays as it is.
   Session's call.
-- **FOLD-6** The same holds for each project of a hand-off file in format 2, which describes a store of several
-  projects for `impact` and `links`, since its projects are read by the same code. Session's call.
-- **FOLD-7** A test's made-up project holds a listed folder with a `tsconfig.json` and no `package.json`, and a
-  second one that is a package. Files in the first that a pack's glob names are reported as unused, and the
-  ones in the second are not.
+- **FOLD-6** A hand-off file in format 2 is read as it is today. It describes a **store**, several projects in any language,
+  for the commands `impact` and `links`. A C#, SQL or Python project's folder has no `package.json` in the ordinary case,
+  and its pack's `data` globs must go on applying there. Those commands use no entry points, so they have nothing to gain
+  from FOLD-1. Session's call.
+- **FOLD-7** A test's made-up project holds a listed folder with a `tsconfig.json` and no `package.json`, and a second one
+  that is a package. Files in the first that a pack's glob names are reported as unused, and the ones in the second are
+  not. A pack's `data` glob marks a file in the second and none in the first. A test of a store holds a listed folder with
+  no `package.json`, where a pack's `data` glob written relative to the folder still applies.
 
 ### The hand-off file's schema
 
@@ -125,10 +136,12 @@ Anti-goals:
 
 ## Risks
 
-- **A project loses an entry point it relied on,** in a folder with a `tsconfig.json` and no `package.json`. The finding
-  is then new to it, and the project declares the file under its own `entries`, which are relative to the root. No
-  repository gates on this analyzer before the swap, and the swap's comparison runs on a release with this change
-  (the design spec's PROOF-15), so such a case shows there first.
+- **A project loses what a pack said about a folder** with a `tsconfig.json` and no `package.json`. A file there that a pack's
+  glob made an entry point is then called unused. A file that a pack called data or generated is read and reported on
+  again, and a broken `package.json` or `tsconfig.json` among such data can stop the run. In each case the project declares
+  the file itself, with a glob from the root. No repository gates on this analyzer before the swap, and the swap's
+  comparison runs on a release with this change (the design spec's PROOF-15), so such a case shows there first. yakshaver's
+  own pack states no `data` or `generated` glob.
 - **yakshaver's schema changes again before its pull request merges.** The copy names its commit, and the test that
   compares digests fails only when the copy and its note disagree, so nothing here notices. The swap's plan compares
   the two files once more.
