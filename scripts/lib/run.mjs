@@ -219,20 +219,22 @@ export function sleep(seconds) {
 
 /**
  * The line each release's notes get from one run of the publishing job: the packages of that release the run
- * published, and whether a token was stored for it (spec PUB-13).
+ * published, whether a token was stored for it (spec PUB-13), and the pull request's run that built them, which npm's
+ * provenance does not name (pull request's build spec TAKE-7).
  *
  * @param {Map<string, string[]>} published - The packages the run published, by the tag of their release.
  * @param {boolean} stored - Whether a token was stored for the run.
+ * @param {string} built - The address of the run that built the packages.
  * @returns {Record<string, string>} Each release's line, by its tag.
  */
-export function releaseLines(published, stored) {
+export function releaseLines(published, stored, built) {
   const way = stored
     ? 'A token was stored for this run, so it does not show which way npm took.'
     : 'No token was stored for this run, so they were published by trusted publishing.';
 
   return Object.fromEntries(
     [...published].map(([tag, names]) => {
-      return [tag, `Published to npm by one run of the job: ${names.join(', ')}. ${way}`];
+      return [tag, `Published to npm by one run of the job: ${names.join(', ')}. ${way} They were built and tested by ${built}.`];
     })
   );
 }

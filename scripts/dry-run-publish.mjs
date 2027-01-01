@@ -86,7 +86,7 @@ if ((publishing || given.includes('--all')) && packed.length !== packages.length
   fail(`${DIST} must hold all ${packages.length} packed files; missing: ${missing.map(({ name }) => name).join(', ')}`);
 }
 
-/** The commit this run built. Asked only when publishing. */
+/** The commit this run is for. Asked only when publishing. */
 const commit = publishing ? thisCommit() : undefined;
 
 /** The releases whose tag is on this commit: only theirs are published. Asked only when publishing. */
@@ -176,8 +176,9 @@ for (const { file, isMain, name, release, version } of packed) {
 
 if (publishing) {
   const stored = (process.env.NODE_AUTH_TOKEN ?? '') !== '';
+  const built = process.env.YAK_ANALYZER_BUILT_BY;
 
   output('tags', [...published.keys()].join(' '));
   output('published', [...published.values()].flat().join(' '));
-  output('lines', JSON.stringify(releaseLines(published, stored)));
+  output('lines', JSON.stringify(releaseLines(published, stored, built)));
 }
