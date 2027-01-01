@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { DIST, fail, git, output, sleep, thisCommit } from './lib/run.mjs';
-import { failure, find, unanswered } from './lib/taken.mjs';
+import { failure, find, persist, unanswered } from './lib/taken.mjs';
 
 /** Where a downloaded artifact waits to be unpacked. */
 const scratch = mkdtempSync(join(tmpdir(), 'take-built-'));
@@ -76,7 +76,9 @@ mkdirSync(DIST, { recursive: true });
 
 for (const artifact of found.artifacts) {
   try {
-    unpack(artifact, DIST);
+    persist(() => {
+      unpack(artifact, DIST);
+    }, sleep);
   } catch (error) {
     fail(failure(unanswered(error)));
   }

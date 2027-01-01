@@ -163,6 +163,29 @@ export function find(commit, tree, outside) {
 }
 
 /**
+ * Downloads something from GitHub, trying again for up to a minute while that fails (spec TAKE-2).
+ *
+ * @param {() => void} download - Downloads it. It throws when GitHub does not answer.
+ * @param {Outside['wait']} wait - Waits.
+ * @throws {Error} What the last try threw, when none worked.
+ */
+export function persist(download, wait) {
+  for (let left = TRIES - 1; ; left -= 1) {
+    try {
+      download();
+
+      return;
+    } catch (error) {
+      if (left === 0) {
+        throw error;
+      }
+    }
+
+    wait(GAP);
+  }
+}
+
+/**
  * What is wrong when GitHub does not answer.
  *
  * @param {Error} error - What went wrong with the question.

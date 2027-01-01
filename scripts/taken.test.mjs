@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ENTRY, failure, find, PACKED, TREE } from './lib/taken.mjs';
+import { ENTRY, failure, find, PACKED, persist, TREE } from './lib/taken.mjs';
 
 /** The merged commit, its tree and the pull request's last commit, in these tests. */
 const COMMIT = '5bcfeda465e7abd06ead980b2b1062469f612055';
@@ -170,6 +170,46 @@ test('GitHub not answering is asked again, then stops it, saying to run the job 
   });
 
   assert.equal(found.wrong, 'GitHub did not answer, so run this job again: HTTP 502');
+  assert.equal(waited, 60);
+});
+
+test('a download that fails is tried again until it works (spec TAKE-2)', () => {
+  let tries = 0;
+  let waited = 0;
+
+  persist(
+    () => {
+      tries += 1;
+
+      if (tries < 3) {
+        throw new Error('HTTP 502');
+      }
+    },
+    (seconds) => {
+      waited += seconds;
+    }
+  );
+
+  assert.equal(tries, 3);
+  assert.equal(waited, 20);
+});
+
+test('a download that keeps failing is given up after a minute, with what went wrong (spec TAKE-2, TAKE-4)', () => {
+  let waited = 0;
+
+  assert.throws(
+    () => {
+      persist(
+        () => {
+          throw new Error('HTTP 502');
+        },
+        (seconds) => {
+          waited += seconds;
+        }
+      );
+    },
+    { message: 'HTTP 502' }
+  );
   assert.equal(waited, 60);
 });
 
