@@ -1,0 +1,143 @@
+# What yakshaver's swap needs from the analyzer
+
+**Status:** draft.
+
+**Work item:** `2026-12-30-yakshaver-swap-needs`.
+
+**Design spec:** HAND-9, HAND-15 and REL-8 of
+`docs/specs/2026-11-10-in-house-code-analyzer-design.md` in the yakshaver repository, called "the design
+spec" below. This spec is the analyzer's part of step 1 of that spec's ORDER-3.
+
+## Intent
+
+yakshaver is about to make this analyzer its audit, in place of fallow, which it calls **the swap**. yak,
+yakshaver's program, writes a **hand-off file** for each checkout: a JSON file that tells the analyzer where
+the checkout is, in which folders yak found something it knows (`detection.folders`), and the
+**declarations**, facts about how the project is wired. A declaration comes from a **pack**, yak's content
+about tools, or from the project itself. They are grouped by **stack**, yak's word for one technology a
+project uses.
+
+Three things here stand in the way of the swap:
+
+- **Real findings are missed.** The analyzer applies a pack's globs once in every listed folder, as if each
+  were a package. yak lists any folder where it found a stack, such as a test folder that holds only a
+  `tsconfig.json`. On a made-up project with `test/` listed and no `package.json` in it, the released
+  analyzer, 0.21.0, took `test/index.js` and `test/eslint.config.js` for entry points, because a pack's globs
+  named `index.js` and `eslint.config.js`. Without `test` in the list, it reports both as unused.
+- **One mistake gets the wrong advice.** A project that states a key only a pack may state, such as
+  `commandFiles`, is told that the hand-off file is not format 1 and that yak should write it again. Writing it
+  again changes nothing. The analyzer has the right message, which names the key, but the check of the file's
+  form stops the run before it.
+- **yakshaver can't read the interface version without running the release.** A job there will look for a new
+  release each day and open a pull request that moves yakshaver to it. That job holds a token that can write to
+  the repository, so it must not run a release nobody has looked at.
+
+The swap names a release of the analyzer that has these changes, so its plan waits for that release.
+
+## Goals, non-goals and anti-goals
+
+Goals:
+
+- A listed folder that is no package changes nothing in what the analyzer reports.
+- A project that states a key it may not state is told which key, and that only a pack may state it.
+- The npm registry says which interface version each release speaks.
+
+Non-goals:
+
+- Changing what yak lists. yak reports where it found a stack; which of those folders are packages is for the
+  analyzer to say (design spec HAND-15).
+- Timing the explain tools. The design spec's SWAP-12 asks that none is slower than fallow's. Pull request #137
+  timed them on Linux and Windows for 0.20.4, and each was faster on every project.
+- Accepting `unreported` from a pack. yakshaver no longer hands over a pack's empty list, which was the only
+  need for it.
+
+Anti-goals:
+
+- A finding lost in a folder that is a package.
+- A change that breaks interface version 1 or hand-off format 1. Both keep their numbers.
+
+## Requirements
+
+### Folders that are not packages
+
+- **FOLD-1** A folder of `detection.folders` other than the root counts only when the checkout has a
+  `package.json` directly in it. The other folders are left out wherever the analyzer uses the list: for the
+  globs of `entries`, `data` and `generated`, the paths of `internal`, and the configuration files and command
+  files that `configEntries` and `commandFiles` name. A file in a folder that is left out belongs to the
+  deepest folder above it that counts, as it would if yak had not listed the folder.
+- **FOLD-2** "Has a `package.json`" means that the file is among the files the analyzer lists for that
+  reading, which leaves out what git ignores. Whether a declaration calls the file data, or whether it can be
+  parsed, makes no difference. Session's call: which files are data depends on the folders, so the folders
+  can't depend on it.
+- **FOLD-3** With `--base`, each side decides from its own files. A branch that removes a folder's
+  `package.json` so gets new findings for what the package's globs had kept, and a branch that adds one gets
+  none. Session's call.
+- **FOLD-4** The root always counts, with or without a `package.json`, so a repository whose only package is in
+  a sub-folder reads as it does today.
+- **FOLD-5** The run says nothing about a folder it leaves out: yak lists such folders in the ordinary course, and
+  there is nothing for a person to fix. The notice for a package that is in no listed folder stays as it is.
+  Session's call.
+- **FOLD-6** The same holds for each project of a hand-off file in format 2, which describes a store of several
+  projects for `impact` and `links`, since its projects are read by the same code. Session's call.
+- **FOLD-7** A test's made-up project holds a listed folder with a `tsconfig.json` and no `package.json`, and a
+  second one that is a package. Files in the first that a pack's glob names are reported as unused, and the
+  ones in the second are not.
+
+### The hand-off file's schema
+
+- **FORM-1** `tests/hand-off/hand-off-1.schema.json` becomes a copy of yakshaver's schema as its commit
+  `038ad79cbe49f51ef7fb3f81a4886e800a9ba2f7` or a later one has it. The note beside it names the commit, the
+  pull request that carries it, dabay6/yakshaver#425, and the new digest. A project's declaration may then hold
+  any JSON value.
+- **FORM-2** The analyzer's check of the file's form takes any JSON value as a project's declaration. The check of
+  the declarations, which comes next, refuses each value it can't use, as it does for a pack's today. A project
+  that states `commandFiles` is so told that only a pack may state that key and to change it in the project's own
+  declarations.
+- **FORM-3** Every value the analyzer refuses today is still refused, with exit 1, and only the message changes. The one
+  exception is a whole number above 2^53 - 1 as a limit: a project's is then taken, as a pack's is today.
+- **FORM-4** Format 2's schema and its check change in the same way, since format 2 says that it carries stacks as
+  format 1 does, and one function reads both. Format 2's schema is this repository's own (the note beside it).
+  Session's call.
+
+### The interface version in npm
+
+- **META-1** `npm/yak-analyzer/package.json` states the interface version as `"yakAnalyzer": { "interfaceVersion": 1
+  }`. npm keeps a field it does not know and the registry serves it, as it does Angular's `ng-update`, so
+  `npm view @dabay6/yak-analyzer@<version> yakAnalyzer.interfaceVersion` prints it with nothing installed. The name
+  is the session's call. Only the main package has it: yakshaver names no other.
+- **META-2** A test fails when that number and the one the analyzer is built with differ, so a change that raises one
+  raises both.
+- **META-3** `CONTRIBUTING.md` says that the number is also there, and that the field's name and place are part of
+  interface version 1.
+
+## Alternatives considered
+
+- **yak lists only folders with a `package.json`.** Rejected by the design spec (HAND-15): yak would have to know
+  what a package is to one tool, and its list serves others.
+- **Leave a folder out only where a glob would match in it.** The same result for entry points, decided anew at
+  each of the five places that use the list. One list, cut once, can't be forgotten at a sixth.
+- **A notice for each folder left out.** Rejected: it would appear on every run in a repository such as one with a
+  .NET service beside a web app, and ask for nothing.
+- **Keep the form's check and change its message** to name the key. Rejected by the design spec (HAND-9): two checks
+  would then hold the list of keys a project may state.
+- **Put the interface version in the package's `keywords`, or in the release's notes.** Both can be read without
+  running anything. Rejected: a keyword is for people who search, and notes are text with no form a job can rely on.
+
+## Risks
+
+- **A project loses an entry point it relied on,** in a folder with a `tsconfig.json` and no `package.json`. The finding
+  is then new to it, and the project declares the file under its own `entries`, which are relative to the root. No
+  repository gates on this analyzer before the swap, and the swap's comparison runs on a release with this change
+  (the design spec's PROOF-15), so such a case shows there first.
+- **yakshaver's schema changes again before its pull request merges.** The copy names its commit, and the test that
+  compares digests fails only when the copy and its note disagree, so nothing here notices. The swap's plan compares
+  the two files once more.
+- **The registry drops the field.** Nothing promises that it keeps one. The live check after the release reads it back
+  with the command in META-1.
+
+## Left to the builder
+
+- Where the list is cut, as long as it is in one place.
+- The names of the tests, and which existing tests change.
+- The order of the commits. Each is a change of its own in the changelog: the folders and the message are `fix`, and the
+  interface version is `feat`.
