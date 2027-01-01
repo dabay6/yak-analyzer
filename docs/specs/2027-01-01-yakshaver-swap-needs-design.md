@@ -9,9 +9,9 @@
 - `docs/specs/2026-11-11-reading-a-project-design.md`: KEY-3, since in a checkout's file a pack's glob or path
   no longer applies in every folder yak lists (FOLD-1); and HO-2, whose table says what a project's
   declaration may hold (FORM-2).
-- `docs/specs/2026-11-13-dead-code-findings-design.md`, ENTRY-4 to ENTRY-6, and
+- `docs/specs/2026-11-13-dead-code-findings-design.md`, ENTRY-4 to ENTRY-6 and COMMIT-5, and
   `docs/specs/2026-11-15-dead-code-comparison-design.md`, CONF-1 and CI-1: in a checkout's file, a "detection
-  folder" is one that counts under FOLD-1.
+  folder" is one that counts under FOLD-1, decided for each side of `--base` (FOLD-3).
 - `docs/specs/2026-11-30-yak-graph-first-slice-design.md`, HO-2: what a project's declaration may hold in
   format 2 (FORM-4).
 
@@ -113,9 +113,13 @@ Anti-goals:
   `configEntries` file, and a command file, the last two matched from the folder above, with a value or a
   command's folder relative to it; a root with no `package.json` (FOLD-4); and the notice for a glob that now
   matches nothing (FOLD-5).
-- **FOLD-8** Before this work is handed over, the build and 0.21.0 are run on the same hand-off files, as yak
-  writes them, for each repository of the swap's comparison that is on the computer. Every finding that
-  differs is judged against the code, and a false one is settled before the release.
+- **FOLD-8** Before this work is handed over, the build and 0.21.0 are run on the same hand-off files, for
+  yakshaver and one other repository of the swap's comparison at the least, and for the rest where they are on
+  the computer. The files are written by a yak built from yakshaver's branch
+  `feat/analyzer-2-built-in-declarations` or a later one, whose pack holds the declarations, with each
+  repository's own declarations set. Each file must list at least one folder that is left out and hold a
+  pack's `entries` and `configEntries`, or its run shows nothing. Every finding that differs is judged against
+  the code, and a false one is settled before the release.
 
 ### The hand-off file's schema
 
@@ -144,8 +148,8 @@ Anti-goals:
 - **META-2** A test fails when that number and the one the analyzer is built with differ, so a change that
   raises one raises both.
 - **META-3** `CONTRIBUTING.md` says that the number is also there, and that the field keeps its name and place
-  in every later interface version, since a reader looks there to learn the version. A release without the
-  field is older than this change.
+  in every later interface version, since a reader looks there to learn the version. No release before this
+  one has the field, so a reader that finds none can't tell the version and stops there.
 
 ## Alternatives considered
 
