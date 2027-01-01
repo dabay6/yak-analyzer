@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { ROOT } from './lib/run.mjs';
+import { ENTRY as NOT_TAKEN } from './lib/taken.mjs';
 import { ENTRY } from './lib/untagged.mjs';
 
 /** The contributing guide's text. */
@@ -21,6 +22,28 @@ test('the guide says how a release is made, and what to do when one fails (spec 
     'refuse tokens',
   ]) {
     assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
+  }
+});
+
+test("the guide says the files come from the pull request's run, and what to do when they cannot be taken or an approval is forgotten (pull request's build spec DOC-1)", () => {
+  const text = guide.replace(/\s+/gu, ' ');
+  const fails = text.indexOf('### When a release fails');
+
+  assert.ok(text.includes("takes the files the pull request's run built and tested"));
+  assert.ok(text.includes('nothing is built again'));
+  assert.ok(text.indexOf(`- **${NOT_TAKEN}.**`) > fails);
+  assert.ok(text.indexOf('- **An approval was forgotten.**') > fails);
+  assert.ok(!text.includes("A target's job fails after the merge"));
+
+  for (const said of [
+    'When it says GitHub did not answer, run the job again',
+    "run every job of the pull request's run again, not only the failed ones",
+    '30 days after the run first started',
+    'edit the GitHub release to say the version was not published to npm',
+    "only by that reader's own next version",
+    'A reminder shows when a Claude Code session is started or resumed here',
+  ]) {
+    assert.ok(text.includes(said), said);
   }
 });
 
