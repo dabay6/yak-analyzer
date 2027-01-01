@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.0](https://github.com/dabay6/yak-analyzer/compare/v0.20.4...v0.21.0) (2027-01-01)
+
+
+### Features
+
+* **serve:** answer several explain questions from one reading ([7804a77](https://github.com/dabay6/yak-analyzer/commit/7804a77d1e2260a09acbf85070133933a389eaf4))
+* **serve:** answer several explain questions from one reading ([9606326](https://github.com/dabay6/yak-analyzer/commit/9606326cd138e582362235c6838bcb84999a5398))
+
 ## [0.20.4](https://github.com/dabay6/yak-analyzer/compare/v0.20.3...v0.20.4) (2026-12-30)
 
 
