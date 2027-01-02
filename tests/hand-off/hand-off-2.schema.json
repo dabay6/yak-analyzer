@@ -88,13 +88,7 @@
         },
         "project": {
           "type": "object",
-          "additionalProperties": {
-            "anyOf": [
-              { "type": "array", "items": { "type": "string" } },
-              { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
-            ]
-          },
-          "description": "The project's own declarations under this stack."
+          "description": "The project's own declarations under this stack: each key with its value, any JSON."
         }
       },
       "required": ["name", "pack", "project"],

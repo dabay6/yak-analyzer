@@ -605,6 +605,22 @@ fn stops_on_a_rule_it_cannot_use_naming_the_pack_the_project_and_the_rules_place
 }
 
 #[test]
+fn the_schema_takes_any_value_of_a_projects_and_the_declarations_check_names_the_key() {
+    let mut handed = document();
+
+    handed["projects"][0]["stacks"][0]["project"] = json!({ "commandFiles": [{ "file": "ci.yml" }] });
+
+    let stop = checked(&handed, SHOWN).expect_err("only a pack may state the key");
+
+    assert!(accepted(&handed));
+    assert_eq!(
+        stop.text(),
+        "cannot use the declaration `commandFiles` that the project states for the stack `csharp`: only a pack \
+         may state this key; change it in the project's own declarations"
+    );
+}
+
+#[test]
 fn the_schema_accepts_what_the_analyzer_reads_and_refuses_what_it_refuses() {
     let plain = document();
     let mut with_more = document();

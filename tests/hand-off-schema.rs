@@ -57,7 +57,6 @@ fn the_schema_and_the_analyzer_both_refuse_a_file_made_wrong_on_purpose() {
     let mut more_in_detection = plain.clone();
     let mut no_folders = plain.clone();
     let mut more_in_a_stack = plain.clone();
-    let mut odd_project_value = plain.clone();
     let mut short_base = plain.clone();
 
     no_root.as_object_mut().expect("an object").remove("root");
@@ -65,7 +64,6 @@ fn the_schema_and_the_analyzer_both_refuse_a_file_made_wrong_on_purpose() {
     more_in_detection["detection"]["limit"] = json!(64);
     no_folders["detection"]["folders"] = json!([]);
     more_in_a_stack["stacks"][0]["tool"] = json!("analyzer");
-    odd_project_value["stacks"][0]["project"]["data"] = json!({ "globs": [] });
     short_base["base"] = json!("abc123");
 
     for (name, handed) in [
@@ -74,7 +72,6 @@ fn the_schema_and_the_analyzer_both_refuse_a_file_made_wrong_on_purpose() {
         ("a field the format does not allow under detection", more_in_detection),
         ("no folders", no_folders),
         ("a field the format does not allow in a stack", more_in_a_stack),
-        ("a project value that is neither a list nor a number", odd_project_value),
         ("a base that is not a commit's full name", short_base),
     ] {
         let output = run(&["graph", "--hand-off", &written(&place, &handed)]);
@@ -82,4 +79,17 @@ fn the_schema_and_the_analyzer_both_refuse_a_file_made_wrong_on_purpose() {
         assert!(!accepted(&handed), "{name}");
         assert_eq!(output.status.code(), Some(1), "{name}");
     }
+}
+
+#[test]
+fn the_schema_takes_any_value_of_a_projects_and_the_analyzer_still_refuses_one_it_cannot_use() {
+    let place = folder("schema-project-value");
+    let mut handed = document(&place);
+
+    handed["stacks"][0]["project"]["data"] = json!({ "globs": [] });
+
+    let output = run(&["graph", "--hand-off", &written(&place, &handed)]);
+
+    assert!(accepted(&handed));
+    assert_eq!(output.status.code(), Some(1));
 }

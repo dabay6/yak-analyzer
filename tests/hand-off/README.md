@@ -5,9 +5,9 @@ one checkout and hands to the analyzer. The original is in the yakshaver reposit
 every hand-off file they use against this copy (spec HO-1).
 
 - **Path there:** `packages/core/src/stacks/hand-off/hand-off-1.schema.json`
-- **Pull request:** dabay6/yakshaver#213, not merged when the copy was made
-- **Commit:** `0a47b4e134711667010446b046e65aee0bc31540`
-- **SHA-256 of the file, with line feeds:** `1f0a37fe9c6b7e4c78fbf0de599d13a6f73b20405eb1f4bcd58c1cbae319b948`
+- **Pull request:** dabay6/yakshaver#425, not merged when the copy was made
+- **Commit:** `038ad79cbe49f51ef7fb3f81a4886e800a9ba2f7`
+- **SHA-256 of the file, with line feeds:** `d69e0a325cc21a64fda0c5799b728eb5dd2948608bb0b91abdcd6be3203760e2`
 
 When the schema changes in yakshaver, copy it again, write the new commit and digest here, and change
 the tests that depend on it in the same commit. `scripts/hand-off-schema.test.mjs` fails when the copy
