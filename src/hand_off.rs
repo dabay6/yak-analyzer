@@ -26,7 +26,7 @@ const COMMIT_NAME_LENGTHS: [usize; 2] = [40, 64];
 
 /// What the analyzer takes from a hand-off file of format 1. Every field of the format is checked when
 /// the file is read; a field is kept here once a part of the analyzer uses it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct HandOff {
     /// The checkout's root, which is the folder to read whatever folder the analyzer was started in.
     pub root: PathBuf,

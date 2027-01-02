@@ -157,7 +157,28 @@ pub fn read(
     notices: Vec<Notice>,
     stages: &mut Stages,
 ) -> Result<Reading, Stop> {
-    read_as(handed, tree, listing, notices, stages, Mode::Checkout)
+    let counted = counted(handed, &listing.files);
+
+    read_as(counted.as_ref(), tree, listing, notices, stages, Mode::Checkout)
+}
+
+/// A checkout's hand-off file with only the folders that count: the root, and each folder whose own
+/// `package.json` is among the reading's files. yak lists every folder where it found a stack, and a pack's
+/// globs and paths are for a package's folder. A base's reading decides from the base's files, and a store's
+/// reading keeps every folder, since a project in another language has no `package.json` (swap needs spec
+/// FOLD-1 to FOLD-4, FOLD-6).
+fn counted(handed: Option<&HandOff>, files: &[File]) -> Option<HandOff> {
+    handed.map(|handed| {
+        let mut counted = handed.clone();
+
+        counted.folders.retain(|folder| {
+            let manifest = packages::manifest_path(folder);
+
+            folder == "." || files.iter().any(|file| file.path == manifest)
+        });
+
+        counted
+    })
 }
 
 /// Reads one project of a store's hand-off file from its working tree and its file list, for the graph:
@@ -180,7 +201,16 @@ pub fn store(handed: &HandOff, work: WorkTree, listing: Listing) -> Result<Readi
 /// component or MDX document read and no use found. A tracked script that does not parse does not stop
 /// it (entry points at fallow's time spec CUT-1, CUT-3, CUT-4).
 pub fn entries(handed: Option<&HandOff>, tree: &Tree, listing: Listing, notices: Vec<Notice>) -> Result<Reading, Stop> {
-    read_as(handed, tree, listing, notices, &mut Stages::new(false), Mode::Entries)
+    let counted = counted(handed, &listing.files);
+
+    read_as(
+        counted.as_ref(),
+        tree,
+        listing,
+        notices,
+        &mut Stages::new(false),
+        Mode::Entries,
+    )
 }
 
 /// Reads the working tree for its statement lists alone, where duplication is looked for: the files,
@@ -196,6 +226,8 @@ pub fn lists(
     mut notices: Vec<Notice>,
 ) -> Result<Reading, Stop> {
     let files = listing.files.as_slice();
+    let counted = counted(handed, files);
+    let handed = counted.as_ref();
     let marks = marks::apply(files, handed, &mut notices)?;
     let duplication = Settings::of(handed);
     let lens = duplication.lens();

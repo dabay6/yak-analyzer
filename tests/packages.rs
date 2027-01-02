@@ -47,6 +47,7 @@ fn marks_data_and_generated_files_a_packs_globs_from_each_folder_and_a_projects_
         .write("fixtures/a.json", "")
         .write("fixtures/broken/package.json", "{ not json")
         .write("fixtures/broken/tsconfig.json", "{ not json")
+        .write("packages/app/package.json", "{}")
         .write("packages/app/fixtures/b.ts", "")
         .write("packages/app/src/x.ts", "")
         .write("other/fixtures/c.ts", "")
@@ -76,7 +77,8 @@ fn marks_data_and_generated_files_a_packs_globs_from_each_folder_and_a_projects_
     assert_eq!(marked(&document, "generated"), ["src/gen/types.ts"]);
 
     // A broken `package.json` among data makes no package and stops nothing (spec KEY-4).
-    assert_eq!(document["packages"], json!([]));
+    assert_eq!(document["packages"].as_array().map(Vec::len), Some(1));
+    assert_eq!(document["packages"][0]["folder"], json!("packages/app"));
     assert_eq!(notices(&document), ["glob-matches-nothing"]);
     assert_eq!(
         document["notices"][0]["sentence"],
