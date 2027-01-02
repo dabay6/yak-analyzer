@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { PLATFORMS_LIMIT } from './lib/published.mjs';
 import { ROOT } from './lib/run.mjs';
 import { ENTRY as NOT_TAKEN } from './lib/taken.mjs';
 import { ENTRY } from './lib/untagged.mjs';
@@ -351,4 +352,10 @@ test('the rule that the analyzer only reads names the readers it starts, and hol
   assert.ok(text.includes('The programs it may start are `git` and the reader\n  programs a store\'s hand-off file names.'));
   assert.ok(text.includes('A reader is held to the same rule'));
   assert.ok(text.includes('fails with one line naming that command; it never skips.'));
+});
+
+test('the guide says how long the publishing job waits for the platform packages (spec PUB-16)', () => {
+  const text = guide.replace(/\s+/gu, ' ');
+
+  assert.ok(text.includes(`waits up to ${PLATFORMS_LIMIT / 60} minutes for npmjs.com to show all five`));
 });

@@ -445,8 +445,10 @@ to refuse tokens.
   reader's own next version, never by the analyzer's. GitHub fails a run that has waited 30 days.
 - **The publishing job fails part of the way.** Run it again: it skips what is on npmjs.com and
   publishes the rest. It never publishes the main package before all five platform packages are
-  there. Run again soon after, it may be refused by npm as already published for a package the
-  failed run published, while npmjs.com catches up: run it again some minutes later.
+  there: it waits up to 20 minutes for npmjs.com to show all five, and its log names the ones still
+  missing, so a job that runs long there is waiting, not stuck. Run again soon after, it may be
+  refused by npm as already published for a package the failed run published, while npmjs.com
+  catches up: run it again some minutes later.
 - **Trusted publishing fails.** A wrong setting on npmjs.com is put right and the job run again.
   When that does not cure it: let the packages still unpublished accept tokens again, make an
   access token that can publish to `@dabay6`, with "Read and write (publish and stage)" chosen

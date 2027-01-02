@@ -10,6 +10,7 @@
  */
 import { existsSync } from 'node:fs';
 
+import { waitForPlatforms } from './lib/published.mjs';
 import {
   DIST,
   fail,
@@ -34,9 +35,6 @@ const PUBLISHING_JOB = 'YAK_ANALYZER_PUBLISHING_JOB';
 
 /** What npm's dry run says when the version is already published. */
 const ALREADY_PUBLISHED = 'cannot publish over the previously published versions';
-
-/** How many times, a quarter of a minute apart, npmjs.com is asked for a package that was just published. */
-const TRIES = 20;
 
 /** The arguments this script knows. */
 const KNOWN = ['--all', '--publish'];
@@ -98,31 +96,36 @@ const here = publishing
 
 /**
  * Stops unless every platform package of the analyzer's release is on npmjs.com at the version, for anyone to
- * install, so that the main package is never published without one (spec PUB-16). A package just published can
- * take a moment to show.
+ * install, so that the main package is never published without one (spec PUB-16). npmjs.com can take minutes to show
+ * a package just published, so it waits, as `lib/published.mjs` decides.
  *
  * @param {(typeof RELEASES)[number]} release - The analyzer's release.
  * @param {string} version - The version being published.
  */
 const platformsArePublished = (release, version) => {
-  for (const { isMain, name, release: its } of packages) {
-    if (isMain || its !== release) {
-      continue;
-    }
+  const waited = waitForPlatforms({
+    isShown: (name) => {
+      return isPublished(name, version);
+    },
+    now: () => {
+      return Date.now() / 1000;
+    },
+    say: (line) => {
+      console.log(line);
+    },
+    sleep,
+    version,
+    wanted: packages
+      .filter(({ isMain, release: its }) => {
+        return !isMain && its === release;
+      })
+      .map(({ name }) => {
+        return name;
+      }),
+  });
 
-    let found = false;
-
-    for (let i = 0; i < TRIES && !found; i += 1) {
-      if (i > 0) {
-        sleep(15);
-      }
-
-      found = isPublished(name, version);
-    }
-
-    if (!found) {
-      fail(`${name}@${version} is not on npmjs.com, so the main package is not published; put it right and run the job again`);
-    }
+  if (!waited.shown) {
+    fail(waited.message);
   }
 };
 
