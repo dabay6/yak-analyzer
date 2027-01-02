@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.1](https://github.com/dabay6/yak-analyzer/compare/v0.23.0...v0.23.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **release:** wait up to 20 minutes for npm to show the platform packages ([3def3d0](https://github.com/dabay6/yak-analyzer/commit/3def3d05a7069217f5edaf17d2b4edc029550fbe))
+* **release:** wait up to 20 minutes for npm to show the platform packages ([3db92f6](https://github.com/dabay6/yak-analyzer/commit/3db92f66d6533f1ee463fc9b11c70c85d131d12e))
+
 ## [0.23.0](https://github.com/dabay6/yak-analyzer/compare/v0.22.0...v0.23.0) (2027-01-02)
 
 
