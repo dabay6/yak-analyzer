@@ -328,6 +328,12 @@ protocol versions and the rule kinds, from which yak can tell what the analyzer 
 until then it is a draft, and changing it raises nothing. The commands that read a checkout refuse
 a store's file, and `impact` and `links` refuse a checkout's.
 
+The npm package states the interface version too, as `yakAnalyzer.interfaceVersion` in its
+`package.json`, so that yakshaver can read a release's version from the registry without running it:
+`npm view @dabay6/yak-analyzer@<version> yakAnalyzer.interfaceVersion`. A change that raises the version
+changes both places, which a test compares. The field keeps its name and place in every later interface
+version, since a reader looks there to learn the version.
+
 What `graph` prints is the builder's and the tests' view of a reading, not part of the interface
 version; its form may change. When it does, the fixtures' written-down output changes in the same
 change, and none of the facts they hold: each file, and each import's outcome.
