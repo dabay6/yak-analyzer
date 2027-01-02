@@ -24,6 +24,9 @@ const ruleset = (name) => JSON.parse(readFileSync(join(ROOT, '.github', 'ruleset
  */
 const count = (text) => workflow.split(text).length - 1;
 
+/** The jobs a pull request alone runs: what is linted, tested, built and packed (pull request's build spec CI-10). */
+const BUILDING = ['pack-main', 'pack-readers', 'target', 'rehearse'];
+
 /** The four jobs a pull request runs that are not a target's. */
 const NAMED = ['Pack the main package', 'Pack the readers', 'Rehearse the publishing', 'Commit messages'];
 
@@ -73,6 +76,43 @@ test("the commit messages job runs the commit config's one check on a pull reque
 
   for (const absent of ['upload-artifact', 'permissions:', 'secrets.', 'environment:', 'needs:', 'npm run ']) {
     assert.ok(!commits.includes(absent), absent);
+  }
+});
+
+test("what is linted, tested, built and packed runs on a pull request alone (pull request's build spec CI-10)", () => {
+  for (const key of BUILDING) {
+    assert.match(job(key), /\n {4}if: github\.event_name == 'pull_request'\r?\n/u, key);
+  }
+
+  assert.match(job('target'), /\n {4}timeout-minutes: 60\r?\n/u);
+});
+
+test("the pull request's run records the tree it built, once everything is packed (pull request's build spec CI-11)", () => {
+  const rehearse = job('rehearse');
+
+  assert.ok(rehearse.includes("run: git rev-parse 'HEAD^{tree}' > tree.txt"));
+  assert.match(rehearse, /name: built-tree\r?\n {10}path: tree\.txt\r?\n {10}if-no-files-found: error/u);
+});
+
+test("every push to main takes the files of the pull request's run, tries their publishing and keeps them, reading and nothing more (pull request's build spec TAKE-1, TAKE-5)", () => {
+  const take = job('take');
+  const taken = take.indexOf('run: node scripts/take-built.mjs');
+  const tried = take.indexOf('run: node scripts/dry-run-publish.mjs --all');
+  const kept = take.indexOf('uses: actions/upload-artifact@');
+
+  assert.match(take, /\n {4}if: github\.event_name == 'push'\r?\n/u);
+  assert.match(
+    take,
+    /\n {4}permissions:\r?\n {6}actions: read\r?\n {6}contents: read\r?\n {6}pull-requests: read\r?\n {4}outputs:/u
+  );
+  assert.ok(taken >= 0 && taken < tried, 'the files are taken before their publishing is tried');
+  assert.ok(tried < kept, 'they are kept once their publishing was tried');
+  assert.match(take, /name: pkg-all\r?\n {10}path: dist\/\*\.tgz\r?\n {10}if-no-files-found: error/u);
+  assert.ok(take.includes('built: ${{ steps.take.outputs.built }}'));
+  assert.ok(job('publish').includes('YAK_ANALYZER_BUILT_BY: ${{ needs.take.outputs.built }}'));
+
+  for (const absent of ['needs:', 'environment:', 'secrets.', 'cargo ', 'scripts/pack']) {
+    assert.ok(!take.includes(absent), absent);
   }
 });
 
@@ -213,7 +253,7 @@ test("the readers are packed once, after a pull request's commits are checked ag
 
 test("the rehearsal and the publishing take the readers' packed files too, and the check of a published reader starts it with .NET or Python", () => {
   assert.match(job('rehearse'), /needs: \[pack-main, target, pack-readers\]/u);
-  assert.match(job('publish'), /needs: \[release-facts, pack-main, target, pack-readers, rehearse\]/u);
+  assert.match(job('publish'), /needs: \[release-facts, take\]/u);
   assert.ok(job('check-published').includes('uses: actions/setup-dotnet@'));
   assert.equal(count('uses: actions/setup-dotnet@'), 3);
   assert.match(job('check-published'), /uses: actions\/setup-python@\S+ # v\S+\r?\n {8}with:\r?\n {10}python-version: '3\.11'\r?\n/u);

@@ -89,23 +89,25 @@ test("the analyzer's release is published first, then each reader's on its own, 
   );
 });
 
-test("each release's line names only the packages of that release the run published (spec PUB-13)", () => {
+test("each release's line names only the packages of that release the run published, and links the run that built them (spec PUB-13; pull request's build spec TAKE-7)", () => {
   const published = new Map([
     ['v1.2.0', ['@dabay6/yak-analyzer-linux-x64', '@dabay6/yak-analyzer']],
     ['yak-reader-csharp-v0.3.0', ['@dabay6/yak-reader-csharp']],
   ]);
 
-  assert.deepEqual(releaseLines(published, false), {
+  const built = 'https://github.com/dabay6/yak-analyzer/actions/runs/1';
+
+  assert.deepEqual(releaseLines(published, false, built), {
     'v1.2.0':
-      'Published to npm by one run of the job: @dabay6/yak-analyzer-linux-x64, @dabay6/yak-analyzer. No token was stored for this run, so they were published by trusted publishing.',
+      'Published to npm by one run of the job: @dabay6/yak-analyzer-linux-x64, @dabay6/yak-analyzer. No token was stored for this run, so they were published by trusted publishing. They were built and tested by https://github.com/dabay6/yak-analyzer/actions/runs/1.',
     'yak-reader-csharp-v0.3.0':
-      'Published to npm by one run of the job: @dabay6/yak-reader-csharp. No token was stored for this run, so they were published by trusted publishing.',
+      'Published to npm by one run of the job: @dabay6/yak-reader-csharp. No token was stored for this run, so they were published by trusted publishing. They were built and tested by https://github.com/dabay6/yak-analyzer/actions/runs/1.',
   });
   assert.equal(
-    releaseLines(published, true)['yak-reader-csharp-v0.3.0'],
-    'Published to npm by one run of the job: @dabay6/yak-reader-csharp. A token was stored for this run, so it does not show which way npm took.'
+    releaseLines(published, true, built)['yak-reader-csharp-v0.3.0'],
+    'Published to npm by one run of the job: @dabay6/yak-reader-csharp. A token was stored for this run, so it does not show which way npm took. They were built and tested by https://github.com/dabay6/yak-analyzer/actions/runs/1.'
   );
-  assert.deepEqual(releaseLines(new Map(), false), {});
+  assert.deepEqual(releaseLines(new Map(), false, built), {});
 });
 
 test('no package ships a brand file: no image, nothing from docs/brand and no brand notice (brand spec LIC-3)', () => {
