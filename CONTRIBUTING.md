@@ -366,17 +366,21 @@ waits for its own approval.
    publishing with an access token in January 2027, and from then the rescue below needs another
    way.
 2. Merge the release pull request. On `main`, release-please makes the tag and the GitHub
-   release, the five target jobs build and test the binaries, and the publishing job then waits
-   for the owner's approval.
+   release, and another job takes the files the pull request's run built and tested, once it is
+   sure that run built exactly what was merged; nothing is built again. The publishing job then
+   waits for the owner's approval, within a few minutes of the merge.
 3. While it waits, set up trusted publishing on npmjs.com for each package that has not yet been
    published that way; the notes of earlier releases say which have. A setup npm has voided is
    deleted first. Each setup names the repository `dabay6/yak-analyzer`, the workflow file
    `ci.yml` and the environment `npm`, and allows direct publishing. Read each setting back on
    all six packages.
 4. Approve the publishing job. It publishes the platform packages first and the main package
-   last, and adds a line to the release's notes saying which packages it published and whether a
-   token was stored. Five more jobs then install the published packages from npmjs.com, one on
+   last, and adds a line to the release's notes saying which packages it published, whether a
+   token was stored, and which run built them, since npm's provenance names the run on `main`. Five more jobs then install the published packages from npmjs.com, one on
    each target, and check their provenance.
+
+A reminder shows when a Claude Code session is started or resumed here while a release waits for the
+approval. `.claude/settings.json` runs it, and it asks GitHub with `gh`.
 
 A package's setup stands once that package has been published by trusted publishing. A package
 that is new, a later platform's for one, cannot start this way, since a setup needs a package
@@ -421,9 +425,18 @@ to refuse tokens.
 
 ### When a release fails
 
-- **A target's job fails after the merge.** Nothing is published. Run the failed job again. If
-  it passes, the publishing job follows. If it fails again, the fault is in the code: edit the
-  GitHub release to say the version was not published to npm, and fix it in the next version.
+- **The pull request's files cannot be taken.** The job "Take the pull request's files" fails, saying
+  why, and nothing is published. When it says GitHub did not answer, run the job again. When no run
+  passed, or files have expired or are missing, run every job of the pull request's run again, not
+  only the failed ones, which would make no new files for the jobs that passed; then run the failed
+  job on `main` again. GitHub allows this for 30 days after the run first started. When that is not
+  possible, or the run built something other than what was merged, edit the GitHub release to say
+  the version was not published to npm: the next version carries its changes. When the merge
+  released nothing there is nothing to edit, and the next push to `main` runs the job afresh.
+- **An approval was forgotten.** Approve it late. When a newer version of the same package is out or
+  about to be, reject it instead, and edit the GitHub release to say the version was not published
+  to npm: the newer one carries its changes. A reader's skipped version is made up for only by that
+  reader's own next version, never by the analyzer's. GitHub fails a run that has waited 30 days.
 - **The publishing job fails part of the way.** Run it again: it skips what is on npmjs.com and
   publishes the rest. It never publishes the main package before all five platform packages are
   there. Run again soon after, it may be refused by npm as already published for a package the
