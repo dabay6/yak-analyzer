@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/dabay6/yak-analyzer/compare/v0.22.0...v0.23.0) (2027-01-02)
+
+
+### Features
+
+* what yakshaver's swap needs from the analyzer ([ffc1a76](https://github.com/dabay6/yak-analyzer/commit/ffc1a766c94e69a61285f39dd02ae2938ff49bee))
+
 ## [0.22.0](https://github.com/dabay6/yak-analyzer/compare/v0.21.0...v0.22.0) (2027-01-02)
 
 
