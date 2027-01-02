@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/dabay6/yak-analyzer/compare/v0.21.0...v0.22.0) (2027-01-02)
+
+
+### Features
+
+* remind of a release that waits for approval ([a2dff66](https://github.com/dabay6/yak-analyzer/commit/a2dff66cfb9d3d34185b45c4800c286ffce1f85c))
+
+
+### Bug Fixes
+
+* **ci:** retry a failed download of a packed artifact ([3d82093](https://github.com/dabay6/yak-analyzer/commit/3d8209312a46e90139a9696dd33647ff682328a4))
+
 ## [0.21.0](https://github.com/dabay6/yak-analyzer/compare/v0.20.4...v0.21.0) (2027-01-01)
 
 
