@@ -10,8 +10,10 @@ import {
   judge,
   judgeProvenance,
   LIMIT,
+  PLATFORMS_LIMIT,
   provenanceArgs,
   waitForInstall,
+  waitForPlatforms,
   waitForProvenance,
 } from './lib/published.mjs';
 import { ROOT } from './lib/run.mjs';
@@ -301,5 +303,66 @@ test('a try that ends past the limit is the last (spec WAIT-6)', () => {
   assert.deepEqual(result, {
     installed: false,
     message: `npmjs.com still did not serve ${WANTED} after 16.0 minutes of trying; on the last try the install left out ${PLATFORM}. Re-run the failed Published jobs later to check again`,
+  });
+});
+
+/**
+ * Runs the publishing job's wait for the platform packages, on a clock that only the waits move.
+ *
+ * @param {Record<string, number>} shownAt - The second npmjs.com starts to show each package, in the order they are asked.
+ * @returns {{ asked: string[], clock: number, result: object, said: string[] }} The packages asked for, in order, when
+ *   the wait ended, what it returned, and the lines it printed.
+ */
+const platforms = (shownAt) => {
+  let clock = 0;
+  const asked = [];
+  const said = [];
+  const result = waitForPlatforms({
+    isShown: (name) => {
+      asked.push(name);
+
+      return clock >= shownAt[name];
+    },
+    now: () => clock,
+    say: (line) => {
+      said.push(line);
+    },
+    sleep: (seconds) => {
+      clock += seconds;
+    },
+    version: '1.2.3',
+    wanted: Object.keys(shownAt),
+  });
+
+  return { asked, clock, result, said };
+};
+
+test('the publishing job waits for platform packages npmjs.com shows 12 minutes after the publish, as 0.23.0\'s were (spec PUB-16)', () => {
+  const { clock, result } = platforms({ a: 157, b: 12 * 60, c: 449 });
+
+  assert.deepEqual(result, { shown: true });
+  assert.equal(clock, 12 * 60);
+});
+
+test('the publishing job asks again only for the platform packages not shown yet, and says which (spec PUB-16)', () => {
+  const { asked, result, said } = platforms({ a: 0, b: GAP, c: 2 * GAP });
+
+  assert.deepEqual(result, { shown: true });
+  assert.deepEqual(asked, ['a', 'b', 'c', 'b', 'c', 'c']);
+  assert.deepEqual(said, [
+    'try 1 failed after 0.0 minutes: npmjs.com does not show version 1.2.3 of b, c; trying again in 30 seconds',
+    'try 2 failed after 0.5 minutes: npmjs.com does not show version 1.2.3 of c; trying again in 30 seconds',
+  ]);
+});
+
+test('the platform packages share one wait of 20 minutes, and one still not shown stops the main package (spec PUB-16)', () => {
+  const { clock, result } = platforms({ a: 15 * 60, b: Infinity });
+
+  assert.equal(PLATFORMS_LIMIT, 20 * 60);
+  assert.equal(clock, PLATFORMS_LIMIT - GAP);
+  assert.deepEqual(result, {
+    message:
+      'after 19.5 minutes of asking, npmjs.com does not show version 1.2.3 of b, so the main package is not published; run the job again later',
+    shown: false,
   });
 });

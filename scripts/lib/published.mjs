@@ -3,8 +3,9 @@
  * (spec WAIT-2 to WAIT-11) or a new package (spec LAG-1, LAG-2). Right after a publish, npmjs.com can go on serving a
  * package's listing without the new version for some minutes, and npm answers an install of it with ETARGET; a
  * package published for the first time is not listed at all for those minutes, and npm answers E404, to an install
- * and to the read of its provenance alike (spec LAG-3). Nothing here starts a process or waits by itself: the check
- * hands it the try, the clock and the sleep, so the tests can hand it others.
+ * and to the read of its provenance alike (spec LAG-3). The publishing job, `scripts/dry-run-publish.mjs`, waits the
+ * same way for the platform packages before the main package (spec PUB-16). Nothing here starts a process or waits by
+ * itself: the script hands it the try, the clock and the sleep, so the tests can hand it others.
  */
 import { PUBLISHER, REGISTRY } from './run.mjs';
 
@@ -13,6 +14,12 @@ export const LIMIT = 15 * 60;
 
 /** How long it waits after a try ends before the next one starts, in seconds (spec WAIT-6). */
 export const GAP = 30;
+
+/**
+ * How long the publishing job waits for npmjs.com to show all five platform packages, in seconds, from its first look
+ * (spec PUB-16). npmjs.com took 12 minutes to show 0.23.0's.
+ */
+export const PLATFORMS_LIMIT = 20 * 60;
 
 /**
  * The install's arguments, before the package asked for. `--prefer-online` makes npm ask npmjs.com for the listing on
@@ -79,13 +86,14 @@ export function judge({ hasPlatform, status, stderr }, platform) {
  * @template {{ kind: string }} T
  * @param {object} how - What it is handed.
  * @param {() => T | { kind: 'retry', why: string }} how.attempt - Makes one try, and says what it means.
+ * @param {number} [how.limit] - How long it keeps trying, in seconds.
  * @param {() => number} how.now - The time, in seconds.
  * @param {(line: string) => void} how.say - Prints a line to the log.
  * @param {(seconds: number) => void} how.sleep - Waits.
  * @returns {T | { kind: 'timeout', minutes: string, why: string }} The first verdict that is not to try again, or how
  *   long it tried and why its last try failed.
  */
-function keepTrying({ attempt, now, say, sleep }) {
+function keepTrying({ attempt, limit = LIMIT, now, say, sleep }) {
   const start = now();
 
   for (let tries = 1; ; tries += 1) {
@@ -98,7 +106,7 @@ function keepTrying({ attempt, now, say, sleep }) {
     const elapsed = now() - start;
     const minutes = (elapsed / 60).toFixed(1);
 
-    if (elapsed + GAP >= LIMIT) {
+    if (elapsed + GAP >= limit) {
       return { kind: 'timeout', minutes, why: verdict.why };
     }
 
@@ -232,5 +240,48 @@ export function waitForProvenance({ ask, now, say, sleep, wanted }) {
   return {
     carries: false,
     message: `npmjs.com still did not serve ${wanted} after ${ended.minutes} minutes of asking for its provenance; on the last try ${ended.why}. Re-run the failed Published jobs later to check again`,
+  };
+}
+
+/**
+ * Asks npmjs.com for the platform packages until it shows every one, or until the next look would start after
+ * `PLATFORMS_LIMIT`, which they share (spec PUB-16). One it has shown is not asked for again. It prints a line before
+ * each wait.
+ *
+ * @param {object} how - What it is handed.
+ * @param {(name: string) => boolean} how.isShown - Asks whether npmjs.com shows a package at the version published.
+ * @param {() => number} how.now - The time, in seconds.
+ * @param {(line: string) => void} how.say - Prints a line to the log.
+ * @param {(seconds: number) => void} how.sleep - Waits.
+ * @param {string} how.version - The version being published.
+ * @param {readonly string[]} how.wanted - The packages' names.
+ * @returns {{ shown: true } | { shown: false, message: string }} Whether npmjs.com shows them all, and which it does not.
+ */
+export function waitForPlatforms({ isShown, now, say, sleep, version, wanted }) {
+  let missing = wanted;
+
+  const ended = keepTrying({
+    attempt: () => {
+      missing = missing.filter((name) => {
+        return !isShown(name);
+      });
+
+      return missing.length === 0
+        ? { kind: 'shown' }
+        : { kind: 'retry', why: `npmjs.com does not show version ${version} of ${missing.join(', ')}` };
+    },
+    limit: PLATFORMS_LIMIT,
+    now,
+    say,
+    sleep,
+  });
+
+  if (ended.kind === 'shown') {
+    return { shown: true };
+  }
+
+  return {
+    message: `after ${ended.minutes} minutes of asking, ${ended.why}, so the main package is not published; run the job again later`,
+    shown: false,
   };
 }
