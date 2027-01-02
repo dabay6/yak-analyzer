@@ -191,7 +191,7 @@ fn the_commands_that_read_a_checkout_refuse_a_stores_file() {
 fn stops_on_a_field_that_is_missing_misshapen_or_not_allowed_and_names_it() {
     let place = folder("hand-off-shape");
     let relative = json!("checkout");
-    let cases: [(&str, Value, &str); 22] = [
+    let cases: [(&str, Value, &str); 21] = [
         ("/formatVersion", Value::Null, "`formatVersion` must be a whole number"),
         ("/formatVersion", json!(1.5), "`formatVersion` must be a whole number"),
         ("/root", Value::Null, "`root` must be text that is not empty"),
@@ -246,11 +246,6 @@ fn stops_on_a_field_that_is_missing_misshapen_or_not_allowed_and_names_it() {
             "`stacks[1].project` must be an object",
         ),
         (
-            "/stacks/0/project/data",
-            json!({ "globs": [] }),
-            "`stacks[0].project.data` must be a list of text or a positive whole number",
-        ),
-        (
             "/stacks/1/tool",
             json!("analyzer"),
             "`stacks[1].tool` is not a field of the format",
@@ -295,6 +290,37 @@ fn stops_on_a_field_that_is_missing_misshapen_or_not_allowed_and_names_it() {
         assert!(
             line.contains(&format!("is not format 1: `{field}` is missing; ")),
             "{line}"
+        );
+    }
+}
+
+#[test]
+fn leaves_what_a_project_may_state_to_the_declarations_check_which_names_the_key() {
+    let place = folder("hand-off-project-value");
+
+    for (key, value, problem) in [
+        (
+            "commandFiles",
+            json!([{ "file": "ci.yml", "commands": [["jobs", "*", "run"]] }]),
+            "only a pack may state this key",
+        ),
+        ("data", json!({ "globs": [] }), "its value must be a list of globs"),
+        (
+            "cyclomaticLimit",
+            json!(-1),
+            "its value must be a positive whole number",
+        ),
+    ] {
+        let mut handed = document(&place);
+
+        handed["stacks"][0]["project"] = json!({ key: value });
+
+        assert_eq!(
+            stopped(&["graph", "--hand-off", &written(&place, &handed)]),
+            format!(
+                "yak-analyzer: cannot use the declaration `{key}` that the project states for the stack \
+                 `typescript`: {problem}; change it in the project's own declarations"
+            )
         );
     }
 }

@@ -107,6 +107,52 @@ fn impact_finds_the_files_that_use_a_changed_typescript_export() {
 }
 
 #[test]
+fn a_packs_data_glob_still_applies_in_a_listed_folder_with_no_package_json() {
+    let web = Project::new("store-folder-with-no-manifest");
+
+    web.write("services/api/src/greet.ts", "export const greet = () => 1;\n")
+        .write(
+            "services/api/src/app.ts",
+            "import { greet } from \"./greet\";\n\nexport const app = () => greet();\n",
+        )
+        .write(
+            "services/api/fixtures/use.ts",
+            "import { greet } from \"../src/greet\";\n\nexport const use = () => greet();\n",
+        )
+        .commit();
+
+    let mut project = member("acme/web", &web, &json!([]));
+
+    project["detection"]["folders"] = json!([".", "services/api"]);
+    project["stacks"] = json!([{
+        "name": "typescript",
+        "interfaceVersion": 1,
+        "pack": { "data": ["fixtures/**"] },
+        "project": {}
+    }]);
+
+    let hand_off = store(&web.home, &[project], &[]);
+    let document = printed(&run(
+        &web,
+        "impact",
+        &hand_off,
+        &["--project", "acme/web", "--path", "services/api/src/greet.ts", "--json"],
+    ));
+    let files: Vec<String> = places(&document["affected"])
+        .into_iter()
+        .map(|(_, file, _)| file)
+        .collect();
+
+    // A project of a store may be in a language with no `package.json`, so every listed folder counts there
+    // (swap needs spec FOLD-6).
+    assert!(files.contains(&"services/api/src/app.ts".to_owned()), "{document}");
+    assert!(
+        !files.contains(&"services/api/fixtures/use.ts".to_owned()),
+        "{document}"
+    );
+}
+
+#[test]
 fn impact_follows_a_procedure_from_the_sql_that_declares_it_to_the_csharp_that_runs_it() {
     let (api, _db, hand_off) = procedures("store-procedure");
     let document = printed(&run(

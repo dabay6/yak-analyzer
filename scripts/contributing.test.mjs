@@ -91,6 +91,16 @@ test('the guide names the commands, and says how a fixture is written and run (s
   }
 });
 
+test('the guide says where npm states the interface version, and that the field stays there (swap needs spec META-3)', () => {
+  for (const said of [
+    '`yakAnalyzer.interfaceVersion` in its\n`package.json`',
+    '`npm view @dabay6/yak-analyzer@<version> yakAnalyzer.interfaceVersion`',
+    'The field keeps its name and place in every later interface\nversion',
+  ]) {
+    assert.ok(guide.replaceAll('\r\n', '\n').includes(said), said);
+  }
+});
+
 test('the guide says what interface version 1 covers, and that a change that breaks it raises the number (comparison spec FREEZE-1; complexity spec VER-1; duplication spec VERS-1; Vue templates and CSS spec TELL-6)', () => {
   for (const said of [
     'Interface version 1 covers',

@@ -412,6 +412,7 @@ fn a_configuration_file_names_entry_points_by_a_literal_a_folder_or_its_default(
     let project = Project::new("entries-configured");
 
     project
+        .write("packages/app/package.json", "{}")
         .write(
             "packages/app/vitest.config.ts",
             "import { defineConfig } from 'vitest/config';\n\
@@ -500,6 +501,8 @@ fn a_configuration_files_globs_are_relative_as_the_tool_reads_them_dot_and_dot_d
     let project = Project::new("entries-configured-relative");
 
     project
+        .write("apps/book/package.json", "{}")
+        .write("packages/a/package.json", "{}")
         .write(
             "apps/book/.storybook/main.ts",
             "export default {\n\

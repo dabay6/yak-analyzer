@@ -24,7 +24,7 @@ test('the note says where the copy came from: the path, the pull request and the
   const note = text('README.md');
 
   assert.ok(note.includes('`packages/core/src/stacks/hand-off/hand-off-1.schema.json`'));
-  assert.ok(note.includes('dabay6/yakshaver#213'));
+  assert.ok(note.includes('dabay6/yakshaver#425'));
   assert.match(note, /\*\*Commit:\*\* `[0-9a-f]{40}`/u);
 });
 

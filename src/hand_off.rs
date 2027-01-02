@@ -26,7 +26,7 @@ const COMMIT_NAME_LENGTHS: [usize; 2] = [40, 64];
 
 /// What the analyzer takes from a hand-off file of format 1. Every field of the format is checked when
 /// the file is read; a field is kept here once a part of the analyzer uses it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct HandOff {
     /// The checkout's root, which is the folder to read whatever folder the analyzer was started in.
     pub root: PathBuf,
@@ -334,12 +334,6 @@ fn stacks(fields: &Map<String, Value>) -> Result<Vec<Stack>, String> {
             .as_object()
             .ok_or_else(|| format!("`stacks[{index}].project` must be an object"))?;
 
-        if let Some((key, _)) = project.iter().find(|(_, value)| !is_project_value(value)) {
-            return Err(format!(
-                "`stacks[{index}].project.{key}` must be a list of text or a positive whole number"
-            ));
-        }
-
         if let Some(other) = stack
             .keys()
             .find(|key| !matches!(key.as_str(), "name" | "interfaceVersion" | "pack" | "project"))
@@ -356,16 +350,6 @@ fn stacks(fields: &Map<String, Value>) -> Result<Vec<Stack>, String> {
     }
 
     Ok(stacks)
-}
-
-/// Whether a value is one the format lets a project state: a list of text, or a positive whole number.
-fn is_project_value(value: &Value) -> bool {
-    match value {
-        Value::Array(entries) => entries.iter().all(Value::is_string),
-        other => other
-            .as_u64()
-            .is_some_and(|number| (1..=LARGEST_NUMBER).contains(&number)),
-    }
 }
 
 /// Checks the base commit, where the file states one: a commit's full name in lower-case hexadecimal

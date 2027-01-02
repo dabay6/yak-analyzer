@@ -86,3 +86,10 @@ test('every package carries its metadata (spec PKG-10)', () => {
     assert.deepEqual(manifest.publishConfig, { access: 'public' }, manifest.name);
   }
 });
+
+test('the main package states the interface version the analyzer is built with (swap needs spec META-1, META-2)', () => {
+  const source = readFileSync(join(ROOT, 'src', 'main.rs'), 'utf8');
+  const built = /^const INTERFACE_VERSION: u64 = (?<version>\d+);$/mu.exec(source)?.groups?.version;
+
+  assert.deepEqual(main.yakAnalyzer, { interfaceVersion: Number(built) });
+});
